@@ -17,8 +17,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
 import 'support/fake_engine_transport.dart';
-import 'support/render_capture.dart';
 import 'support/mixar_material_app.dart';
+import 'support/render_capture.dart';
 
 class _EngineUi extends EngineUi {
   new(this.snapshot);

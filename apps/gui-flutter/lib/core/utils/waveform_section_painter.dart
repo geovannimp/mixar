@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show immutable, listEquals;
-import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show CustomPainter;
 import 'package:gui_flutter/core/utils/waveform_overlay_geometry.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 
 enum WaveformSectionType { cue, loop, mainCue }
 

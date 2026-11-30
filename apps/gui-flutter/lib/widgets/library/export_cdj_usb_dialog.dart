@@ -163,6 +163,17 @@ class _ExportCdjUsbDialogBodyState
     return MixarDialog(
       title: l10n.cdjExportTitle,
       description: l10n.cdjExportDescription,
+      actions: [
+        AppButton(
+          variant: MixarButtonVariant.outline,
+          onPress: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.settingsCancel),
+        ),
+        AppButton(
+          onPress: _canExport ? _export : null,
+          child: Text(_busy ? l10n.cdjExporting : l10n.cdjExportConfirmAction),
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -235,17 +246,6 @@ class _ExportCdjUsbDialogBodyState
           ),
         ],
       ),
-      actions: [
-        AppButton(
-          variant: MixarButtonVariant.outline,
-          onPress: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.settingsCancel),
-        ),
-        AppButton(
-          onPress: _canExport ? _export : null,
-          child: Text(_busy ? l10n.cdjExporting : l10n.cdjExportConfirmAction),
-        ),
-      ],
     );
   }
 }

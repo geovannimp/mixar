@@ -125,6 +125,15 @@ class _ImportVirtualDjDialogBodyState
     return MixarDialog(
       title: l10n.curvesImportTitle,
       description: l10n.curvesImportHelp,
+      actions: mixarDialogActions(
+        context: context,
+        cancelLabel: l10n.curvesCancel,
+        cancelEnabled: !_busy,
+        confirm: AppButton(
+          onPress: _busy ? null : _import,
+          child: Text(_busy ? l10n.curvesImporting : l10n.curvesImport),
+        ),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,15 +157,6 @@ class _ImportVirtualDjDialogBodyState
               ),
             ),
         ],
-      ),
-      actions: mixarDialogActions(
-        context: context,
-        cancelLabel: l10n.curvesCancel,
-        cancelEnabled: !_busy,
-        confirm: AppButton(
-          onPress: _busy ? null : _import,
-          child: Text(_busy ? l10n.curvesImporting : l10n.curvesImport),
-        ),
       ),
     );
   }
@@ -224,6 +224,23 @@ class _ExportVirtualDjDialogBodyState
     final l10n = AppLocalizations.of(context)!;
     return MixarDialog(
       title: l10n.curvesExportTitle,
+      actions: _script == null
+          ? const []
+          : [
+              AppButton(
+                size: .sm,
+                mainAxisSize: .min,
+                variant: .outline,
+                onPress: _copy,
+                child: Text(_copied ? l10n.curvesCopied : l10n.curvesCopy),
+              ),
+              AppButton(
+                size: .sm,
+                mainAxisSize: .min,
+                onPress: () => Navigator.of(context).pop(),
+                child: Text(l10n.curvesClose),
+              ),
+            ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,23 +277,6 @@ class _ExportVirtualDjDialogBodyState
             ),
         ],
       ),
-      actions: _script == null
-          ? const []
-          : [
-              AppButton(
-                size: .sm,
-                mainAxisSize: .min,
-                variant: .outline,
-                onPress: _copy,
-                child: Text(_copied ? l10n.curvesCopied : l10n.curvesCopy),
-              ),
-              AppButton(
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: () => Navigator.of(context).pop(),
-                child: Text(l10n.curvesClose),
-              ),
-            ],
     );
   }
 }

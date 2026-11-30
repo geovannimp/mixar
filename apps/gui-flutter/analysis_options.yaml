@@ -33,6 +33,16 @@ analyzer:
     # with --no-fatal-infos, so promote it to warning to make it enforced.
     unnecessary_type_name_in_constructor: warning
 
+    # Enforce rules with no outstanding violations without making every info
+    # fatal or applying automated fixes in CI.
+    always_use_package_imports: warning
+    avoid_redundant_argument_values: warning
+    directives_ordering: warning
+    prefer_const_constructors: warning
+    sort_child_properties_last: warning
+    unnecessary_import: warning
+    unnecessary_raw_strings: warning
+
 linter:
   # Override rules from very_good_analysis here as needed.
   # Suppress at line/file with // ignore: rule_name or

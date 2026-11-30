@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
@@ -401,7 +400,7 @@ final class _RecordingWindow implements Window {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
-    final name = RegExp(r'"([^"]+)"')
+    final name = RegExp('"([^"]+)"')
         .firstMatch(invocation.memberName.toString())
         ?.group(1)
         ?.replaceAll('=', '');

@@ -36,7 +36,7 @@ void main() {
 
   test('effectiveBpmFromRatio ignores the fader span; null when invalid', () {
     expect(effectiveBpmFromRatio(null, 1.2), isNull);
-    expect(effectiveBpmFromRatio(128, 1.0), 128);
+    expect(effectiveBpmFromRatio(128, 1), 128);
     // 100 BPM at 1.2× mirrors a 120 BPM master even though ±6% saturates at 106.
     expect(effectiveBpmFromRatio(100, 1.2), closeTo(120, 1e-12));
     expect(effectiveBpmFromRatio(100, 0), isNull);

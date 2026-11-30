@@ -2,10 +2,10 @@ import 'dart:ui' show Color, Size;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb;
-import 'package:window_manager/window_manager.dart';
 import 'package:gui_flutter/core/utils/desktop_stub.dart'
     if (dart.library.io) 'package:gui_flutter/core/utils/desktop_io.dart'
     as platform;
+import 'package:window_manager/window_manager.dart';
 
 /// Test override — set `false` in widget tests that don't init
 /// `window_manager`.
