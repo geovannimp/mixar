@@ -273,6 +273,8 @@ pub struct TrackMetadata {
     pub isrc: Option<String>,
     /// Star rating 1–5; `None` means unrated.
     pub rating: Option<u8>,
+    /// Track energy level, 1–10, when known.
+    pub energy: Option<u8>,
     /// Free-form comment.
     pub comment: Option<String>,
     /// Release year.

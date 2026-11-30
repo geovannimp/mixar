@@ -162,6 +162,8 @@ pub struct LibraryTrackSummary {
     pub isrc: Option<String>,
     /// Star rating 1–5; `None` means unrated.
     pub rating: Option<u8>,
+    /// Track energy level, 1–10, as stored in the library.
+    pub energy: Option<u8>,
     pub comment: Option<String>,
     pub year: Option<u16>,
     pub track_number: Option<u16>,
@@ -1506,6 +1508,7 @@ fn track_summary(source: &AudioSource, include_artwork: bool) -> Option<LibraryT
         path: path.to_string_lossy().into_owned(),
         isrc: metadata.isrc.clone(),
         rating: metadata.rating,
+        energy: metadata.energy,
         comment: metadata.comment.clone(),
         year: metadata.year,
         track_number: metadata.track_number,
@@ -1568,6 +1571,7 @@ mod tests {
             library_core::TrackMetadata {
                 title: Some("Track".into()),
                 rating: Some(5),
+                energy: Some(7),
                 comment: Some("Peak time".into()),
                 year: Some(1999),
                 track_number: Some(1),
@@ -1578,6 +1582,7 @@ mod tests {
         ));
         let summary = track_summary(&source, false).expect("file track");
         assert_eq!(summary.rating, Some(5));
+        assert_eq!(summary.energy, Some(7));
         assert_eq!(summary.comment.as_deref(), Some("Peak time"));
         assert_eq!(summary.year, Some(1999));
         assert_eq!(summary.track_number, Some(1));

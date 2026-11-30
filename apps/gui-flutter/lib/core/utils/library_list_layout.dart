@@ -64,6 +64,8 @@ double measureTextWidth(BuildContext context, String text, TextStyle style) {
 /// Width of the trailing actions slot every list row reserves, so trailing
 /// meta and row actions stay aligned down the list.
 const kActionsColumnWidth = 44.0;
+const kTrackRowHorizontalPadding = 6.0;
+const kTrackEnergyColumnWidth = 56.0;
 
 /// Identifies the filter/sort toolbar, so a test can compare its height with
 /// the sidebar tab bar's.

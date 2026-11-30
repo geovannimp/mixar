@@ -13,6 +13,10 @@ fn non_zero_u16(value: i32) -> Option<u16> {
     u16::try_from(value).ok().filter(|v| *v > 0)
 }
 
+pub(crate) fn valid_energy_level(level: u8) -> Option<u8> {
+    (1..=10).contains(&level).then_some(level)
+}
+
 pub fn track_metadata(model: &tracks::Model) -> TrackMetadata {
     TrackMetadata {
         title: model.title.clone(),
@@ -33,6 +37,10 @@ pub fn track_metadata(model: &tracks::Model) -> TrackMetadata {
             .rating
             .and_then(|v| u8::try_from(v).ok())
             .filter(|v| (1..=5).contains(v)),
+        energy: model
+            .energy
+            .and_then(|v| u8::try_from(v).ok())
+            .and_then(valid_energy_level),
         comment: model.comment.clone(),
         year: model.year.and_then(non_zero_u16),
         track_number: model.track_number.and_then(non_zero_u16),

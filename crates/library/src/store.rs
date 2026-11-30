@@ -76,6 +76,10 @@ fn apply_metadata_columns(
     active.bitrate_kbps = Set(metadata.bitrate_kbps.map(|v| v as i32));
     active.replaygain_track_gain_db = Set(metadata.replaygain_track_gain_db);
     active.isrc = Set(metadata.isrc.clone());
+    active.energy = Set(metadata
+        .energy
+        .and_then(model::valid_energy_level)
+        .map(i32::from));
     apply_user_columns(
         active,
         metadata.rating,
@@ -153,6 +157,7 @@ fn metadata_update_columns() -> Vec<tracks::Column> {
         tracks::Column::ReplaygainTrackGainDb,
         tracks::Column::Isrc,
         tracks::Column::Rating,
+        tracks::Column::Energy,
         tracks::Column::Comment,
         tracks::Column::Year,
         tracks::Column::TrackNumber,
@@ -272,6 +277,11 @@ fn preserve_stored_metadata(
     {
         active.key = Set(row.key);
         active.key_source = Set(row.key_source);
+    }
+
+    // In particular, a comment edit can remove the only on-disk carrier.
+    if active.energy == Set(None) {
+        active.energy = Set(row.energy);
     }
 
     let owned = row.serato_imported_at.is_some() || row.metadata_edited.unwrap_or(false);

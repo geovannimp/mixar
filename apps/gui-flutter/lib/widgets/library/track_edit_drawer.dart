@@ -661,6 +661,15 @@ class _TrackEditPanel extends HookConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (track.energy case final energy?) ...[
+                        Text(
+                          'Energy · $energy/10',
+                          style: theme.typography.body.sm.copyWith(
+                            color: theme.colors.mutedForeground,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       _buildField('Title', TrackFormField.title),
                       const SizedBox(height: 12),
                       _buildField('Artist', TrackFormField.artist),

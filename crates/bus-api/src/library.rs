@@ -21,6 +21,7 @@ pub struct TrackSummary {
     pub path: String,
     pub isrc: Option<String>,
     pub rating: Option<u8>,
+    pub energy: Option<u8>,
     pub comment: Option<String>,
     pub year: Option<u16>,
     pub track_number: Option<u16>,

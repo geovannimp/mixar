@@ -25,6 +25,7 @@ import 'package:gui_flutter/widgets/library/library_pane_toolbar.dart';
 import 'package:gui_flutter/widgets/library/library_row_density_button.dart';
 import 'package:gui_flutter/widgets/library/track_artwork_thumb.dart';
 import 'package:gui_flutter/widgets/library/track_edit_drawer.dart';
+import 'package:gui_flutter/widgets/library/track_energy_cell.dart';
 import 'package:gui_flutter/widgets/library/track_list_comfortable_row.dart';
 import 'package:gui_flutter/widgets/library/track_list_sort_menu.dart';
 import 'package:gui_flutter/widgets/library/track_list_view.dart';
@@ -106,7 +107,21 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
     // Watched (not read): `trackRowInLibrary` reads this to derive each row's
     // payload source and menu enablement, and a drive resolution completing
     // must rebuild the rows — the dependency the old hoisted watch provided.
-    ref.watch(driveResolvedByPathProvider);
+    final resolved = ref.watch(driveResolvedByPathProvider);
+    final hasEnergy = drive
+        ? resolved.asData?.value.values.any((track) => track.energy != null) ??
+              false
+        : ref.watch(
+            collectionTracksProvider.select(
+              (tracks) =>
+                  tracks.asData?.value.any((track) => track.energy != null) ??
+                  false,
+            ),
+          );
+    final sortingByEnergy = ref.watch(
+      librarySortProvider.select((sort) => sort.$1 == LibrarySortField.energy),
+    );
+    final showEnergy = hasEnergy || (!canReorder && sortingByEnergy);
     final settings = ref
         .watch(appSettingsProvider)
         .maybeWhen(data: (s) => s, orElse: defaultAppSettings);
@@ -141,6 +156,32 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
             ],
           ],
         ),
+        if (showEnergy && (tracksAsync.asData?.value.isNotEmpty ?? false))
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              top: 4,
+              end: kTrackRowHorizontalPadding + kActionsColumnWidth,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: SizedBox(
+                width: kTrackEnergyColumnWidth,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    LibrarySortField.energy.label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.xs.copyWith(
+                      color: theme.colors.mutedForeground,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         Expanded(
           child: !drive && selectedId == null
               ? LibraryListMessage(
@@ -170,6 +211,7 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
                           artSize: density.artSize,
                           actionsSlot: slot,
                           fields: rowFields,
+                          showEnergy: showEnergy,
                         )
                       : TrackListComfortableRow(
                           track: track,
@@ -179,6 +221,7 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
                           artSize: density.artSize,
                           actionsSlot: slot,
                           fields: rowFields,
+                          showEnergy: showEnergy,
                         ),
                   emptyBuilder: (context) => LibraryListMessage(
                     drive && driveFolderName != null
@@ -406,6 +449,7 @@ class _CompactRow extends StatelessWidget {
     required this.artSize,
     required this.actionsSlot,
     required this.fields,
+    required this.showEnergy,
   });
 
   final LibraryTrackSummary track;
@@ -418,6 +462,7 @@ class _CompactRow extends StatelessWidget {
   /// Visible metadata fields in saved order. Compact rows have no pill row,
   /// so only the trailing toggles (length, rating, colour, BPM, key) apply.
   final List<LibraryRowFieldSetting> fields;
+  final bool showEnergy;
 
   @override
   Widget build(BuildContext context) {
@@ -442,10 +487,11 @@ class _CompactRow extends StatelessWidget {
         libraryRowFieldShown(fields, LibraryRowFieldSetting.color)
         ? track.colorLabel
         : null;
+    final energyWidth = showEnergy ? kTrackEnergyColumnWidth : 0.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         final metaWidth = trailingMetaWidth(
-          constraints.maxWidth,
+          constraints.maxWidth - energyWidth,
           artSize + kArtworkGap,
           // Compact has no metadata pills, so the trailing group carries
           // the length too and must reserve room for it — but only for the
@@ -465,6 +511,7 @@ class _CompactRow extends StatelessWidget {
                     artSize -
                     kArtworkGap -
                     metaWidth -
+                    energyWidth -
                     kActionsColumnWidth -
                     kMinTitleWidth)
                 .clamp(0.0, double.infinity);
@@ -498,6 +545,7 @@ class _CompactRow extends StatelessWidget {
                 colorLabel: colorLabel,
               ),
             ),
+            if (showEnergy) TrackEnergyCell(energy: track.energy),
             actionsSlot,
           ],
         );

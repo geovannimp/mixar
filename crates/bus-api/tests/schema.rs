@@ -294,6 +294,7 @@ fn track_summary() -> TrackSummary {
         path: String::new(),
         isrc: None,
         rating: None,
+        energy: Some(7),
         comment: None,
         year: None,
         track_number: None,

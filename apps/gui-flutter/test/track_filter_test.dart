@@ -13,6 +13,7 @@ LibraryTrackSummary _track({
   String? comment,
   LibraryColorLabel? colorLabel,
   int? rating,
+  int? energy,
   int? year,
 }) {
   return LibraryTrackSummary(
@@ -23,6 +24,7 @@ LibraryTrackSummary _track({
     comment: comment,
     colorLabel: colorLabel,
     rating: rating,
+    energy: energy,
     year: year,
     durationMs: 1000,
     path: '/tmp/$id.wav',
@@ -140,6 +142,29 @@ void main() {
         ascending: true,
       );
       expect(sorted.map((t) => t.id).toList(), ['pink', 'aqua', 'purple']);
+    },
+  );
+
+  test(
+    'sortLibraryTracks orders energy numerically and leaves unknowns last',
+    () {
+      final energyTracks = [
+        _track(id: 'none', displayName: 'Unknown'),
+        _track(id: '10', displayName: 'High', energy: 10),
+        _track(id: '2', displayName: 'Low', energy: 2),
+      ];
+      final ascending = sortLibraryTracks(
+        energyTracks,
+        LibrarySortField.energy,
+        ascending: true,
+      );
+      final descending = sortLibraryTracks(
+        energyTracks,
+        LibrarySortField.energy,
+        ascending: false,
+      );
+      expect(ascending.map((t) => t.id), ['2', '10', 'none']);
+      expect(descending.map((t) => t.id), ['10', '2', 'none']);
     },
   );
 
