@@ -194,7 +194,7 @@ void _paintFlag(
 }) {
   final flagH = laneHeight >= 64 ? 20.0 : (laneHeight * 0.42).clamp(10.0, 14.0);
   final flagW = flagH * 1.35;
-  final maxLeft = math.max(0.0, width - flagW);
+  final maxLeft = math.max<double>(0, width - flagW);
   final left = (x + 1).clamp(0.0, maxLeft);
   final right = left + flagW;
   final notch = flagW * 0.20;

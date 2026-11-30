@@ -70,6 +70,18 @@ void main() {
     );
   }
 
+  testWidgets('compact jog platter paints without magnifying local space', (
+    tester,
+  ) async {
+    await pumpPlatter(tester, positionMs: 0);
+    final paint = find.descendant(
+      of: find.byType(JogPlatter),
+      matching: find.byType(CustomPaint),
+    );
+    final radius = tester.getSize(paint).shortestSide / 2 - 1.5;
+    expect(paint, paints..circle(radius: radius));
+  });
+
   testWidgets('JogPlatter follows playhead on vinyl timebase while touching', (
     tester,
   ) async {
