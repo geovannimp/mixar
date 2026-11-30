@@ -342,6 +342,10 @@ class _JogPainter extends CustomPainter {
 
   static const double _top = -math.pi / 2;
 
+  // Impeller's OpenGL circle shader squares local distances at half precision.
+  // Cap the local radius so those distances stay small as the wheel grows.
+  static const double _maxLocalRadius = 100;
+
   /// Rim ring: centre line and thickness, as fractions of the disc radius.
   static const double _ringRadius = 0.90;
   static const double _ringWidth = 0.12;
@@ -365,23 +369,23 @@ class _JogPainter extends CustomPainter {
       return;
     }
 
-    // Flat plate: depth comes from the rim ring, not a gradient, so the wheel
-    // keeps the deck's flat-surface language.
-    canvas.drawCircle(c, discR, Paint()..color = plate);
+    final scale = math.max<double>(1, discR / _maxLocalRadius);
+    final radius = discR / scale;
+    canvas
+      ..save()
+      ..translate(c.dx, c.dy)
+      ..scale(scale)
+      ..drawCircle(Offset.zero, radius, Paint()..color = plate);
 
-    // The label is a disc of `_labelDiameterFraction` of the size, so its
-    // radius in disc-radius units comes straight out of that same constant.
-    final markerStart = _labelDiameterFraction * size.shortestSide / 2 / discR;
-
-    // Marker first, so the rim ring and the elapsed arc paint over it: the
-    // needle reads as passing behind the ring instead of being clipped by it.
-    _paintMarker(canvas, c, discR, markerStart);
+    // Marker first, so the rim ring and the elapsed arc paint over its tip.
+    final markerStart = _labelDiameterFraction * size.shortestSide / 2 / scale;
+    _paintMarker(canvas, radius, markerStart, scale);
 
     // Rim ring, and the elapsed part of it in the deck's colour.
-    final ringR = discR * _ringRadius;
-    final ringW = discR * _ringWidth;
+    final ringR = radius * _ringRadius;
+    final ringW = radius * _ringWidth;
     canvas.drawCircle(
-      c,
+      Offset.zero,
       ringR,
       Paint()
         ..style = PaintingStyle.stroke
@@ -394,7 +398,7 @@ class _JogPainter extends CustomPainter {
     final sweep = hasTrack ? progress * 2 * math.pi : 0.0;
     if (sweep > _minSweep) {
       canvas.drawArc(
-        Rect.fromCircle(center: c, radius: ringR),
+        Rect.fromCircle(center: Offset.zero, radius: ringR),
         _top,
         sweep,
         false,
@@ -406,33 +410,33 @@ class _JogPainter extends CustomPainter {
     }
 
     // Bezel hairline: the disc edge, and the tell that a hand is on the wheel.
-    canvas.drawCircle(
-      c,
-      discR,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = touching ? 2.5 : 1.5
-        ..color = touching ? accent : border,
-    );
+    canvas
+      ..drawCircle(
+        Offset.zero,
+        radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (touching ? 2.5 : 1.5) / scale
+          ..color = touching ? accent : border,
+      )
+      ..restore();
   }
 
   /// Position marker: a bar rather than a hairline, so the angle is readable
-  /// across a booth without adding weight to the rest of the wheel. [start] is
-  /// a fraction of [radius], taken from the centre label's edge.
-  void _paintMarker(Canvas canvas, Offset c, double radius, double start) {
+  /// across a booth without adding weight to the rest of the wheel.
+  void _paintMarker(Canvas canvas, double radius, double start, double scale) {
     if (!hasTrack) {
       return;
     }
     canvas
       ..save()
-      ..translate(c.dx, c.dy)
       ..rotate(_degreesToRadians(rotationDeg))
       ..drawLine(
-        Offset(0, -radius * start),
+        Offset(0, -start),
         Offset(0, -radius * _markerEnd),
         Paint()
           ..color = marker
-          ..strokeWidth = math.max<double>(4, radius * 0.06),
+          ..strokeWidth = math.max<double>(4 / scale, radius * 0.06),
       )
       ..restore();
   }
