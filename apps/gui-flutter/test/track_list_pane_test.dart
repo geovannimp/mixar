@@ -369,16 +369,11 @@ void main() {
         of: rowByText('Other Track'),
         matching: find.text('—'),
       );
-      expect(level, findsOneWidget);
-      expect(missing, findsOneWidget);
-      expect(
-        tester.getCenter(level).dx,
-        closeTo(tester.getCenter(heading).dx, 0.1),
-      );
-      expect(
-        tester.getCenter(missing).dx,
-        closeTo(tester.getCenter(heading).dx, 0.1),
-      );
+      final headingCenter = tester.getCenter(heading).dx;
+      for (final cell in [level, missing]) {
+        expect(cell, findsOneWidget);
+        expect(tester.getCenter(cell).dx, closeTo(headingCenter, 0.1));
+      }
     }
   });
 
