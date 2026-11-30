@@ -1,10 +1,9 @@
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:gui_flutter/widgets/shell/window_actions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
-
-import 'window_actions.dart';
 
 /// Diameter of one traffic light.
 const double _kLightSize = 14;

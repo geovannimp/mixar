@@ -157,6 +157,31 @@ class _CreateCollectionDialogBodyState
     final theme = context.theme;
     return MixarDialog(
       title: 'Create collection',
+      actions: [
+        AppButton(
+          variant: .outline,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        AppButton(
+          onPress: _canCreate
+              ? () {
+                  Navigator.of(context).pop(
+                    CreateCollectionResult(
+                      name: _nameController.text.trim(),
+                      type: _type,
+                      folderPath: _type == CreateCollectionType.folder
+                          ? _folderPathController.text.trim()
+                          : null,
+                      scanSubfolders: _scanSubfolders,
+                      sortable: _sortable,
+                    ),
+                  );
+                }
+              : null,
+          child: const Text('Create'),
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -242,31 +267,6 @@ class _CreateCollectionDialogBodyState
           ),
         ],
       ),
-      actions: [
-        AppButton(
-          variant: .outline,
-          onPress: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        AppButton(
-          onPress: _canCreate
-              ? () {
-                  Navigator.of(context).pop(
-                    CreateCollectionResult(
-                      name: _nameController.text.trim(),
-                      type: _type,
-                      folderPath: _type == CreateCollectionType.folder
-                          ? _folderPathController.text.trim()
-                          : null,
-                      scanSubfolders: _scanSubfolders,
-                      sortable: _sortable,
-                    ),
-                  );
-                }
-              : null,
-          child: const Text('Create'),
-        ),
-      ],
     );
   }
 }

@@ -55,24 +55,6 @@ class _AnalyzeCollectionDialogBodyState
       description:
           '${widget.trackCount} tracks. Tracks that already have BPM/key '
           'or were analyzed before are skipped.',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsCheckbox(
-            label:
-                'Force re-analysis — replaces existing BPM/key and beat grid',
-            value: _force,
-            onChanged: (value) => setState(() => _force = value),
-          ),
-          const SizedBox(height: 8),
-          SettingsCheckbox(
-            label: 'Also generate stems',
-            value: _generateStems,
-            onChanged: (value) => setState(() => _generateStems = value),
-          ),
-        ],
-      ),
       actions: [
         AppButton(
           variant: .outline,
@@ -91,6 +73,24 @@ class _AnalyzeCollectionDialogBodyState
           child: const Text('Start analysis'),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsCheckbox(
+            label:
+                'Force re-analysis — replaces existing BPM/key and beat grid',
+            value: _force,
+            onChanged: (value) => setState(() => _force = value),
+          ),
+          const SizedBox(height: 8),
+          SettingsCheckbox(
+            label: 'Also generate stems',
+            value: _generateStems,
+            onChanged: (value) => setState(() => _generateStems = value),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -127,11 +127,6 @@ class _AnalyzeTrackDialogBodyState extends State<_AnalyzeTrackDialogBody> {
       description:
           'Existing BPM/key are kept by default; analysis fills missing '
           'values only.',
-      child: SettingsCheckbox(
-        label: 'Replace existing BPM/key and beat grid',
-        value: _force,
-        onChanged: (value) => setState(() => _force = value),
-      ),
       actions: [
         AppButton(
           variant: .outline,
@@ -143,6 +138,11 @@ class _AnalyzeTrackDialogBodyState extends State<_AnalyzeTrackDialogBody> {
           child: const Text('Start analysis'),
         ),
       ],
+      child: SettingsCheckbox(
+        label: 'Replace existing BPM/key and beat grid',
+        value: _force,
+        onChanged: (value) => setState(() => _force = value),
+      ),
     );
   }
 }

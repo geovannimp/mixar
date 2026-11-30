@@ -134,7 +134,6 @@ class HistoryDetailPane extends ConsumerWidget {
       builder: (context) {
         return MixarDialog(
           title: 'Rename session',
-          child: MixarInput(initialValue: title, onChanged: (v) => title = v),
           actions: [
             AppButton(
               variant: .outline,
@@ -146,6 +145,7 @@ class HistoryDetailPane extends ConsumerWidget {
               child: const Text('Save'),
             ),
           ],
+          child: MixarInput(initialValue: title, onChanged: (v) => title = v),
         );
       },
     );

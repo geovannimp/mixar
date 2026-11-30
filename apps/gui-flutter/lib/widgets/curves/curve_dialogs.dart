@@ -109,6 +109,24 @@ class _CurveGroupDialogBodyState extends State<_CurveGroupDialogBody> {
     final l10n = AppLocalizations.of(context)!;
     return MixarDialog(
       title: l10n.curvesCreateTitle,
+      actions: mixarDialogActions(
+        context: context,
+        cancelLabel: l10n.curvesCancel,
+        confirm: AppButton(
+          onPress: _canCreate
+              ? () {
+                  Navigator.of(context).pop(
+                    newCurveGroup(
+                      id: _id.text.trim(),
+                      displayName: _name.text.trim(),
+                      channels: _control == _abControl ? 2 : 1,
+                    ),
+                  );
+                }
+              : null,
+          child: Text(l10n.curvesCreate),
+        ),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,24 +161,6 @@ class _CurveGroupDialogBodyState extends State<_CurveGroupDialogBody> {
             ),
           ),
         ],
-      ),
-      actions: mixarDialogActions(
-        context: context,
-        cancelLabel: l10n.curvesCancel,
-        confirm: AppButton(
-          onPress: _canCreate
-              ? () {
-                  Navigator.of(context).pop(
-                    newCurveGroup(
-                      id: _id.text.trim(),
-                      displayName: _name.text.trim(),
-                      channels: _control == _abControl ? 2 : 1,
-                    ),
-                  );
-                }
-              : null,
-          child: Text(l10n.curvesCreate),
-        ),
       ),
     );
   }
@@ -210,6 +210,23 @@ class _CurveSetDialogBodyState extends State<_CurveSetDialogBody> {
     final l10n = AppLocalizations.of(context)!;
     return MixarDialog(
       title: l10n.curvesCreateSetTitle,
+      actions: mixarDialogActions(
+        context: context,
+        cancelLabel: l10n.curvesCancel,
+        confirm: AppButton(
+          onPress: _canCreate
+              ? () {
+                  Navigator.of(context).pop(
+                    newCurveSet(
+                      id: _id.text.trim(),
+                      displayName: _name.text.trim(),
+                    ),
+                  );
+                }
+              : null,
+          child: Text(l10n.curvesCreate),
+        ),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -232,23 +249,6 @@ class _CurveSetDialogBodyState extends State<_CurveSetDialogBody> {
             ),
           ),
         ],
-      ),
-      actions: mixarDialogActions(
-        context: context,
-        cancelLabel: l10n.curvesCancel,
-        confirm: AppButton(
-          onPress: _canCreate
-              ? () {
-                  Navigator.of(context).pop(
-                    newCurveSet(
-                      id: _id.text.trim(),
-                      displayName: _name.text.trim(),
-                    ),
-                  );
-                }
-              : null,
-          child: Text(l10n.curvesCreate),
-        ),
       ),
     );
   }
@@ -282,6 +282,16 @@ class _RenameDialogBodyState extends State<_RenameDialogBody> {
     final l10n = AppLocalizations.of(context)!;
     return MixarDialog(
       title: widget.title,
+      actions: mixarDialogActions(
+        context: context,
+        cancelLabel: l10n.curvesCancel,
+        confirm: AppButton(
+          onPress: _name.text.trim().isEmpty
+              ? null
+              : () => Navigator.of(context).pop(_name.text.trim()),
+          child: Text(l10n.curvesSave),
+        ),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -301,16 +311,6 @@ class _RenameDialogBodyState extends State<_RenameDialogBody> {
             ),
           ),
         ],
-      ),
-      actions: mixarDialogActions(
-        context: context,
-        cancelLabel: l10n.curvesCancel,
-        confirm: AppButton(
-          onPress: _name.text.trim().isEmpty
-              ? null
-              : () => Navigator.of(context).pop(_name.text.trim()),
-          child: Text(l10n.curvesSave),
-        ),
       ),
     );
   }

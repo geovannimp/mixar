@@ -1,7 +1,6 @@
+import 'package:gui_flutter/widgets/shell/window_actions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
-
-import 'window_actions.dart';
 
 /// Min / maximize / close — mirrors Tauri [WindowTitleBarControls].
 class WindowTitleBarControls extends StatefulWidget {

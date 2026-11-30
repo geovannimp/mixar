@@ -296,7 +296,7 @@ Future<ProviderContainer> _pumpLane(
       child: MaterialApp(
         theme: materialUiThemeFromMixar(theme),
         builder: mixarMaterialAppBuilder(theme),
-        home: Scaffold(
+        home: const Scaffold(
           body: SizedBox(
             width: _viewportWidth,
             height: _viewportHeight,
@@ -1907,18 +1907,13 @@ void main() {
   });
 
   testWidgets('a decreasing rate retimes a pending correction', (tester) async {
-    final container = await _pumpLane(
-      tester,
-      playing: true,
-      playbackRatio: 1.0,
-      strip: _strip,
-    );
+    final container = await _pumpLane(tester, playing: true, strip: _strip);
     final visibleMs = _zoomIn(container);
     await tester.pump();
     final display = await _startClock(
       tester,
       container,
-      speed: 1.0,
+      speed: 1,
       visibleMs: visibleMs,
     );
 
@@ -1943,12 +1938,7 @@ void main() {
 
   testWidgets('a stopped lane detaches from the shared clock', (tester) async {
     final baseline = waveformFrameClock.attachedCount;
-    final container = await _pumpLane(
-      tester,
-      playing: true,
-      playbackRatio: 1.0,
-      strip: _strip,
-    );
+    final container = await _pumpLane(tester, playing: true, strip: _strip);
     await tester.pump(const Duration(milliseconds: 16));
     expect(
       waveformFrameClock.attachedCount,
@@ -1987,18 +1977,18 @@ void main() {
     final container = await _pumpTwoLanes(tester, ratios: ratios);
     await tester.pump();
 
-    _applyPosition(container, 10000, deck: 0);
+    _applyPosition(container, 10000);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
 
     // Stop deck 0 and let the rebuild settle, so its state says "not playing".
-    _applyDeckUpdate(container, deck: 0, playing: false);
+    _applyDeckUpdate(container, playing: false);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     // The playing flag flips first; the position event arrives before any
     // rebuild can update the lane's own playing state.
-    _applyDeckUpdate(container, deck: 0, playing: true);
-    _applyPosition(container, 9920, deck: 0);
+    _applyDeckUpdate(container, playing: true);
+    _applyPosition(container, 9920);
     // Playing again legitimately moves the strip forward; a correction
     // scheduled against the frozen anchor would move it backwards instead.
     await _expectForwardMotion(tester, frames: 20);
