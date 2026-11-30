@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,38 +64,67 @@ void main() {
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(capture),
       );
+      // toImage defaults to a 1:1 capture regardless of device pixel ratio.
       final image = await boundary.toImage();
       try {
-        final pixels = (await image.toByteData())!;
+        final pixels = (await image.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
+        ))!;
         Color colorAt(int x, int y) {
-          final rgba = pixels.getUint32(4 * (y * image.width + x));
-          return Color(((rgba & 0xff) << 24) | (rgba >> 8));
+          final offset = 4 * (y * image.width + x);
+          return Color.fromARGB(
+            pixels.getUint8(offset + 3),
+            pixels.getUint8(offset),
+            pixels.getUint8(offset + 1),
+            pixels.getUint8(offset + 2),
+          );
         }
 
+        // Allow two byte values of difference for renderer rounding.
+        Matcher matchesPixel(Color color) =>
+            isSameColorAs(color, threshold: 2 / 255);
+
+        const verticalPadding = 8;
+        const topSampleY = verticalPadding + 1;
         expect(image.width, side);
+        expect(image.height, side + 2 * verticalPadding);
         final centerX = image.width ~/ 2;
         final centerY = image.height ~/ 2;
+        final rimSampleX = (side * 0.05).round();
         expect(
-          colorAt((side * 0.05).round(), centerY),
-          turns == trackTurns ? accent : MixarZinc.s700,
+          colorAt(rimSampleX, centerY),
+          matchesPixel(turns == trackTurns ? accent : MixarZinc.s700),
           reason: 'visible rim',
         );
         for (final x in [1, side - 2]) {
-          for (final y in [9, image.height - 10]) {
+          for (final y in [topSampleY, image.height - 1 - topSampleY]) {
             expect(colorAt(x, y).a, 0, reason: 'transparent corner');
           }
         }
-        final quarterSide = (side * 0.25).round();
-        expect(colorAt(centerX, centerY + quarterSide), theme.colors.card);
+        final faceSampleOffset = (side * 0.25).round();
+        expect(
+          colorAt(centerX, centerY + faceSampleOffset),
+          matchesPixel(theme.colors.card),
+        );
         if (turns > 0) {
-          final diagonal = (side * 0.32).round();
-          expect(colorAt(centerX + diagonal, centerY - diagonal), accent);
+          final elapsedSampleOffset = (side * 0.32).round();
+          expect(
+            colorAt(
+              centerX + elapsedSampleOffset,
+              centerY - elapsedSampleOffset,
+            ),
+            matchesPixel(accent),
+          );
           // A whole revolution leaves the needle at 12 o’clock.
           expect(
-            colorAt(centerX, centerY - quarterSide),
-            theme.colors.foreground,
+            colorAt(centerX, centerY - faceSampleOffset),
+            matchesPixel(theme.colors.foreground),
           );
-          expect(colorAt(centerX, 9), accent, reason: 'touch bezel');
+          expect(
+            colorAt(centerX, topSampleY),
+            matchesPixel(accent),
+            reason: 'touch bezel',
+          );
         }
       } finally {
         image.dispose();

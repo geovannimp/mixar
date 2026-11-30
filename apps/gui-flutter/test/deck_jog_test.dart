@@ -31,10 +31,10 @@ Widget _platterFace({
   bool enabled = true,
   bool jogTouching = false,
   int positionMs = 0,
+  double side = 200,
 }) {
-  return SizedBox(
-    width: 200,
-    height: 200,
+  return SizedBox.square(
+    dimension: side,
     child: JogPlatter(
       accent: DeckAccent.a,
       playing: false,
@@ -70,17 +70,18 @@ void main() {
     );
   }
 
-  testWidgets('compact jog platter paints without magnifying local space', (
-    tester,
-  ) async {
-    await pumpPlatter(tester, positionMs: 0);
-    final paint = find.descendant(
-      of: find.byType(JogPlatter),
-      matching: find.byType(CustomPaint),
-    );
-    final radius = tester.getSize(paint).shortestSide / 2 - 1.5;
-    expect(paint, paints..circle(radius: radius));
-  });
+  for (final (side, localRadius) in [(200.0, 90.5), (400.0, 100.0)]) {
+    testWidgets('jog platter at $side px paints at local radius $localRadius', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(_platterFace(side: side)));
+      final paint = find.descendant(
+        of: find.byType(JogPlatter),
+        matching: find.byType(CustomPaint),
+      );
+      expect(paint, paints..circle(radius: localRadius));
+    });
+  }
 
   testWidgets('JogPlatter follows playhead on vinyl timebase while touching', (
     tester,
