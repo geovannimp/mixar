@@ -28,6 +28,7 @@ const _track = LibraryTrackSummary(
   key: 'Am',
   isrc: 'USRC1',
   rating: 4,
+  energy: 7,
   year: 1999,
   trackNumber: 3,
   discNumber: 1,
@@ -100,6 +101,8 @@ void main() {
 
   testWidgets('drawer prefills and saves every editable field', (tester) async {
     final fake = await pumpDrawer(tester);
+    expect(find.text('Energy · 7/10'), findsOneWidget);
+    expect(fieldFor('Energy'), findsNothing);
 
     for (final label in [
       'Title',

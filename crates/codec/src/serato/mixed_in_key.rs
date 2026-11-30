@@ -11,6 +11,7 @@
 //! `source`, `algorithm` and anything else stay in the raw frame payload and are
 //! never synthesized here.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use base64::alphabet;
@@ -205,21 +206,31 @@ pub(crate) fn parse_key(data: &[u8]) -> Result<String, ()> {
 }
 
 fn decode_object(data: &[u8]) -> Result<MikObject, ()> {
-    let trimmed = trim_outer(data);
-    if trimmed.is_empty() {
-        return Err(());
-    }
-    let json = if trimmed[0] == b'{' {
-        String::from_utf8(trimmed.to_vec()).map_err(|_| ())?
-    } else {
-        let decoded = BASE64.decode(trimmed).map_err(|_| ())?;
-        String::from_utf8(decoded).map_err(|_| ())?
-    };
-    let object: MikObject = serde_json::from_str(&json).map_err(|_| ())?;
+    let json = decode_json_object(data)?;
+    let json_text = std::str::from_utf8(&json).map_err(|_| ())?;
+    let object: MikObject = serde_json::from_str(json_text).map_err(|_| ())?;
     if object.source.as_deref() != Some(SOURCE) {
         return Err(());
     }
     Ok(object)
+}
+
+/// Unwrap a GEOB JSON object carried as plain text or Base64.
+pub(crate) fn decode_json_object(data: &[u8]) -> Result<Cow<'_, [u8]>, ()> {
+    let trimmed = trim_outer(data);
+    if trimmed.starts_with(b"{") {
+        return Ok(Cow::Borrowed(trimmed));
+    }
+    let decoded = BASE64.decode(trimmed).map_err(|_| ())?;
+    let json = trim_outer(&decoded);
+    if !json.starts_with(b"{") {
+        return Err(());
+    }
+    if json.len() == decoded.len() {
+        Ok(Cow::Owned(decoded))
+    } else {
+        Ok(Cow::Owned(json.to_vec()))
+    }
 }
 
 /// Trim trailing NUL padding and surrounding ASCII whitespace.

@@ -769,6 +769,7 @@ fn track_summary(source: &AudioSource) -> Option<TrackSummary> {
         path: file.path().to_string_lossy().into_owned(),
         isrc: metadata.isrc.clone(),
         rating: metadata.rating,
+        energy: metadata.energy,
         comment: metadata.comment.clone(),
         year: metadata.year,
         track_number: metadata.track_number,
@@ -853,6 +854,7 @@ mod tests {
         let metadata = library_core::TrackMetadata {
             title: Some("Track".into()),
             rating: Some(4),
+            energy: Some(7),
             comment: Some("Peak time".into()),
             year: Some(2024),
             track_number: Some(3),
@@ -868,6 +870,7 @@ mod tests {
 
         let summary = track_summary(&source).expect("file track");
         assert_eq!(summary.rating, Some(4));
+        assert_eq!(summary.energy, Some(7));
         assert_eq!(summary.comment.as_deref(), Some("Peak time"));
         assert_eq!(summary.year, Some(2024));
         assert_eq!(summary.track_number, Some(3));

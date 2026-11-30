@@ -6,6 +6,7 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/library/meta_pill.dart';
 import 'package:gui_flutter/widgets/library/track_artwork_thumb.dart';
+import 'package:gui_flutter/widgets/library/track_energy_cell.dart';
 import 'package:gui_flutter/widgets/library/track_status_pills.dart';
 import 'package:gui_flutter/widgets/library/track_title_line.dart';
 import 'package:gui_flutter/widgets/library/trailing_meta.dart';
@@ -37,6 +38,7 @@ class TrackListComfortableRow extends StatelessWidget {
     required this.artSize,
     required this.actionsSlot,
     required this.fields,
+    required this.showEnergy,
     super.key,
   });
 
@@ -49,6 +51,7 @@ class TrackListComfortableRow extends StatelessWidget {
 
   /// Visible metadata fields in saved order (Settings → UI → Library list).
   final List<LibraryRowFieldSetting> fields;
+  final bool showEnergy;
 
   /// The chip [field] paints, or null when the track has no value for it
   /// (unknown album, no length, …) or when the field lives in the trailing
@@ -123,6 +126,7 @@ class TrackListComfortableRow extends StatelessWidget {
         ? track.colorLabel
         : null;
 
+    final energyWidth = showEnergy ? kTrackEnergyColumnWidth : 0.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         // The pill group is one run (the packer in the details column), so the
@@ -133,7 +137,7 @@ class TrackListComfortableRow extends StatelessWidget {
         // only when this track has a value for them, so hiding one gives its
         // width back to the title instead of leaving a gap before the actions.
         final metaWidth = trailingMetaWidth(
-          constraints.maxWidth,
+          constraints.maxWidth - energyWidth,
           artSize + kArtworkGap,
           minDetails: kMinComfortableDetailsWidth,
           natural: trailingMetaNaturalWidth(
@@ -151,6 +155,7 @@ class TrackListComfortableRow extends StatelessWidget {
             kArtworkGap -
             metaWidth -
             kRowGutter -
+            energyWidth -
             kActionsColumnWidth;
         // Status pills are transient progress labels, so they keep priority
         // over the metadata run: capping them at the 200px fields floor would
@@ -313,6 +318,7 @@ class TrackListComfortableRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: kRowGutter),
+            if (showEnergy) TrackEnergyCell(energy: track.energy),
             actionsSlot,
           ],
         );

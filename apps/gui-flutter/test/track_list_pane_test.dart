@@ -51,6 +51,7 @@ LibraryTrackSummary demoTrack({
   double? bpm,
   String? key,
   int? rating,
+  int? energy,
   LibraryColorLabel? colorLabel,
   int? durationMs,
 }) {
@@ -62,6 +63,7 @@ LibraryTrackSummary demoTrack({
     bpm: bpm,
     key: key,
     rating: rating,
+    energy: energy,
     colorLabel: colorLabel,
     durationMs: durationMs,
     path: '/tmp/samples/demo.wav',
@@ -346,6 +348,55 @@ void main() {
       container.read(focusedTrackPayloadProvider).payload,
       payloadFromListTrack(trackB, inLibrary: true),
     );
+  });
+
+  testWidgets('energy is aligned in both library row densities', (
+    tester,
+  ) async {
+    final container = await pumpList(
+      tester,
+      tracks: [demoTrack(energy: 7), trackB],
+    );
+    for (final density in LibraryRowDensity.values) {
+      container.read(libraryRowDensityOverrideProvider.notifier).set(density);
+      await tester.pumpAndSettle();
+      final heading = find.text('Energy');
+      final level = find.descendant(
+        of: rowByText('Demo Track'),
+        matching: find.text('7'),
+      );
+      final missing = find.descendant(
+        of: rowByText('Other Track'),
+        matching: find.text('—'),
+      );
+      final headingCenter = tester.getCenter(heading).dx;
+      for (final cell in [level, missing]) {
+        expect(cell, findsOneWidget);
+        expect(tester.getCenter(cell).dx, closeTo(headingCenter, 0.1));
+      }
+    }
+  });
+
+  testWidgets('manual order hides an empty Energy column', (tester) async {
+    final container = await pumpList(
+      tester,
+      activeCollection: sortablePlaylist,
+    );
+    final emptyCell = find.descendant(
+      of: rowByText('Demo Track'),
+      matching: find.text('—'),
+    );
+    container
+        .read(librarySortProvider.notifier)
+        .select(LibrarySortField.energy);
+    await tester.pumpAndSettle();
+    expect(emptyCell, findsOneWidget);
+
+    container
+        .read(playlistManualOrderProvider.notifier)
+        .setManual(manual: true);
+    await tester.pumpAndSettle();
+    expect(emptyCell, findsNothing);
   });
 
   testWidgets('right-click on a track row opens the actions menu', (

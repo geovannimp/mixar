@@ -9203,6 +9203,7 @@ const _: fn() = || {
         let _: String = TrackSummary.path;
         let _: Option<String> = TrackSummary.isrc;
         let _: Option<u8> = TrackSummary.rating;
+        let _: Option<u8> = TrackSummary.energy;
         let _: Option<String> = TrackSummary.comment;
         let _: Option<u16> = TrackSummary.year;
         let _: Option<u16> = TrackSummary.track_number;
@@ -10967,6 +10968,7 @@ impl SseDecode for crate::api::library::LibraryTrackSummary {
         let mut var_path = <String>::sse_decode(deserializer);
         let mut var_isrc = <Option<String>>::sse_decode(deserializer);
         let mut var_rating = <Option<u8>>::sse_decode(deserializer);
+        let mut var_energy = <Option<u8>>::sse_decode(deserializer);
         let mut var_comment = <Option<String>>::sse_decode(deserializer);
         let mut var_year = <Option<u16>>::sse_decode(deserializer);
         let mut var_trackNumber = <Option<u16>>::sse_decode(deserializer);
@@ -10988,6 +10990,7 @@ impl SseDecode for crate::api::library::LibraryTrackSummary {
             path: var_path,
             isrc: var_isrc,
             rating: var_rating,
+            energy: var_energy,
             comment: var_comment,
             year: var_year,
             track_number: var_trackNumber,
@@ -12227,6 +12230,7 @@ impl SseDecode for crate::api::event_mirrors::TrackSummary {
         let mut var_path = <String>::sse_decode(deserializer);
         let mut var_isrc = <Option<String>>::sse_decode(deserializer);
         let mut var_rating = <Option<u8>>::sse_decode(deserializer);
+        let mut var_energy = <Option<u8>>::sse_decode(deserializer);
         let mut var_comment = <Option<String>>::sse_decode(deserializer);
         let mut var_year = <Option<u16>>::sse_decode(deserializer);
         let mut var_trackNumber = <Option<u16>>::sse_decode(deserializer);
@@ -12245,6 +12249,7 @@ impl SseDecode for crate::api::event_mirrors::TrackSummary {
             path: var_path,
             isrc: var_isrc,
             rating: var_rating,
+            energy: var_energy,
             comment: var_comment,
             year: var_year,
             track_number: var_trackNumber,
@@ -15310,6 +15315,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::LibraryTrackSummary 
             self.path.into_into_dart().into_dart(),
             self.isrc.into_into_dart().into_dart(),
             self.rating.into_into_dart().into_dart(),
+            self.energy.into_into_dart().into_dart(),
             self.comment.into_into_dart().into_dart(),
             self.year.into_into_dart().into_dart(),
             self.track_number.into_into_dart().into_dart(),
@@ -16038,6 +16044,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::event_mirrors::Tra
             self.0.path.into_into_dart().into_dart(),
             self.0.isrc.into_into_dart().into_dart(),
             self.0.rating.into_into_dart().into_dart(),
+            self.0.energy.into_into_dart().into_dart(),
             self.0.comment.into_into_dart().into_dart(),
             self.0.year.into_into_dart().into_dart(),
             self.0.track_number.into_into_dart().into_dart(),
@@ -17549,6 +17556,7 @@ impl SseEncode for crate::api::library::LibraryTrackSummary {
         <String>::sse_encode(self.path, serializer);
         <Option<String>>::sse_encode(self.isrc, serializer);
         <Option<u8>>::sse_encode(self.rating, serializer);
+        <Option<u8>>::sse_encode(self.energy, serializer);
         <Option<String>>::sse_encode(self.comment, serializer);
         <Option<u16>>::sse_encode(self.year, serializer);
         <Option<u16>>::sse_encode(self.track_number, serializer);
@@ -18517,6 +18525,7 @@ impl SseEncode for crate::api::event_mirrors::TrackSummary {
         <String>::sse_encode(self.path, serializer);
         <Option<String>>::sse_encode(self.isrc, serializer);
         <Option<u8>>::sse_encode(self.rating, serializer);
+        <Option<u8>>::sse_encode(self.energy, serializer);
         <Option<String>>::sse_encode(self.comment, serializer);
         <Option<u16>>::sse_encode(self.year, serializer);
         <Option<u16>>::sse_encode(self.track_number, serializer);

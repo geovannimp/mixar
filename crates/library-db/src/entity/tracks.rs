@@ -33,6 +33,8 @@ pub struct Model {
     pub isrc: Option<String>,
     /// Star rating 1–5; `NULL` means unrated.
     pub rating: Option<i32>,
+    /// Track energy level, 1–10; `NULL` means unknown.
+    pub energy: Option<i32>,
     pub comment: Option<String>,
     pub year: Option<i32>,
     pub track_number: Option<i32>,

@@ -16,8 +16,9 @@ use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Limits, Rgb, RgbImage};
 use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
+use lofty::id3::v2::{Frame, GeneralEncapsulatedObject, Id3v2Tag};
 use lofty::probe::Probe;
-use lofty::tag::{Accessor, ItemKey, Tag};
+use lofty::tag::{Accessor, ItemKey, Tag, TagType};
 
 use crate::paths::is_stem_path;
 use crate::stem_mp4::stem_container_info;
@@ -45,6 +46,8 @@ pub struct FileTags {
     pub isrc: Option<String>,
     /// Star rating 1–5, from `POPM` (ID3) or `RATING`/`rate` (text tags).
     pub rating: Option<u8>,
+    /// Track energy level from file tags, 1–10.
+    pub energy: Option<u8>,
     pub comment: Option<String>,
     /// Release year, from `YEAR` or the leading four digits of a date field.
     pub year: Option<u16>,
@@ -72,7 +75,7 @@ pub fn read_file_tags(path: &Path) -> anyhow::Result<FileTags> {
         .read()
         .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
 
-    Ok(file_tags_from_tagged(&tagged))
+    Ok(file_tags_from_tagged(tagged))
 }
 
 /// Read tags from an already-open handle.
@@ -96,7 +99,7 @@ pub(crate) fn read_tags_from_file(
         .read()
         .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
 
-    Ok(file_tags_from_tagged(&tagged))
+    Ok(file_tags_from_tagged(tagged))
 }
 
 /// Read ReplayGain track gain (dB) when present. Always `None` for `.stem.mp4`.
@@ -285,7 +288,7 @@ fn flatten_onto_white(image: &DynamicImage) -> RgbImage {
 fn read_stem_file_tags(path: &Path) -> anyhow::Result<FileTags> {
     let mut tags = match Probe::open(path).and_then(|probe| probe.read()) {
         Ok(tagged) => {
-            let mut tags = file_tags_from_tagged(&tagged);
+            let mut tags = file_tags_from_tagged(tagged);
             if tags.channels.is_none() {
                 tags.channels = Some(2);
             }
@@ -314,7 +317,7 @@ fn read_stem_file_tags(path: &Path) -> anyhow::Result<FileTags> {
     Ok(tags)
 }
 
-fn file_tags_from_tagged(tagged: &TaggedFile) -> FileTags {
+fn file_tags_from_tagged(mut tagged: TaggedFile) -> FileTags {
     let properties = tagged.properties();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
 
@@ -352,8 +355,67 @@ fn file_tags_from_tagged(tagged: &TaggedFile) -> FileTags {
         tags.color = tag.get_string(ItemKey::Color).map(|s| s.to_string());
     }
 
-    tags.replaygain_track_gain_db = replaygain_track_gain_db(tagged);
+    let comment_energy = tagged.tags().iter().find_map(|candidate_tag| {
+        candidate_tag
+            .get_strings(ItemKey::Comment)
+            .find_map(|comment| {
+                let words = comment.split_whitespace();
+                words
+                    .clone()
+                    .zip(words.skip(1))
+                    .filter(|(word, _)| word.eq_ignore_ascii_case("energy"))
+                    .find_map(|(_, level)| parse_energy_level(level))
+            })
+    });
+    tags.replaygain_track_gain_db = replaygain_track_gain_db(&tagged);
+    tags.energy = tagged
+        .remove(TagType::Id3v2)
+        .and_then(energy_from_id3)
+        .or(comment_energy);
     tags
+}
+
+fn energy_from_id3(tag: Tag) -> Option<u8> {
+    // Lofty's generic tag keeps unsupported GEOB and TXXX frames in its
+    // companion tag. Recover them without another probe or a clone of the artwork.
+    if !tag.has_format_specific_items() {
+        return None;
+    }
+    let id3 = Id3v2Tag::from(tag);
+    (&id3)
+        .into_iter()
+        .find_map(|frame| {
+            let Frame::Binary(binary) = frame else {
+                return None;
+            };
+            if binary.id().as_str() != "GEOB" {
+                return None;
+            }
+            let object = GeneralEncapsulatedObject::parse(&binary.data, binary.flags()).ok()?;
+            if object.descriptor.as_deref() != Some("Energy") {
+                return None;
+            }
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Energy {
+                energy_level: u8,
+            }
+            let json = crate::serato::decode_json_object(&object.data).ok()?;
+            let level = serde_json::from_slice::<Energy>(&json).ok()?.energy_level;
+            valid_energy_level(level)
+        })
+        .or_else(|| {
+            id3.get_user_text("EnergyLevel")
+                .and_then(parse_energy_level)
+        })
+}
+
+fn parse_energy_level(text: &str) -> Option<u8> {
+    text.trim().parse().ok().and_then(valid_energy_level)
+}
+
+fn valid_energy_level(level: u8) -> Option<u8> {
+    (1..=10).contains(&level).then_some(level)
 }
 
 /// Star rating from the format's rating field.

@@ -100,7 +100,9 @@ class TrackListRow extends ConsumerWidget {
             : libraryListCursorRowColor(theme),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(
+          horizontal: kTrackRowHorizontalPadding,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

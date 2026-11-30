@@ -228,6 +228,23 @@ Future<void> showTrackEditDrawer(
   }
 }
 
+class _MutedLabel extends StatelessWidget {
+  const new(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return Text(
+      text,
+      style: theme.typography.body.sm.copyWith(
+        color: theme.colors.mutedForeground,
+      ),
+    );
+  }
+}
+
 /// Five-star rating input.
 ///
 /// Clicking a star sets that many stars; clicking the active star again clears
@@ -249,12 +266,7 @@ class _StarRating extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
-              'Rating',
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
-              ),
-            ),
+            const _MutedLabel('Rating'),
             if (current > 0) ...[
               const SizedBox(width: 8),
               GestureDetector(
@@ -318,16 +330,10 @@ class _ColorLabelPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Colour label',
-          style: theme.typography.body.sm.copyWith(
-            color: theme.colors.mutedForeground,
-          ),
-        ),
+        const _MutedLabel('Colour label'),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -661,6 +667,10 @@ class _TrackEditPanel extends HookConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (track.energy case final energy?) ...[
+                        _MutedLabel('Energy · $energy/10'),
+                        const SizedBox(height: 12),
+                      ],
                       _buildField('Title', TrackFormField.title),
                       const SizedBox(height: 12),
                       _buildField('Artist', TrackFormField.artist),

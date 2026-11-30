@@ -714,6 +714,9 @@ class LibraryTrackSummary {
 
   /// Star rating 1–5; `None` means unrated.
   final int? rating;
+
+  /// Track energy level, 1–10, as stored in the library.
+  final int? energy;
   final String? comment;
   final int? year;
   final int? trackNumber;
@@ -741,6 +744,7 @@ class LibraryTrackSummary {
     required this.path,
     this.isrc,
     this.rating,
+    this.energy,
     this.comment,
     this.year,
     this.trackNumber,
@@ -767,6 +771,7 @@ class LibraryTrackSummary {
       path.hashCode ^
       isrc.hashCode ^
       rating.hashCode ^
+      energy.hashCode ^
       comment.hashCode ^
       year.hashCode ^
       trackNumber.hashCode ^
@@ -792,6 +797,7 @@ class LibraryTrackSummary {
           path == other.path &&
           isrc == other.isrc &&
           rating == other.rating &&
+          energy == other.energy &&
           comment == other.comment &&
           year == other.year &&
           trackNumber == other.trackNumber &&

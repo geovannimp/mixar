@@ -415,6 +415,7 @@ mod tests {
         let columns = track_columns(&db);
         for column in [
             "rating",
+            "energy",
             "comment",
             "year",
             "track_number",

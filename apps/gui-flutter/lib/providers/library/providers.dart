@@ -810,6 +810,7 @@ LibraryTrackSummary libraryTrackSummary(TrackSummary track) =>
       path: track.path,
       isrc: track.isrc,
       rating: track.rating,
+      energy: track.energy,
       comment: track.comment,
       year: track.year,
       trackNumber: track.trackNumber,
@@ -1355,6 +1356,7 @@ enum LibrarySortField {
   key('Key'),
   length('Length'),
   rating('Rating'),
+  energy('Energy'),
   year('Year'),
   trackNumber('Track #'),
   discNumber('Disc #'),
@@ -1439,6 +1441,7 @@ const _kSortMissingValue = 1;
   LibrarySortField.bpm => _numericSortKey(track.bpm),
   LibrarySortField.length => _numericSortKey(track.durationMs?.toDouble()),
   LibrarySortField.rating => _numericSortKey(track.rating?.toDouble()),
+  LibrarySortField.energy => _numericSortKey(track.energy?.toDouble()),
   LibrarySortField.year => _numericSortKey(track.year?.toDouble()),
   LibrarySortField.trackNumber => _numericSortKey(
     track.trackNumber?.toDouble(),

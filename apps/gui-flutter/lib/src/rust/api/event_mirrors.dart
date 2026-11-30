@@ -1423,6 +1423,7 @@ class TrackSummary {
   final String path;
   final String? isrc;
   final int? rating;
+  final int? energy;
   final String? comment;
   final int? year;
   final int? trackNumber;
@@ -1442,6 +1443,7 @@ class TrackSummary {
     required this.path,
     this.isrc,
     this.rating,
+    this.energy,
     this.comment,
     this.year,
     this.trackNumber,
@@ -1463,6 +1465,7 @@ class TrackSummary {
       path.hashCode ^
       isrc.hashCode ^
       rating.hashCode ^
+      energy.hashCode ^
       comment.hashCode ^
       year.hashCode ^
       trackNumber.hashCode ^
@@ -1486,6 +1489,7 @@ class TrackSummary {
           path == other.path &&
           isrc == other.isrc &&
           rating == other.rating &&
+          energy == other.energy &&
           comment == other.comment &&
           year == other.year &&
           trackNumber == other.trackNumber &&

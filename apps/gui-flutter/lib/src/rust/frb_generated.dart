@@ -9264,8 +9264,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LibraryTrackSummary dco_decode_library_track_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return LibraryTrackSummary(
       entryId: dco_decode_opt_String(arr[0]),
       id: dco_decode_String(arr[1]),
@@ -9280,12 +9280,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       path: dco_decode_String(arr[10]),
       isrc: dco_decode_opt_String(arr[11]),
       rating: dco_decode_opt_box_autoadd_u_8(arr[12]),
-      comment: dco_decode_opt_String(arr[13]),
-      year: dco_decode_opt_box_autoadd_u_16(arr[14]),
-      trackNumber: dco_decode_opt_box_autoadd_u_16(arr[15]),
-      discNumber: dco_decode_opt_box_autoadd_u_16(arr[16]),
-      colorLabel: dco_decode_opt_box_autoadd_library_color_label(arr[17]),
-      artwork: dco_decode_opt_list_prim_u_8_strict(arr[18]),
+      energy: dco_decode_opt_box_autoadd_u_8(arr[13]),
+      comment: dco_decode_opt_String(arr[14]),
+      year: dco_decode_opt_box_autoadd_u_16(arr[15]),
+      trackNumber: dco_decode_opt_box_autoadd_u_16(arr[16]),
+      discNumber: dco_decode_opt_box_autoadd_u_16(arr[17]),
+      colorLabel: dco_decode_opt_box_autoadd_library_color_label(arr[18]),
+      artwork: dco_decode_opt_list_prim_u_8_strict(arr[19]),
     );
   }
 
@@ -10061,8 +10062,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TrackSummary dco_decode_track_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return TrackSummary(
       id: dco_decode_String(arr[0]),
       displayName: dco_decode_String(arr[1]),
@@ -10076,11 +10077,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       path: dco_decode_String(arr[9]),
       isrc: dco_decode_opt_String(arr[10]),
       rating: dco_decode_opt_box_autoadd_u_8(arr[11]),
-      comment: dco_decode_opt_String(arr[12]),
-      year: dco_decode_opt_box_autoadd_u_16(arr[13]),
-      trackNumber: dco_decode_opt_box_autoadd_u_16(arr[14]),
-      discNumber: dco_decode_opt_box_autoadd_u_16(arr[15]),
-      colorLabel: dco_decode_opt_String(arr[16]),
+      energy: dco_decode_opt_box_autoadd_u_8(arr[12]),
+      comment: dco_decode_opt_String(arr[13]),
+      year: dco_decode_opt_box_autoadd_u_16(arr[14]),
+      trackNumber: dco_decode_opt_box_autoadd_u_16(arr[15]),
+      discNumber: dco_decode_opt_box_autoadd_u_16(arr[16]),
+      colorLabel: dco_decode_opt_String(arr[17]),
     );
   }
 
@@ -12109,6 +12111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_path = sse_decode_String(deserializer);
     var var_isrc = sse_decode_opt_String(deserializer);
     var var_rating = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_energy = sse_decode_opt_box_autoadd_u_8(deserializer);
     var var_comment = sse_decode_opt_String(deserializer);
     var var_year = sse_decode_opt_box_autoadd_u_16(deserializer);
     var var_trackNumber = sse_decode_opt_box_autoadd_u_16(deserializer);
@@ -12131,6 +12134,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       path: var_path,
       isrc: var_isrc,
       rating: var_rating,
+      energy: var_energy,
       comment: var_comment,
       year: var_year,
       trackNumber: var_trackNumber,
@@ -13276,6 +13280,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_path = sse_decode_String(deserializer);
     var var_isrc = sse_decode_opt_String(deserializer);
     var var_rating = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_energy = sse_decode_opt_box_autoadd_u_8(deserializer);
     var var_comment = sse_decode_opt_String(deserializer);
     var var_year = sse_decode_opt_box_autoadd_u_16(deserializer);
     var var_trackNumber = sse_decode_opt_box_autoadd_u_16(deserializer);
@@ -13294,6 +13299,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       path: var_path,
       isrc: var_isrc,
       rating: var_rating,
+      energy: var_energy,
       comment: var_comment,
       year: var_year,
       trackNumber: var_trackNumber,
@@ -15034,6 +15040,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.path, serializer);
     sse_encode_opt_String(self.isrc, serializer);
     sse_encode_opt_box_autoadd_u_8(self.rating, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.energy, serializer);
     sse_encode_opt_String(self.comment, serializer);
     sse_encode_opt_box_autoadd_u_16(self.year, serializer);
     sse_encode_opt_box_autoadd_u_16(self.trackNumber, serializer);
@@ -16030,6 +16037,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.path, serializer);
     sse_encode_opt_String(self.isrc, serializer);
     sse_encode_opt_box_autoadd_u_8(self.rating, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.energy, serializer);
     sse_encode_opt_String(self.comment, serializer);
     sse_encode_opt_box_autoadd_u_16(self.year, serializer);
     sse_encode_opt_box_autoadd_u_16(self.trackNumber, serializer);

@@ -3314,6 +3314,97 @@ fn standard_key_beats_the_mixed_in_key_fallback() {
 }
 
 #[test]
+fn mixed_in_key_energy_import_uses_the_first_valid_carrier() {
+    use base64::Engine as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let lib = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();
+    let comment = id3_frame(b"COMM", b"\0eng\x005A - Energy 7");
+    let text = id3_frame(b"TXXX", b"\0EnergyLevel\x0010");
+    let geob = |json: &[u8]| {
+        geob_frame(
+            "Energy",
+            base64::engine::general_purpose::STANDARD
+                .encode(json)
+                .as_bytes(),
+        )
+    };
+    let valid_geob = geob(br#"{"energyLevel":7}"#);
+    let full_geob = geob(br#"{"energyLevel":6,"source":"mixedinkey","algorithm":13}"#);
+    let invalid_geob = geob(br#"{"energyLevel":11}"#);
+    let plain_geob = geob_frame("Energy", b" \t{\"energyLevel\":8}\0\0");
+    let array_geob = geob(b"[9]");
+    let later_marker = id3_frame(b"COMM", b"\0eng\0High energy mix - Energy 7");
+    let invalid_text = id3_frame(b"TXXX", b"\0EnergyLevel\x000");
+    let invalid_comment = id3_frame(b"COMM", b"\0eng\x005A - Energy 7.5");
+    let cases = [
+        (vec![valid_geob], Some(7)),
+        (vec![comment.clone()], Some(7)),
+        (vec![full_geob, text.clone(), comment.clone()], Some(6)),
+        (vec![plain_geob, text.clone(), comment.clone()], Some(8)),
+        (vec![array_geob, text.clone()], Some(10)),
+        (vec![later_marker], Some(7)),
+        (vec![invalid_geob, text, comment.clone()], Some(10)),
+        (vec![invalid_text, comment], Some(7)),
+        (vec![invalid_comment], None),
+        (vec![], None),
+    ];
+    let ordinary_patch = codec::TrackTags {
+        title: Some("Edited title".into()),
+        ..Default::default()
+    };
+    for (index, (frames, expected)) in cases.into_iter().enumerate() {
+        let path = dir.path().join(format!("energy-{index}.wav"));
+        write_tagged_wav(&path, &id3_tag(&frames));
+        let imported = lib.import_file_path(&path).unwrap();
+        let stored = lib.get_track(imported.id()).unwrap().unwrap();
+        assert_eq!(stored.metadata().energy, expected, "case {index}");
+        assert!(codec::write_track_tags(&path, &ordinary_patch)
+            .unwrap()
+            .wrote());
+        assert_eq!(
+            codec::read_file_tags(&path).unwrap().energy,
+            expected,
+            "write-back changed the carrier in case {index}"
+        );
+    }
+}
+
+#[test]
+fn imported_mixed_in_key_energy_survives_comment_write_back_and_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("energy.wav");
+    write_tagged_wav(
+        &path,
+        &id3_tag(&[id3_frame(b"COMM", b"\0eng\x005A - Energy 7")]),
+    );
+    let lib = LibraryManager::open_in_memory(LibraryConfig {
+        tag_write_back: TagWriteBack::On,
+    })
+    .unwrap();
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    lib.update_track_metadata(
+        &id,
+        TrackMetadataEdit {
+            comment: Some("Peak time".into()),
+            ..TrackMetadataEdit::default()
+        },
+    )
+    .unwrap();
+    let edited = lib.get_track(&id).unwrap().unwrap();
+    let patch = crate::tags::app_managed_tags(edited.metadata());
+    assert!(crate::tags::write_back_track_tags(&path, &patch).is_some());
+    let tags = codec::read_file_tags(&path).unwrap();
+    assert_eq!(tags.comment.as_deref(), Some("Peak time"));
+    assert_eq!(tags.energy, None, "write-back must not add an energy tag");
+
+    lib.refresh_file_source(&path).unwrap();
+    let stored = lib.get_track(&id).unwrap().unwrap();
+    assert_eq!(stored.metadata().energy, Some(7));
+    assert_eq!(stored.metadata().comment.as_deref(), Some("Peak time"));
+}
+
+#[test]
 fn imported_mik_key_survives_a_rescan() {
     let dir = tempfile::tempdir().unwrap();
     let wav = dir.path().join("mik-rescan.wav");

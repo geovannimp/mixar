@@ -824,6 +824,7 @@ mod tests {
                 beat_grid_backfill::VERSION,
                 track_analysis_append_only::VERSION,
                 VERSION,
+                crate::migrations::TRACK_ENERGY_VERSION,
             ],
         );
         if first_backfill_applied {

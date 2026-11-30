@@ -398,6 +398,7 @@ fn track_metadata_from_file_tags(path: &Path, tags: FileTags) -> TrackMetadata {
         replaygain_track_gain_db: tags.replaygain_track_gain_db,
         isrc: tags.isrc,
         rating: tags.rating,
+        energy: tags.energy,
         comment: tags.comment,
         year: tags.year,
         track_number: tags.track_number,
