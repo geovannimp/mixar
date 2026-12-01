@@ -2016,7 +2016,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLibraryTagWriteBackDescription.
   ///
   /// In en, this message translates to:
-  /// **'Mixar keeps BPM, key, cues, loops and beat grids in its own database. When enabled, it also writes them into each file — BPM and key as text tags, and cues, loops, beat grid and track colour as Serato tags, so Serato, Mixxx and other DJ software see the same values. Serato tags are updated only for data Mixar adopted from compatible frames already in the file. Mixed In Key GEOB tags are never written. Off by default.'**
+  /// **'When enabled, analysis and beat-grid saves can write ordinary tags such as BPM and key. On MP3, WAV, and AIFF/AIFC, those actions and edits to hot cues, saved loops, or track color can also update existing Serato tags for data imported from the file. Writing a comment can replace Mixed In Key text. Off by default. Mixar does not write file tags while this is off.'**
   String get settingsLibraryTagWriteBackDescription;
 
   /// No description provided for @settingsLibraryTagWriteBack.

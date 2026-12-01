@@ -1101,7 +1101,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsLibraryTagWriteBackDescription =>
-      'O Mixar guarda BPM, tom, cues, loops e grades de batida no próprio banco. Quando ativado, também grava esses valores em cada arquivo — BPM e tom como tags de texto, e cues, loops, grade de batida e cor da faixa como tags Serato, para que Serato, Mixxx e outros softwares de DJ vejam os mesmos valores. As tags Serato são atualizadas somente para dados que o Mixar adotou de frames compatíveis já existentes no arquivo. Tags GEOB do Mixed In Key nunca são gravadas. Desativado por padrão.';
+      'Quando ativado, analisar uma faixa ou salvar sua grade de batida pode gravar tags comuns, como BPM e tom. Em MP3, WAV e AIFF/AIFC, essas ações e alterações em hot cues, loops salvos ou na cor da faixa também podem atualizar tags Serato existentes para dados importados do arquivo. Gravar um comentário pode substituir o texto do Mixed In Key. Desativado por padrão. O Mixar não grava tags nos arquivos enquanto estiver desligado.';
 
   @override
   String get settingsLibraryTagWriteBack =>
