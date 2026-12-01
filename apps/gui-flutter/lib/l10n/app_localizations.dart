@@ -2016,13 +2016,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLibraryTagWriteBackDescription.
   ///
   /// In en, this message translates to:
-  /// **'Mixar keeps BPM and key in its own database. When enabled, it also writes them into each file\'s tags so other DJ software sees the same values. Off by default — Mixar never modifies your files while this is off.'**
+  /// **'Mixar keeps BPM, key, cues, loops and beat grids in its own database. When enabled, it also writes them into each file — BPM and key as text tags, and cues, loops, beat grid and track colour as Serato tags, so Serato, Mixxx and other DJ software see the same values. Serato tags are updated only for data Mixar adopted from compatible frames already in the file. Mixed In Key GEOB tags are never written. Off by default.'**
   String get settingsLibraryTagWriteBackDescription;
 
   /// No description provided for @settingsLibraryTagWriteBack.
   ///
   /// In en, this message translates to:
-  /// **'Write BPM and key to file tags'**
+  /// **'Write metadata to file tags'**
   String get settingsLibraryTagWriteBack;
 
   /// No description provided for @settingsLibraryMusicalKeyTitle.
