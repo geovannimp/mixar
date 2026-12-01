@@ -5,7 +5,7 @@ section: "Library"
 order: 2
 ---
 
-`library.db` is the source of truth for track information. Write-back is the optional second half. When the user turns on **Settings → Library → File tags**, Mixar also writes values into each file's own tags. Other software (Rekordbox, Serato, Traktor, Mixxx, Mixed In Key) then sees those values where the container has a mapping for them; see [Lossiness and conflicts](#lossiness-and-conflicts).
+`library.db` is the source of truth for track information. Write-back is the optional second half. When the user turns on **Settings → Library → File tags**, Mixar also writes values into each file's own tags. Other software sees the ordinary values where the container has a mapping for them. Serato-compatible readers also see adopted cues, loops, grids and track colour in the file's existing Serato descriptors. See [Lossiness and conflicts](#lossiness-and-conflicts).
 
 It is the only place Mixar modifies a music file, so it is opt-in, field-scoped, idempotent, and best-effort.
 
@@ -14,7 +14,7 @@ User-facing manual: [Tag write-back](/docs/users/library/tag-write-back) (in [Li
 ## Before you enable it
 
 - **Opt-in**: `LibraryConfig::tag_write_back` (`Off` by default; `TagWriteBack::On` from the setting). With it off, no analysis path ever opens a file for writing.
-- **Field-scoped**: `TrackTags` is a patch, not a rewrite. Only the fields the caller sets are touched; pictures, ReplayGain, Serato frames, and foreign keys survive untouched. A blank string or a non-finite BPM is reported `Absent` and written nowhere.
+- **Field-scoped**: `TrackTags` is a patch, not a rewrite. Only the fields the caller sets are touched. Pictures, ReplayGain, unowned Serato data and foreign keys survive untouched. Adopted Serato descriptors can change when the caller supplies a `SeratoWriteSnapshot`. A blank string or a non-finite BPM is reported `Absent` and written nowhere.
 - **Idempotent**: a field already carrying the wanted value is left alone. A file with nothing to change is never rewritten (no mtime churn, no re-padding on every analyze).
 - **Best-effort**: an unwritable file is logged and skipped; the library row is already committed.
 - **Refused shape** (`FieldWrite::Refused`, file left byte-identical): native `.stem.mp4` containers, multi-track MP4s whose `stem` manifest Mixar does not own.
@@ -22,13 +22,15 @@ User-facing manual: [Tag write-back](/docs/users/library/tag-write-back) (in [Li
 
 ## Run a write
 
-Implementation: `codec::write_track_tags` (lofty) for the format matrix, called by `library::tags::write_back_track_tags` from `LibraryManager::persist_file_analysis` and the `SaveBeatGrid` worker handler.
+Implementation: `codec::write_track_payload` (lofty plus the Serato patcher) writes ordinary fields and adopted Serato state in one atomic replacement. `codec::write_track_tags` remains the ordinary-only wrapper. `library::tags::write_back_payload` calls the combined writer from the library's queued `TagWritePlan`.
 
 1. Turn on **Settings → Library → File tags** (`LibraryConfig::tag_write_back`, `TagWriteBack::On`).
-2. Analyze a track, or save its beat grid. These are the two paths that reach the writer; the values come from `library::tags::app_managed_tags`, listed below. The beat-grid path then replaces the BPM with the grid's own value.
-3. Check the file in another reader against the library row, allowing for the lossy cases below (a fractional BPM on ID3v2, BPM and key on APE). Because the write is idempotent, a field already at the wanted value is left alone and a second run changes nothing.
+2. Trigger a write through analysis, a hot-cue or saved-loop save/delete, a manual beat-grid save, or a colour edit.
+3. Check the file in another reader against the library row. Allow for the lossy cases below, such as fractional BPM on ID3v2 and BPM/key on APE. A second run with the same values changes nothing because the write is idempotent.
 
-Neither write path runs on the audio callback. The beat-grid path plans the write while holding the library lock, then performs the file I/O after releasing it.
+`TagWritePlan::include_track_tags` controls whether the trigger includes the ordinary fields from `library::tags::app_managed_tags`. Analysis and manual beat-grid saves include them; the beat-grid path uses the grid's BPM. Hot-cue, saved-loop and colour edits mirror only the adopted Serato state. Non-colour metadata-editor changes stay DB-only.
+
+No write path runs on the audio callback. A queued/off-mutex plan re-reads the latest committed state, releases the library lock, then performs file I/O under the tag-write gate. The synchronous `WritableLibrary::analyze_track` compatibility path is the exception: its caller owns the manager, so `execute_with_library` runs inline under the tag-write gate.
 
 ## Fields per container
 
@@ -103,12 +105,27 @@ intent.
 - **APE tags have no BPM/key mapping** in the TagLib/lofty table. Those two fields are reported `Unsupported` on `.ape`, `.wv`, and `.mpc` (the text fields work).
 - **Legacy aliases are not updated.** Only the recommended keys in the table above are written. A Vorbis file that carries the older `KEY` (or `TEMPO`) alias keeps its stale value, and the same goes for MP4's `----:com.apple.iTunes:KEY`. A reader that prefers the alias over `INITIALKEY`/`BPM` will see the old number. Mixxx additionally updates `KEY` when it is present. Aliases in the wild: Vorbis key `INITIALKEY` (Rekordbox, Serato, Traktor, Mixxx) vs `KEY` (VirtualDJ, Denon Engine DJ), and Vorbis BPM `BPM` (MusicBrainz) vs `TEMPO` (Mixxx ≤ 2.0). MP4 key `----:com.apple.iTunes:initialkey` vs `----:com.apple.iTunes:KEY` (Rapid Evolution), and MP4 BPM `----:com.apple.iTunes:BPM` vs the integer `tmpo` atom. Mixar *reads* either key alias, but has no mapping for the older Vorbis `TEMPO`. A file whose BPM lives only there reads as unknown and is re-analyzed.
 
-## Cues, loops, and beat grids
+## Serato metadata
 
-Cues, loops, and grids are not written to tags: there is no *standardized* tag representation. Serato's proprietary, reverse-engineered field set is the de-facto one, and it is per-format: ID3v2.4 GEOB frames on MP3/AIFF, `SERATO_MARKERS_V2` Vorbis comments on FLAC, `----:com.serato.dj:markersv2` atoms on MP4/M4A, its own layout on Ogg Vorbis, sidecar XML for AAC. Mixxx preserves it (it re-emits the frames it parsed, never authors cues). Mixar keeps cues/loops/grids in `library.db`, as Rekordbox and Traktor do. Rekordbox's route out of the database is USB export (ANLZ files), tracked in [#452](https://github.com/geovannimp/mixar/issues/452). Writing Serato's frames is tracked in [#548](https://github.com/geovannimp/mixar/issues/548).
+The shipped writer patches Serato's proprietary, reverse-engineered ID3 descriptors. It writes only data kinds recorded in the track's adoption mask. A kind that Mixar never adopted looks unchanged to the writer rather than like a deliberate clear.
+
+| Data | Existing ID3 descriptors | Shipped behavior / loss |
+| --- | --- | --- |
+| Cues | `Serato Markers2`, with legacy `Serato Markers_` kept consistent | Slots 0–7; slots 8–15 are DB-only; legacy carries only slots 0–4 |
+| Saved loops | `Serato Markers2` and legacy `Serato Markers_` | Slots 0–7 in Markers2, legacy slot 8 only in legacy; Markers2 RGB is mirrored when present; absent colour preserves the existing ARGB and legacy colour bytes |
+| Beat grid | `Serato BeatGrid` | Constant tempo only, as one terminal marker; multi-segment grids are left untouched |
+| Track colour | Markers2 `COLOR` | Exact 24-bit RGB, separate from the ordinary textual colour label |
+
+The carrier must be MP3, WAV or AIFF/AIFC with ID3v2.3 or ID3v2.4. Each requested descriptor must already exist exactly once and must be readable and structurally usable. A missing, duplicated, corrupt or unusable shape is skipped or refused; Mixar does not author a replacement descriptor. Unknown Markers2 records such as `FLIP`, reserved bytes and other unowned content survive the patch.
+
+FLAC and M4A read/write support remains in [#744](https://github.com/geovannimp/mixar/issues/744). Ogg Vorbis and AAC sidecar XML are unsupported. Rekordbox's separate USB export route uses ANLZ files, tracked in [#452](https://github.com/geovannimp/mixar/issues/452).
+
+Mixed In Key `GEOB` frames are never patched. The ordinary `COMM` comment field can carry Mixed In Key's human-readable `5A - Energy 7` text, and a Mixar comment write can replace that text.
 
 ## Verification
 
 - `cargo test -p codec tag_write`: the per-container matrix (text fields, BPM rounding, APE's missing BPM/key), the `POPM` frame per writer with its byte scale, foreign-frame reads, ID3v2/Vorbis/MP4 round trips, idempotency, and the Stem refusal.
+- `cargo test -p codec serato`: the independent reference decoder, frame patching, preservation of unowned records, semantic no-ops and atomic ordinary-plus-Serato writes.
 - `cargo test -p library --all-features write`: analysis and beat-grid write-back against a real WAV, plus the untouched-file case with the setting off.
+- `cargo test -p library --all-features serato_write`: adoption masks, slot and grid projection, queued-plan behavior and library-to-file marker mirroring.
 - `cargo test -p host_flutter --test library_tag_write_back`: the whole stack, app setting → `LibraryTransport` → worker analysis → file tags, read back with lofty rather than Mixar's own reader.

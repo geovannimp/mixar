@@ -1,11 +1,11 @@
 ---
 title: "Tag write-back"
-description: "Write Mixar's BPM and key into your audio files so other DJ software shows the same values."
+description: "Read file metadata and mirror Mixar's ordinary tags and adopted Serato markers into your audio files."
 section: "Library"
 order: 208
 ---
 
-Mixar keeps tempo, key, cues, and grids in its own database. **Tag write-back** is the one optional exception: it also writes the **BPM and key** Mixar determined into each audio file's own tags. Rekordbox, Serato, Traktor, Mixxx, or Mixed In Key then show the same numbers when you load that file there.
+Mixar reads the metadata your files already carry and keeps its working copy in its own database. **Tag write-back** writes ordinary metadata tags when you enable it. It can also update Serato cues, saved loops, beat grids and track colour adopted from the file.
 
 It is **off by default**, and nothing is written to your files until you turn it on.
 
@@ -17,62 +17,103 @@ It is **off by default**, and nothing is written to your files until you turn it
 
 With the switch off, Mixar never opens an audio file for writing, whatever else you do.
 
-## Applying it to music you already analyzed
+## When write-back happens
 
-Write-back happens as part of analysis (and when you save a manual beat grid), so the switch only affects tracks analyzed from then on.
+- **Analysis** writes the ordinary fields below and any adopted Serato state.
+- **Saving a manual beat grid** writes ordinary fields and any adopted Serato state.
+- **Saving or deleting a hot cue or saved loop** updates any adopted Serato state without ordinary metadata tags.
+- **Changing a track's colour** updates any adopted Serato state without ordinary metadata tags.
 
-To update a library you analyzed earlier:
+The last two triggers can also flush other adopted Serato changes, not only the cue, loop or colour you just edited. Other track-editor changes stay in Mixar's database. They do not immediately rewrite the file, even with write-back enabled.
+
+### Applying it to music you already analyzed
+
+Enabling write-back does not update previously analyzed tracks on its own. Saving a manual beat grid can write ordinary tags for an existing track. To update a library through analysis:
 
 1. Turn the setting on and save.
-2. Open a collection's three-dot menu and start analysis with **Force re-analysis** enabled. Without it, tracks that already have a BPM or key are skipped, and a skipped track is never written.
+2. Open a collection's three-dot menu and start analysis with **Force re-analysis** enabled. Without it, analysis skips tracks that already have a BPM or key. A skipped track is never written.
 
-Forcing re-analysis **replaces** Mixar's stored BPM and key with its own analysis result before writing it back. Your files' existing tags are overwritten too. Forcing is not the only way that can happen today. The confidence-based merge can also prefer the analysis result over a value that is already there, without asking. That is a known problem: [analysis must not replace existing BPM/key without explicit consent (#552)](https://github.com/geovannimp/mixar/issues/552). Until it is fixed, leave forcing off and leave files whose tags you trust out of the analysis run.
+Forced re-analysis **replaces** Mixar's stored BPM and key with its own analysis result before write-back. It overwrites the file's existing tags too. The confidence-based merge can also prefer the analysis result without asking. This is a known problem: [analysis must not replace existing BPM/key without explicit consent (#552)](https://github.com/geovannimp/mixar/issues/552). Until it is fixed, leave forcing off. Exclude files whose tags you trust from the analysis run.
 
-## Checking that it worked
+## What Mixar reads
 
-1. Analyze a track in Mixar with write-back on.
-2. Open the same file in another player or DJ app.
-3. Its BPM and key should match what Mixar's library shows, except for the BPM rounding on MP3, WAV, and AIFF (see [One rounding caveat](#one-rounding-caveat)).
+Reading is deliberately broader than writing. Mixar can read these ordinary fields into its library:
 
-If a file shows no values, it is most likely one of the skipped types below. It could also be a track analyzed before you turned the switch on (see [applying it to music you already analyzed](#applying-it-to-music-you-already-analyzed)).
+- Title, artist, album and genre.
+- BPM, key, rating, comment, year, track number and disc number.
+- Colour label, ISRC and ReplayGain.
+- Audio-derived details such as duration, sample rate, channels and bitrate.
+
+On MP3, WAV and AIFF/AIFC files, Mixar also reads Serato hot cues, saved loops, native beat grids and exact track colour. It reads Mixed In Key cue points, key and energy too. Mixed In Key cues are a fallback when no Serato markers exist. An ordinary key tag wins over Mixed In Key's key fallback.
 
 ## What gets written
+
+### Ordinary metadata tags
 
 | Value | Where it goes |
 | --- | --- |
 | **BPM** | The file's tempo tag |
 | **Key** | The file's initial-key tag, in musical notation (`Am`, `F#m`) |
 | **Rating** | The file's star-rating field (1–5) |
-| **Comment**, **year**, **track/disc number**, **colour label** | The matching tag field |
+| **Comment**, **year**, **track/disc number**, **colour label** | The matching ordinary tag field |
 
-Nothing else is touched. Mixar does not write title, artist, album, or genre. It does not write hot cues, saved loops, or beat grids either: those stay in Mixar's database. Everything else already in the file (cover art, ReplayGain, other apps' data) is left exactly as it was.
+Mixar does not write title, artist, album or genre.
+
+### Serato markers
+
+Serato write-back updates only data kinds Mixar adopted from that file, and only when the file already has compatible Serato descriptors. It does not create missing frames. For example, cues in a file that never had Serato cue markers stay in Mixar's database.
+
+| Value | What is mirrored |
+| --- | --- |
+| **Hot cues** | Markers2 carries positions, labels and colours for slots 0–7. Legacy markers carry positions for slots 0–4. Slots 8–15 remain in `library.db` only. |
+| **Saved loops** | Loop positions and labels in compatible markers. Markers2 loop RGB is mirrored when present. If Mixar has no loop colour, the existing record's ARGB and legacy colour bytes stay unchanged. |
+| **Beat grid** | A constant-tempo grid. A multi-segment or multi-tempo grid is not written, and the file's existing grid is left untouched. |
+| **Track colour** | The exact 24-bit RGB colour, separately from the ordinary textual colour label. |
+
+These are Serato's frames, not a universal cue format. Serato and other software that understands these markers, such as Mixxx, can read them. This does not add Rekordbox or Traktor cue write-back.
+
+### What is never written
+
+Mixar never writes Mixed In Key `GEOB` frames. It also leaves cover art, ReplayGain, unknown Serato records and other data it does not own alone.
+
+Mixed In Key's readable text, such as `5A - Energy 7`, can live in the ordinary `COMM` comment frame. Mixar also writes your comment to `COMM`. Analysis or a beat-grid save can replace that text when it writes the comment tag. Editing the comment alone does not write to the file.
+
+## Checking that it worked
+
+1. Make a change that triggers write-back with the setting on.
+2. Open the same file in another player or DJ app that reads the relevant tags.
+3. Compare the file with Mixar's library. Allow for the format limits below. Check adopted Serato values in Serato or another Serato-compatible reader.
+
+If a value is missing, check the format matrix and the Serato limits above. Ordinary BPM and key can also be absent if Mixar analyzed the track before you enabled the switch. See [applying it to music you already analyzed](#applying-it-to-music-you-already-analyzed).
 
 ## Which files it can write
 
-| File type | Result |
-| --- | --- |
-| MP3, WAV, AIFF, AAC | Everything, in the ID3 tag (the rating goes into each reader's own `POPM` frame; see below) |
-| FLAC, OGG, Opus | Everything, in the Vorbis comment block |
-| M4A / MP4 | Everything, in the iTunes-style metadata atoms |
-| APE, WavPack, Musepack | Comment, year, track/disc number and colour; BPM, key and rating are skipped (these formats have no standard field for them) |
-| Native NI Stem files (`.stem.mp4`) | Skipped; see below |
+| File type | Ordinary metadata | Serato markers |
+| --- | --- | --- |
+| MP3, WAV, AIFF/AIFC | Supported fields, in the ID3 tag (the rating goes into each reader's own `POPM` frame; see below) | Adopted data in compatible existing ID3 descriptors |
+| AAC | Supported fields, in the ID3 tag | Not supported; Serato uses sidecar XML for AAC |
+| FLAC | Supported fields, in the Vorbis comment block | Not supported yet; see #744 below |
+| OGG, Opus | Supported fields, in the Vorbis comment block | Not supported |
+| M4A / MP4 | Supported fields, in the iTunes-style metadata atoms | Not supported yet; see #744 below |
+| APE, WavPack, Musepack | Comment, year, track/disc number and colour; BPM, key and rating are skipped | Not supported |
+| Native NI Stem files (`.stem.mp4`) | Skipped; see below | Skipped; see below |
 
-A skipped file is left exactly as it was. Mixar logs the reason instead of guessing.
+FLAC and M4A Serato support is tracked in [#744](https://github.com/geovannimp/mixar/issues/744). An unsupported Serato write does not prevent supported ordinary fields from being written. A skipped file or field is left as it was, and Mixar logs the reason instead of guessing.
 
 ### Why `.stem.mp4` files are skipped
 
-They are MP4 files, but not ordinary ones. A Stem container holds four audio tracks plus a `stem` manifest that lists each layer's name and color. Traktor and Mixxx read that manifest when they load the file. Rewriting a tag means rewriting the file's metadata section, which is exactly where that manifest lives. A mistake there loses the layer names (or breaks playback) in the other app. Mixar therefore leaves every Stem file alone and writes nothing into it.
+A Stem container is an MP4 file with four audio tracks and a `stem` manifest. The manifest lists each layer's name and color. Traktor and Mixxx read it when they load the file. A tag rewrite changes the metadata section that contains this manifest. A mistake could lose the layer names or break playback in the other app. Mixar therefore leaves every Stem file unchanged.
 
 ## What it does to your files
 
-- **Only differences are written.** Write-back compares what Mixar stored against what the file already carries, and writes nothing when they match. Analyzing a library whose BPM and key do not change therefore leaves every file untouched. (A re-analysis that concludes a *different* value is a real difference and is written; see the consent note above.)
+- **Only differences are written.** Write-back compares the values Mixar stored against what the file already carries, and writes nothing when they match. A run whose ordinary and adopted Serato values do not change leaves the file untouched.
 - **Audio is never re-encoded.** Write-back edits metadata only; the sound data is copied through untouched.
 - **Nothing partial.** If a file cannot be written safely, Mixar skips it and leaves it byte-for-byte identical.
 - **Your database is still the source of truth.** Mixar's table and decks use the values it stored. The file tags are a copy for other software.
 
 ### Rating on MP3
 
-ID3 keeps star ratings in a `POPM` frame that is keyed by the app that wrote it. There is no single frame every reader agrees on. Mixar writes one frame per reader it mirrors, namely Traktor, MusicBrainz Picard, MusicBee and Windows Media Player, so they all show the same star count. A rating frame another app owns is re-written on the stepped scale those apps use, so its star count is kept. FLAC, OGG, Opus, M4A and MP4 carry the rating in their formats' own field.
+ID3 keeps star ratings in a `POPM` frame keyed by the app that wrote it. Readers do not agree on one frame. Mixar writes one frame for each reader it mirrors: Traktor, MusicBrainz Picard, MusicBee and Windows Media Player. They all show the same star count. When another app owns a rating frame, Mixar rewrites it on the stepped `1/64/128/196/255` scale to keep its star count. FLAC, OGG, Opus, M4A and MP4 carry the rating in their formats' own field.
 
 ### One rounding caveat
 
@@ -80,7 +121,7 @@ MP3, WAV, and AIFF store BPM as a whole number. If Mixar measured `127.98`, the 
 
 ## Turning it off again
 
-Flip the switch off and Mixar stops writing. Tags already written **stay in your files**: they are normal metadata now. To remove them, clear the BPM and key fields in a tag editor or in whichever DJ app you use.
+Flip the switch off and Mixar stops writing. Tags already written **stay in your files**: they are normal metadata now. Turning the setting off does not revert them; remove any unwanted fields in a tag editor or in whichever DJ app you use.
 
 ## Related
 

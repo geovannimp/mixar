@@ -1101,11 +1101,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsLibraryTagWriteBackDescription =>
-      'O Mixar guarda BPM e tom no próprio banco. Quando ativado, também grava esses valores nas tags de cada arquivo, para que outros softwares de DJ vejam o mesmo. Desativado por padrão — o Mixar nunca altera seus arquivos enquanto estiver desligado.';
+      'Quando ativado, analisar uma faixa ou salvar sua grade de batida pode gravar tags comuns, como BPM e tom. Em MP3, WAV e AIFF/AIFC, essas ações e alterações em hot cues, loops salvos ou na cor da faixa também podem atualizar tags Serato existentes para dados importados do arquivo. A análise ou o salvamento da grade de batida pode substituir o texto do Mixed In Key no comentário do arquivo. Editar apenas o comentário não altera o arquivo. Desativado por padrão. O Mixar não grava tags nos arquivos enquanto estiver desligado.';
 
   @override
   String get settingsLibraryTagWriteBack =>
-      'Gravar BPM e tom nas tags dos arquivos';
+      'Gravar metadados nas tags dos arquivos';
 
   @override
   String get settingsLibraryMusicalKeyTitle => 'Tom musical';
