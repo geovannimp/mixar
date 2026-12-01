@@ -20,11 +20,11 @@ With the switch off, Mixar never opens an audio file for writing, whatever else 
 ## When write-back happens
 
 - **Analysis** writes the ordinary fields below and any adopted Serato state.
-- **Saving a manual beat grid** writes ordinary fields and the adopted Serato grid.
-- **Saving or deleting a hot cue or saved loop** updates the corresponding adopted Serato markers only.
-- **Changing a track's colour** updates its adopted Serato colour only.
+- **Saving a manual beat grid** writes ordinary fields and any adopted Serato state.
+- **Saving or deleting a hot cue or saved loop** updates any adopted Serato state without ordinary metadata tags.
+- **Changing a track's colour** updates any adopted Serato state without ordinary metadata tags.
 
-Other track-editor changes stay in Mixar's database. They do not immediately rewrite the file, even with write-back enabled.
+The last two triggers can also flush other adopted Serato changes, not only the cue, loop or colour you just edited. Other track-editor changes stay in Mixar's database. They do not immediately rewrite the file, even with write-back enabled.
 
 ### Applying it to music you already analyzed
 

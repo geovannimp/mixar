@@ -30,7 +30,7 @@ Implementation: `codec::write_track_payload` (lofty plus the Serato patcher) wri
 
 `TagWritePlan::include_track_tags` controls whether the trigger includes the ordinary fields from `library::tags::app_managed_tags`. Analysis and manual beat-grid saves include them; the beat-grid path uses the grid's BPM. Cue, loop and colour edits mirror only the adopted Serato state. Non-colour metadata-editor changes stay DB-only.
 
-No write path runs on the audio callback. A plan re-reads the latest committed state, releases the library lock, then performs file I/O under the tag-write gate.
+No write path runs on the audio callback. A queued/off-mutex plan re-reads the latest committed state, releases the library lock, then performs file I/O under the tag-write gate. The synchronous `WritableLibrary::analyze_track` compatibility path is the exception: its caller owns the manager, so `execute_with_library` runs inline under the tag-write gate.
 
 ## Fields per container
 
