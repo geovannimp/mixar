@@ -28,7 +28,7 @@ The last two triggers can also flush other adopted Serato changes, not only the 
 
 ### Applying it to music you already analyzed
 
-For ordinary BPM and key tags, the switch only affects tracks analyzed from then on. To update a library you analyzed earlier:
+Enabling write-back does not update previously analyzed tracks on its own. Saving a manual beat grid can write ordinary tags for an existing track. To update a library through analysis:
 
 1. Turn the setting on and save.
 2. Open a collection's three-dot menu and start analysis with **Force re-analysis** enabled. Without it, analysis skips tracks that already have a BPM or key. A skipped track is never written.
@@ -65,7 +65,7 @@ Serato write-back updates only data kinds Mixar adopted from that file, and only
 
 | Value | What is mirrored |
 | --- | --- |
-| **Hot cues** | Cue slots 0–7, with their positions, labels and colours. Slots 8–15 remain in `library.db` only. |
+| **Hot cues** | Markers2 carries positions, labels and colours for slots 0–7. Legacy markers carry positions for slots 0–4. Slots 8–15 remain in `library.db` only. |
 | **Saved loops** | Loop positions and labels in compatible markers. Markers2 loop RGB is mirrored when present. If Mixar has no loop colour, the existing record's ARGB and legacy colour bytes stay unchanged. |
 | **Beat grid** | A constant-tempo grid. A multi-segment or multi-tempo grid is not written, and the file's existing grid is left untouched. |
 | **Track colour** | The exact 24-bit RGB colour, separately from the ordinary textual colour label. |
@@ -90,7 +90,7 @@ If a value is missing, check the format matrix and the Serato limits above. Ordi
 
 | File type | Ordinary metadata | Serato markers |
 | --- | --- | --- |
-| MP3, WAV, AIFF | Supported fields, in the ID3 tag (the rating goes into each reader's own `POPM` frame; see below) | Adopted data in compatible existing ID3 descriptors |
+| MP3, WAV, AIFF/AIFC | Supported fields, in the ID3 tag (the rating goes into each reader's own `POPM` frame; see below) | Adopted data in compatible existing ID3 descriptors |
 | AAC | Supported fields, in the ID3 tag | Not supported; Serato uses sidecar XML for AAC |
 | FLAC | Supported fields, in the Vorbis comment block | Not supported yet; see #744 below |
 | OGG, Opus | Supported fields, in the Vorbis comment block | Not supported |
@@ -113,7 +113,7 @@ A Stem container is an MP4 file with four audio tracks and a `stem` manifest. Th
 
 ### Rating on MP3
 
-ID3 keeps star ratings in a `POPM` frame keyed by the app that wrote it. Readers do not agree on one frame. Mixar writes one frame for each reader it mirrors: Traktor, MusicBrainz Picard, MusicBee and Windows Media Player. They all show the same star count. When another app owns a rating frame, Mixar rewrites it on that app's stepped scale to keep its star count. FLAC, OGG, Opus, M4A and MP4 carry the rating in their formats' own field.
+ID3 keeps star ratings in a `POPM` frame keyed by the app that wrote it. Readers do not agree on one frame. Mixar writes one frame for each reader it mirrors: Traktor, MusicBrainz Picard, MusicBee and Windows Media Player. They all show the same star count. When another app owns a rating frame, Mixar rewrites it on the stepped `1/64/128/196/255` scale to keep its star count. FLAC, OGG, Opus, M4A and MP4 carry the rating in their formats' own field.
 
 ### One rounding caveat
 

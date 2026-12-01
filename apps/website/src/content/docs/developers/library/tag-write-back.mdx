@@ -25,10 +25,10 @@ User-facing manual: [Tag write-back](/docs/users/library/tag-write-back) (in [Li
 Implementation: `codec::write_track_payload` (lofty plus the Serato patcher) writes ordinary fields and adopted Serato state in one atomic replacement. `codec::write_track_tags` remains the ordinary-only wrapper. `library::tags::write_back_payload` calls the combined writer from the library's queued `TagWritePlan`.
 
 1. Turn on **Settings → Library → File tags** (`LibraryConfig::tag_write_back`, `TagWriteBack::On`).
-2. Trigger a write through analysis, a cue or saved-loop save/delete, a manual beat-grid save, or a colour edit.
+2. Trigger a write through analysis, a hot-cue or saved-loop save/delete, a manual beat-grid save, or a colour edit.
 3. Check the file in another reader against the library row. Allow for the lossy cases below, such as fractional BPM on ID3v2 and BPM/key on APE. A second run with the same values changes nothing because the write is idempotent.
 
-`TagWritePlan::include_track_tags` controls whether the trigger includes the ordinary fields from `library::tags::app_managed_tags`. Analysis and manual beat-grid saves include them; the beat-grid path uses the grid's BPM. Cue, loop and colour edits mirror only the adopted Serato state. Non-colour metadata-editor changes stay DB-only.
+`TagWritePlan::include_track_tags` controls whether the trigger includes the ordinary fields from `library::tags::app_managed_tags`. Analysis and manual beat-grid saves include them; the beat-grid path uses the grid's BPM. Hot-cue, saved-loop and colour edits mirror only the adopted Serato state. Non-colour metadata-editor changes stay DB-only.
 
 No write path runs on the audio callback. A queued/off-mutex plan re-reads the latest committed state, releases the library lock, then performs file I/O under the tag-write gate. The synchronous `WritableLibrary::analyze_track` compatibility path is the exception: its caller owns the manager, so `execute_with_library` runs inline under the tag-write gate.
 
