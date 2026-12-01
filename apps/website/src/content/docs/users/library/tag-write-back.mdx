@@ -66,7 +66,7 @@ Serato write-back updates only data kinds Mixar adopted from that file, and only
 | Value | What is mirrored |
 | --- | --- |
 | **Hot cues** | Cue slots 0–7, with their positions, labels and colours. Slots 8–15 remain in `library.db` only. |
-| **Saved loops** | Loop positions and labels in compatible markers. Serato loops have no colour, so Mixar's loop colour stays in its database. |
+| **Saved loops** | Loop positions and labels in compatible markers. Markers2 loop RGB is mirrored when present. If Mixar has no loop colour, the existing record's ARGB and legacy colour bytes stay unchanged. |
 | **Beat grid** | A constant-tempo grid. A multi-segment or multi-tempo grid is not written, and the file's existing grid is left untouched. |
 | **Track colour** | The exact 24-bit RGB colour, separately from the ordinary textual colour label. |
 
