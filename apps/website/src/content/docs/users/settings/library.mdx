@@ -29,11 +29,11 @@ What each level costs, how a queue is started, and what gets filled in: [Analysi
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Write BPM and key to file tags** | header switch | on / off | off | Also writes BPM and key into each file's tags. |
+| **Write metadata to file tags** | header switch | on / off | off | Writes ordinary metadata and adopted Serato markers into compatible file tags. |
 
-The card's description spells out the rule: "Mixar keeps BPM and key in its own database. When enabled, it also writes them into each file's tags so other DJ software sees the same values. Off by default — Mixar never modifies your files while this is off."
+The card's description spells out the rule: "Mixar keeps BPM, key, cues, loops and beat grids in its own database. When enabled, it also writes them into each file — BPM and key as text tags, and cues, loops, beat grid and track colour as Serato tags, so Serato, Mixxx and other DJ software see the same values. Serato tags are updated only for data Mixar adopted from compatible frames already in the file. Mixed In Key GEOB tags are never written. Off by default."
 
-Which tags are written pixel for pixel, and what forcing re-analysis does to your files: [Tag write-back](/docs/users/library/tag-write-back).
+The detailed guide covers the container matrix, lossiness, and what forcing re-analysis does to your files: [Tag write-back](/docs/users/library/tag-write-back).
 
 ## Musical key
 
