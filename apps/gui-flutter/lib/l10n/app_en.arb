@@ -499,7 +499,7 @@
   "settingsLibraryAnalysisComplete": "Complete",
   "settingsLibraryAnalysisCompleteSubtitle": "Analyze the full track (slowest, most accurate).",
   "settingsLibraryTagWriteBackTitle": "File tags",
-  "settingsLibraryTagWriteBackDescription": "When enabled, analysis and beat-grid saves can write ordinary tags such as BPM and key. On MP3, WAV, and AIFF/AIFC, those actions and edits to hot cues, saved loops, or track color can also update existing Serato tags for data imported from the file. Writing a comment can replace Mixed In Key text. Off by default. Mixar does not write file tags while this is off.",
+  "settingsLibraryTagWriteBackDescription": "When enabled, analysis and beat-grid saves can write ordinary tags such as BPM and key. On MP3, WAV, and AIFF/AIFC, those actions and edits to hot cues, saved loops, or track color can also update existing Serato tags for data imported from the file. Analysis or a beat-grid save can replace Mixed In Key text in the file comment. Editing a comment alone does not write to the file. Off by default. Mixar does not write file tags while this is off.",
   "settingsLibraryTagWriteBack": "Write metadata to file tags",
   "settingsLibraryMusicalKeyTitle": "Musical key",
   "settingsLibraryMusicalKeyDescription": "How keys are labeled and color-coded in deck chrome and the library table.",

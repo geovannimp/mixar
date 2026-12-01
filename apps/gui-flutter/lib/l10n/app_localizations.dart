@@ -2016,7 +2016,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLibraryTagWriteBackDescription.
   ///
   /// In en, this message translates to:
-  /// **'When enabled, analysis and beat-grid saves can write ordinary tags such as BPM and key. On MP3, WAV, and AIFF/AIFC, those actions and edits to hot cues, saved loops, or track color can also update existing Serato tags for data imported from the file. Writing a comment can replace Mixed In Key text. Off by default. Mixar does not write file tags while this is off.'**
+  /// **'When enabled, analysis and beat-grid saves can write ordinary tags such as BPM and key. On MP3, WAV, and AIFF/AIFC, those actions and edits to hot cues, saved loops, or track color can also update existing Serato tags for data imported from the file. Analysis or a beat-grid save can replace Mixed In Key text in the file comment. Editing a comment alone does not write to the file. Off by default. Mixar does not write file tags while this is off.'**
   String get settingsLibraryTagWriteBackDescription;
 
   /// No description provided for @settingsLibraryTagWriteBack.

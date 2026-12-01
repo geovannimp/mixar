@@ -366,7 +366,7 @@
   "settingsLibraryAnalysisComplete": "Completa",
   "settingsLibraryAnalysisCompleteSubtitle": "Analisa a faixa inteira (mais lenta e precisa).",
   "settingsLibraryTagWriteBackTitle": "Tags dos arquivos",
-  "settingsLibraryTagWriteBackDescription": "Quando ativado, analisar uma faixa ou salvar sua grade de batida pode gravar tags comuns, como BPM e tom. Em MP3, WAV e AIFF/AIFC, essas ações e alterações em hot cues, loops salvos ou na cor da faixa também podem atualizar tags Serato existentes para dados importados do arquivo. Gravar um comentário pode substituir o texto do Mixed In Key. Desativado por padrão. O Mixar não grava tags nos arquivos enquanto estiver desligado.",
+  "settingsLibraryTagWriteBackDescription": "Quando ativado, analisar uma faixa ou salvar sua grade de batida pode gravar tags comuns, como BPM e tom. Em MP3, WAV e AIFF/AIFC, essas ações e alterações em hot cues, loops salvos ou na cor da faixa também podem atualizar tags Serato existentes para dados importados do arquivo. A análise ou o salvamento da grade de batida pode substituir o texto do Mixed In Key no comentário do arquivo. Editar apenas o comentário não altera o arquivo. Desativado por padrão. O Mixar não grava tags nos arquivos enquanto estiver desligado.",
   "settingsLibraryTagWriteBack": "Gravar metadados nas tags dos arquivos",
   "settingsLibraryMusicalKeyTitle": "Tom musical",
   "settingsLibraryMusicalKeyDescription": "Como os tons são rotulados e coloridos no deck e na tabela da biblioteca.",
