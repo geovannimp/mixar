@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "deckGridDownbeatBeforeStart": "Move the playhead forward to set the downbeat.",
   "settingsTitle": "SETTINGS",
   "@settingsTitle": {
     "description": "Settings page header title"

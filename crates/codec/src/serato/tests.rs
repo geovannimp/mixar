@@ -2083,6 +2083,233 @@ fn semantically_equal_state_never_rewrites_the_file() {
     );
 }
 
+fn grid_snapshot(markers: Vec<SeratoGridMarker>) -> SeratoWriteSnapshot {
+    SeratoWriteSnapshot {
+        grid: Some(SeratoWriteGrid::Native(SeratoBeatGrid { markers })),
+        ..Default::default()
+    }
+}
+
+fn millisecond_grid_snapshot(markers: Vec<SeratoGridMarker>) -> SeratoWriteSnapshot {
+    SeratoWriteSnapshot {
+        grid: Some(SeratoWriteGrid::MillisecondAnchors(SeratoBeatGrid {
+            markers,
+        })),
+        ..Default::default()
+    }
+}
+
+fn write_grid_expect(
+    file: &TempFile,
+    snapshot: &SeratoWriteSnapshot,
+    expected: FieldWrite,
+) -> Vec<u8> {
+    let report = write_snapshot(&file.path, &TrackTags::default(), snapshot).unwrap();
+    assert_eq!(report.serato_outcome(SeratoWriteKind::Grid), Some(expected));
+    fs::read(&file.path).unwrap()
+}
+
+#[test]
+fn changing_tempo_grid_is_rebuilt_byte_for_byte() {
+    let fixture = fixture("beatgrid/manual-beatgrid-changing-tempo.octet-stream");
+    let expected = refs::beatgrid(&fixture).unwrap();
+    let mut destination = grid_payload(&[(2.0, 120.0f32.to_bits())]);
+    *destination.last_mut().unwrap() = expected.footer;
+    let file = temp_file(
+        "rebuild-tempo-map.mp3",
+        &carrier_mp3(&single_geob("Serato BeatGrid", &destination)),
+    );
+    let snapshot = grid_snapshot(beatgrid::parse(&fixture).unwrap().markers);
+
+    let bytes = write_grid_expect(&file, &snapshot, FieldWrite::Written);
+    let payload = refs::geob(&bytes, "Serato BeatGrid").unwrap();
+    let actual = refs::beatgrid(&payload).unwrap();
+    assert_eq!(actual, expected);
+    assert_eq!(actual.markers.len(), 8);
+    assert_eq!(
+        actual.markers[..7]
+            .iter()
+            .map(|(_, beats)| *beats as u32)
+            .collect::<Vec<_>>(),
+        [32, 40, 396, 8, 112, 96, 144]
+    );
+    assert_eq!(f64::from(actual.markers[7].1), 116.995_559_692_382_81);
+    assert_eq!(actual.footer, *destination.last().unwrap());
+    assert_eq!(payload, fixture);
+
+    assert_eq!(
+        write_grid_expect(&file, &snapshot, FieldWrite::Unchanged),
+        bytes
+    );
+}
+
+#[test]
+fn a_tempo_edit_preserves_binary32_positions_at_rounding_boundaries() {
+    let original = grid_payload(&[(0.5, 1), (1.0625, 120.0f32.to_bits())]);
+    let file = temp_file(
+        "rounded-grid.mp3",
+        &carrier_mp3(&single_geob("Serato BeatGrid", &original)),
+    );
+    let snapshot = millisecond_grid_snapshot(vec![
+        SeratoGridMarker::NonTerminal {
+            position_seconds: 0.500,
+            beats_to_next: 1,
+        },
+        SeratoGridMarker::Terminal {
+            position_seconds: 1.063,
+            bpm: 127.5,
+        },
+    ]);
+
+    let bytes = write_grid_expect(&file, &snapshot, FieldWrite::Written);
+    let payload = refs::geob(&bytes, "Serato BeatGrid").unwrap();
+    let actual = refs::beatgrid(&payload).unwrap();
+    assert_eq!(actual.markers, [(0.5, 1.0), (1.0625, 127.5)]);
+    for offset in [6, 14] {
+        assert_eq!(payload[offset..offset + 4], original[offset..offset + 4]);
+    }
+    assert_eq!(
+        write_grid_expect(&file, &snapshot, FieldWrite::Unchanged),
+        bytes
+    );
+}
+
+#[test]
+fn repeating_a_native_grid_write_is_stable_when_binary32_crosses_a_millisecond() {
+    let original = grid_payload(&[(0.0, 120.0f32.to_bits())]);
+    // Pass raw positions: rounding to binary32 crosses the millisecond bucket
+    // that a database anchor would use, in either direction.
+    for (first, last) in [(1.06249999, 1.0627), (1.00050001, 1.0006)] {
+        let file = temp_file(
+            "grid-rounding-boundary.mp3",
+            &carrier_mp3(&single_geob("Serato BeatGrid", &original)),
+        );
+        let snapshot = grid_snapshot(vec![
+            SeratoGridMarker::NonTerminal {
+                position_seconds: first,
+                beats_to_next: 1,
+            },
+            SeratoGridMarker::Terminal {
+                position_seconds: last,
+                bpm: 120.0,
+            },
+        ]);
+        let bytes = write_grid_expect(&file, &snapshot, FieldWrite::Written);
+        assert_eq!(
+            write_grid_expect(&file, &snapshot, FieldWrite::Unchanged),
+            bytes
+        );
+    }
+}
+
+#[test]
+fn changing_the_grid_marker_count_preserves_matching_anchors() {
+    use SeratoGridMarker::{NonTerminal, Terminal};
+
+    let (first, last) = (0.50025f32, 4.25025f32);
+    let original = grid_payload(&[(first, 3), (2.12525, 5), (last, 120.0f32.to_bits())]);
+    let file = temp_file(
+        "grid-marker-count.mp3",
+        &carrier_mp3(&single_geob("Serato BeatGrid", &original)),
+    );
+    let start = NonTerminal {
+        position_seconds: 0.5,
+        beats_to_next: 2,
+    };
+    let end = Terminal {
+        position_seconds: 4.25,
+        bpm: 120.0,
+    };
+    for (markers, expected) in [
+        (vec![start, end], vec![(first, 2.0), (last, 120.0)]),
+        (
+            vec![
+                start,
+                NonTerminal {
+                    position_seconds: 1.5,
+                    beats_to_next: 5,
+                },
+                end,
+            ],
+            vec![(first, 2.0), (1.5, 5.0), (last, 120.0)],
+        ),
+    ] {
+        let snapshot = millisecond_grid_snapshot(markers);
+        let bytes = write_grid_expect(&file, &snapshot, FieldWrite::Written);
+        let payload = refs::geob(&bytes, "Serato BeatGrid").unwrap();
+        assert_eq!(refs::beatgrid(&payload).unwrap().markers, expected);
+        assert_eq!(
+            write_grid_expect(&file, &snapshot, FieldWrite::Unchanged),
+            bytes
+        );
+    }
+}
+
+#[test]
+fn invalid_grid_markers_are_refused_before_writing() {
+    use SeratoGridMarker::{NonTerminal, Terminal};
+
+    let original = grid_payload(&[(0.0, 120.0f32.to_bits())]);
+    let file = temp_file(
+        "invalid-grid-edit.mp3",
+        &carrier_mp3(&single_geob("Serato BeatGrid", &original)),
+    );
+    let bytes = fs::read(&file.path).unwrap();
+    let terminal = Terminal {
+        position_seconds: 2.0,
+        bpm: 120.0,
+    };
+    for (case, markers) in [
+        ("empty", vec![]),
+        (
+            "misplaced terminal",
+            vec![
+                Terminal {
+                    position_seconds: 1.0,
+                    bpm: 120.0,
+                },
+                terminal,
+            ],
+        ),
+        (
+            "zero beats",
+            vec![
+                NonTerminal {
+                    position_seconds: 1.0,
+                    beats_to_next: 0,
+                },
+                terminal,
+            ],
+        ),
+        (
+            "non-finite BPM",
+            vec![Terminal {
+                position_seconds: 1.0,
+                bpm: f64::NAN,
+            }],
+        ),
+        (
+            "position collision",
+            vec![
+                NonTerminal {
+                    position_seconds: 16_777_216.0,
+                    beats_to_next: 1,
+                },
+                Terminal {
+                    position_seconds: 16_777_216.25,
+                    bpm: 120.0,
+                },
+            ],
+        ),
+    ] {
+        assert!(
+            write_snapshot(&file.path, &TrackTags::default(), &grid_snapshot(markers)).is_err(),
+            "{case}"
+        );
+        assert_eq!(fs::read(&file.path).unwrap(), bytes, "{case}");
+    }
+}
+
 #[test]
 fn imported_grid_anchor_is_not_rewritten_because_the_db_rounds_it() {
     let position = 1.2345f32;
@@ -2094,13 +2321,10 @@ fn imported_grid_anchor_is_not_rewritten_because_the_db_rounds_it() {
     let before = fs::read(&file.path).unwrap();
 
     let first_beat_ms = (f64::from(position) * 1000.0).round() as i64;
-    let snapshot = SeratoWriteSnapshot {
-        grid: Some(ConstantTempoGrid {
-            first_beat_ms,
-            bpm: 128.0,
-        }),
-        ..Default::default()
-    };
+    let snapshot = millisecond_grid_snapshot(vec![SeratoGridMarker::Terminal {
+        position_seconds: first_beat_ms as f64 / 1000.0,
+        bpm: 128.0,
+    }]);
     let report = write_snapshot(&file.path, &TrackTags::default(), &snapshot).unwrap();
     assert_eq!(
         report.serato_outcome(SeratoWriteKind::Grid),
@@ -2119,13 +2343,10 @@ fn variable_grid_is_replaced_by_one_terminal_marker_and_keeps_the_footer() {
     );
     let before = refs::beatgrid(&grid).unwrap();
 
-    let snapshot = SeratoWriteSnapshot {
-        grid: Some(ConstantTempoGrid {
-            first_beat_ms: 250,
-            bpm: 124.5,
-        }),
-        ..Default::default()
-    };
+    let snapshot = grid_snapshot(vec![SeratoGridMarker::Terminal {
+        position_seconds: 0.25,
+        bpm: 124.5,
+    }]);
     let report = write_snapshot(&file.path, &TrackTags::default(), &snapshot).unwrap();
     assert_eq!(
         report.serato_outcome(SeratoWriteKind::Grid),

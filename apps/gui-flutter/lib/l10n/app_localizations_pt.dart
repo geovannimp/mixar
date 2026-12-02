@@ -10,6 +10,10 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
+  String get deckGridDownbeatBeforeStart =>
+      'Avance a posição de reprodução para definir o primeiro tempo do compasso.';
+
+  @override
   String get settingsTitle => 'CONFIGURAÇÕES';
 
   @override

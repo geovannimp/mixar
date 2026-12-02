@@ -997,7 +997,10 @@ impl LibraryTransport {
         first_beat_secs: f32,
         replace: bool,
     ) -> Result<(), String> {
-        if !(bpm > 20.0 && bpm < 400.0) {
+        // The worker accepts an endpoint only when the stored tempo already
+        // matches and the edit keeps the grid.
+        let boundary_edit = !replace && matches!(bpm, 20.0 | 400.0);
+        if !(boundary_edit || bpm > 20.0 && bpm < 400.0) {
             return Err("beat grid bpm must be between 20 and 400".into());
         }
         if !first_beat_secs.is_finite() {
@@ -1588,6 +1591,19 @@ mod tests {
         assert_eq!(summary.track_number, Some(1));
         assert_eq!(summary.disc_number, Some(2));
         assert_eq!(summary.color_label, Some(LibraryColorLabel::Blue));
+    }
+
+    #[test]
+    fn save_beat_grid_lets_the_worker_check_boundary_tempo_edits() {
+        let transport = LibraryTransport::open_in_memory_on_own_bus().unwrap();
+        for bpm in [20.0, 400.0] {
+            transport
+                .save_beat_grid("track".into(), bpm, 0.01, false)
+                .unwrap();
+            assert!(transport
+                .save_beat_grid("track".into(), bpm, 0.01, true)
+                .is_err());
+        }
     }
 
     #[test]

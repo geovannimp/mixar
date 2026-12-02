@@ -13,6 +13,51 @@ const defaultGridBpm = 128.0;
 double beatGridFirstBeatSecs(BeatGridData? grid) =>
     grid == null ? 0 : grid.firstBeatMs / 1000.0;
 
+int? firstGridSpanMs(BeatGridData? grid) {
+  final segments = grid?.segments;
+  if (segments == null || segments.length < 2) {
+    return null;
+  }
+  return _gridStartMs(segments[1]) - _gridStartMs(segments[0]);
+}
+
+// Native uses int and web uses BigInt.
+// ignore: noop_primitive_operations
+int _gridStartMs(BeatGridSegmentData segment) => segment.startTimeMs.toInt();
+
+/// Distance from the first beat to the first downbeat inside the grid.
+///
+/// Returns zero for a missing grid so the playhead can seed it, or null if
+/// an existing bounded grid contains no downbeat.
+int? gridDownbeatOffsetMs(
+  BeatGridData? grid,
+  double firstBpm, {
+  int? pendingFirstSpanMs,
+}) {
+  final segments = grid?.segments;
+  if (segments == null || segments.isEmpty) {
+    return 0;
+  }
+  final firstSpan = firstGridSpanMs(grid);
+  final tailShift = pendingFirstSpanMs != null && firstSpan != null
+      ? pendingFirstSpanMs - firstSpan
+      : 0;
+  final firstStart = _gridStartMs(segments.first);
+  for (var i = 0; i < segments.length; i++) {
+    final segment = segments[i];
+    final count = segment.beatsToNext?.toDouble();
+    final offset = segment.downbeatOffsetBeats;
+    if (count == null || offset < count) {
+      final bpm = i == 0 ? firstBpm : segment.bpm;
+      return _gridStartMs(segment) -
+          firstStart +
+          (i == 0 ? 0 : tailShift) +
+          (offset * 60000 / bpm).round();
+    }
+  }
+  return null;
+}
+
 double nudgeFirstBeatSecs(double firstBeatSecs, int deltaMs) =>
     firstBeatSecs + deltaMs / 1000.0;
 

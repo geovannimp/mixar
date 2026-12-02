@@ -10,6 +10,10 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get deckGridDownbeatBeforeStart =>
+      'Move the playhead forward to set the downbeat.';
+
+  @override
   String get settingsTitle => 'SETTINGS';
 
   @override

@@ -202,12 +202,6 @@ pub(crate) fn save_track_beat_grid(
     first_beat_secs: f32,
     replace: bool,
 ) -> Result<CanonicalBeatGrid> {
-    if !(bpm > 20.0 && bpm < 400.0) {
-        return Err(LibraryError::Backend {
-            backend: "library",
-            message: "beat grid bpm must be between 20 and 400".into(),
-        });
-    }
     if !first_beat_secs.is_finite() {
         return Err(LibraryError::Backend {
             backend: "library",
@@ -215,36 +209,94 @@ pub(crate) fn save_track_beat_grid(
         });
     }
 
+    let first_beat_ms = grid_time_ms(f64::from(first_beat_secs) * 1000.0)?;
     let existing = beat_grid::get_track_beat_grid(db, track_id)?;
-    if existing
-        .as_ref()
-        .is_some_and(|grid| grid.segments.len() > 1)
-        && !replace
-    {
+    // An imported grid can already be at a boundary. Moving its phase must
+    // not require entering a different tempo.
+    let unchanged_boundary = !replace
+        && matches!(bpm, 20.0 | 400.0)
+        && existing.as_ref().and_then(CanonicalBeatGrid::bpm) == Some(bpm);
+    if !(unchanged_boundary || bpm > 20.0 && bpm < 400.0) {
         return Err(LibraryError::Backend {
             backend: "library",
-            message: "refusing to replace a segmented beat grid without replace=true".into(),
+            message: "beat grid bpm must be between 20 and 400".into(),
         });
     }
-
-    let first_segment = existing.as_ref().and_then(|grid| grid.first_segment());
-    let beats_per_bar = first_segment.map_or(4, |segment| segment.beats_per_bar);
-    let beat_unit = first_segment.map_or(4, |segment| segment.beat_unit);
-    let first_beat_ms = (f64::from(first_beat_secs) * 1000.0).round() as i64;
-    let first_downbeat_ms = first_segment.map_or(first_beat_ms, |segment| {
-        first_beat_ms + (f64::from(segment.downbeat_offset_beats) * 60_000.0 / bpm).round() as i64
-    });
-    let grid = beat_grid::from_constant(
-        bpm,
-        first_beat_ms,
-        beats_per_bar,
-        beat_unit,
-        first_downbeat_ms,
-        None,
-        SOURCE_MANUAL,
-    );
+    let grid = match existing {
+        Some(grid) if !replace && grid.segments.len() > 1 => {
+            edit_segmented_grid(grid, bpm, first_beat_ms)?
+        }
+        existing => {
+            let first = existing.as_ref().and_then(|grid| grid.first_segment());
+            let offset = first.map_or(0, |segment| segment.downbeat_offset_beats);
+            let first_downbeat_ms = first_beat_ms
+                .checked_add(grid_time_ms(f64::from(offset) * 60_000.0 / bpm)?)
+                .ok_or_else(grid_time_out_of_range)?;
+            beat_grid::from_constant(
+                bpm,
+                first_beat_ms,
+                first.map_or(4, |segment| segment.beats_per_bar),
+                first.map_or(4, |segment| segment.beat_unit),
+                first_downbeat_ms,
+                None,
+                SOURCE_MANUAL,
+            )
+        }
+    };
     beat_grid::write_track_beat_grid(db, track_id, &grid, SOURCE_MANUAL)?;
     Ok(grid)
+}
+
+fn edit_segmented_grid(
+    mut grid: CanonicalBeatGrid,
+    bpm: f64,
+    first_beat_ms: i64,
+) -> Result<CanonicalBeatGrid> {
+    let (first, later) = grid.segments.split_at_mut(1);
+    let first = &mut first[0];
+    let shift = if bpm == first.bpm {
+        first_beat_ms.checked_sub(first.start_time_ms)
+    } else {
+        let count = first
+            .beats_to_next
+            .filter(|&count| count > 0)
+            .ok_or_else(|| LibraryError::Backend {
+                backend: "library",
+                message: "the first grid segment has no positive beat count".into(),
+            })?;
+        let span = grid_time_ms(count as f64 * 60_000.0 / bpm)?;
+        first_beat_ms
+            .checked_add(span)
+            .and_then(|next| next.checked_sub(later[0].start_time_ms))
+    }
+    .ok_or_else(grid_time_out_of_range)?;
+
+    first.start_time_ms = first_beat_ms;
+    first.bpm = bpm;
+    for segment in later {
+        segment.start_time_ms = segment
+            .start_time_ms
+            .checked_add(shift)
+            .ok_or_else(grid_time_out_of_range)?;
+    }
+    grid.source = SOURCE_MANUAL.into();
+    Ok(grid)
+}
+
+fn grid_time_ms(value: f64) -> Result<i64> {
+    let rounded = value.round();
+    // i64::MAX rounds up as f64, so equality is already out of range.
+    if value < 0.0 || !(0.0..i64::MAX as f64).contains(&rounded) {
+        return Err(grid_time_out_of_range());
+    }
+    Ok(rounded as i64)
+}
+
+fn grid_time_out_of_range() -> LibraryError {
+    LibraryError::Backend {
+        backend: "library",
+        message: "beat grid time is out of range".into(),
+    }
 }
 
 pub(crate) fn get_track_beat_grid(
@@ -541,7 +593,79 @@ mod tests {
     }
 
     #[test]
-    fn save_track_beat_grid_requires_replace_for_a_segmented_grid() {
+    fn save_track_beat_grid_preserves_segments_when_editing() {
+        use crate::beat_grid::{write_track_beat_grid, BeatSegment, SOURCE_ANALYSIS};
+
+        let db = db::open_in_memory().unwrap();
+        let store = Store::new(&db);
+        let id = TrackId::new("/music/tempo-map.wav");
+        store
+            .upsert_file_track(
+                &id,
+                Path::new("/music/tempo-map.wav"),
+                &TrackMetadata::default(),
+                TrackMetadataOrigin::Tag,
+                "1",
+            )
+            .unwrap();
+        let original = CanonicalBeatGrid {
+            source: SOURCE_ANALYSIS.into(),
+            covered_to_ms: Some(60_000),
+            segments: [
+                (1000, 120.0, 0, Some(16)),
+                (9000, 150.0, 16, Some(8)),
+                (12200, 100.0, 24, None),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(
+                |(index, (start_time_ms, bpm, start_beat_index, beats_to_next))| BeatSegment {
+                    segment_index: index as i32,
+                    start_time_ms,
+                    bpm,
+                    beats_per_bar: 3,
+                    beat_unit: 8,
+                    start_beat_index,
+                    beats_to_next,
+                    downbeat_offset_beats: index as u8,
+                },
+            )
+            .collect(),
+        };
+
+        for (first_beat_secs, bpm, starts) in [
+            (1.5, 120.0, [1500, 9500, 12700]),
+            (1.0, 160.0, [1000, 7000, 10200]),
+        ] {
+            write_track_beat_grid(&db, &id, &original, SOURCE_ANALYSIS).unwrap();
+            let saved = save_track_beat_grid(&db, &id, bpm, first_beat_secs, false).unwrap();
+            let mut expected = original.clone();
+            expected.source = SOURCE_MANUAL.into();
+            expected.segments[0].bpm = bpm;
+            for (segment, start) in expected.segments.iter_mut().zip(starts) {
+                segment.start_time_ms = start;
+            }
+            assert_eq!(saved, expected);
+            assert_eq!(get_track_beat_grid(&db, &id).unwrap(), Some(expected));
+            assert_eq!(
+                store.get_track(&id).unwrap().unwrap().metadata().bpm,
+                Some(bpm)
+            );
+        }
+
+        let before = get_track_beat_grid(&db, &id).unwrap();
+        for first_beat_secs in [-0.01, f32::NAN, f32::MAX] {
+            assert!(save_track_beat_grid(&db, &id, 130.0, first_beat_secs, false).is_err());
+            assert_eq!(get_track_beat_grid(&db, &id).unwrap(), before);
+            assert_eq!(
+                store.get_track(&id).unwrap().unwrap().metadata().bpm,
+                Some(160.0)
+            );
+        }
+    }
+
+    #[test]
+    fn save_track_beat_grid_can_explicitly_replace_a_segmented_grid() {
         use crate::beat_grid::{
             write_track_beat_grid, BeatSegment, CanonicalBeatGrid, SOURCE_ANALYSIS, SOURCE_MANUAL,
         };
@@ -590,7 +714,6 @@ mod tests {
         };
         write_track_beat_grid(&db, &id, &grid, SOURCE_ANALYSIS).unwrap();
 
-        assert!(save_track_beat_grid(&db, &id, 130.0, 0.25, false).is_err());
         save_track_beat_grid(&db, &id, 130.0, 0.25, true).unwrap();
 
         let canonical = crate::beat_grid::get_track_beat_grid(&db, &id)

@@ -1,5 +1,6 @@
 {
   "@@locale": "pt",
+  "deckGridDownbeatBeforeStart": "Avance a posição de reprodução para definir o primeiro tempo do compasso.",
   "settingsTitle": "CONFIGURAÇÕES",
   "settingsSubtitle": "Salvar reinicia a engine automaticamente se ela estiver em execução.",
   "settingsSearchHint": "Pesquisar",

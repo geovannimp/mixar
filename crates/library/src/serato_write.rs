@@ -7,9 +7,8 @@
 //! - only a file track with a successful adoption marker and the matching
 //!   adopted-kind bit is projected, so an unadopted (or zero-mask) file never
 //!   gains a marker frame and never looks like a deliberate clear;
-//! - cue slots 8–15 are DB-only, automatic loop memory (`auto_saved`) is not an
-//!   explicit saved loop, and a multi-segment grid has no native single-marker
-//!   projection, so those stay in the database;
+//! - cue slots 8–15 are DB-only, and automatic loop memory (`auto_saved`) is
+//!   not an explicit saved loop, so both stay in the database;
 //! - every projected value is validated instead of truncated: an out-of-range
 //!   position, inverted loop, 24-bit colour or NUL label refuses the write and
 //!   leaves both the file and the row alone.
@@ -17,7 +16,9 @@
 //! Reads only — no file I/O and no lock is held by callers of [`snapshot`]
 //! beyond the manager reference they already own.
 
-use codec::serato::{ConstantTempoGrid, SeratoCue, SeratoLoop, SeratoWriteSnapshot};
+use codec::serato::{
+    SeratoBeatGrid, SeratoCue, SeratoGridMarker, SeratoLoop, SeratoWriteGrid, SeratoWriteSnapshot,
+};
 use library_core::{Library, LibraryError, Result, TrackId};
 
 use crate::beat_grid;
@@ -133,14 +134,39 @@ pub(crate) fn snapshot(lib: &LibraryManager, id: &TrackId) -> Result<Option<Sera
     }
 
     if mask & SERATO_KIND_GRID != 0 {
-        // Only one canonical segment has a native single-marker projection. A
-        // still-multi-segment grid (an imported variable-tempo file) is kept.
         if let Some(grid) = beat_grid::get_track_beat_grid(&lib.db, id)? {
-            if let [segment] = grid.segments.as_slice() {
-                snapshot.grid = Some(ConstantTempoGrid {
-                    first_beat_ms: segment.start_time_ms,
-                    bpm: segment.bpm,
+            if let Some((last, runs)) = grid.segments.split_last() {
+                // Serato cannot carry a terminal beat count. Keep the legacy
+                // single-marker projection, but never extend a bounded tempo map.
+                if !runs.is_empty() && last.beats_to_next.is_some() {
+                    return Err(write_back_err(
+                        "the terminal grid segment is bounded".into(),
+                    ));
+                }
+                let mut markers = Vec::with_capacity(grid.segments.len());
+                for segment in runs {
+                    let beats_to_next = segment
+                        .beats_to_next
+                        .and_then(|count| u32::try_from(count).ok())
+                        .filter(|&count| count > 0)
+                        .ok_or_else(|| {
+                            write_back_err(format!(
+                                "grid segment {} has an invalid beat count: {:?}",
+                                segment.segment_index, segment.beats_to_next
+                            ))
+                        })?;
+                    markers.push(SeratoGridMarker::NonTerminal {
+                        position_seconds: segment.start_time_ms as f64 / 1000.0,
+                        beats_to_next,
+                    });
+                }
+                markers.push(SeratoGridMarker::Terminal {
+                    position_seconds: last.start_time_ms as f64 / 1000.0,
+                    bpm: last.bpm,
                 });
+                snapshot.grid = Some(SeratoWriteGrid::MillisecondAnchors(SeratoBeatGrid {
+                    markers,
+                }));
             }
         }
     }

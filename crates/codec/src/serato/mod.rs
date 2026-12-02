@@ -161,7 +161,7 @@ pub struct SeratoBeatGrid {
     pub markers: Vec<SeratoGridMarker>,
 }
 
-/// One beat-grid marker. Positions are seconds, exactly as stored on the wire.
+/// One beat-grid marker. Positions are seconds; decoded values retain wire precision.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SeratoGridMarker {
     NonTerminal {
@@ -396,9 +396,8 @@ pub struct SeratoWriteSnapshot {
     /// Saved loops to store, by slot. Markers2 carries slots 0–7 and the
     /// legacy descriptor 0–8, so slot 8 is representable only there.
     pub loops: Option<Vec<SeratoLoop>>,
-    /// The one terminal marker of a constant-tempo grid; `None` keeps the
-    /// file's existing grid.
-    pub grid: Option<ConstantTempoGrid>,
+    /// The ordered markers to write; `None` keeps the file's existing grid.
+    pub grid: Option<SeratoWriteGrid>,
     /// Exact 24-bit track colour. `Some(None)` clears the Markers2 `COLOR`
     /// record; `None` keeps it.
     pub colour: Option<Option<u32>>,
@@ -411,16 +410,14 @@ impl SeratoWriteSnapshot {
     }
 }
 
-/// One constant-tempo grid, as exported into the native single-marker frame.
-///
-/// Only the terminal marker exists natively, so a canonical grid with more than
-/// one segment cannot be represented and is not exported.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ConstantTempoGrid {
-    /// First beat position, in whole milliseconds (the DB's precision).
-    pub first_beat_ms: i64,
-    /// Tempo for the whole track.
-    pub bpm: f64,
+/// Input precision for a beat-grid write.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SeratoWriteGrid {
+    /// Positions are exact inputs to binary32 encoding.
+    Native(SeratoBeatGrid),
+    /// Positions are whole millisecond anchors from Mixar's canonical grid.
+    /// Existing wire precision can be kept within each millisecond bucket.
+    MillisecondAnchors(SeratoBeatGrid),
 }
 
 /// One kind of adopted vendor data that write-back can mirror.

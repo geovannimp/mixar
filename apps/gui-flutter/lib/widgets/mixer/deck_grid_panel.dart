@@ -37,7 +37,7 @@ class DeckGridPanel extends StatelessWidget {
   });
 
   final double? bpm;
-  final VoidCallback onSetDownbeat;
+  final VoidCallback? onSetDownbeat;
   final VoidCallback onNudgeBack;
   final VoidCallback onNudgeForward;
   final VoidCallback onBpmDown;
@@ -217,10 +217,13 @@ class _BpmField extends StatefulWidget {
 class _BpmFieldState extends State<_BpmField> {
   late final TextEditingController _controller;
   late final FocusNode _focus;
+  bool _hasUserEdit = false;
+  double? _displayedBpmSource;
 
   @override
   void initState() {
     super.initState();
+    _displayedBpmSource = widget.bpm;
     _controller = TextEditingController(text: _display(widget.bpm));
     _focus = FocusNode()..addListener(_onFocusChange);
   }
@@ -229,7 +232,7 @@ class _BpmFieldState extends State<_BpmField> {
   void didUpdateWidget(covariant _BpmField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_focus.hasFocus && widget.bpm != oldWidget.bpm) {
-      _controller.text = _display(widget.bpm);
+      _showBpm(widget.bpm);
     }
   }
 
@@ -249,12 +252,18 @@ class _BpmFieldState extends State<_BpmField> {
   }
 
   void _commit() {
-    final parsed = parseGridBpm(_controller.text);
+    final text = _controller.text;
+    final restoredDisplay =
+        widget.bpm == _displayedBpmSource &&
+        text == _display(_displayedBpmSource);
+    final parsed = widget.enabled && _hasUserEdit && !restoredDisplay
+        ? parseGridBpm(text)
+        : null;
     if (parsed == null) {
-      _controller.text = _display(widget.bpm);
+      _showBpm(widget.bpm);
       return;
     }
-    _controller.text = formatBpm(parsed);
+    _showBpm(parsed);
     if (widget.bpm == null || (widget.bpm! - parsed).abs() > 1e-6) {
       widget.onSubmit(parsed);
     }
@@ -267,8 +276,17 @@ class _BpmFieldState extends State<_BpmField> {
     final step = shiftKeyPressed() ? kGridBpmCoarseStep : kGridBpmStep;
     final base = parseGridBpm(_controller.text) ?? widget.bpm ?? defaultGridBpm;
     final next = stepGridBpm(base, event.scrollDelta.dy < 0 ? step : -step);
-    _controller.text = formatBpm(next);
+    _showBpm(next);
     widget.onSubmit(next);
+  }
+
+  void _showBpm(double? bpm) {
+    _hasUserEdit = false;
+    _displayedBpmSource = bpm;
+    final text = _display(bpm);
+    if (_controller.text != text) {
+      _controller.text = text;
+    }
   }
 
   static String _display(double? bpm) => bpm == null ? '' : formatBpm(bpm);
@@ -297,6 +315,7 @@ class _BpmFieldState extends State<_BpmField> {
         style: bpmTextStyle,
         controller: _controller,
         focusNode: _focus,
+        onChanged: (_) => _hasUserEdit = true,
         onSubmitted: (_) => _commit(),
       ),
     );

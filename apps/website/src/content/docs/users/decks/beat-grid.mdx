@@ -42,13 +42,17 @@ The field also takes the wheel: one notch is the fine step, **Shift** with the w
 2. Press **Now**. The downbeat moves to the playhead.
 3. Click the left or right arrow button to shift it 10 ms at a time.
 
+If **Now** would put the first beat before the start of the track, move the playhead forward and try again.
+
 Nudge a few times to hear the grid slide against the track; the painted beat lines follow as you go.
 
 ## What an edit changes
 
-Every change is written to the track's beat grid in the library database, replacing whatever analysis found. From then on, the same values drive:
+Mixar saves each edit to the track's beat grid in the library database. If the grid already has tempo changes, **Now** and the nudge buttons move the whole grid without changing its tempos. A nudge cannot move the first marker before the start of the track. The BPM controls change the first segment's tempo and move the later markers together to meet the new beat boundary. Later segments keep their tempos and their spacing.
 
-- the beat lines painted on the waveform, with every fourth beat marked as a bar;
+The saved grid drives:
+
+- the beat lines painted on the waveform, with downbeats marked as bar lines;
 - tempo sync and beat sync, see [Tempo and sync](/docs/users/decks/tempo-and-sync);
 - quantized cues, loops and hot cues, which snap to this track's grid, and a
   quantized play/launch, which moves up to half a beat so it starts in time
@@ -63,9 +67,9 @@ Edits are queued one at a time, so clicking **+** several times in a row writes 
 | --- | --- |
 | Sync pulls a matched pair out of time | Correct the deck whose BPM is wrong |
 | Cues and loops land consistently off the beat | Nudge the downbeat until the lines sit on the kicks |
-| The grid drifts against a live drummer | This grid is constant-tempo. A track that changes tempo cannot be grid-locked. |
+| The grid drifts against a live drummer | If the track changes tempo but has a constant grid, a single BPM edit cannot line up the whole track. The Grid tab preserves existing tempo changes, but does not add new markers. |
 | Typed BPM keeps reverting | The value was outside 20 to 400 |
 
 ## Empty and inert states
 
-The panel stays inert until a track is loaded and the library connection is ready. A track with no stored grid opens with an empty BPM field; the **−** and **+** keys then step from `128` until you type a value.
+The panel stays inert until a track is loaded, the library connection is ready, and Mixar has checked for a beat grid. A track with no stored grid opens with an empty BPM field; the **−** and **+** keys then step from `128` until you type a value.

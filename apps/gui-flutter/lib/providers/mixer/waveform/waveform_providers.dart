@@ -115,6 +115,17 @@ final ProviderFamily<bool, String> beatGridLoadingProvider =
       return ref.watch(beatGridFetchProvider(trackId)).isLoading;
     });
 
+/// A cached or successfully fetched null is a known empty grid, not an error.
+final beatGridReadyForEditProvider = Provider.family<bool, String>((
+  ref,
+  trackId,
+) {
+  return ref.watch(
+        trackBeatGridsProvider.select((cache) => cache.containsKey(trackId)),
+      ) ||
+      ref.watch(beatGridFetchProvider(trackId)).hasValue;
+});
+
 final waveformDisplayModeProvider = Provider<WaveformDisplayMode>((ref) {
   return waveformModeFromSettings(
     ref

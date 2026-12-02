@@ -1,0 +1,489 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
+import 'package:gui_flutter/providers/mixer/engine_providers.dart';
+import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/widgets/mixer/deck_grid_host.dart';
+import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
+import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:material_ui/material_ui.dart' show Scaffold;
+
+import 'support/fake_library_transport.dart';
+import 'support/mixar_material_app.dart';
+
+typedef _GridSave = ({
+  String trackId,
+  double bpm,
+  double firstBeatSecs,
+  bool replace,
+});
+
+class _GridLibrary extends FakeLibraryTransport {
+  final saves = <_GridSave>[];
+  bool rejectSaves = false;
+
+  @override
+  Future<void> saveBeatGrid({
+    required String trackId,
+    required double bpm,
+    required double firstBeatSecs,
+    required bool replace,
+  }) async {
+    saves.add((
+      trackId: trackId,
+      bpm: bpm,
+      firstBeatSecs: firstBeatSecs,
+      replace: replace,
+    ));
+    if (rejectSaves) {
+      throw StateError('save rejected');
+    }
+  }
+}
+
+BeatGridData _gridData(
+  int firstBeatMs, {
+  double bpm = 120,
+  int downbeatOffset = 0,
+  bool singleSegment = false,
+  int? firstSegmentBeats = 16,
+  int? firstSegmentSpanMs,
+  int secondDownbeatOffset = 0,
+}) => BeatGridData(
+  bpm: bpm,
+  firstBeatMs: firstBeatMs,
+  firstDownbeatMs: firstBeatMs + (downbeatOffset * 60000 / bpm).round(),
+  beatsPerBar: 4,
+  beatUnit: 4,
+  segmentCount: singleSegment ? 1 : 2,
+  segments: [
+    BeatGridSegmentData(
+      startTimeMs: firstBeatMs,
+      bpm: bpm,
+      beatsPerBar: 4,
+      beatUnit: 4,
+      startBeatIndex: 0,
+      beatsToNext: firstSegmentBeats,
+      downbeatOffsetBeats: downbeatOffset,
+    ),
+    if (!singleSegment)
+      BeatGridSegmentData(
+        startTimeMs:
+            firstBeatMs +
+            (firstSegmentSpanMs ?? (firstSegmentBeats! * 60000 / bpm).round()),
+        bpm: 100,
+        beatsPerBar: 4,
+        beatUnit: 4,
+        startBeatIndex: firstSegmentBeats!,
+        downbeatOffsetBeats: secondDownbeatOffset,
+      ),
+  ],
+);
+
+Future<_GridLibrary> _pumpGrid(
+  WidgetTester tester,
+  int firstBeatMs, {
+  double bpm = 120,
+  int downbeatOffset = 0,
+  bool singleSegment = false,
+  int? firstSegmentBeats = 16,
+  int? firstSegmentSpanMs,
+  int secondDownbeatOffset = 0,
+  int playheadMs = 250,
+  Future<BeatGridData?> Function(BeatGridData)? read,
+  String Function()? trackId,
+}) async {
+  final library = _GridLibrary();
+  final theme = MixarThemeData.dark();
+  final grid = _gridData(
+    firstBeatMs,
+    bpm: bpm,
+    downbeatOffset: downbeatOffset,
+    singleSegment: singleSegment,
+    firstSegmentBeats: firstSegmentBeats,
+    firstSegmentSpanMs: firstSegmentSpanMs,
+    secondDownbeatOffset: secondDownbeatOffset,
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+        libraryTransportProvider.overrideWith((_) async => library),
+        deckTrackIdProvider(0)
+            .overrideWith((_) => trackId?.call() ?? 'tempo-map'),
+        deckPositionMsProvider(0).overrideWith((_) => playheadMs),
+        beatGridFetchProvider('tempo-map')
+            .overrideWith((_) async => read == null ? grid : await read(grid)),
+        if (trackId != null)
+          beatGridFetchProvider('next-track')
+              .overrideWith((_) async => _gridData(500, bpm: 140)),
+      ],
+      child: mixarTestMaterialApp(
+        theme: theme,
+        home: const Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              child: DeckGridHost(deckId: 0, hasTrack: true),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return library;
+}
+
+ProviderContainer _providerContainer(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(DeckGridHost)));
+
+Finder _button(String label) => find.byWidgetPredicate(
+  (widget) => widget is MixerButton && widget.semanticsLabel == label,
+);
+
+void main() {
+  testWidgets('nudge and BPM edit preserve the tempo map without a dialog', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(tester, 500);
+    await tester.tap(_button('Nudge grid forward'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replace variable-tempo grid?'), findsNothing);
+    await tester.tap(_button('Increase BPM'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replace variable-tempo grid?'), findsNothing);
+    expect(library.saves, [
+      (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 0.51, replace: false),
+      (trackId: 'tempo-map', bpm: 120.01, firstBeatSecs: 0.51, replace: false),
+    ]);
+  });
+
+  testWidgets('nudging a segmented grid back stops at zero', (tester) async {
+    final library = await _pumpGrid(tester, 0);
+    await tester.tap(_button('Nudge grid back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replace variable-tempo grid?'), findsNothing);
+    expect(library.saves, [
+      (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 0.0, replace: false),
+    ]);
+  });
+
+  for (final hasGrid in [true, false]) {
+    testWidgets(
+      'nudging a ${hasGrid ? 'constant' : 'missing'} grid back stops at zero',
+      (tester) async {
+        final library = await _pumpGrid(
+          tester,
+          0,
+          singleSegment: true,
+          firstSegmentBeats: null,
+          read: hasGrid ? null : (_) async => null,
+        );
+        await tester.tap(_button('Nudge grid back'));
+        await tester.pumpAndSettle();
+        expect(library.saves.single.firstBeatSecs, 0.0);
+        expect(library.saves.single.bpm, hasGrid ? 120.0 : 128.0);
+      },
+    );
+  }
+
+  testWidgets('grid edits wait for the initial grid read', (tester) async {
+    final library = await _pumpGrid(
+      tester,
+      500,
+      read: (_) => Completer<BeatGridData?>().future,
+    );
+    final nudge = _button('Nudge grid forward');
+    expect(tester.widget<MixerButton>(nudge).onPress, isNull);
+    await tester.tap(nudge);
+    await tester.pumpAndSettle();
+    expect(library.saves, isEmpty);
+  });
+
+  testWidgets('focus and blur do not round an untouched imported BPM', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(tester, 500, bpm: 120.004);
+    final editable = find.byType(EditableText);
+    await tester.tap(editable);
+    await tester.pump();
+    final field = tester.widget<EditableText>(editable);
+    expect(field.controller.text, '120.00');
+    expect(field.focusNode.hasFocus, isTrue);
+    field.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(library.saves, isEmpty);
+
+    await tester.enterText(editable, '121');
+    field.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(library.saves, [
+      (trackId: 'tempo-map', bpm: 121.0, firstBeatSecs: 0.5, replace: false),
+    ]);
+  });
+
+  testWidgets('undoing typed changes does not round an imported BPM', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(tester, 500, bpm: 120.004);
+    final editable = find.byType(EditableText);
+    await tester.enterText(editable, '121');
+    await tester.enterText(editable, '120.00');
+    tester.widget<EditableText>(editable).focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(library.saves, isEmpty);
+  });
+
+  for (final reenter in [false, true]) {
+    testWidgets(
+      reenter
+          ? 're-entering a previous BPM wins over a focused update'
+          : 'an untouched field follows a focused BPM update on blur',
+      (tester) async {
+        final library = await _pumpGrid(tester, 500);
+        final editable = find.byType(EditableText);
+        await tester.tap(editable);
+        await tester.pump();
+        final container = _providerContainer(tester);
+        container
+            .read(trackBeatGridsProvider.notifier)
+            .set('tempo-map', _gridData(500, bpm: 130));
+        await tester.pump();
+        final field = tester.widget<EditableText>(editable);
+        expect(field.controller.text, '120.00');
+
+        if (reenter) {
+          await tester.enterText(editable, '120.0');
+          await tester.enterText(editable, '120.00');
+        }
+        field.focusNode.unfocus();
+        await tester.pumpAndSettle();
+        expect(
+          library.saves.map((save) => save.bpm),
+          reenter ? [120.0] : <double>[],
+        );
+        expect(field.controller.text, reenter ? '120.00' : '130.00');
+      },
+    );
+  }
+
+  testWidgets('blurring again does not retry a rejected BPM save', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(tester, 500);
+    library.rejectSaves = true;
+    final editable = find.byType(EditableText);
+    await tester.enterText(editable, '121');
+    final field = tester.widget<EditableText>(editable);
+    field.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.text('Bad state: save rejected'), findsOneWidget);
+
+    await tester.tap(editable);
+    await tester.pump();
+    expect(field.focusNode.hasFocus, isTrue);
+    field.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(library.saves.map((save) => save.bpm), [121.0]);
+  });
+
+  testWidgets('switching tracks discards the focused BPM edit', (tester) async {
+    var trackId = 'tempo-map';
+    final library = await _pumpGrid(
+      tester,
+      500,
+      bpm: 120.004,
+      trackId: () => trackId,
+    );
+    final editable = find.byType(EditableText);
+    await tester.enterText(editable, '121');
+    await tester.enterText(editable, '120.00');
+    final container = _providerContainer(tester);
+    trackId = 'next-track';
+    container.invalidate(deckTrackIdProvider(0));
+    await tester.pumpAndSettle();
+
+    final field = tester.widget<EditableText>(editable);
+    field.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(library.saves, isEmpty);
+    expect(field.controller.text, '140.00');
+  });
+
+  testWidgets('a failed grid read keeps edits disabled', (tester) async {
+    final library = await _pumpGrid(
+      tester,
+      500,
+      read: (_) async => throw StateError('read failed'),
+    );
+    final nudge = _button('Nudge grid forward');
+    expect(tester.widget<MixerButton>(nudge).onPress, isNull);
+    await tester.tap(nudge);
+    await tester.pumpAndSettle();
+    expect(library.saves, isEmpty);
+  });
+
+  testWidgets('a successful empty grid read allows a new grid', (tester) async {
+    final library = await _pumpGrid(tester, 0, read: (_) async => null);
+    await tester.tap(_button('Nudge grid forward'));
+    await tester.pumpAndSettle();
+    expect(library.saves, [
+      (trackId: 'tempo-map', bpm: 128.0, firstBeatSecs: 0.01, replace: false),
+    ]);
+  });
+
+  testWidgets('only Now is disabled when a bounded grid has no downbeat', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(
+      tester,
+      1000,
+      singleSegment: true,
+      firstSegmentBeats: 1,
+      downbeatOffset: 3,
+    );
+    final now = find.ancestor(
+      of: find.text('Now'),
+      matching: find.byType(MixerButton),
+    );
+    expect(tester.widget<MixerButton>(now).onPress, isNull);
+    await tester.tap(_button('Nudge grid forward'));
+    await tester.pumpAndSettle();
+    expect(library.saves.single.firstBeatSecs, 1.01);
+  });
+
+  testWidgets('Now aligns the downbeat rather than the first marker', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(
+      tester,
+      1000,
+      downbeatOffset: 1,
+      playheadMs: 5000,
+    );
+    await tester.tap(find.text('Now'));
+    await tester.pumpAndSettle();
+    expect(library.saves, [
+      (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 4.5, replace: false),
+    ]);
+  });
+
+  testWidgets('Now uses a BPM submitted since the last build', (tester) async {
+    final library = await _pumpGrid(
+      tester,
+      1000,
+      downbeatOffset: 1,
+      playheadMs: 5000,
+    );
+    final panel = tester.widget<DeckGridPanel>(find.byType(DeckGridPanel));
+    panel.onBpmSubmit(150);
+    panel.onSetDownbeat!();
+    await tester.pumpAndSettle();
+    expect(library.saves.last, (
+      trackId: 'tempo-map',
+      bpm: 150.0,
+      firstBeatSecs: 4.6,
+      replace: false,
+    ));
+  });
+
+  testWidgets('Now finds a downbeat after a short first segment', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(
+      tester,
+      1000,
+      downbeatOffset: 3,
+      firstSegmentBeats: 1,
+      secondDownbeatOffset: 2,
+      playheadMs: 5000,
+    );
+    await tester.tap(find.text('Now'));
+    await tester.pumpAndSettle();
+    expect(library.saves, [
+      (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 3.3, replace: false),
+    ]);
+
+    final editable = find.byType(EditableText);
+    await tester.enterText(editable, '150');
+    tester.widget<EditableText>(editable).focusNode.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Now'));
+    await tester.pumpAndSettle();
+    expect(library.saves.last, (
+      trackId: 'tempo-map',
+      bpm: 150.0,
+      firstBeatSecs: 3.4,
+      replace: false,
+    ));
+  });
+
+  testWidgets('Now uses the queued span after changing BPM back', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(
+      tester,
+      1000,
+      downbeatOffset: 3,
+      firstSegmentBeats: 1,
+      firstSegmentSpanMs: 501,
+      secondDownbeatOffset: 2,
+      playheadMs: 1700,
+    );
+    final editable = find.byType(EditableText);
+    for (final bpm in ['150', '120']) {
+      await tester.enterText(editable, bpm);
+      tester.widget<EditableText>(editable).focusNode.unfocus();
+      await tester.pumpAndSettle();
+    }
+    final container = _providerContainer(tester);
+    final stale = container.read(beatGridProvider('tempo-map'))!;
+    container
+        .read(trackBeatGridsProvider.notifier)
+        .set(
+          'tempo-map',
+          BeatGridData(
+            bpm: stale.bpm,
+            firstBeatMs: stale.firstBeatMs,
+            firstDownbeatMs: stale.firstDownbeatMs,
+            beatsPerBar: stale.beatsPerBar,
+            beatUnit: stale.beatUnit,
+            segmentCount: stale.segmentCount,
+            segments: [...stale.segments],
+          ),
+        );
+    await tester.pump();
+    await tester.tap(find.text('Now'));
+    await tester.pumpAndSettle();
+    expect(library.saves.map((save) => save.bpm), [150.0, 120.0, 120.0]);
+    expect(library.saves.last.firstBeatSecs, 0.0);
+  });
+
+  testWidgets(
+    'Now refuses an alignment that would put the first beat before zero',
+    (tester) async {
+      final library = await _pumpGrid(
+        tester,
+        1000,
+        downbeatOffset: 1,
+        playheadMs: 200,
+      );
+      await tester.tap(find.text('Now'));
+      await tester.pump();
+      expect(library.saves, isEmpty);
+      expect(
+        find.text('Move the playhead forward to set the downbeat.'),
+        findsOneWidget,
+      );
+    },
+  );
+}

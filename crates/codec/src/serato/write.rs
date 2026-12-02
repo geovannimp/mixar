@@ -27,8 +27,8 @@ use base64::Engine as _;
 
 use super::markers2::decode_base64;
 use super::{
-    ConstantTempoGrid, SeratoCue, SeratoFrameKind, SeratoLoop, SeratoPayload, SeratoWriteKind,
-    SeratoWriteSnapshot,
+    SeratoCue, SeratoFrameKind, SeratoGridMarker, SeratoLoop, SeratoPayload, SeratoWriteGrid,
+    SeratoWriteKind, SeratoWriteSnapshot,
 };
 use crate::tag_write::FieldWrite;
 
@@ -166,7 +166,7 @@ pub(crate) fn plan(
     let mut grid_changed = false;
     if need_grid {
         if let Some(frame) = grid {
-            let wanted = snapshot.grid.expect("requested");
+            let wanted = snapshot.grid.as_ref().expect("requested");
             if let Some(bytes) = patch_grid(&frame.payload, wanted)? {
                 plan.patches.push(FramePatch {
                     kind: SeratoFrameKind::BeatGrid,
@@ -791,65 +791,178 @@ fn serato32_encode(value: u32) -> [u8; 4] {
 // BeatGrid
 // ---------------------------------------------------------------------------
 
-/// Rewrite the grid as one terminal marker, keeping the original footer byte.
-///
-/// Returns `Ok(None)` when the file already carries exactly that marker, which
-/// includes an imported anchor whose milliseconds the DB rounded.
-fn patch_grid(payload: &[u8], grid: ConstantTempoGrid) -> anyhow::Result<Option<Vec<u8>>> {
-    if payload.len() < 7 || payload[0] != 1 || payload[1] != 0 {
-        anyhow::bail!("Serato BeatGrid payload has no 01 00 header");
-    }
-    let count = u32::from_be_bytes([payload[2], payload[3], payload[4], payload[5]]) as usize;
-    let body_len = count
-        .checked_mul(8)
-        .and_then(|n| n.checked_add(6))
-        .ok_or_else(|| anyhow::anyhow!("Serato BeatGrid marker count overflows"))?;
-    let total_len = body_len
-        .checked_add(1)
-        .ok_or_else(|| anyhow::anyhow!("Serato BeatGrid marker count overflows"))?;
-    if count == 0 || payload.len() < total_len {
-        anyhow::bail!("Serato BeatGrid payload is truncated");
-    }
-    if payload[total_len..].iter().any(|byte| *byte != 0) {
-        anyhow::bail!("Serato BeatGrid payload has an unrepresentable tail");
-    }
-    let footer = payload[total_len - 1];
+/// Replace the grid markers, keeping the original footer and padding.
+fn patch_grid(payload: &[u8], grid: &SeratoWriteGrid) -> anyhow::Result<Option<Vec<u8>>> {
+    use SeratoGridMarker::{NonTerminal, Terminal};
 
-    if grid.first_beat_ms < 0 {
-        anyhow::bail!("grid first beat {} ms is negative", grid.first_beat_ms);
-    }
-    let position_seconds = grid.first_beat_ms as f64 / 1000.0;
-    let position = position_seconds as f32;
-    if !position.is_finite() || position < 0.0 {
-        anyhow::bail!("grid position {position_seconds} s is not representable");
-    }
-    let bpm = grid.bpm as f32;
-    if !bpm.is_finite() || bpm <= 0.0 {
-        anyhow::bail!("grid BPM {} is not representable", grid.bpm);
-    }
+    let original = super::beatgrid::parse(payload)
+        .map_err(|()| anyhow::anyhow!("invalid original Serato BeatGrid"))?;
+    let tail = &payload[6 + original.markers.len() * 8..];
+    let (grid, from_database) = match grid {
+        SeratoWriteGrid::Native(grid) => (grid, false),
+        SeratoWriteGrid::MillisecondAnchors(grid) => (grid, true),
+    };
+    let count = u32::try_from(grid.markers.len())?;
+    anyhow::ensure!(count > 0, "Serato BeatGrid must have a terminal marker");
 
-    // An imported anchor keeps the wire values; comparing the projected
-    // milliseconds (not the raw float) is what makes a rounded DB copy a no-op.
-    if count == 1 {
-        let existing_position =
-            f32::from_be_bytes([payload[6], payload[7], payload[8], payload[9]]);
-        let existing_bpm = f32::from_be_bytes([payload[10], payload[11], payload[12], payload[13]]);
-        let same_position =
-            (f64::from(existing_position) * 1000.0).round() == grid.first_beat_ms as f64;
-        if same_position && existing_bpm == bpm {
-            return Ok(None);
-        }
-    }
-
-    let mut out = Vec::with_capacity(total_len);
+    let ranges = if from_database {
+        canonical_position_ranges(&grid.markers)?
+    } else {
+        Vec::new()
+    };
+    let mut old_positions = original
+        .markers
+        .into_iter()
+        .map(grid_marker_position)
+        .peekable();
+    let (mut previous, mut previous_wire) = (-1.0, -1.0);
+    let mut previous_beats = None;
+    let mut out = Vec::new();
     out.extend_from_slice(&[1, 0]);
-    out.extend_from_slice(&1u32.to_be_bytes());
-    out.extend_from_slice(&position.to_be_bytes());
-    out.extend_from_slice(&bpm.to_be_bytes());
-    out.push(footer);
-    out.extend_from_slice(&payload[total_len..]);
-    if out == payload {
-        return Ok(None);
+    out.extend_from_slice(&count.to_be_bytes());
+    for (index, &marker) in grid.markers.iter().enumerate() {
+        let wanted = grid_marker_position(marker);
+        anyhow::ensure!(
+            wanted.is_finite() && wanted >= 0.0 && wanted > previous,
+            "Serato BeatGrid positions must be finite, nonnegative and increasing"
+        );
+        previous = wanted;
+
+        let mut position = wanted as f32;
+        if let Some(&(mut lower, mut upper)) = ranges.get(index) {
+            let wanted_ms = grid_position_ms(wanted);
+            // Keep sub-millisecond wire precision only for rounded DB copies.
+            while old_positions.peek().is_some_and(|&time| {
+                grid_position_ms(time) < wanted_ms || time <= f64::from(previous_wire)
+            }) {
+                old_positions.next();
+            }
+            if let Some(time) = old_positions.next_if(|&time| grid_position_ms(time) == wanted_ms) {
+                position = time as f32;
+            }
+            if let Some(beats) = previous_beats {
+                let (min_span, max_span) = grid_span_bounds(beats);
+                lower = lower.max(f32_at_least(f64::from(previous_wire) + min_span));
+                upper = upper.min(f32_at_most(f64::from(previous_wire) + max_span));
+            }
+            anyhow::ensure!(
+                lower <= upper,
+                "no wire position for Serato BeatGrid anchor at {wanted_ms} ms"
+            );
+            position = position.clamp(lower, upper);
+            if let Some(beats) = previous_beats {
+                let bpm =
+                    60.0 * f64::from(beats) / (f64::from(position) - f64::from(previous_wire));
+                anyhow::ensure!(
+                    (20.0..=400.0).contains(&bpm),
+                    "Serato BeatGrid anchor at {wanted_ms} ms is outside the canonical tempo range"
+                );
+            }
+        }
+        anyhow::ensure!(
+            position.is_finite() && position > previous_wire,
+            "Serato BeatGrid positions must be representable as increasing binary32 values"
+        );
+        previous_wire = position;
+
+        let value = match marker {
+            NonTerminal { beats_to_next, .. }
+                if index + 1 < grid.markers.len() && beats_to_next > 0 =>
+            {
+                previous_beats = Some(beats_to_next);
+                beats_to_next
+            }
+            Terminal { bpm, .. } if index + 1 == grid.markers.len() => {
+                let bpm = bpm as f32;
+                anyhow::ensure!(
+                    bpm.is_finite() && bpm > 0.0,
+                    "grid BPM is not representable"
+                );
+                bpm.to_bits()
+            }
+            _ => anyhow::bail!("invalid Serato BeatGrid marker at index {index}"),
+        };
+        out.extend_from_slice(&position.to_be_bytes());
+        out.extend_from_slice(&value.to_be_bytes());
     }
-    Ok(Some(out))
+    out.extend_from_slice(tail);
+    Ok((out != payload).then_some(out))
+}
+
+fn grid_marker_position(marker: SeratoGridMarker) -> f64 {
+    match marker {
+        SeratoGridMarker::NonTerminal {
+            position_seconds, ..
+        }
+        | SeratoGridMarker::Terminal {
+            position_seconds, ..
+        } => position_seconds,
+    }
+}
+
+fn grid_position_ms(seconds: f64) -> f64 {
+    (seconds * 1000.0).round()
+}
+
+fn grid_span_bounds(beats: u32) -> (f64, f64) {
+    let numerator = 60.0 * f64::from(beats);
+    (numerator / 400.0, numerator / 20.0)
+}
+
+/// Work backwards so keeping an old anchor (or rounding a new one) cannot
+/// prevent later segments from fitting in their millisecond buckets.
+fn canonical_position_ranges(markers: &[SeratoGridMarker]) -> anyhow::Result<Vec<(f32, f32)>> {
+    let mut ranges = Vec::with_capacity(markers.len());
+    for &marker in markers.iter().rev() {
+        let wanted = grid_marker_position(marker);
+        anyhow::ensure!(
+            wanted.is_finite() && wanted >= 0.0 && (wanted as f32).is_finite(),
+            "Serato BeatGrid position is not representable"
+        );
+        let ms = grid_position_ms(wanted);
+        let mut lower = f32_at_least(((ms - 0.5) / 1000.0).max(0.0));
+        let mut upper = f32_at_most((ms + 0.5) / 1000.0);
+        if grid_position_ms(f64::from(lower)) < ms {
+            lower = lower.next_up();
+        }
+        if grid_position_ms(f64::from(upper)) > ms {
+            upper = upper.next_down();
+        }
+        if let (
+            Some(&(next_lower, next_upper)),
+            SeratoGridMarker::NonTerminal { beats_to_next, .. },
+        ) = (ranges.last(), marker)
+        {
+            let (min_span, max_span) = grid_span_bounds(beats_to_next);
+            lower = lower.max(f32_at_least(f64::from(next_lower) - max_span));
+            upper = upper.min(f32_at_most(f64::from(next_upper) - min_span));
+        }
+        anyhow::ensure!(
+            lower <= upper
+                && grid_position_ms(f64::from(lower)) == ms
+                && grid_position_ms(f64::from(upper)) == ms,
+            "no wire position for Serato BeatGrid anchor at {ms} ms"
+        );
+        ranges.push((lower, upper));
+    }
+    ranges.reverse();
+    Ok(ranges)
+}
+
+fn f32_at_least(value: f64) -> f32 {
+    let nearest = value as f32;
+    if f64::from(nearest) < value {
+        nearest.next_up()
+    } else {
+        nearest
+    }
+}
+
+fn f32_at_most(value: f64) -> f32 {
+    let nearest = value as f32;
+    if f64::from(nearest) > value {
+        nearest.next_down()
+    } else {
+        nearest
+    }
 }
