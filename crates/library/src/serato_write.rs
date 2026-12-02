@@ -136,6 +136,8 @@ pub(crate) fn snapshot(lib: &LibraryManager, id: &TrackId) -> Result<Option<Sera
     if mask & SERATO_KIND_GRID != 0 {
         if let Some(grid) = beat_grid::get_track_beat_grid(&lib.db, id)? {
             if let Some((last, runs)) = grid.segments.split_last() {
+                // Serato cannot carry a terminal beat count. Keep the legacy
+                // single-marker projection, but never extend a bounded tempo map.
                 if !runs.is_empty() && last.beats_to_next.is_some() {
                     return Err(write_back_err(
                         "the terminal grid segment is bounded".into(),

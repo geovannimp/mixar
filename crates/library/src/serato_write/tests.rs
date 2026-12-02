@@ -465,6 +465,26 @@ fn an_unedited_imported_tempo_map_is_unchanged() {
 }
 
 #[test]
+fn a_bounded_multi_segment_grid_leaves_the_native_grid_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = tempo_map_file(dir.path());
+    let lib = manager(true);
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    let before = std::fs::read(&path).unwrap();
+    let mut grid = stored_grid(&lib, &id);
+    grid.segments.last_mut().unwrap().beats_to_next = Some(4);
+    crate::beat_grid::write_track_beat_grid(&lib.db, &id, &grid, &grid.source).unwrap();
+
+    assert!(super::snapshot(&lib, &id)
+        .unwrap_err()
+        .to_string()
+        .contains("terminal grid segment is bounded"));
+    assert!(!mirror_with(&lib, &id, true));
+    assert_eq!(stored_grid(&lib, &id), grid);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
 fn a_shifted_tempo_map_round_trips_without_beat_drift() {
     let dir = tempfile::tempdir().unwrap();
     let path = tempo_map_file(dir.path());

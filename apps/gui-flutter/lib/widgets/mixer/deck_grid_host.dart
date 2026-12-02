@@ -77,17 +77,15 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
     final previousBpm = _baseBpm(grid);
     final bpm = bpmOverride ?? previousBpm;
     final requestedFirstBeat = firstBeatOverride ?? _baseFirstBeat(grid);
-    final firstBeatSecs =
-        (grid?.segmentCount ?? 0) > 1 && requestedFirstBeat < 0
-        ? 0.0
-        : requestedFirstBeat;
+    final firstBeatSecs = requestedFirstBeat < 0 ? 0.0 : requestedFirstBeat;
     final firstCount = grid?.segments.firstOrNull?.beatsToNext?.toDouble();
-    final firstSpan =
-        (grid?.segmentCount ?? 0) > 1 &&
-            firstCount != null &&
-            bpm != previousBpm
-        ? (firstCount * 60000 / bpm).round()
-        : _pendingFirstSpanMs;
+    var firstSpan = _pendingFirstSpanMs;
+    if ((grid?.segmentCount ?? 0) < 2 || firstCount == null) {
+      firstSpan = null;
+    } else if (bpm != previousBpm) {
+      firstSpan = (firstCount * 60000 / bpm).round();
+    }
+    // A phase-only edit keeps the span, just like a phase-only save in Rust.
     setState(() {
       _pendingTrackId = trackId;
       _pendingBpm = bpm;
@@ -154,41 +152,44 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
         ? (_pendingBpm ?? grid?.bpm)
         : grid?.bpm;
     final panelDisabled = widget.disabled || !libraryReady || !gridReady;
+    int? downbeatOffset() => gridDownbeatOffsetMs(
+      grid,
+      _baseBpm(grid),
+      pendingFirstSpanMs: _pendingFirstSpanMs,
+    );
+    final canSetDownbeat = downbeatOffset() != null;
 
     return DeckGridPanel(
+      key: ValueKey(trackId),
       bpm: displayBpm,
       hasTrack: widget.hasTrack && trackId != null,
       disabled: panelDisabled,
       bordered: widget.bordered,
-      onSetDownbeat: () {
-        if (trackId == null) {
-          return;
-        }
-        final offsetMs = gridDownbeatOffsetMs(
-          grid,
-          _baseBpm(grid),
-          pendingFirstSpanMs: _pendingFirstSpanMs,
-        );
-        if (offsetMs == null) {
-          return;
-        }
-        final firstBeatMs = positionMs - offsetMs;
-        if (firstBeatMs < 0) {
-          _toast(
-            AppLocalizations.of(context)?.deckGridDownbeatBeforeStart ??
-                'Move the playhead forward to set the downbeat.',
-          );
-          return;
-        }
-        unawaited(
-          _enqueueEdit(
-            trackId: trackId,
-            grid: grid,
-            bpmOverride: null,
-            firstBeatOverride: firstBeatMs / 1000.0,
-          ),
-        );
-      },
+      onSetDownbeat: trackId == null || !canSetDownbeat
+          ? null
+          : () {
+              // The BPM field can commit on blur before the next build.
+              final offsetMs = downbeatOffset();
+              if (offsetMs == null) {
+                return;
+              }
+              final firstBeatMs = positionMs - offsetMs;
+              if (firstBeatMs < 0) {
+                _toast(
+                  AppLocalizations.of(context)?.deckGridDownbeatBeforeStart ??
+                      'Move the playhead forward to set the downbeat.',
+                );
+                return;
+              }
+              unawaited(
+                _enqueueEdit(
+                  trackId: trackId,
+                  grid: grid,
+                  bpmOverride: null,
+                  firstBeatOverride: firstBeatMs / 1000.0,
+                ),
+              );
+            },
       onNudgeBack: () {
         if (trackId == null) {
           return;

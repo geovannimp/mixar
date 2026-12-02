@@ -26,6 +26,9 @@ int? firstGridSpanMs(BeatGridData? grid) {
 int _gridStartMs(BeatGridSegmentData segment) => segment.startTimeMs.toInt();
 
 /// Distance from the first beat to the first downbeat inside the grid.
+///
+/// Returns zero for a missing grid so the playhead can seed it, or null if
+/// an existing bounded grid contains no downbeat.
 int? gridDownbeatOffsetMs(
   BeatGridData? grid,
   double firstBpm, {
