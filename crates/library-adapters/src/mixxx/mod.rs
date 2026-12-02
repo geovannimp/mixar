@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 
 use library_core::{
     camelot_to_musical, path_label, path_under_folder, AudioSource, Collection, CollectionConfig,
-    CollectionEntry, CollectionEntryId, CollectionId, CollectionType, FileAudioSource, Library,
-    LibraryError, Migratable, MigrateOptions, MigrateReport, NewCollection, Result, TrackId,
-    TrackMetadata, WritableLibrary,
+    CollectionEntry, CollectionEntryId, CollectionId, CollectionType, ColorLabel, FileAudioSource,
+    Library, LibraryError, Migratable, MigrateOptions, MigrateReport, NewCollection, Result,
+    TrackId, TrackMetadata, WritableLibrary,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -586,6 +586,15 @@ fn metadata_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrackMetadata>
     let bitrate: Option<i64> = row.get("bitrate")?;
     let replaygain: Option<f64> = row.get("replaygain")?;
     let rating: Option<i64> = row.get("rating")?;
+    // Mixxx stores `color` as a 24-bit RGB integer (`0` black, `0xFFFFFF`
+    // white), so only an in-range integer is a colour. A NULL, text, or wider
+    // integer stays unimported instead of being truncated into another colour.
+    let color_rgb = match row.get_ref("color")? {
+        rusqlite::types::ValueRef::Integer(value) if (0..=0x00FF_FFFF).contains(&value) => {
+            Some(value as u32)
+        }
+        _ => None,
+    };
     let year: Option<String> = row.get("year")?;
     let track_number: Option<String> = row.get("tracknumber")?;
     let disc_number: Option<String> = row.get("discnumber")?;
@@ -621,10 +630,10 @@ fn metadata_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrackMetadata>
         year: parse_leading_u16(year.as_deref()),
         track_number: parse_leading_u16(track_number.as_deref()),
         disc_number: parse_leading_u16(disc_number.as_deref()),
-        // Mixxx stores an RGB integer; the eight-label palette cannot represent
-        // an arbitrary colour without picking a nearest neighbour, so it stays
-        // unimported (documented in the adapter README).
-        color_label: None,
+        // Exact RGB is kept even when no palette label matches (a custom hue,
+        // black, white); `color_label` is that RGB's exact swatch, if any.
+        color_rgb,
+        color_label: color_rgb.and_then(ColorLabel::from_rgb),
         ..TrackMetadata::default()
     })
 }
@@ -773,7 +782,8 @@ mod tests {
             conn.query_row(
                 "SELECT NULL AS bpm, NULL AS key, NULL AS duration,
                         NULL AS samplerate, NULL AS channels, NULL AS bitrate,
-                        NULL AS replaygain, ?1 AS rating, NULL AS year,
+                        NULL AS replaygain, ?1 AS rating, NULL AS color,
+                        NULL AS year,
                         NULL AS tracknumber, NULL AS discnumber, NULL AS title,
                         NULL AS artist, NULL AS album, NULL AS genre,
                         NULL AS comment",

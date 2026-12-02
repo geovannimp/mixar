@@ -128,9 +128,20 @@ Path comes from `track_locations.location`. Mapping:
 | `sample_rate`, `channels`, `bitrate_kbps` | direct (clamped to target width) |
 | `replaygain_track_gain_db` | `20 * log10(library.replaygain)`; `1.0` (unset) or non-finite → `None` |
 | `comment` | `library.comment` |
+| `color_rgb`, `color_label` | `library.color` (see below) |
 | `rating` | `library.rating`; values outside 1–5 → `None` |
 | `year` | leading number of `library.year` |
 | `track_number`, `disc_number` | leading number of `library.tracknumber` / `library.discnumber` |
+
+Colour: `library.color` is a 24-bit RGB integer, so the exact value is
+`color_rgb` and survives verbatim — a custom hue, black (`0x000000`) and white
+(`0xFFFFFF`) included. `color_label` is set only when the RGB equals one of the
+eight Mixar display swatches defined by `library_core::ColorLabel`. For
+example, `0xFE0000` keeps its original RGB without receiving the red label.
+Missing values and values other than 24-bit integers yield neither field.
+Imports preserve an existing destination colour. For tracks with adopted
+Serato metadata or edits made in Mixar, the existing colour state is
+preserved even when both fields are unset.
 
 Key normalization is best-effort: `library_core::camelot_to_musical` first
 (`8A` → `Am`), otherwise the trimmed text is kept; Open Key notation passes
@@ -464,9 +475,8 @@ CI gates: `cargo fmt`, `clippy -D warnings`, `flutter analyze`, `flutter test`.
 
 ## Mixxx adapter — known lossiness (deferred)
 
-- Not imported: Mixxx `color` (an RGB integer; the eight-label palette has no
-  lossless mapping), `composer`, `grouping`; cue points, saved loops, beat
-  grids, and `beats`/`keys` blobs.
+- Not imported: `composer`, `grouping`; cue points, saved loops, beat grids,
+  and `beats`/`keys` blobs.
 - Hidden playlists (AutoDJ queue, history) are skipped.
 - Key normalization is best-effort; Open Key notation passes through as text.
 - Missing files import as unavailable tracks (path recorded).
