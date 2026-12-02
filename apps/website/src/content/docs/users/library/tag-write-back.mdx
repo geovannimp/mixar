@@ -67,7 +67,7 @@ Serato write-back updates only data kinds Mixar adopted from that file, and only
 | --- | --- |
 | **Hot cues** | Markers2 carries positions, labels and colours for slots 0–7. Legacy markers carry positions for slots 0–4. Slots 8–15 remain in `library.db` only. |
 | **Saved loops** | Loop positions and labels in compatible markers. Markers2 loop RGB is mirrored when present. If Mixar has no loop colour, the existing record's ARGB and legacy colour bytes stay unchanged. |
-| **Beat grid** | A constant-tempo grid. A multi-segment or multi-tempo grid is not written, and the file's existing grid is left untouched. |
+| **Beat grid** | Constant grids and grids with tempo changes. See [Beat grid](/docs/users/decks/beat-grid) for how the controls edit a tempo map. |
 | **Track colour** | The exact 24-bit RGB colour, separately from the ordinary textual colour label. |
 
 These are Serato's frames, not a universal cue format. Serato and other software that understands these markers, such as Mixxx, can read them. This does not add Rekordbox or Traktor cue write-back.

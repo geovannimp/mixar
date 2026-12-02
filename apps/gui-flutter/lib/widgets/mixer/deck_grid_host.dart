@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
-import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 
 /// Watches deck/library beat grid state and publishes grid edits.
@@ -34,6 +34,7 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
   String? _pendingTrackId;
   double? _pendingBpm;
   double? _pendingFirstBeat;
+  int? _pendingFirstSpanMs;
   Future<void> _saveChain = Future<void>.value();
 
   void _clearPending() {
@@ -46,6 +47,7 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
       _pendingTrackId = null;
       _pendingBpm = null;
       _pendingFirstBeat = null;
+      _pendingFirstSpanMs = null;
     });
   }
 
@@ -72,51 +74,25 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
     required double? bpmOverride,
     required double? firstBeatOverride,
   }) async {
-    final bpm = bpmOverride ?? _baseBpm(grid);
-    final firstBeatSecs = firstBeatOverride ?? _baseFirstBeat(grid);
-    final replace = (grid?.segmentCount ?? 0) > 1;
-    if (replace) {
-      if (!mounted) {
-        return;
-      }
-      final confirmed = await Navigator.of(context, rootNavigator: true)
-          .push<bool>(
-            HeaderSafeDialogRoute<bool>(
-              pageBuilder: (dialogContext, _, _) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  HeaderSafeBarrier(
-                    onDismiss: () => Navigator.of(dialogContext).maybePop(),
-                  ),
-                  AlertDialog(
-                    title: const Text('Replace variable-tempo grid?'),
-                    content: const Text(
-                      'This track has multiple tempo segments. This edit will '
-                      'replace them with one constant-tempo grid. Continue?',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(false),
-                        child: const Text('Cancel'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(true),
-                        child: const Text('Replace'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-      if (confirmed != true || !mounted) {
-        return;
-      }
-    }
+    final previousBpm = _baseBpm(grid);
+    final bpm = bpmOverride ?? previousBpm;
+    final requestedFirstBeat = firstBeatOverride ?? _baseFirstBeat(grid);
+    final firstBeatSecs =
+        (grid?.segmentCount ?? 0) > 1 && requestedFirstBeat < 0
+        ? 0.0
+        : requestedFirstBeat;
+    final firstCount = grid?.segments.firstOrNull?.beatsToNext?.toDouble();
+    final firstSpan =
+        (grid?.segmentCount ?? 0) > 1 &&
+            firstCount != null &&
+            bpm != previousBpm
+        ? (firstCount * 60000 / bpm).round()
+        : _pendingFirstSpanMs;
     setState(() {
       _pendingTrackId = trackId;
       _pendingBpm = bpm;
       _pendingFirstBeat = firstBeatSecs;
+      _pendingFirstSpanMs = firstSpan;
     });
 
     final save = _saveChain.then((_) async {
@@ -133,7 +109,7 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
           trackId: trackId,
           bpm: bpm,
           firstBeatSecs: firstBeatSecs,
-          replace: replace,
+          replace: false,
         );
       } on Object catch (e) {
         _toast(e);
@@ -148,6 +124,8 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
     final trackId = ref.watch(deckTrackIdProvider(widget.deckId));
     final libraryReady = ref.watch(libraryTransportProvider).hasValue;
     final grid = trackId == null ? null : ref.watch(beatGridProvider(trackId));
+    final gridReady =
+        trackId != null && ref.watch(beatGridReadyForEditProvider(trackId));
     final positionMs = ref.watch(deckPositionMsProvider(widget.deckId));
 
     ref.listen(deckTrackIdProvider(widget.deckId), (prev, next) {
@@ -163,8 +141,10 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
           return;
         }
         final first = beatGridFirstBeatSecs(next);
+        final pendingSpan = _pendingFirstSpanMs;
         if ((next!.bpm! - _pendingBpm!).abs() < 1e-6 &&
-            (first - (_pendingFirstBeat ?? 0)).abs() < 1e-4) {
+            (first - (_pendingFirstBeat ?? 0)).abs() < 1e-4 &&
+            (pendingSpan == null || firstGridSpanMs(next) == pendingSpan)) {
           _clearPending();
         }
       });
@@ -173,7 +153,7 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
     final displayBpm = _pendingTrackId == trackId
         ? (_pendingBpm ?? grid?.bpm)
         : grid?.bpm;
-    final panelDisabled = widget.disabled || trackId == null || !libraryReady;
+    final panelDisabled = widget.disabled || !libraryReady || !gridReady;
 
     return DeckGridPanel(
       bpm: displayBpm,
@@ -184,12 +164,28 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
         if (trackId == null) {
           return;
         }
+        final offsetMs = gridDownbeatOffsetMs(
+          grid,
+          _baseBpm(grid),
+          pendingFirstSpanMs: _pendingFirstSpanMs,
+        );
+        if (offsetMs == null) {
+          return;
+        }
+        final firstBeatMs = positionMs - offsetMs;
+        if (firstBeatMs < 0) {
+          _toast(
+            AppLocalizations.of(context)?.deckGridDownbeatBeforeStart ??
+                'Move the playhead forward to set the downbeat.',
+          );
+          return;
+        }
         unawaited(
           _enqueueEdit(
             trackId: trackId,
             grid: grid,
             bpmOverride: null,
-            firstBeatOverride: positionMs / 1000.0,
+            firstBeatOverride: firstBeatMs / 1000.0,
           ),
         );
       },

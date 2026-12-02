@@ -99,6 +99,12 @@ abstract class AppLocalizations {
     Locale('pt', 'BR'),
   ];
 
+  /// No description provided for @deckGridDownbeatBeforeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Move the playhead forward to set the downbeat.'**
+  String get deckGridDownbeatBeforeStart;
+
   /// Settings page header title
   ///
   /// In en, this message translates to:

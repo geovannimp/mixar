@@ -11,10 +11,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
+use codec::{
+    serato::{SeratoWriteGrid, SeratoWriteKind},
+    FieldWrite,
+};
 use library_core::{ColorLabel, Library, TrackId, TrackMetadata};
 
 use crate::serato_adoption::{SERATO_KIND_CUES, SERATO_KIND_GRID, SERATO_KIND_LOOPS};
-use crate::tests::{geob_frame, id3_tag, write_tagged_wav};
+use crate::tests::{geob_frame, id3_tag, serato_fixture, stored_grid, write_tagged_wav};
 use crate::{LibraryConfig, LibraryManager, TagWriteBack, TrackMetadataEdit};
 
 // ---------------------------------------------------------------------------
@@ -412,7 +416,7 @@ fn a_manual_constant_grid_reaches_the_file() {
         SERATO_KIND_GRID
     );
 
-    lib.save_track_beat_grid(&id, 130.0, 0.5, true).unwrap();
+    lib.save_track_beat_grid(&id, 130.0, 0.5, false).unwrap();
     assert!(mirror_with(&lib, &id, true));
 
     let grid = payload(&path).beatgrid.expect("native grid");
@@ -429,29 +433,157 @@ fn a_manual_constant_grid_reaches_the_file() {
     }
 }
 
+fn tempo_map_file(dir: &Path) -> PathBuf {
+    let grid = serato_fixture("beatgrid/manual-beatgrid-changing-tempo.octet-stream");
+    tagged_wav(dir, &[geob_frame("Serato BeatGrid", &grid)])
+}
+
 #[test]
-fn a_multi_segment_grid_is_left_byte_identical() {
+fn an_unedited_imported_tempo_map_is_unchanged() {
     let dir = tempfile::tempdir().unwrap();
-    let grid = grid_payload(&[(0.0, 16u32), (4.0, 128.0f32.to_bits())]);
+    let path = tempo_map_file(dir.path());
+    let lib = manager(true);
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    let before = std::fs::read(&path).unwrap();
+
+    let snapshot = super::snapshot(&lib, &id)
+        .unwrap()
+        .expect("adopted tempo map");
+    let Some(SeratoWriteGrid::MillisecondAnchors(grid)) = snapshot.grid else {
+        panic!("expected canonical millisecond anchors");
+    };
+    assert_eq!(grid.markers.len(), 8);
+    let report = crate::tags::plan_for_track(&lib, &id, false)
+        .unwrap()
+        .execute_with_library(&lib)
+        .unwrap();
+    assert_eq!(
+        report.serato_outcome(SeratoWriteKind::Grid),
+        Some(FieldWrite::Unchanged)
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_shifted_tempo_map_round_trips_without_beat_drift() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = tempo_map_file(dir.path());
+    let lib = manager(true);
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    let original = stored_grid(&lib, &id);
+
+    lib.save_track_beat_grid(&id, original.bpm().unwrap(), 0.571, false)
+        .unwrap();
+    let mirror_grid = || {
+        crate::tags::plan_for_track(&lib, &id, false)
+            .unwrap()
+            .execute_with_library(&lib)
+            .unwrap()
+            .serato_outcome(SeratoWriteKind::Grid)
+    };
+    assert_eq!(mirror_grid(), Some(FieldWrite::Written));
+    let written = std::fs::read(&path).unwrap();
+
+    let fresh = manager(true);
+    let fresh_id = fresh.import_file_path(&path).unwrap().id().clone();
+    let reread = stored_grid(&fresh, &fresh_id);
+    assert_eq!(reread.segments.len(), 8);
+    for (actual, before) in reread.segments.iter().zip(&original.segments) {
+        assert_eq!(actual.start_time_ms, before.start_time_ms + 500);
+        assert_eq!(actual.start_beat_index, before.start_beat_index);
+        assert_eq!(actual.beats_to_next, before.beats_to_next);
+    }
+    let terminal = original.segments.last().unwrap();
+    assert_eq!(reread.segments.last().unwrap().bpm, terminal.bpm);
+    for beat in 0..=terminal.start_beat_index + 16 {
+        let expected = original.beat_time_ms(beat).unwrap() + 500;
+        let actual = reread.beat_time_ms(beat).unwrap();
+        assert!(
+            expected.abs_diff(actual) <= 1,
+            "beat {beat}: {expected} vs {actual} ms"
+        );
+    }
+    assert_eq!(mirror_grid(), Some(FieldWrite::Unchanged));
+    assert_eq!(std::fs::read(&path).unwrap(), written);
+}
+
+#[test]
+fn an_edit_near_the_tempo_limit_writes_a_grid_that_can_be_adopted() {
+    for (wire_anchor, first_beat_ms) in [(1.0, 1000), (1.0635_f32.next_down(), 1063)] {
+        let dir = tempfile::tempdir().unwrap();
+        let grid = grid_payload(&[(wire_anchor, 1), (1.6, 120.0f32.to_bits())]);
+        let path = tagged_wav(dir.path(), &[geob_frame("Serato BeatGrid", &grid)]);
+        let lib = manager(true);
+        let id = lib.import_file_path(&path).unwrap().id().clone();
+
+        let edited = lib
+            .save_track_beat_grid(&id, 399.99, first_beat_ms as f32 / 1000.0, false)
+            .unwrap();
+        assert_eq!(edited.segments[1].start_time_ms, first_beat_ms + 150);
+        let mirror = || {
+            crate::tags::plan_for_track(&lib, &id, false)
+                .unwrap()
+                .execute_with_library(&lib)
+                .unwrap()
+                .serato_outcome(SeratoWriteKind::Grid)
+        };
+        assert_eq!(mirror(), Some(FieldWrite::Written));
+        let written = std::fs::read(&path).unwrap();
+
+        let fresh = manager(false);
+        let fresh_id = fresh.import_file_path(&path).unwrap().id().clone();
+        let imported = stored_grid(&fresh, &fresh_id);
+        assert_eq!(imported.segments.len(), 2);
+        assert_eq!(imported.first_beat_ms(), Some(first_beat_ms));
+        assert_eq!(imported.segments[0].beats_to_next, Some(1));
+        assert_eq!(imported.segments[1].start_time_ms, first_beat_ms + 150);
+        assert!((imported.bpm().unwrap() - 399.99).abs() < 0.02);
+        assert_eq!(mirror(), Some(FieldWrite::Unchanged));
+        assert_eq!(std::fs::read(&path).unwrap(), written);
+    }
+}
+
+#[test]
+fn a_grid_at_the_tempo_boundary_can_be_shifted() {
+    let dir = tempfile::tempdir().unwrap();
+    let grid = grid_payload(&[(1.0, 1), (4.0, 120.0f32.to_bits())]);
     let path = tagged_wav(dir.path(), &[geob_frame("Serato BeatGrid", &grid)]);
     let lib = manager(true);
     let id = lib.import_file_path(&path).unwrap().id().clone();
-    let segments = crate::beat_grid::get_track_beat_grid(&lib.db, &id)
-        .unwrap()
-        .expect("imported grid")
-        .segments;
-    assert_eq!(segments.len(), 2, "the imported grid is segmented");
-    let before = frames_of(&path, codec::serato::SeratoFrameKind::BeatGrid);
+    let original = stored_grid(&lib, &id);
+    assert_eq!(original.bpm(), Some(20.0));
+    assert!(lib.save_track_beat_grid(&id, 400.0, 1.01, false).is_err());
+    assert!(lib.save_track_beat_grid(&id, 20.0, 1.01, true).is_err());
 
-    // Any mirror trigger re-plans the grid; a variable grid has no native
-    // single-marker projection, so the frame must stay untouched.
-    lib.save_track_hot_cue(&id, 3, 2000, None, None, None)
+    let shifted = lib.save_track_beat_grid(&id, 20.0, 1.01, false).unwrap();
+    assert_eq!(shifted.bpm(), Some(20.0));
+    assert_eq!(shifted.first_beat_ms(), Some(1010));
+    assert_eq!(shifted.segments[1].start_time_ms, 4010);
+    assert!(mirror_with(&lib, &id, false));
+    let fresh = manager(false);
+    let fresh_id = fresh.import_file_path(&path).unwrap().id().clone();
+    let imported = stored_grid(&fresh, &fresh_id);
+    assert_eq!(imported.segments.len(), 2);
+    assert_eq!(imported.first_beat_ms(), Some(1010));
+    assert_eq!(imported.segments[1].start_time_ms, 4010);
+}
+
+#[test]
+fn a_tempo_map_edit_stays_in_the_database_with_write_back_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = tempo_map_file(dir.path());
+    let lib = manager(false);
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    let original = stored_grid(&lib, &id);
+    let bytes = std::fs::read(&path).unwrap();
+
+    lib.save_track_beat_grid(&id, original.bpm().unwrap(), 0.571, false)
         .unwrap();
-    assert!(mirror(&lib, &id));
-    assert_eq!(
-        frames_of(&path, codec::serato::SeratoFrameKind::BeatGrid),
-        before
-    );
+    let saved = stored_grid(&lib, &id);
+    assert_eq!(saved.first_beat_ms(), Some(571));
+    assert_eq!(saved.segments.len(), 8);
+    assert!(crate::tags::plan_for_track(&lib, &id, true).is_none());
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
 }
 
 // ---------------------------------------------------------------------------

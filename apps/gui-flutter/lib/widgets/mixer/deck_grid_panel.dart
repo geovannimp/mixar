@@ -217,11 +217,13 @@ class _BpmField extends StatefulWidget {
 class _BpmFieldState extends State<_BpmField> {
   late final TextEditingController _controller;
   late final FocusNode _focus;
+  late String _displayedBpm;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: _display(widget.bpm));
+    _displayedBpm = _display(widget.bpm);
+    _controller = TextEditingController(text: _displayedBpm);
     _focus = FocusNode()..addListener(_onFocusChange);
   }
 
@@ -229,7 +231,7 @@ class _BpmFieldState extends State<_BpmField> {
   void didUpdateWidget(covariant _BpmField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_focus.hasFocus && widget.bpm != oldWidget.bpm) {
-      _controller.text = _display(widget.bpm);
+      _showBpm(widget.bpm);
     }
   }
 
@@ -249,12 +251,15 @@ class _BpmFieldState extends State<_BpmField> {
   }
 
   void _commit() {
-    final parsed = parseGridBpm(_controller.text);
+    final text = _controller.text;
+    final parsed = widget.enabled && text != _displayedBpm
+        ? parseGridBpm(text)
+        : null;
     if (parsed == null) {
-      _controller.text = _display(widget.bpm);
+      _showBpm(widget.bpm);
       return;
     }
-    _controller.text = formatBpm(parsed);
+    _showBpm(parsed);
     if (widget.bpm == null || (widget.bpm! - parsed).abs() > 1e-6) {
       widget.onSubmit(parsed);
     }
@@ -267,8 +272,15 @@ class _BpmFieldState extends State<_BpmField> {
     final step = shiftKeyPressed() ? kGridBpmCoarseStep : kGridBpmStep;
     final base = parseGridBpm(_controller.text) ?? widget.bpm ?? defaultGridBpm;
     final next = stepGridBpm(base, event.scrollDelta.dy < 0 ? step : -step);
-    _controller.text = formatBpm(next);
+    _showBpm(next);
     widget.onSubmit(next);
+  }
+
+  void _showBpm(double? bpm) {
+    _displayedBpm = _display(bpm);
+    if (_controller.text != _displayedBpm) {
+      _controller.text = _displayedBpm;
+    }
   }
 
   static String _display(double? bpm) => bpm == null ? '' : formatBpm(bpm);
