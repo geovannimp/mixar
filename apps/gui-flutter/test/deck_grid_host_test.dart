@@ -27,6 +27,7 @@ typedef _GridSave = ({
 
 class _GridLibrary extends FakeLibraryTransport {
   final saves = <_GridSave>[];
+  bool rejectSaves = false;
 
   @override
   Future<void> saveBeatGrid({
@@ -41,6 +42,9 @@ class _GridLibrary extends FakeLibraryTransport {
       firstBeatSecs: firstBeatSecs,
       replace: replace,
     ));
+    if (rejectSaves) {
+      throw StateError('save rejected');
+    }
   }
 }
 
@@ -139,6 +143,9 @@ Future<_GridLibrary> _pumpGrid(
   return library;
 }
 
+ProviderContainer _providerContainer(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(DeckGridHost)));
+
 Finder _button(String label) => find.byWidgetPredicate(
   (widget) => widget is MixerButton && widget.semanticsLabel == label,
 );
@@ -236,27 +243,57 @@ void main() {
     expect(library.saves, isEmpty);
   });
 
-  testWidgets('re-entering a previous BPM wins over an update during focus', (
+  for (final reenter in [false, true]) {
+    testWidgets(
+      reenter
+          ? 're-entering a previous BPM wins over a focused update'
+          : 'an untouched field follows a focused BPM update on blur',
+      (tester) async {
+        final library = await _pumpGrid(tester, 500);
+        final editable = find.byType(EditableText);
+        await tester.tap(editable);
+        await tester.pump();
+        final container = _providerContainer(tester);
+        container
+            .read(trackBeatGridsProvider.notifier)
+            .set('tempo-map', _gridData(500, bpm: 130));
+        await tester.pump();
+        final field = tester.widget<EditableText>(editable);
+        expect(field.controller.text, '120.00');
+
+        if (reenter) {
+          await tester.enterText(editable, '120.0');
+          await tester.enterText(editable, '120.00');
+        }
+        field.focusNode.unfocus();
+        await tester.pumpAndSettle();
+        expect(
+          library.saves.map((save) => save.bpm),
+          reenter ? [120.0] : <double>[],
+        );
+        expect(field.controller.text, reenter ? '120.00' : '130.00');
+      },
+    );
+  }
+
+  testWidgets('blurring again does not retry a rejected BPM save', (
     tester,
   ) async {
     final library = await _pumpGrid(tester, 500);
+    library.rejectSaves = true;
     final editable = find.byType(EditableText);
+    await tester.enterText(editable, '121');
+    final field = tester.widget<EditableText>(editable);
+    field.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.text('Bad state: save rejected'), findsOneWidget);
+
     await tester.tap(editable);
     await tester.pump();
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(DeckGridHost)),
-    );
-    container
-        .read(trackBeatGridsProvider.notifier)
-        .set('tempo-map', _gridData(500, bpm: 130));
-    await tester.pump();
-    expect(tester.widget<EditableText>(editable).controller.text, '120.00');
-
-    await tester.enterText(editable, '120.0');
-    await tester.enterText(editable, '120.00');
-    tester.widget<EditableText>(editable).focusNode.unfocus();
+    expect(field.focusNode.hasFocus, isTrue);
+    field.focusNode.unfocus();
     await tester.pumpAndSettle();
-    expect(library.saves.single.bpm, 120.0);
+    expect(library.saves.map((save) => save.bpm), [121.0]);
   });
 
   testWidgets('switching tracks discards the focused BPM edit', (tester) async {
@@ -270,9 +307,7 @@ void main() {
     final editable = find.byType(EditableText);
     await tester.enterText(editable, '121');
     await tester.enterText(editable, '120.00');
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(DeckGridHost)),
-    );
+    final container = _providerContainer(tester);
     trackId = 'next-track';
     container.invalidate(deckTrackIdProvider(0));
     await tester.pumpAndSettle();
@@ -410,9 +445,7 @@ void main() {
       tester.widget<EditableText>(editable).focusNode.unfocus();
       await tester.pumpAndSettle();
     }
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(DeckGridHost)),
-    );
+    final container = _providerContainer(tester);
     final stale = container.read(beatGridProvider('tempo-map'))!;
     container
         .read(trackBeatGridsProvider.notifier)

@@ -113,8 +113,10 @@ The shipped writer patches Serato's proprietary, reverse-engineered ID3 descript
 | --- | --- | --- |
 | Cues | `Serato Markers2`, with legacy `Serato Markers_` kept consistent | Slots 0–7; slots 8–15 are DB-only; legacy carries only slots 0–4 |
 | Saved loops | `Serato Markers2` and legacy `Serato Markers_` | Slots 0–7 in Markers2, legacy slot 8 only in legacy; Markers2 RGB is mirrored when present; absent colour preserves the existing ARGB and legacy colour bytes |
-| Beat grid | `Serato BeatGrid` | Each non-terminal marker stores its position and beat count. The terminal marker stores its position and BPM. A constant grid has only the terminal marker. A multi-segment grid with a bounded last segment cannot be written. |
+| Beat grid | `Serato BeatGrid` | Each non-terminal marker stores its position and beat count. The terminal marker stores its position and BPM. A constant grid has only the terminal marker. |
 | Track colour | Markers2 `COLOR` | Exact 24-bit RGB, separate from the ordinary textual colour label |
+
+If an adopted multi-segment grid has a bounded last segment, Mixar skips the whole file update, including ordinary tags and other Serato data. The library keeps its changes.
 
 The carrier must be MP3, WAV or AIFF/AIFC with ID3v2.3 or ID3v2.4. Each requested descriptor must already exist exactly once and must be readable and structurally usable. A missing, duplicated, corrupt or unusable shape is skipped or refused; Mixar does not author a replacement descriptor. Unknown Markers2 records such as `FLIP`, reserved bytes and other unowned content survive the patch.
 
