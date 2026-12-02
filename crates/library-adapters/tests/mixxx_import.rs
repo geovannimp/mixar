@@ -583,15 +583,18 @@ fn imports_track_colours() {
         .into_iter()
         .find(|c| c.name == "Mixxx")
         .expect("catch-all Mixxx collection");
-    for case in &cases {
-        let path = fixture.folder.join(case.file_name);
-        assert_eq!(
-            imported_color(&target, &mixxx.id, &path),
-            (case.rgb, case.label),
-            "imported colour for {}",
-            case.file_name
-        );
-    }
+    let assert_colours = |target: &LibraryManager, stage: &str| {
+        for case in &cases {
+            let path = fixture.folder.join(case.file_name);
+            assert_eq!(
+                imported_color(target, &mixxx.id, &path),
+                (case.rgb, case.label),
+                "{stage} colour for {}",
+                case.file_name
+            );
+        }
+    };
+    assert_colours(&target, "imported");
 
     // A later source change must not rewrite colours already stored in the target.
     let conn = Connection::open(&fixture.db_path).unwrap();
@@ -623,15 +626,7 @@ fn imports_track_colours() {
         .migrate(&mut target, &MigrateOptions::default())
         .unwrap();
     assert_eq!(again.failed, 0, "errors: {:?}", again.errors);
-    for case in &cases {
-        let path = fixture.folder.join(case.file_name);
-        assert_eq!(
-            imported_color(&target, &mixxx.id, &path),
-            (case.rgb, case.label),
-            "re-imported colour for {}",
-            case.file_name
-        );
-    }
+    assert_colours(&target, "re-imported");
 }
 
 #[test]
