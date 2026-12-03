@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 
 use library::{LibraryConfig, LibraryManager};
 use library_adapters::MixxxLibrary;
-use library_core::{CollectionType, Library, Migratable, MigrateOptions, TrackId};
+use library_core::{
+    CollectionId, CollectionType, ColorLabel, Library, Migratable, MigrateOptions, TrackId,
+};
 use rusqlite::{params, Connection};
 
 struct Fixture {
@@ -50,6 +52,7 @@ fn build_fixture() -> Fixture {
             key_id INTEGER,
             comment varchar(256),
             rating INTEGER,
+            color INTEGER,
             year varchar(4),
             tracknumber varchar(8),
             discnumber varchar(8),
@@ -169,6 +172,173 @@ fn build_fixture() -> Fixture {
         folder,
         present,
     }
+}
+
+/// One extra `library` row for the colour import test.
+struct ColorCase {
+    id: i64,
+    file_name: &'static str,
+    color: rusqlite::types::Value,
+    rgb: Option<u32>,
+    label: Option<ColorLabel>,
+}
+
+impl ColorCase {
+    fn int(
+        id: i64,
+        file_name: &'static str,
+        color: i64,
+        rgb: Option<u32>,
+        label: Option<ColorLabel>,
+    ) -> Self {
+        Self {
+            id,
+            file_name,
+            color: rusqlite::types::Value::Integer(color),
+            rgb,
+            label,
+        }
+    }
+
+    fn text(id: i64, file_name: &'static str, color: &'static str) -> Self {
+        Self {
+            id,
+            file_name,
+            color: rusqlite::types::Value::Text(color.to_string()),
+            rgb: None,
+            label: None,
+        }
+    }
+
+    fn unset(id: i64, file_name: &'static str) -> Self {
+        Self {
+            id,
+            file_name,
+            color: rusqlite::types::Value::Null,
+            rgb: None,
+            label: None,
+        }
+    }
+}
+
+const NEAR_RED_RGB: u32 = 0xFE0000;
+
+/// Colour rows seeded on top of the shared fixture.
+///
+/// Literal RGBs keep the expectations independent of the production helper.
+fn color_cases() -> Vec<ColorCase> {
+    vec![
+        // Exact swatches: the raw RGB survives and the label is its exact match.
+        ColorCase::int(
+            10,
+            "pink.mp3",
+            0xFF0080,
+            Some(0xFF0080),
+            Some(ColorLabel::Pink),
+        ),
+        ColorCase::int(
+            11,
+            "red.mp3",
+            0xFF0000,
+            Some(0xFF0000),
+            Some(ColorLabel::Red),
+        ),
+        ColorCase::int(
+            12,
+            "orange.mp3",
+            0xFF8000,
+            Some(0xFF8000),
+            Some(ColorLabel::Orange),
+        ),
+        ColorCase::int(
+            13,
+            "yellow.mp3",
+            0xFFFF00,
+            Some(0xFFFF00),
+            Some(ColorLabel::Yellow),
+        ),
+        ColorCase::int(
+            14,
+            "green.mp3",
+            0x00FF00,
+            Some(0x00FF00),
+            Some(ColorLabel::Green),
+        ),
+        ColorCase::int(
+            15,
+            "aqua.mp3",
+            0x00FFFF,
+            Some(0x00FFFF),
+            Some(ColorLabel::Aqua),
+        ),
+        ColorCase::int(
+            16,
+            "blue.mp3",
+            0x0000FF,
+            Some(0x0000FF),
+            Some(ColorLabel::Blue),
+        ),
+        ColorCase::int(
+            17,
+            "purple.mp3",
+            0x8000FF,
+            Some(0x8000FF),
+            Some(ColorLabel::Purple),
+        ),
+        // Custom colours keep the exact RGB and gain no label.
+        ColorCase::int(
+            18,
+            "near_red.mp3",
+            i64::from(NEAR_RED_RGB),
+            Some(NEAR_RED_RGB),
+            None,
+        ),
+        ColorCase::int(19, "black.mp3", 0x000000, Some(0x000000), None),
+        ColorCase::int(20, "white.mp3", 0xFFFFFF, Some(0xFFFFFF), None),
+        // Unset or invalid values produce neither field.
+        ColorCase::unset(21, "unset.mp3"),
+        ColorCase::int(22, "negative.mp3", -1, None, None),
+        ColorCase::int(23, "too_wide.mp3", 0x1000000, None, None),
+        ColorCase::text(24, "text.mp3", "red"),
+    ]
+}
+
+fn seed_color_tracks(fixture: &Fixture, cases: &[ColorCase]) {
+    let conn = Connection::open(&fixture.db_path).unwrap();
+    for case in cases {
+        let path = fixture.folder.join(case.file_name);
+        conn.execute(
+            "INSERT INTO track_locations (id, location, filename, directory, filesize, fs_deleted, needs_verification)
+             VALUES (?1, ?2, ?3, ?4, 0, 0, 0)",
+            params![
+                case.id,
+                path.to_string_lossy(),
+                case.file_name,
+                fixture.folder.to_string_lossy(),
+            ],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO library (id, artist, title, location, color, mixxx_deleted)
+             VALUES (?1, 'Artist C', ?2, ?1, ?3, 0)",
+            params![case.id, case.file_name, case.color],
+        )
+        .unwrap();
+    }
+}
+
+/// `(color_rgb, color_label)` of the migrated row at `path`.
+fn imported_color(
+    library: &LibraryManager,
+    collection: &CollectionId,
+    path: &Path,
+) -> (Option<u32>, Option<ColorLabel>) {
+    let tracks = library.list_collection_tracks(collection).unwrap();
+    let track = tracks
+        .iter()
+        .find(|track| track.file().is_some_and(|file| file.path() == path))
+        .unwrap_or_else(|| panic!("imported track for {}", path.display()));
+    (track.metadata().color_rgb, track.metadata().color_label)
 }
 
 #[test]
@@ -381,6 +551,85 @@ fn migrate_is_idempotent_for_lists() {
 }
 
 #[test]
+fn imports_track_colours() {
+    let fixture = build_fixture();
+    let cases = color_cases();
+    seed_color_tracks(&fixture, &cases);
+
+    let source = MixxxLibrary::open(&fixture.db_path).unwrap();
+    for case in &cases {
+        let track = source
+            .get_track(&TrackId::new(format!("mixxx:track:{}", case.id)))
+            .unwrap()
+            .unwrap_or_else(|| panic!("source track for {}", case.file_name));
+        assert_eq!(
+            (track.metadata().color_rgb, track.metadata().color_label),
+            (case.rgb, case.label),
+            "source colour for {}",
+            case.file_name
+        );
+    }
+
+    let mut target = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();
+    let report = source
+        .migrate(&mut target, &MigrateOptions::default())
+        .unwrap();
+    assert_eq!(report.failed, 0, "errors: {:?}", report.errors);
+    assert_eq!(report.tracks_added, 2 + cases.len());
+
+    let mixxx = target
+        .list_collections()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.name == "Mixxx")
+        .expect("catch-all Mixxx collection");
+    let assert_colours = |target: &LibraryManager, stage: &str| {
+        for case in &cases {
+            let path = fixture.folder.join(case.file_name);
+            assert_eq!(
+                imported_color(target, &mixxx.id, &path),
+                (case.rgb, case.label),
+                "{stage} colour for {}",
+                case.file_name
+            );
+        }
+    };
+    assert_colours(&target, "imported");
+
+    // A later source change must not rewrite colours already stored in the target.
+    let conn = Connection::open(&fixture.db_path).unwrap();
+    let pink = cases
+        .iter()
+        .find(|case| case.label == Some(ColorLabel::Pink))
+        .unwrap();
+    let near_red = cases
+        .iter()
+        .find(|case| case.rgb == Some(NEAR_RED_RGB))
+        .unwrap();
+    assert_eq!(
+        conn.execute("UPDATE library SET color = NULL WHERE id = ?1", [pink.id])
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        conn.execute(
+            "UPDATE library SET color = 0x00FF00 WHERE id = ?1",
+            [near_red.id]
+        )
+        .unwrap(),
+        1
+    );
+    drop(conn);
+
+    let reopened = MixxxLibrary::open(&fixture.db_path).unwrap();
+    let again = reopened
+        .migrate(&mut target, &MigrateOptions::default())
+        .unwrap();
+    assert_eq!(again.failed, 0, "errors: {:?}", again.errors);
+    assert_colours(&target, "re-imported");
+}
+
+#[test]
 fn reads_legacy_text_location_schema() {
     // Schema revision < 3 stores the path as text in `library.location` and
     // joins `track_locations` on `location` rather than `id`.
@@ -420,6 +669,9 @@ fn reads_legacy_text_location_schema() {
         .expect("legacy track resolves");
     assert_eq!(track.file().unwrap().path(), present.as_path());
     assert_eq!(track.metadata().title.as_deref(), Some("Legacy"));
+    // The legacy schema has no `color` column: both fields stay absent.
+    assert_eq!(track.metadata().color_rgb, None);
+    assert_eq!(track.metadata().color_label, None);
 }
 
 #[test]

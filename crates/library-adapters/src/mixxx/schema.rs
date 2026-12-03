@@ -31,6 +31,7 @@ const METADATA_COLUMNS: &[&str] = &[
     "key",
     "comment",
     "rating",
+    "color",
     "year",
     "tracknumber",
     "discnumber",
@@ -156,9 +157,15 @@ mod tests {
             );
         }
 
-        let legacy = schema(&METADATA_COLUMNS[..METADATA_COLUMNS.len() - 5]);
+        // A minimal legacy database: every optional column, `color` included,
+        // must still resolve as `NULL` so `metadata_from_row` can read it.
+        let legacy_columns = ["title", "artist"];
+        let legacy = schema(&legacy_columns);
         let select = legacy.metadata_select();
-        for column in ["comment", "rating", "year", "tracknumber", "discnumber"] {
+        for column in METADATA_COLUMNS {
+            if legacy_columns.contains(column) {
+                continue;
+            }
             assert!(
                 select.contains(&format!("NULL AS {column}")),
                 "missing NULL alias for {column} in {select}"

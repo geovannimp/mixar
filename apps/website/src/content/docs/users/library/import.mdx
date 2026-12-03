@@ -45,7 +45,7 @@ The card reports one of four states:
 
 Hidden lists are skipped: Mixxx's AutoDJ queue and its own history are not imported. Mixar also creates an unsortable collection named **Mixxx** holding every imported track, so nothing ends up in the library unreachable from a collection. That catch-all is not counted in the playlist totals.
 
-Track metadata comes across where Mixxx stored it: title, artist, album, genre, comment, rating, year, track and disc numbers, sample rate, channels, bitrate, replay gain, and BPM. Keys are normalized to Mixar's musical form, so `8A` arrives as `Am`. A BPM of zero or less is dropped rather than stored as a bogus tempo.
+Track metadata comes across where Mixxx stored it: title, artist, album, genre, colour, comment, rating, year, track and disc numbers, sample rate, channels, bitrate, replay gain, and BPM. Keys are normalized to Mixar's musical form, so `8A` arrives as `Am`. A BPM of zero or less is dropped rather than stored as a bogus tempo. Track colours come across too: Mixar keeps each track's exact colour, and only a colour equal to one of its eight palette swatches carries a colour label — a custom colour is kept as-is, with no label. Importing does not replace an existing colour or restore one you cleared in Mixar.
 
 ## Import from Rekordbox
 
