@@ -5,11 +5,11 @@ pub mod xspf;
 
 pub use export::{export_document, render_document, HistoryExportFormat};
 pub use recorder::{DeckPlaySnapshot, HistoryRecorder, HistoryRestorePrompt, HistorySettings};
-pub use store::{history_dir_for_db, HistorySessionRow};
+pub use store::{history_dir_for_db, resolve_play_count, HistorySessionRow, PlayCountSnapshot};
 pub use xspf::{HistoryDocument, HistoryEntry};
 
-use library_core::{LibraryError, Result};
-use std::path::Path;
+use library_core::{LibraryError, Result, TrackId};
+use std::path::{Path, PathBuf};
 
 use crate::LibraryManager;
 
@@ -111,6 +111,28 @@ impl LibraryManager {
 
     pub fn history_dir(&self) -> &Path {
         self.history.history_dir()
+    }
+
+    /// The track's imported baseline and the session files holding its plays.
+    ///
+    /// Reads the track row and the session index under the library lock; the
+    /// session files themselves are read later by [`store::resolve_play_count`].
+    pub fn play_count_snapshot(&mut self, id: &TrackId) -> Result<PlayCountSnapshot> {
+        let source = self
+            .store()
+            .get_track(id)?
+            .ok_or_else(|| LibraryError::NotFound(id.as_str().to_string()))?;
+        Ok(PlayCountSnapshot {
+            track_id: id.as_str().to_string(),
+            baseline: source.metadata().serato_play_count_baseline,
+            track_path: source
+                .file()
+                .map(|file| file.path().to_string_lossy().into_owned()),
+            session_paths: store::list_sessions(&self.db)?
+                .into_iter()
+                .map(|row| PathBuf::from(row.xspf_path))
+                .collect(),
+        })
     }
 
     /// Renders a session as CSV, M3U8 or plain text without writing it.

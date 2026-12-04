@@ -25,7 +25,7 @@ mod deck_data;
 mod decode_cache;
 mod embedded_metadata;
 mod export;
-mod history;
+pub mod history;
 mod model;
 mod playback;
 mod sampler_data;
@@ -67,9 +67,9 @@ pub use deck_data::{
 };
 pub use export::ExportSession;
 pub use history::{
-    export_document, history_dir_for_db, render_document, DeckPlaySnapshot, HistoryDocument,
-    HistoryEntry, HistoryExportFormat, HistoryRecorder, HistoryRestorePrompt, HistorySessionRow,
-    HistorySettings,
+    export_document, history_dir_for_db, render_document, resolve_play_count, DeckPlaySnapshot,
+    HistoryDocument, HistoryEntry, HistoryExportFormat, HistoryRecorder, HistoryRestorePrompt,
+    HistorySessionRow, HistorySettings, PlayCountSnapshot,
 };
 pub use sampler_data::{
     assign_slot as assign_sampler_slot, clear_slot as clear_sampler_slot, create_bank, delete_bank,

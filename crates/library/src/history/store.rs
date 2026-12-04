@@ -8,6 +8,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 
 use crate::db::{self, Db};
 use crate::entity::{history_sessions, HistorySessionEntity};
+use crate::history::recorder;
 use crate::history::xspf::{self, HistoryDocument};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +20,48 @@ pub struct HistorySessionRow {
     pub last_activity_at: String,
     pub closed: bool,
     pub entry_count: u32,
+}
+
+/// A track's imported play-count baseline plus the history sessions to scan.
+///
+/// Built under the library lock by `LibraryManager::play_count_snapshot`, so
+/// [`resolve_play_count`] can do the file I/O later with no lock held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayCountSnapshot {
+    pub track_id: String,
+    pub baseline: i64,
+    pub track_path: Option<String>,
+    pub session_paths: Vec<PathBuf>,
+}
+
+/// Adds the plays recorded in the snapshot's session files to its baseline.
+///
+/// Each committed entry counts once: an entry with a track id matches only that
+/// id, while an entry without one falls back to the exact canonical `file://`
+/// URI of the track. A session file that no longer exists contributes nothing;
+/// any other read or parse failure is returned as an error.
+pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64> {
+    let canonical_uri = snapshot
+        .track_path
+        .as_deref()
+        .map(|path| recorder::file_uri(Some(path)));
+    let mut total = snapshot.baseline;
+    for path in &snapshot.session_paths {
+        if !path.exists() {
+            continue;
+        }
+        let document = load_document(path)?;
+        for entry in &document.entries {
+            let matches = match entry.track_id.as_deref() {
+                Some(track_id) => track_id == snapshot.track_id.as_str(),
+                None => canonical_uri.as_deref() == Some(entry.location.as_str()),
+            };
+            if matches {
+                total = total.saturating_add(1);
+            }
+        }
+    }
+    Ok(total)
 }
 
 pub fn history_dir_for_db(db_path: &Path) -> PathBuf {
@@ -102,5 +145,411 @@ fn row_from_model(model: history_sessions::Model) -> HistorySessionRow {
         last_activity_at: model.last_activity_at,
         closed: model.closed != 0,
         entry_count: model.entry_count.max(0) as u32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::time::Duration;
+
+    use audio_core::CrossfaderAssign;
+    use library_core::{TrackMetadata, WritableLibrary};
+
+    use crate::history::recorder::{DeckPlaySnapshot, HistorySettings};
+    use crate::history::xspf::{write_document, HistoryEntry};
+    use crate::{LibraryBuses, LibraryConfig, LibraryManager, TrackId};
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        db_path: PathBuf,
+        lib: LibraryManager,
+    }
+
+    fn settings(enabled: bool) -> HistorySettings {
+        HistorySettings {
+            enabled,
+            session_idle_minutes: 60,
+            min_play_seconds: 1,
+            min_deck_volume: 0.2,
+        }
+    }
+
+    fn fixture() -> Fixture {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("library.db");
+        let mut lib = LibraryManager::open(&db_path, LibraryConfig::default()).expect("library");
+        lib.set_buses(LibraryBuses::new());
+        lib.set_history_settings(settings(true));
+        Fixture {
+            _dir: dir,
+            db_path,
+            lib,
+        }
+    }
+
+    /// Imports a track through the normal insert path with a fixed baseline.
+    fn add_track(fx: &mut Fixture, path: &str, baseline: i64) -> TrackId {
+        let metadata = TrackMetadata {
+            serato_play_count_baseline: baseline,
+            ..TrackMetadata::default()
+        };
+        fx.lib
+            .import_track(Path::new(path), &metadata)
+            .expect("import")
+            .source
+            .id()
+            .clone()
+    }
+
+    fn play_count(fx: &mut Fixture, id: &TrackId) -> i64 {
+        let snapshot = fx.lib.play_count_snapshot(id).expect("snapshot");
+        resolve_play_count(&snapshot).expect("resolve")
+    }
+
+    fn playing(track_id: Option<&str>, path: &str, volume: f32) -> DeckPlaySnapshot {
+        DeckPlaySnapshot {
+            playing: true,
+            volume,
+            crossfader_assign: CrossfaderAssign::A,
+            track_id: track_id.map(str::to_string),
+            track_path: Some(path.to_string()),
+            title: None,
+            artist: None,
+            album: None,
+            bpm: None,
+            key: None,
+            isrc: None,
+            duration_ms: None,
+        }
+    }
+
+    fn stopped(track_id: Option<&str>, path: &str) -> DeckPlaySnapshot {
+        DeckPlaySnapshot {
+            playing: false,
+            ..playing(track_id, path, 1.0)
+        }
+    }
+
+    fn deck(fx: &mut Fixture, deck_id: usize, snapshot: DeckPlaySnapshot) {
+        fx.lib
+            .history_on_deck_updated(deck_id, snapshot)
+            .expect("deck");
+    }
+
+    fn tick(fx: &mut Fixture) {
+        fx.lib.history_tick().expect("tick");
+    }
+
+    /// Starts a play, holds it past the configured threshold, commits, then ends it.
+    fn qualifying_play(fx: &mut Fixture, deck_id: usize, track_id: Option<&str>, path: &str) {
+        deck(fx, deck_id, playing(track_id, path, 1.0));
+        std::thread::sleep(Duration::from_millis(1_100));
+        tick(fx);
+        deck(fx, deck_id, stopped(track_id, path));
+    }
+
+    fn entry(id: &str, track_id: Option<&str>, location: &str) -> HistoryEntry {
+        HistoryEntry {
+            id: id.into(),
+            deck: 0,
+            track_id: track_id.map(str::to_string),
+            location: location.into(),
+            title: None,
+            artist: None,
+            album: None,
+            duration_sec: None,
+            bpm: None,
+            key: None,
+            isrc: None,
+            started_at: "2026-12-01T00:00:00Z".into(),
+            ended_at: None,
+            played_duration_ms: None,
+        }
+    }
+
+    #[test]
+    fn play_count_starts_at_the_imported_baseline() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+
+        assert_eq!(play_count(&mut fx, &untagged), 0);
+        assert_eq!(play_count(&mut fx, &tagged), 12);
+        assert!(fx
+            .lib
+            .play_count_snapshot(&untagged)
+            .expect("snapshot")
+            .session_paths
+            .is_empty());
+    }
+
+    #[test]
+    fn play_count_adds_one_after_a_qualifying_play() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+        qualifying_play(&mut fx, 0, Some(tagged.as_str()), "/music/tagged.flac");
+
+        assert_eq!(play_count(&mut fx, &untagged), 1);
+        assert_eq!(play_count(&mut fx, &tagged), 13);
+    }
+
+    #[test]
+    fn play_count_ignores_short_and_quiet_plays() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+
+        // Ends before the configured duration.
+        deck(
+            &mut fx,
+            0,
+            playing(Some(untagged.as_str()), "/music/untagged.flac", 1.0),
+        );
+        tick(&mut fx);
+        deck(
+            &mut fx,
+            0,
+            stopped(Some(untagged.as_str()), "/music/untagged.flac"),
+        );
+
+        // Holds past the duration but stays under the effective volume gate.
+        deck(
+            &mut fx,
+            0,
+            playing(Some(tagged.as_str()), "/music/tagged.flac", 0.1),
+        );
+        std::thread::sleep(Duration::from_millis(1_100));
+        tick(&mut fx);
+        deck(
+            &mut fx,
+            0,
+            stopped(Some(tagged.as_str()), "/music/tagged.flac"),
+        );
+
+        assert_eq!(play_count(&mut fx, &untagged), 0);
+        assert_eq!(play_count(&mut fx, &tagged), 12);
+    }
+
+    #[test]
+    fn play_count_survives_end_updates_reopen_and_refresh() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+        qualifying_play(&mut fx, 0, Some(tagged.as_str()), "/music/tagged.flac");
+
+        // Ending the plays filled in the committed entries without duplicating them.
+        let session_id = fx.lib.list_history_sessions().expect("sessions")[0]
+            .id
+            .clone();
+        let entries = fx
+            .lib
+            .history_session_entries(&session_id)
+            .expect("entries");
+        assert_eq!(entries.len(), 2);
+        assert!(entries
+            .iter()
+            .all(|e| e.ended_at.is_some() && e.played_duration_ms.is_some()));
+
+        fx.lib = LibraryManager::open(&fx.db_path, LibraryConfig::default()).expect("reopen");
+        assert_eq!(play_count(&mut fx, &untagged), 1);
+        assert_eq!(play_count(&mut fx, &tagged), 13);
+
+        // A refresh carrying a new tag value keeps the stored baseline.
+        add_track(&mut fx, "/music/untagged.flac", 99);
+        add_track(&mut fx, "/music/tagged.flac", 99);
+        add_track(&mut fx, "/music/untagged.flac", 99);
+        add_track(&mut fx, "/music/tagged.flac", 99);
+        assert_eq!(play_count(&mut fx, &untagged), 1);
+        assert_eq!(play_count(&mut fx, &tagged), 13);
+    }
+
+    #[test]
+    fn play_count_counts_distinct_qualifying_plays() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+        let unrelated = add_track(&mut fx, "/music/unrelated.flac", 3);
+
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+        qualifying_play(&mut fx, 0, Some(tagged.as_str()), "/music/tagged.flac");
+        qualifying_play(&mut fx, 0, Some(tagged.as_str()), "/music/tagged.flac");
+
+        assert_eq!(play_count(&mut fx, &untagged), 2);
+        assert_eq!(play_count(&mut fx, &tagged), 14);
+        assert_eq!(play_count(&mut fx, &unrelated), 3);
+    }
+
+    #[test]
+    fn play_count_sums_across_retained_sessions() {
+        let mut fx = fixture();
+        let track = add_track(&mut fx, "/music/sessions.flac", 10);
+        qualifying_play(&mut fx, 0, Some(track.as_str()), "/music/sessions.flac");
+
+        fx.lib.history_new_session().expect("new session");
+        qualifying_play(&mut fx, 0, Some(track.as_str()), "/music/sessions.flac");
+
+        assert_eq!(fx.lib.list_history_sessions().expect("sessions").len(), 2);
+        assert_eq!(play_count(&mut fx, &track), 12);
+    }
+
+    #[test]
+    fn play_count_skips_plays_while_history_is_disabled() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+
+        fx.lib.set_history_settings(settings(false));
+        deck(
+            &mut fx,
+            0,
+            playing(Some(untagged.as_str()), "/music/untagged.flac", 1.0),
+        );
+        std::thread::sleep(Duration::from_millis(1_100));
+        tick(&mut fx);
+        deck(
+            &mut fx,
+            0,
+            stopped(Some(untagged.as_str()), "/music/untagged.flac"),
+        );
+        assert_eq!(play_count(&mut fx, &untagged), 1);
+        assert_eq!(play_count(&mut fx, &tagged), 12);
+
+        fx.lib.set_history_settings(settings(true));
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+        assert_eq!(play_count(&mut fx, &untagged), 2);
+        assert_eq!(play_count(&mut fx, &tagged), 12);
+    }
+
+    #[test]
+    fn play_count_keeps_saved_entries_when_settings_change() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+        qualifying_play(&mut fx, 0, Some(tagged.as_str()), "/music/tagged.flac");
+
+        fx.lib.set_history_settings(HistorySettings {
+            enabled: true,
+            session_idle_minutes: 60,
+            min_play_seconds: 60,
+            min_deck_volume: 0.9,
+        });
+        assert_eq!(play_count(&mut fx, &untagged), 1);
+        assert_eq!(play_count(&mut fx, &tagged), 13);
+
+        // The same play no longer qualifies, and nothing already saved is dropped.
+        deck(
+            &mut fx,
+            0,
+            playing(Some(untagged.as_str()), "/music/untagged.flac", 1.0),
+        );
+        tick(&mut fx);
+        deck(
+            &mut fx,
+            0,
+            stopped(Some(untagged.as_str()), "/music/untagged.flac"),
+        );
+        assert_eq!(play_count(&mut fx, &untagged), 1);
+        assert_eq!(play_count(&mut fx, &tagged), 13);
+    }
+
+    #[test]
+    fn play_count_returns_to_baseline_after_deleting_the_only_session() {
+        let mut fx = fixture();
+        let untagged = add_track(&mut fx, "/music/untagged.flac", 0);
+        let tagged = add_track(&mut fx, "/music/tagged.flac", 12);
+        qualifying_play(&mut fx, 0, Some(untagged.as_str()), "/music/untagged.flac");
+        qualifying_play(&mut fx, 0, Some(tagged.as_str()), "/music/tagged.flac");
+
+        let sessions = fx.lib.list_history_sessions().expect("sessions");
+        assert_eq!(sessions.len(), 1);
+        fx.lib
+            .delete_history_session(&sessions[0].id)
+            .expect("delete");
+
+        assert_eq!(play_count(&mut fx, &untagged), 0);
+        assert_eq!(play_count(&mut fx, &tagged), 12);
+        assert!(fx
+            .lib
+            .play_count_snapshot(&tagged)
+            .expect("snapshot")
+            .session_paths
+            .is_empty());
+    }
+
+    #[test]
+    fn play_count_matches_entries_without_track_id_only_by_canonical_uri() {
+        let mut fx = fixture();
+        let track = add_track(&mut fx, "/music/uri.flac", 0);
+        let canonical = fx
+            .lib
+            .play_count_snapshot(&track)
+            .expect("snapshot")
+            .track_path
+            .expect("file path");
+        assert_eq!(canonical, "/music/uri.flac");
+
+        // No id: matched by the exact canonical file URI.
+        qualifying_play(&mut fx, 0, None, &canonical);
+        assert_eq!(play_count(&mut fx, &track), 1);
+
+        // No id: another location is not the canonical URI.
+        qualifying_play(&mut fx, 0, None, "/music/elsewhere.flac");
+        assert_eq!(play_count(&mut fx, &track), 1);
+
+        // A different track id never falls back to the URI.
+        qualifying_play(&mut fx, 0, Some("orphan-track"), &canonical);
+        assert_eq!(play_count(&mut fx, &track), 1);
+    }
+
+    #[test]
+    fn play_count_ignores_a_missing_session_file() {
+        let mut fx = fixture();
+        let track = add_track(&mut fx, "/music/gone.flac", 4);
+        qualifying_play(&mut fx, 0, Some(track.as_str()), "/music/gone.flac");
+
+        let snapshot = fx.lib.play_count_snapshot(&track).expect("snapshot");
+        assert_eq!(snapshot.session_paths.len(), 1);
+        std::fs::remove_file(&snapshot.session_paths[0]).expect("remove session");
+
+        assert_eq!(resolve_play_count(&snapshot).expect("resolve"), 4);
+    }
+
+    #[test]
+    fn play_count_errors_on_an_unreadable_session_file() {
+        let mut fx = fixture();
+        let track = add_track(&mut fx, "/music/broken.flac", 5);
+        qualifying_play(&mut fx, 0, Some(track.as_str()), "/music/broken.flac");
+
+        let snapshot = fx.lib.play_count_snapshot(&track).expect("snapshot");
+        std::fs::write(&snapshot.session_paths[0], b"not an xspf document").expect("corrupt");
+
+        assert!(resolve_play_count(&snapshot).is_err());
+    }
+
+    #[test]
+    fn play_count_saturates_at_i64_max() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("session.xspf");
+        let mut doc = HistoryDocument::new_session("Set");
+        doc.entries
+            .push(entry("e1", Some("track-1"), "file:///music/a.flac"));
+        write_document(&path, &doc).expect("write");
+
+        let snapshot = PlayCountSnapshot {
+            track_id: "track-1".into(),
+            baseline: i64::MAX,
+            track_path: None,
+            session_paths: vec![path],
+        };
+        assert_eq!(resolve_play_count(&snapshot).expect("resolve"), i64::MAX);
     }
 }
