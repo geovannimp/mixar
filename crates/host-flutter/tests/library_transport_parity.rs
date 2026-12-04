@@ -9,6 +9,7 @@ use bus_api::Error;
 use bus_api::Event;
 use bus_api::TrackUpdated;
 use host_flutter::api::library::SamplerPlayMode;
+use library_core::WritableLibrary;
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::prelude::*;
@@ -33,6 +34,67 @@ fn create_sampler_bank_trims_names_and_maps_play_modes() {
     let banks = transport.list_sampler_banks().unwrap();
     assert_eq!(banks.len(), 1);
     assert_eq!(banks[0].id, bank.id);
+}
+
+/// Seeds a library file with one imported track at `baseline` plus one
+/// committed history play, then returns the track id.
+fn seed_library_with_play(db_path: &Path, baseline: i64) -> String {
+    let mut lib =
+        library::LibraryManager::open(db_path, library::LibraryConfig::default()).expect("library");
+    lib.set_buses(library::LibraryBuses::new());
+    lib.set_history_settings(library::HistorySettings {
+        enabled: true,
+        session_idle_minutes: 60,
+        min_play_seconds: 0,
+        min_deck_volume: 0.2,
+    });
+    let metadata = library_core::TrackMetadata {
+        serato_play_count_baseline: baseline,
+        ..library_core::TrackMetadata::default()
+    };
+    let track_id = lib
+        .import_track(Path::new("/music/tagged.flac"), &metadata)
+        .expect("import")
+        .source
+        .id()
+        .as_str()
+        .to_string();
+    lib.history_on_deck_updated(
+        0,
+        library::DeckPlaySnapshot {
+            playing: true,
+            volume: 1.0,
+            crossfader_assign: audio_core::CrossfaderAssign::A,
+            track_id: Some(track_id.clone()),
+            track_path: Some("/music/tagged.flac".into()),
+            title: None,
+            artist: None,
+            album: None,
+            bpm: None,
+            key: None,
+            isrc: None,
+            duration_ms: None,
+        },
+    )
+    .expect("deck playing");
+    lib.history_tick().expect("commit play");
+    track_id
+}
+
+#[test]
+fn track_play_count_derives_the_total_and_rejects_unknown_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("library.db");
+    let track_id = seed_library_with_play(&db_path, 12);
+
+    let transport = host_flutter::testing::open_library_at(&db_path).unwrap();
+    assert_eq!(
+        transport.track_play_count(track_id.clone()).unwrap(),
+        13,
+        "baseline 12 plus one committed play"
+    );
+    let err = transport.track_play_count("missing".into()).unwrap_err();
+    assert!(err.contains("missing"), "unexpected error: {err}");
 }
 
 fn write_minimal_wav(path: &Path) {

@@ -276,6 +276,13 @@ abstract class LibraryTransport implements RustOpaqueInterface {
   /// Returns how many on-disk files were deleted under the stems root.
   Future<int> syncStemCache();
 
+  /// Imported Serato baseline plus the plays committed to retained history.
+  ///
+  /// The lock is held only to read the snapshot; parsing the session files is
+  /// file I/O and runs after it is dropped, so a slow disk cannot stall other
+  /// library calls.
+  Future<PlatformInt64> trackPlayCount({required String trackId});
+
   /// Replace the order of a sortable playlist's entries.
   ///
   /// `entry_ids` must list the playlist's whole membership exactly once, in

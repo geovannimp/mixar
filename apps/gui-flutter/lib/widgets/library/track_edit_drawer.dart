@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/color_labels.dart';
 import 'package:gui_flutter/core/utils/key_format.dart';
+import 'package:gui_flutter/providers/library/play_count_provider.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/shell/app_notice.dart';
@@ -241,6 +242,43 @@ class _MutedLabel extends StatelessWidget {
       style: theme.typography.body.sm.copyWith(
         color: theme.colors.mutedForeground,
       ),
+    );
+  }
+}
+
+/// Read-only total for the open track: imported baseline plus history plays.
+///
+/// The value is derived, not edited, so there is no field to type in. Only a
+/// successful read prints a number; loading and failure keep a placeholder so a
+/// missing count never reads as zero.
+class _PlayCountRow extends ConsumerWidget {
+  const new({required this.trackId});
+
+  final String trackId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = context.theme;
+    final count = ref.watch(trackPlayCountProvider(trackId));
+    final (text, muted) = count.when(
+      skipLoadingOnReload: true,
+      data: (value) => ('$value', false),
+      loading: () => ('…', true),
+      error: (_, _) => ('—', true),
+    );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        const _MutedLabel('Play count'),
+        Text(
+          text,
+          style: muted
+              ? theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                )
+              : theme.typography.body.sm,
+        ),
+      ],
     );
   }
 }
@@ -671,6 +709,8 @@ class _TrackEditPanel extends HookConsumerWidget {
                         _MutedLabel('Energy · $energy/10'),
                         const SizedBox(height: 12),
                       ],
+                      _PlayCountRow(trackId: trackId),
+                      const SizedBox(height: 12),
                       _buildField('Title', TrackFormField.title),
                       const SizedBox(height: 12),
                       _buildField('Artist', TrackFormField.artist),

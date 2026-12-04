@@ -543,6 +543,21 @@ impl LibraryTransport {
         Ok(source.as_ref().and_then(|s| track_summary(s, true)))
     }
 
+    /// Imported Serato baseline plus the plays committed to retained history.
+    ///
+    /// The lock is held only to read the snapshot; parsing the session files is
+    /// file I/O and runs after it is dropped, so a slow disk cannot stall other
+    /// library calls.
+    pub fn track_play_count(&self, track_id: String) -> Result<i64, String> {
+        let snapshot = {
+            let mut lib = self
+                .library
+                .lock()
+                .map_err(|_| "library lock poisoned".to_string())?;
+            lib.play_count_snapshot(&TrackId::new(track_id)).bridge()?
+        };
+        library::resolve_play_count(&snapshot).bridge()
+    }
     /// Add a folder as a collection and sync its tracks.
     pub fn add_folder_collection(
         &self,
