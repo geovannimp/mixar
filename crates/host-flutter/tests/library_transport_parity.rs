@@ -48,17 +48,17 @@ fn seed_library_with_play(db_path: &Path, baseline: i64) -> String {
         min_play_seconds: 0,
         min_deck_volume: 0.2,
     });
-    let metadata = library_core::TrackMetadata {
-        serato_play_count_baseline: baseline,
-        ..library_core::TrackMetadata::default()
-    };
+    let metadata = library_core::TrackMetadata::default();
+    let track_path = db_path.with_file_name("tagged.wav");
+    write_tagged_wav(&track_path, baseline);
     let track_id = lib
-        .import_track(Path::new("/music/tagged.flac"), &metadata)
+        .import_track(&track_path, &metadata)
         .expect("import")
         .source
         .id()
         .as_str()
         .to_string();
+    let track_path = track_path.to_string_lossy().into_owned();
     lib.history_on_deck_updated(
         0,
         library::DeckPlaySnapshot {
@@ -66,7 +66,7 @@ fn seed_library_with_play(db_path: &Path, baseline: i64) -> String {
             volume: 1.0,
             crossfader_assign: audio_core::CrossfaderAssign::A,
             track_id: Some(track_id.clone()),
-            track_path: Some("/music/tagged.flac".into()),
+            track_path: Some(track_path),
             title: None,
             artist: None,
             album: None,
@@ -117,6 +117,66 @@ fn write_minimal_wav(path: &Path) {
     file.write_all(b"data").unwrap();
     file.write_all(&data_size.to_le_bytes()).unwrap();
     file.write_all(&pcm).unwrap();
+}
+
+fn syncsafe_len(len: usize) -> [u8; 4] {
+    [
+        ((len >> 21) & 0x7F) as u8,
+        ((len >> 14) & 0x7F) as u8,
+        ((len >> 7) & 0x7F) as u8,
+        (len & 0x7F) as u8,
+    ]
+}
+
+fn push_riff_chunk(out: &mut Vec<u8>, id: &[u8; 4], data: &[u8]) {
+    out.extend_from_slice(id);
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(data);
+    if data.len() % 2 == 1 {
+        out.push(0);
+    }
+}
+
+/// A WAV whose ID3 chunk carries `TXXX SERATO_PLAYCOUNT`, like Serato writes.
+fn write_tagged_wav(path: &Path, play_count: i64) {
+    let sample_rate = 8_000u32;
+    let pcm = vec![0u8; sample_rate as usize * 2];
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&sample_rate.to_le_bytes());
+    fmt.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    fmt.extend_from_slice(&2u16.to_le_bytes());
+    fmt.extend_from_slice(&16u16.to_le_bytes());
+
+    let mut frame_data = vec![0u8];
+    frame_data.extend_from_slice(b"SERATO_PLAYCOUNT");
+    frame_data.push(0);
+    frame_data.extend_from_slice(play_count.to_string().as_bytes());
+
+    let mut frame = Vec::new();
+    frame.extend_from_slice(b"TXXX");
+    frame.extend_from_slice(&syncsafe_len(frame_data.len()));
+    frame.extend_from_slice(&[0, 0]);
+    frame.extend_from_slice(&frame_data);
+
+    let mut id3 = Vec::new();
+    id3.extend_from_slice(b"ID3");
+    id3.extend_from_slice(&[4, 0, 0]);
+    id3.extend_from_slice(&syncsafe_len(frame.len()));
+    id3.extend_from_slice(&frame);
+
+    let mut chunks = Vec::new();
+    push_riff_chunk(&mut chunks, b"fmt ", &fmt);
+    push_riff_chunk(&mut chunks, b"data", &pcm);
+    push_riff_chunk(&mut chunks, b"id3 ", &id3);
+
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&((chunks.len() + 4) as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(&chunks);
+    std::fs::write(path, out).unwrap();
 }
 
 fn write_wav_with_artwork(path: &Path, artwork: &[u8]) {

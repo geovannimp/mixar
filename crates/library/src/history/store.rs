@@ -383,14 +383,28 @@ mod tests {
         }
     }
 
+    /// The real file behind a fixture path, so tag reads see what the test meant.
+    fn fixture_track_path(fx: &Fixture, path: &str) -> PathBuf {
+        fx._dir.path().join(format!(
+            "{}.wav",
+            path.trim_start_matches('/').replace('/', "_")
+        ))
+    }
+
     /// Imports a track through the normal insert path with a fixed baseline.
     fn add_track(fx: &mut Fixture, path: &str, baseline: i64) -> TrackId {
-        let metadata = TrackMetadata {
-            serato_play_count_baseline: baseline,
-            ..TrackMetadata::default()
-        };
+        // Adapter imports read the baseline from the file, so write a real one.
+        let file = fixture_track_path(fx, path);
+        if baseline == 0 {
+            crate::tests::write_minimal_wav(&file);
+        } else {
+            crate::tests::write_tagged_wav(
+                &file,
+                &crate::tests::serato_play_count_tag(&baseline.to_string()),
+            );
+        }
         fx.lib
-            .import_track(Path::new(path), &metadata)
+            .import_track(&file, &TrackMetadata::default())
             .expect("import")
             .source
             .id()
@@ -689,7 +703,10 @@ mod tests {
             .expect("snapshot")
             .track_path
             .expect("file path");
-        assert_eq!(canonical, "/music/uri.flac");
+        assert_eq!(
+            canonical,
+            fixture_track_path(&fx, "/music/uri.flac").to_string_lossy()
+        );
 
         // No id: matched by the exact canonical file URI.
         qualifying_play(&mut fx, 0, None, &canonical);
