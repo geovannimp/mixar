@@ -38,32 +38,79 @@ pub struct PlayCountSnapshot {
     pub session_paths: Vec<PathBuf>,
 }
 
-/// How many parsed session documents the play-count cache retains.
-const PLAY_COUNT_CACHE_CAPACITY: usize = 32;
+/// How many per-session play summaries the cache retains.
+///
+/// Retained history is never pruned, so a multi-year library can exceed this
+/// cap. Beyond it the least recently used summary is dropped and the next
+/// lookup re-parses that one session: the cache stays bounded instead of
+/// growing with the whole history.
+const PLAY_COUNT_CACHE_CAPACITY: usize = 1024;
 
-/// File identity for a cached session parse: path, byte length, and mtime.
+/// File identity for a cached session summary: path, byte length, and mtime.
 type SessionKey = (PathBuf, u64, Option<SystemTime>);
 
-struct CachedDocument {
-    document: Arc<HistoryDocument>,
+/// What one session contributes to play counts: how many plays it records per
+/// track, and per `file://` location for entries committed without a track id.
+///
+/// Only counts are retained, never the entries' text or the parsed document, so
+/// a cached session costs a few map entries instead of its whole entry list.
+#[derive(Default)]
+struct SessionSummary {
+    by_track_id: HashMap<String, u32>,
+    by_location: HashMap<String, u32>,
+}
+
+impl SessionSummary {
+    fn from_document(document: &HistoryDocument) -> Self {
+        let mut summary = Self::default();
+        for entry in &document.entries {
+            // An entry with a track id counts for that id only; one without an
+            // id can only be matched through its location later.
+            let counts = match entry.track_id {
+                Some(_) => &mut summary.by_track_id,
+                None => &mut summary.by_location,
+            };
+            let key = entry.track_id.as_deref().unwrap_or(entry.location.as_str());
+            let count = counts.entry(key.to_owned()).or_default();
+            *count = count.saturating_add(1);
+        }
+        summary
+    }
+
+    /// Plays this session contributes to `track_id`.
+    ///
+    /// An entry with a track id matches only that id; an entry without one
+    /// matches only the exact canonical `file://` URI. Both branches can match
+    /// the same track, and each entry counts once in whichever branch it is in.
+    fn plays_for(&self, track_id: &str, canonical_uri: Option<&str>) -> u32 {
+        let mut plays = self.by_track_id.get(track_id).copied().unwrap_or(0);
+        if let Some(uri) = canonical_uri {
+            plays = plays.saturating_add(self.by_location.get(uri).copied().unwrap_or(0));
+        }
+        plays
+    }
+}
+
+struct CachedSummary {
+    summary: Arc<SessionSummary>,
     last_used: u64,
 }
 
-/// Process-wide cache of parsed session documents used by play counts.
+/// Process-wide cache of per-session play summaries used by play counts.
 ///
 /// Retained history is never pruned, so re-parsing every session on each lookup
 /// would grow with the user's lifetime of sets. The [`SessionKey`] carries the
 /// file's length and modification time, so a rewritten session misses the cache
 /// instead of serving a stale count.
 struct PlayCountCache {
-    documents: HashMap<SessionKey, CachedDocument>,
+    summaries: HashMap<SessionKey, CachedSummary>,
     clock: u64,
 }
 
 impl PlayCountCache {
     fn new() -> Self {
         Self {
-            documents: HashMap::new(),
+            summaries: HashMap::new(),
             clock: 0,
         }
     }
@@ -73,29 +120,29 @@ impl PlayCountCache {
         self.clock
     }
 
-    fn get(&mut self, key: &SessionKey) -> Option<Arc<HistoryDocument>> {
+    fn get(&mut self, key: &SessionKey) -> Option<Arc<SessionSummary>> {
         let tick = self.tick();
-        let cached = self.documents.get_mut(key)?;
+        let cached = self.summaries.get_mut(key)?;
         cached.last_used = tick;
-        Some(Arc::clone(&cached.document))
+        Some(Arc::clone(&cached.summary))
     }
 
-    fn insert(&mut self, key: SessionKey, document: Arc<HistoryDocument>) {
+    fn insert(&mut self, key: SessionKey, summary: Arc<SessionSummary>) {
         let tick = self.tick();
-        if self.documents.len() >= PLAY_COUNT_CACHE_CAPACITY && !self.documents.contains_key(&key) {
+        if self.summaries.len() >= PLAY_COUNT_CACHE_CAPACITY && !self.summaries.contains_key(&key) {
             let oldest = self
-                .documents
+                .summaries
                 .iter()
                 .min_by_key(|(_, cached)| cached.last_used)
                 .map(|(key, _)| key.clone());
             if let Some(oldest) = oldest {
-                self.documents.remove(&oldest);
+                self.summaries.remove(&oldest);
             }
         }
-        self.documents.insert(
+        self.summaries.insert(
             key,
-            CachedDocument {
-                document,
+            CachedSummary {
+                summary,
                 last_used: tick,
             },
         );
@@ -121,12 +168,16 @@ fn stat_error(err: std::io::Error) -> LibraryError {
     }
 }
 
-/// Parses a session for play counting, reusing the cached document when the
+/// Parses a session into its play summary, reusing the cached summary when the
 /// file's length and modification time still match.
 ///
 /// `Ok(None)` means the session vanished: a file or directory that no longer
 /// exists contributes nothing to the count.
-fn load_session_for_play_count(path: &Path) -> Result<Option<Arc<HistoryDocument>>> {
+///
+/// Lookup, parse and insert share one lock scope. Two overlapping resolves of
+/// the same session must not both parse it, and parsing here is cheap: a small
+/// local file, no network, and this path only runs for the open drawer.
+fn load_session_summary(path: &Path) -> Result<Option<Arc<SessionSummary>>> {
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
@@ -134,12 +185,13 @@ fn load_session_for_play_count(path: &Path) -> Result<Option<Arc<HistoryDocument
     };
     let key = (path.to_path_buf(), metadata.len(), metadata.modified().ok());
 
-    if let Some(document) = lock_play_count_cache().get(&key) {
-        return Ok(Some(document));
+    let mut cache = lock_play_count_cache();
+    if let Some(summary) = cache.get(&key) {
+        return Ok(Some(summary));
     }
 
     let document = match xspf::read_document(path) {
-        Ok(document) => Arc::new(document),
+        Ok(document) => document,
         Err(err) => {
             // The session can be removed between the stat above and this read;
             // it then contributes nothing, exactly like one missing up front.
@@ -149,8 +201,9 @@ fn load_session_for_play_count(path: &Path) -> Result<Option<Arc<HistoryDocument
             };
         }
     };
-    lock_play_count_cache().insert(key, Arc::clone(&document));
-    Ok(Some(document))
+    let summary = Arc::new(SessionSummary::from_document(&document));
+    cache.insert(key, Arc::clone(&summary));
+    Ok(Some(summary))
 }
 
 /// Adds the plays recorded in the snapshot's session files to its baseline.
@@ -158,9 +211,9 @@ fn load_session_for_play_count(path: &Path) -> Result<Option<Arc<HistoryDocument
 /// Each committed entry counts once: an entry with a track id matches only that
 /// id, while an entry without one falls back to the exact canonical `file://`
 /// URI of the track. A session file that no longer exists contributes nothing;
-/// any other read or parse failure is returned as an error. Parsed sessions are
-/// cached by file state, so repeated lookups do not re-read the retained
-/// history.
+/// any other read or parse failure is returned as an error. Per-session
+/// summaries are cached by file state, so repeated lookups do not re-read the
+/// retained history.
 pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64> {
     let canonical_uri = snapshot
         .track_path
@@ -168,18 +221,11 @@ pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64> {
         .map(|path| recorder::file_uri(Some(path)));
     let mut total = snapshot.baseline;
     for path in &snapshot.session_paths {
-        let Some(document) = load_session_for_play_count(path)? else {
+        let Some(summary) = load_session_summary(path)? else {
             continue;
         };
-        for entry in &document.entries {
-            let matches = match entry.track_id.as_deref() {
-                Some(track_id) => track_id == snapshot.track_id.as_str(),
-                None => canonical_uri.as_deref() == Some(entry.location.as_str()),
-            };
-            if matches {
-                total = total.saturating_add(1);
-            }
-        }
+        let plays = summary.plays_for(snapshot.track_id.as_str(), canonical_uri.as_deref());
+        total = total.saturating_add(i64::from(plays));
     }
     Ok(total)
 }
@@ -672,6 +718,13 @@ mod tests {
         };
         assert_eq!(resolve_play_count(&snapshot).expect("resolve"), 1);
 
+        // The first resolve cached a summary for this session, so a changed
+        // answer below must come from the file-state key, not a fresh parse.
+        assert!(lock_play_count_cache()
+            .summaries
+            .keys()
+            .any(|(cached, _, _)| cached == &path));
+
         // Rewriting through the normal write path must invalidate the cache
         // entry populated by the first resolve.
         doc.entries
@@ -711,24 +764,70 @@ mod tests {
         let mut cache = PlayCountCache::new();
         let key = |index: u64| (PathBuf::from(format!("/history/{index}.xspf")), index, None);
 
-        let first = Arc::new(HistoryDocument::new_session("Set"));
+        let first = Arc::new(SessionSummary::default());
         cache.insert(key(0), Arc::clone(&first));
         for index in 1..PLAY_COUNT_CACHE_CAPACITY as u64 {
-            cache.insert(key(index), Arc::new(HistoryDocument::new_session("Set")));
+            cache.insert(key(index), Arc::new(SessionSummary::default()));
         }
-        assert_eq!(cache.documents.len(), PLAY_COUNT_CACHE_CAPACITY);
+        assert_eq!(cache.summaries.len(), PLAY_COUNT_CACHE_CAPACITY);
 
         // Touching the oldest entry makes the next one the eviction candidate.
-        let cached = cache.get(&key(0)).expect("cached document");
+        let cached = cache.get(&key(0)).expect("cached summary");
         assert!(Arc::ptr_eq(&cached, &first));
         cache.insert(
             key(PLAY_COUNT_CACHE_CAPACITY as u64),
-            Arc::new(HistoryDocument::new_session("Set")),
+            Arc::new(SessionSummary::default()),
         );
 
-        assert_eq!(cache.documents.len(), PLAY_COUNT_CACHE_CAPACITY);
+        assert_eq!(cache.summaries.len(), PLAY_COUNT_CACHE_CAPACITY);
         assert!(cache.get(&key(0)).is_some());
         assert!(cache.get(&key(1)).is_none());
+    }
+
+    #[test]
+    fn play_count_cache_retains_more_sessions_than_a_small_library() {
+        let mut cache = PlayCountCache::new();
+        let key = |index: u64| (PathBuf::from(format!("/history/{index}.xspf")), index, None);
+
+        // Well past the old 32-session cap: none of these may be evicted, or a
+        // repeated lookup would re-parse sessions it had already summarised.
+        for index in 0..40 {
+            cache.insert(key(index), Arc::new(SessionSummary::default()));
+        }
+
+        assert_eq!(cache.summaries.len(), 40);
+        for index in 0..40 {
+            assert!(cache.get(&key(index)).is_some(), "session {index} evicted");
+        }
+    }
+
+    #[test]
+    fn session_summary_splits_plays_by_id_and_location() {
+        let mut doc = HistoryDocument::new_session("Set");
+        doc.entries
+            .push(entry("a1", Some("track-a"), "file:///music/a.flac"));
+        doc.entries
+            .push(entry("a2", Some("track-a"), "file:///music/a.flac"));
+        doc.entries
+            .push(entry("b1", Some("track-b"), "file:///music/b.flac"));
+        // No id: only the location can match, even if the URI is track-a's.
+        doc.entries.push(entry("c1", None, "file:///music/a.flac"));
+
+        let summary = SessionSummary::from_document(&doc);
+
+        assert_eq!(summary.by_track_id.get("track-a"), Some(&2));
+        assert_eq!(summary.by_track_id.get("track-b"), Some(&1));
+        assert_eq!(summary.by_location.get("file:///music/a.flac"), Some(&1));
+        assert_eq!(
+            summary.plays_for("track-a", Some("file:///music/a.flac")),
+            3
+        );
+        assert_eq!(
+            summary.plays_for("track-b", Some("file:///music/b.flac")),
+            1
+        );
+        assert_eq!(summary.plays_for("track-b", None), 1);
+        assert_eq!(summary.plays_for("other", None), 0);
     }
 
     /// A path whose parent component is a regular file fails with
