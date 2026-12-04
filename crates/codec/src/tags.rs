@@ -48,6 +48,11 @@ pub struct FileTags {
     pub rating: Option<u8>,
     /// Track energy level from file tags, 1–10.
     pub energy: Option<u8>,
+    /// Serato's play count, from the `TXXX SERATO_PLAYCOUNT` user-text frame.
+    ///
+    /// This is the baseline at import time, not the effective play count: the
+    /// library stores it once and later derives what it displays.
+    pub serato_play_count: Option<i64>,
     pub comment: Option<String>,
     /// Release year, from `YEAR` or the leading four digits of a date field.
     pub year: Option<u16>,
@@ -368,22 +373,19 @@ fn file_tags_from_tagged(mut tagged: TaggedFile) -> FileTags {
             })
     });
     tags.replaygain_track_gain_db = replaygain_track_gain_db(&tagged);
-    tags.energy = tagged
+    // Lofty's generic tag keeps unsupported GEOB and TXXX frames in its
+    // companion tag. Recover them without another probe or a clone of the artwork.
+    let id3 = tagged
         .remove(TagType::Id3v2)
-        .and_then(energy_from_id3)
-        .or(comment_energy);
+        .filter(Tag::has_format_specific_items)
+        .map(Id3v2Tag::from);
+    tags.energy = id3.as_ref().and_then(energy_from_id3).or(comment_energy);
+    tags.serato_play_count = id3.as_ref().and_then(serato_play_count_from_id3);
     tags
 }
 
-fn energy_from_id3(tag: Tag) -> Option<u8> {
-    // Lofty's generic tag keeps unsupported GEOB and TXXX frames in its
-    // companion tag. Recover them without another probe or a clone of the artwork.
-    if !tag.has_format_specific_items() {
-        return None;
-    }
-    let id3 = Id3v2Tag::from(tag);
-    (&id3)
-        .into_iter()
+fn energy_from_id3(id3: &Id3v2Tag) -> Option<u8> {
+    id3.into_iter()
         .find_map(|frame| {
             let Frame::Binary(binary) = frame else {
                 return None;
@@ -410,6 +412,23 @@ fn energy_from_id3(tag: Tag) -> Option<u8> {
         })
 }
 
+/// Serato's one-time play count, from the `TXXX SERATO_PLAYCOUNT` frame.
+fn serato_play_count_from_id3(id3: &Id3v2Tag) -> Option<i64> {
+    id3.get_user_text("SERATO_PLAYCOUNT")
+        .and_then(parse_serato_play_count)
+}
+/// Strictly non-negative ASCII decimal digits, trimmed; anything else is absent.
+///
+/// The count is a baseline, so a malformed value must read as "unknown" rather
+/// than as an invented number. Rejecting signs also keeps `-5` and `+5` out, and
+/// `i64` parsing rejects both overflow and fractions.
+fn parse_serato_play_count(text: &str) -> Option<i64> {
+    let text = text.trim();
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
 fn parse_energy_level(text: &str) -> Option<u8> {
     text.trim().parse().ok().and_then(valid_energy_level)
 }
@@ -669,6 +688,87 @@ mod tests {
         assert_eq!(year_from_tag(&tag), Some(2026));
     }
 
+    fn syncsafe_bytes(len: usize) -> [u8; 4] {
+        [
+            ((len >> 21) & 0x7F) as u8,
+            ((len >> 14) & 0x7F) as u8,
+            ((len >> 7) & 0x7F) as u8,
+            (len & 0x7F) as u8,
+        ]
+    }
+    fn id3_frame(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(id);
+        out.extend_from_slice(&syncsafe_bytes(data.len()));
+        out.extend_from_slice(&[0, 0]);
+        out.extend_from_slice(data);
+        out
+    }
+    /// Raw ID3v2.4 tag carrying `frames`, as the `id3 ` chunk of a WAV.
+    fn id3_tag(frames: &[Vec<u8>]) -> Vec<u8> {
+        let body: Vec<u8> = frames.concat();
+        let mut out = Vec::new();
+        out.extend_from_slice(b"ID3");
+        out.extend_from_slice(&[4, 0, 0]);
+        out.extend_from_slice(&syncsafe_bytes(body.len()));
+        out.extend_from_slice(&body);
+        out
+    }
+    fn txxx_frame(description: &str, value: &str) -> Vec<u8> {
+        let mut data = vec![0u8];
+        data.extend_from_slice(description.as_bytes());
+        data.push(0);
+        data.extend_from_slice(value.as_bytes());
+        id3_frame(b"TXXX", &data)
+    }
+    fn write_wav_with_id3(path: &Path, tag: &[u8]) {
+        write_wav(path);
+        let mut bytes = std::fs::read(path).unwrap();
+        bytes.extend_from_slice(b"id3 ");
+        bytes.extend_from_slice(&u32::try_from(tag.len()).unwrap().to_le_bytes());
+        bytes.extend_from_slice(tag);
+        if tag.len() % 2 == 1 {
+            bytes.push(0);
+        }
+        let riff_len = u32::try_from(bytes.len() - 8).unwrap();
+        bytes[4..8].copy_from_slice(&riff_len.to_le_bytes());
+        std::fs::write(path, bytes).unwrap();
+    }
+    #[test]
+    fn serato_play_count_reads_a_valid_user_text_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("playcount.wav");
+        for (value, expected) in [
+            ("12", Some(12)),
+            ("0", Some(0)),
+            ("  7  ", Some(7)),
+            ("-5", None),
+            ("abc", None),
+            ("12.5", None),
+            ("", None),
+            ("9223372036854775808", None),
+        ] {
+            write_wav_with_id3(&path, &id3_tag(&[txxx_frame("SERATO_PLAYCOUNT", value)]));
+            assert_eq!(
+                read_file_tags(&path).unwrap().serato_play_count,
+                expected,
+                "value {value:?}"
+            );
+        }
+    }
+    #[test]
+    fn serato_play_count_is_none_without_the_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bare.wav");
+        write_wav(&path);
+        assert_eq!(read_file_tags(&path).unwrap().serato_play_count, None);
+        let other = dir.path().join("other.wav");
+        write_wav_with_id3(
+            &other,
+            &id3_tag(&[txxx_frame("SERATO_PLAYCOUNT_OTHER", "12")]),
+        );
+        assert_eq!(read_file_tags(&other).unwrap().serato_play_count, None);
+    }
     #[test]
     fn read_file_tags_missing_file_errors() {
         let err = read_file_tags(Path::new("/no/such/file.mp3")).unwrap_err();

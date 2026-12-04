@@ -275,6 +275,13 @@ pub struct TrackMetadata {
     pub rating: Option<u8>,
     /// Track energy level, 1–10, when known.
     pub energy: Option<u8>,
+    /// Serato play count read from the file tags at import time.
+    ///
+    /// This is a baseline captured once on the insert path, not the effective
+    /// play count: refreshes, rescans and edits never move it. `0` means the
+    /// file carried no readable count.
+    #[serde(default)]
+    pub serato_play_count_baseline: i64,
     /// Free-form comment.
     pub comment: Option<String>,
     /// Release year.

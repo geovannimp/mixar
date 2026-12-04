@@ -208,6 +208,9 @@ pub(crate) fn upsert_file_track_tx(
         ..Default::default()
     };
     apply_metadata_columns(&mut active, metadata, origin);
+    // Insert-only: `metadata_update_columns` deliberately omits this column, so
+    // refreshing an existing row keeps the baseline captured at first import.
+    active.serato_play_count_baseline = Set(metadata.serato_play_count_baseline);
     upsert_metadata_tx(conn, id, metadata, origin, active)
 }
 

@@ -399,6 +399,7 @@ fn track_metadata_from_file_tags(path: &Path, tags: FileTags) -> TrackMetadata {
         isrc: tags.isrc,
         rating: tags.rating,
         energy: tags.energy,
+        serato_play_count_baseline: tags.serato_play_count.unwrap_or(0),
         comment: tags.comment,
         year: tags.year,
         track_number: tags.track_number,

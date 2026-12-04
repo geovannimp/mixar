@@ -52,6 +52,7 @@ pub mod grid_io;
 pub mod legacy_collection_tracks;
 pub mod legacy_track_stem_cache;
 pub mod library_schema_baseline;
+mod serato_play_count_baseline;
 pub mod track_analysis_append_only;
 mod track_energy;
 
@@ -63,6 +64,7 @@ pub const BACKFILL_VERSION: &str = "2026111201_beat_grid_backfill";
 pub const APPEND_ONLY_VERSION: &str = "2026111900_track_analysis_append_only";
 pub const CANONICAL_FACTS_VERSION: &str = "2026111901_canonical_track_facts";
 const TRACK_ENERGY_VERSION: &str = "2026113000_track_energy";
+const SERATO_PLAY_COUNT_BASELINE_VERSION: &str = "2026120400_serato_play_count_baseline";
 
 /// Applies every step the database is missing, schema first.
 pub fn run_pending_migrations(conn: &DatabaseConnection) -> Result<()> {
@@ -99,6 +101,7 @@ fn schema_chain() -> ::migrator::Migrator {
         .push(library_schema_baseline::Baseline)
         .push(track_analysis_append_only::TrackAnalysisAppendOnly)
         .push(track_energy::TrackEnergy)
+        .push(serato_play_count_baseline::SeratoPlayCountBaseline)
 }
 
 /// Backfills that need the final schema.
@@ -266,7 +269,7 @@ mod tests {
         ledger_rows(path).into_iter().map(|(v, _)| v).collect()
     }
 
-    const ALL_VERSIONS: [&str; 7] = [
+    const ALL_VERSIONS: [&str; 8] = [
         super::LEGACY_COLLECTION_TRACKS_VERSION,
         super::LEGACY_TRACK_STEM_VERSION,
         super::BASELINE_VERSION,
@@ -274,6 +277,7 @@ mod tests {
         super::APPEND_ONLY_VERSION,
         super::CANONICAL_FACTS_VERSION,
         super::TRACK_ENERGY_VERSION,
+        super::SERATO_PLAY_COUNT_BASELINE_VERSION,
     ];
 
     /// A database that already ran the chain keeps its ledger exactly as it
