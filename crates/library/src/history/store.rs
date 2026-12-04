@@ -47,7 +47,7 @@ pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64> {
         .map(|path| recorder::file_uri(Some(path)));
     let mut total = snapshot.baseline;
     for path in &snapshot.session_paths {
-        if !path.exists() {
+        if !path.try_exists()? {
             continue;
         }
         let document = load_document(path)?;
@@ -532,6 +532,52 @@ mod tests {
         let snapshot = fx.lib.play_count_snapshot(&track).expect("snapshot");
         std::fs::write(&snapshot.session_paths[0], b"not an xspf document").expect("corrupt");
 
+        assert!(resolve_play_count(&snapshot).is_err());
+    }
+
+    /// Restores a directory's permissions when the test ends, including on panic.
+    #[cfg(unix)]
+    struct RestorePermissions(PathBuf);
+
+    #[cfg(unix)]
+    impl Drop for RestorePermissions {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn play_count_errors_when_a_session_cannot_be_stat_ed() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sessions = dir.path().join("sessions");
+        std::fs::create_dir(&sessions).expect("sessions dir");
+        let path = sessions.join("session.xspf");
+        let mut doc = HistoryDocument::new_session("Set");
+        doc.entries
+            .push(entry("e1", Some("track-1"), "file:///music/a.flac"));
+        write_document(&path, &doc).expect("write");
+
+        std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o000))
+            .expect("remove permissions");
+        let _restore = RestorePermissions(sessions.clone());
+
+        // Root (and some filesystems) ignore mode bits. Only run the assertion
+        // when the directory mode actually makes stat fail.
+        if std::fs::metadata(&path).is_ok() {
+            eprintln!("skipping: directory permissions are not enforced here");
+            return;
+        }
+
+        let snapshot = PlayCountSnapshot {
+            track_id: "track-1".into(),
+            baseline: 3,
+            track_path: None,
+            session_paths: vec![path],
+        };
         assert!(resolve_play_count(&snapshot).is_err());
     }
 
