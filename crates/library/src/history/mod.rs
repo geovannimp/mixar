@@ -117,7 +117,7 @@ impl LibraryManager {
     ///
     /// Reads the track row and the session index under the library lock; the
     /// session files themselves are read later by [`store::resolve_play_count`].
-    pub fn play_count_snapshot(&mut self, id: &TrackId) -> Result<PlayCountSnapshot> {
+    pub fn play_count_snapshot(&self, id: &TrackId) -> Result<PlayCountSnapshot> {
         let source = self
             .store()
             .get_track(id)?

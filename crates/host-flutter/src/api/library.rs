@@ -550,7 +550,7 @@ impl LibraryTransport {
     /// library calls.
     pub fn track_play_count(&self, track_id: String) -> Result<i64, String> {
         let snapshot = {
-            let mut lib = self
+            let lib = self
                 .library
                 .lock()
                 .map_err(|_| "library lock poisoned".to_string())?;
