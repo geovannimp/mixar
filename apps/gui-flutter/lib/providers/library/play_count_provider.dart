@@ -15,5 +15,7 @@ final trackPlayCountProvider = FutureProvider.autoDispose.family<int, String>((
 ) async {
   ref.watch(historyRefreshTickProvider);
   final transport = await ref.watch(libraryTransportProvider.future);
-  return await transport.trackPlayCount(trackId: trackId);
+  // Native uses int and web uses BigInt.
+  // ignore: noop_primitive_operations
+  return (await transport.trackPlayCount(trackId: trackId)).toInt();
 });
