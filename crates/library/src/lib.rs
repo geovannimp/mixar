@@ -25,7 +25,7 @@ mod deck_data;
 mod decode_cache;
 mod embedded_metadata;
 mod export;
-pub mod history;
+mod history;
 mod model;
 mod playback;
 mod sampler_data;

@@ -1,8 +1,12 @@
 //! SQLite index for history sessions.
 
+use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::SystemTime;
 
-use library_core::Result;
+use library_core::{LibraryError, Result};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 
@@ -34,12 +38,129 @@ pub struct PlayCountSnapshot {
     pub session_paths: Vec<PathBuf>,
 }
 
+/// How many parsed session documents the play-count cache retains.
+const PLAY_COUNT_CACHE_CAPACITY: usize = 32;
+
+/// File identity for a cached session parse: path, byte length, and mtime.
+type SessionKey = (PathBuf, u64, Option<SystemTime>);
+
+struct CachedDocument {
+    document: Arc<HistoryDocument>,
+    last_used: u64,
+}
+
+/// Process-wide cache of parsed session documents used by play counts.
+///
+/// Retained history is never pruned, so re-parsing every session on each lookup
+/// would grow with the user's lifetime of sets. The [`SessionKey`] carries the
+/// file's length and modification time, so a rewritten session misses the cache
+/// instead of serving a stale count.
+struct PlayCountCache {
+    documents: HashMap<SessionKey, CachedDocument>,
+    clock: u64,
+}
+
+impl PlayCountCache {
+    fn new() -> Self {
+        Self {
+            documents: HashMap::new(),
+            clock: 0,
+        }
+    }
+
+    fn tick(&mut self) -> u64 {
+        self.clock += 1;
+        self.clock
+    }
+
+    fn get(&mut self, key: &SessionKey) -> Option<Arc<HistoryDocument>> {
+        let tick = self.tick();
+        let cached = self.documents.get_mut(key)?;
+        cached.last_used = tick;
+        Some(Arc::clone(&cached.document))
+    }
+
+    fn insert(&mut self, key: SessionKey, document: Arc<HistoryDocument>) {
+        let tick = self.tick();
+        if self.documents.len() >= PLAY_COUNT_CACHE_CAPACITY && !self.documents.contains_key(&key) {
+            let oldest = self
+                .documents
+                .iter()
+                .min_by_key(|(_, cached)| cached.last_used)
+                .map(|(key, _)| key.clone());
+            if let Some(oldest) = oldest {
+                self.documents.remove(&oldest);
+            }
+        }
+        self.documents.insert(
+            key,
+            CachedDocument {
+                document,
+                last_used: tick,
+            },
+        );
+    }
+}
+
+fn play_count_cache() -> &'static Mutex<PlayCountCache> {
+    static CACHE: OnceLock<Mutex<PlayCountCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(PlayCountCache::new()))
+}
+
+/// A panic while holding the cache lock must not wedge play counts forever.
+fn lock_play_count_cache() -> MutexGuard<'static, PlayCountCache> {
+    play_count_cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+fn stat_error(err: std::io::Error) -> LibraryError {
+    LibraryError::Backend {
+        backend: "history",
+        message: err.to_string(),
+    }
+}
+
+/// Parses a session for play counting, reusing the cached document when the
+/// file's length and modification time still match.
+///
+/// `Ok(None)` means the session vanished: a file or directory that no longer
+/// exists contributes nothing to the count.
+fn load_session_for_play_count(path: &Path) -> Result<Option<Arc<HistoryDocument>>> {
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(stat_error(err)),
+    };
+    let key = (path.to_path_buf(), metadata.len(), metadata.modified().ok());
+
+    if let Some(document) = lock_play_count_cache().get(&key) {
+        return Ok(Some(document));
+    }
+
+    let document = match xspf::read_document(path) {
+        Ok(document) => Arc::new(document),
+        Err(err) => {
+            // The session can be removed between the stat above and this read;
+            // it then contributes nothing, exactly like one missing up front.
+            return match std::fs::metadata(path) {
+                Err(stat) if stat.kind() == ErrorKind::NotFound => Ok(None),
+                _ => Err(err),
+            };
+        }
+    };
+    lock_play_count_cache().insert(key, Arc::clone(&document));
+    Ok(Some(document))
+}
+
 /// Adds the plays recorded in the snapshot's session files to its baseline.
 ///
 /// Each committed entry counts once: an entry with a track id matches only that
 /// id, while an entry without one falls back to the exact canonical `file://`
 /// URI of the track. A session file that no longer exists contributes nothing;
-/// any other read or parse failure is returned as an error.
+/// any other read or parse failure is returned as an error. Parsed sessions are
+/// cached by file state, so repeated lookups do not re-read the retained
+/// history.
 pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64> {
     let canonical_uri = snapshot
         .track_path
@@ -47,10 +168,9 @@ pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64> {
         .map(|path| recorder::file_uri(Some(path)));
     let mut total = snapshot.baseline;
     for path in &snapshot.session_paths {
-        if !path.try_exists()? {
+        let Some(document) = load_session_for_play_count(path)? else {
             continue;
-        }
-        let document = load_document(path)?;
+        };
         for entry in &document.entries {
             let matches = match entry.track_id.as_deref() {
                 Some(track_id) => track_id == snapshot.track_id.as_str(),
@@ -535,42 +655,91 @@ mod tests {
         assert!(resolve_play_count(&snapshot).is_err());
     }
 
-    /// Restores a directory's permissions when the test ends, including on panic.
-    #[cfg(unix)]
-    struct RestorePermissions(PathBuf);
-
-    #[cfg(unix)]
-    impl Drop for RestorePermissions {
-        fn drop(&mut self) {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
-        }
-    }
-
-    #[cfg(unix)]
     #[test]
-    fn play_count_errors_when_a_session_cannot_be_stat_ed() {
-        use std::os::unix::fs::PermissionsExt;
-
+    fn play_count_reflects_a_session_rewritten_after_a_cached_resolve() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let sessions = dir.path().join("sessions");
-        std::fs::create_dir(&sessions).expect("sessions dir");
-        let path = sessions.join("session.xspf");
+        let path = dir.path().join("session.xspf");
         let mut doc = HistoryDocument::new_session("Set");
         doc.entries
             .push(entry("e1", Some("track-1"), "file:///music/a.flac"));
         write_document(&path, &doc).expect("write");
 
-        std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o000))
-            .expect("remove permissions");
-        let _restore = RestorePermissions(sessions.clone());
+        let snapshot = PlayCountSnapshot {
+            track_id: "track-1".into(),
+            baseline: 0,
+            track_path: None,
+            session_paths: vec![path.clone()],
+        };
+        assert_eq!(resolve_play_count(&snapshot).expect("resolve"), 1);
 
-        // Root (and some filesystems) ignore mode bits. Only run the assertion
-        // when the directory mode actually makes stat fail.
-        if std::fs::metadata(&path).is_ok() {
-            eprintln!("skipping: directory permissions are not enforced here");
-            return;
+        // Rewriting through the normal write path must invalidate the cache
+        // entry populated by the first resolve.
+        doc.entries
+            .push(entry("e2", Some("track-1"), "file:///music/a.flac"));
+        write_document(&path, &doc).expect("rewrite");
+        assert_eq!(resolve_play_count(&snapshot).expect("resolve"), 2);
+    }
+
+    #[test]
+    fn play_count_keeps_tracks_separate_inside_a_cached_session() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("session.xspf");
+        let mut doc = HistoryDocument::new_session("Set");
+        doc.entries
+            .push(entry("a1", Some("track-a"), "file:///music/a.flac"));
+        doc.entries
+            .push(entry("a2", Some("track-a"), "file:///music/a.flac"));
+        doc.entries
+            .push(entry("b1", Some("track-b"), "file:///music/b.flac"));
+        write_document(&path, &doc).expect("write");
+
+        let snapshot = |track_id: &str| PlayCountSnapshot {
+            track_id: track_id.into(),
+            baseline: 0,
+            track_path: None,
+            session_paths: vec![path.clone()],
+        };
+
+        // Every resolve after the first is served by the cached parse.
+        assert_eq!(resolve_play_count(&snapshot("track-a")).expect("a"), 2);
+        assert_eq!(resolve_play_count(&snapshot("track-b")).expect("b"), 1);
+        assert_eq!(resolve_play_count(&snapshot("track-a")).expect("a"), 2);
+    }
+
+    #[test]
+    fn play_count_cache_evicts_the_least_recently_used_session() {
+        let mut cache = PlayCountCache::new();
+        let key = |index: u64| (PathBuf::from(format!("/history/{index}.xspf")), index, None);
+
+        let first = Arc::new(HistoryDocument::new_session("Set"));
+        cache.insert(key(0), Arc::clone(&first));
+        for index in 1..PLAY_COUNT_CACHE_CAPACITY as u64 {
+            cache.insert(key(index), Arc::new(HistoryDocument::new_session("Set")));
         }
+        assert_eq!(cache.documents.len(), PLAY_COUNT_CACHE_CAPACITY);
+
+        // Touching the oldest entry makes the next one the eviction candidate.
+        let cached = cache.get(&key(0)).expect("cached document");
+        assert!(Arc::ptr_eq(&cached, &first));
+        cache.insert(
+            key(PLAY_COUNT_CACHE_CAPACITY as u64),
+            Arc::new(HistoryDocument::new_session("Set")),
+        );
+
+        assert_eq!(cache.documents.len(), PLAY_COUNT_CACHE_CAPACITY);
+        assert!(cache.get(&key(0)).is_some());
+        assert!(cache.get(&key(1)).is_none());
+    }
+
+    /// A path whose parent component is a regular file fails with
+    /// `NotADirectory`, which root cannot bypass (unlike mode bits).
+    #[cfg(unix)]
+    #[test]
+    fn play_count_errors_when_a_session_path_cannot_be_stat_ed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let blocker = dir.path().join("regular-file");
+        std::fs::write(&blocker, b"not a directory").expect("regular file");
+        let path = blocker.join("session.xspf");
 
         let snapshot = PlayCountSnapshot {
             track_id: "track-1".into(),
