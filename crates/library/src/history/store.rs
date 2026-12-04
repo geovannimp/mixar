@@ -720,10 +720,11 @@ mod tests {
             .expect("snapshot")
             .track_path
             .expect("file path");
-        assert_eq!(
-            canonical,
-            fixture_track_path(&fx, "/music/uri.flac").to_string_lossy()
-        );
+        // The library stores the canonical form, and a tempdir can sit behind
+        // a symlink (macOS `/var` -> `/private/var`), so compare canonically.
+        let expected = fixture_track_path(&fx, "/music/uri.flac");
+        let expected = expected.canonicalize().expect("canonical path");
+        assert_eq!(canonical, expected.to_string_lossy());
 
         // No id: matched by the exact canonical file URI.
         qualifying_play(&mut fx, 0, None, &canonical);

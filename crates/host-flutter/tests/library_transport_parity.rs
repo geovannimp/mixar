@@ -97,10 +97,28 @@ fn track_play_count_derives_the_total_and_rejects_unknown_ids() {
     assert!(err.contains("missing"), "unexpected error: {err}");
 }
 
+const WAV_SAMPLE_RATE: u32 = 8_000;
+
+/// One second of 16-bit mono PCM silence at [`WAV_SAMPLE_RATE`].
+fn mono_silence() -> Vec<u8> {
+    vec![0u8; WAV_SAMPLE_RATE as usize * 2]
+}
+
+/// The 16-byte `fmt ` chunk payload for 16-bit mono PCM at `sample_rate`.
+fn wav_fmt_chunk(sample_rate: u32) -> Vec<u8> {
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&sample_rate.to_le_bytes());
+    fmt.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    fmt.extend_from_slice(&2u16.to_le_bytes());
+    fmt.extend_from_slice(&16u16.to_le_bytes());
+    fmt
+}
+
 fn write_minimal_wav(path: &Path) {
-    let sample_rate = 8_000u32;
-    let sample_count = sample_rate as usize; // 1s mono
-    let pcm = vec![0u8; sample_count * 2];
+    let pcm = mono_silence();
+    let fmt = wav_fmt_chunk(WAV_SAMPLE_RATE);
     let data_size = pcm.len() as u32;
     let file_size = 36 + data_size;
     let mut file = std::fs::File::create(path).unwrap();
@@ -108,12 +126,7 @@ fn write_minimal_wav(path: &Path) {
     file.write_all(&file_size.to_le_bytes()).unwrap();
     file.write_all(b"WAVEfmt ").unwrap();
     file.write_all(&16u32.to_le_bytes()).unwrap();
-    file.write_all(&1u16.to_le_bytes()).unwrap();
-    file.write_all(&1u16.to_le_bytes()).unwrap();
-    file.write_all(&sample_rate.to_le_bytes()).unwrap();
-    file.write_all(&(sample_rate * 2).to_le_bytes()).unwrap();
-    file.write_all(&2u16.to_le_bytes()).unwrap();
-    file.write_all(&16u16.to_le_bytes()).unwrap();
+    file.write_all(&fmt).unwrap();
     file.write_all(b"data").unwrap();
     file.write_all(&data_size.to_le_bytes()).unwrap();
     file.write_all(&pcm).unwrap();
@@ -139,15 +152,8 @@ fn push_riff_chunk(out: &mut Vec<u8>, id: &[u8; 4], data: &[u8]) {
 
 /// A WAV whose ID3 chunk carries `TXXX SERATO_PLAYCOUNT`, like Serato writes.
 fn write_tagged_wav(path: &Path, play_count: i64) {
-    let sample_rate = 8_000u32;
-    let pcm = vec![0u8; sample_rate as usize * 2];
-    let mut fmt = Vec::new();
-    fmt.extend_from_slice(&1u16.to_le_bytes());
-    fmt.extend_from_slice(&1u16.to_le_bytes());
-    fmt.extend_from_slice(&sample_rate.to_le_bytes());
-    fmt.extend_from_slice(&(sample_rate * 2).to_le_bytes());
-    fmt.extend_from_slice(&2u16.to_le_bytes());
-    fmt.extend_from_slice(&16u16.to_le_bytes());
+    let pcm = mono_silence();
+    let fmt = wav_fmt_chunk(WAV_SAMPLE_RATE);
 
     let mut frame_data = vec![0u8];
     frame_data.extend_from_slice(b"SERATO_PLAYCOUNT");
