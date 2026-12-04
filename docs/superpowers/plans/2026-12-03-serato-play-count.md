@@ -95,7 +95,7 @@ Expected: FAIL — baseline not populated.
 
 - [ ] **Step 11: Carry the value through import**
 
-Pass `FileTags.serato_play_count.unwrap_or(0)` from `crates/library/src/collections.rs` into `upsert_file_track_tx` in `crates/library/src/store.rs`. Write the baseline only in the insert branch (new row) inside the same transaction as the row. Existing-row, metadata-edit, analysis, and refresh branches must not write it; duplicate imports and scans of a row that already exists leave it unchanged.
+Map `FileTags.serato_play_count.unwrap_or(0)` onto `TrackMetadata.serato_play_count_baseline` when `crates/library/src/tags.rs` builds metadata from the file's tags. In `crates/library/src/store.rs`, `upsert_file_track_tx` writes `metadata.serato_play_count_baseline` into the inserted row inside the same transaction; `metadata_update_columns` omits the column, so an update/upsert conflict, metadata edit, analysis, refresh, duplicate import or rescan leaves it unchanged. Adapter imports (`WritableLibrary::import_track` in `crates/library/src/collections.rs`) do not receive ordinary tags from the adapter, so when the import creates a new row they read the file with `codec::read_file_tags` best-effort and seed the same field (0 when the file is missing, unreadable or untagged), never failing the import and never touching an existing row.
 
 - [ ] **Step 12: Run the library tests and format**
 
@@ -121,7 +121,7 @@ git commit -m "feat(library): store Serato play-count baseline on import"
 - Consumes: `serato_play_count_baseline` from Task 1; the recorder’s committed entries (`HistoryEntry { track_id, location, .. }`).
 - Produces:
   - `pub struct PlayCountSnapshot { pub track_id: String, pub baseline: i64, pub track_path: Option<String>, pub session_paths: Vec<PathBuf> }`
-  - `LibraryManager::play_count_snapshot(&mut self, id: &TrackId) -> Result<PlayCountSnapshot>`
+  - `LibraryManager::play_count_snapshot(&self, id: &TrackId) -> Result<PlayCountSnapshot>`
   - `pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64>`
 
   `play_count_snapshot` reads the row and the indexed session paths under the library lock. `resolve_play_count` performs file I/O with no lock held.
@@ -149,7 +149,7 @@ Expected: FAIL — functions do not exist.
 
 - [ ] **Step 3: Implement the snapshot and derivation**
 
-`play_count_snapshot` returns the track’s baseline, canonical path, and the `xspf_path` list from `history_sessions`; it does not read session files. `resolve_play_count` parses each document with the existing XSPF reader and counts committed entries by `track_id`, falling back to the exact canonical file URI only when the entry has no track id. Saturation at `i64::MAX`. Missing session files contribute nothing; other read/parse failures return an error.
+`play_count_snapshot` returns the track’s baseline, canonical path, and the `xspf_path` list from `history_sessions`; it does not read session files. `resolve_play_count` parses each document with the existing XSPF reader and counts committed entries by `track_id`, falling back to the exact canonical file URI only when the entry has no track id. Saturation at `i64::MAX`. A session path that is absent at lookup contributes nothing — this includes a session deleted while the request is in flight, whose index row may already be gone. A file that exists but cannot be read or parsed is an error surfaced as an unavailable count.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
