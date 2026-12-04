@@ -825,6 +825,7 @@ mod tests {
                 track_analysis_append_only::VERSION,
                 VERSION,
                 crate::migrations::TRACK_ENERGY_VERSION,
+                crate::migrations::SERATO_PLAY_COUNT_BASELINE_VERSION,
             ],
         );
         if first_backfill_applied {

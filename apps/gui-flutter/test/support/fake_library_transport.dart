@@ -4,6 +4,7 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 typedef GetTrackHandler = Future<LibraryTrackSummary?> Function(String trackId);
 typedef ListCollectionEntriesHandler =
     Future<List<LibraryTrackSummary>> Function(String collectionId);
+typedef TrackPlayCountHandler = Future<int> Function(String trackId);
 
 /// One recorded `LibraryTransport.updateTrackMetadata` call.
 ///
@@ -52,6 +53,7 @@ class FakeLibraryTransport implements LibraryTransport {
   new({
     this.getTrackHandler,
     this.listCollectionEntriesHandler,
+    this.trackPlayCountHandler,
     this.exportCdjUsbHandler,
     this.entries = const [],
     this.collections = const [],
@@ -60,6 +62,9 @@ class FakeLibraryTransport implements LibraryTransport {
 
   GetTrackHandler? getTrackHandler;
   ListCollectionEntriesHandler? listCollectionEntriesHandler;
+
+  /// Resolves [trackPlayCount]; defaults to a successful zero.
+  TrackPlayCountHandler? trackPlayCountHandler;
 
   /// Optional hook so a test can make a save fail (or inspect the one value
   /// being written). Called after the call is recorded; it may throw.
@@ -71,6 +76,7 @@ class FakeLibraryTransport implements LibraryTransport {
   /// When set, [deleteCollection] throws it after the collection row is gone.
   final Exception? deleteCollectionError;
   final List<String> getTrackCalls = [];
+  final List<String> trackPlayCountCalls = [];
   final List<String> refreshTrackCalls = [];
   final List<(String trackId, int slot)> deleteLoopCalls = [];
   final List<String> listCollectionEntriesCalls = [];
@@ -145,6 +151,13 @@ class FakeLibraryTransport implements LibraryTransport {
       return handler(collectionId);
     }
     return entries;
+  }
+
+  @override
+  Future<int> trackPlayCount({required String trackId}) {
+    trackPlayCountCalls.add(trackId);
+    final handler = trackPlayCountHandler;
+    return handler != null ? handler(trackId) : Future<int>.value(0);
   }
 
   @override

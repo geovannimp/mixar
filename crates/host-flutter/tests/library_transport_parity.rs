@@ -9,6 +9,7 @@ use bus_api::Error;
 use bus_api::Event;
 use bus_api::TrackUpdated;
 use host_flutter::api::library::SamplerPlayMode;
+use library_core::WritableLibrary;
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::prelude::*;
@@ -35,10 +36,89 @@ fn create_sampler_bank_trims_names_and_maps_play_modes() {
     assert_eq!(banks[0].id, bank.id);
 }
 
+/// Seeds a library file with one imported track at `baseline` plus one
+/// committed history play, then returns the track id.
+fn seed_library_with_play(db_path: &Path, baseline: i64) -> String {
+    let mut lib =
+        library::LibraryManager::open(db_path, library::LibraryConfig::default()).expect("library");
+    lib.set_buses(library::LibraryBuses::new());
+    lib.set_history_settings(library::HistorySettings {
+        enabled: true,
+        session_idle_minutes: 60,
+        min_play_seconds: 0,
+        min_deck_volume: 0.2,
+    });
+    let metadata = library_core::TrackMetadata::default();
+    let track_path = db_path.with_file_name("tagged.wav");
+    write_tagged_wav(&track_path, baseline);
+    let track_id = lib
+        .import_track(&track_path, &metadata)
+        .expect("import")
+        .source
+        .id()
+        .as_str()
+        .to_string();
+    let track_path = track_path.to_string_lossy().into_owned();
+    lib.history_on_deck_updated(
+        0,
+        library::DeckPlaySnapshot {
+            playing: true,
+            volume: 1.0,
+            crossfader_assign: audio_core::CrossfaderAssign::A,
+            track_id: Some(track_id.clone()),
+            track_path: Some(track_path),
+            title: None,
+            artist: None,
+            album: None,
+            bpm: None,
+            key: None,
+            isrc: None,
+            duration_ms: None,
+        },
+    )
+    .expect("deck playing");
+    lib.history_tick().expect("commit play");
+    track_id
+}
+
+#[test]
+fn track_play_count_derives_the_total_and_rejects_unknown_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("library.db");
+    let track_id = seed_library_with_play(&db_path, 12);
+
+    let transport = host_flutter::testing::open_library_at(&db_path).unwrap();
+    assert_eq!(
+        transport.track_play_count(track_id.clone()).unwrap(),
+        13,
+        "baseline 12 plus one committed play"
+    );
+    let err = transport.track_play_count("missing".into()).unwrap_err();
+    assert!(err.contains("missing"), "unexpected error: {err}");
+}
+
+const WAV_SAMPLE_RATE: u32 = 8_000;
+
+/// One second of 16-bit mono PCM silence at [`WAV_SAMPLE_RATE`].
+fn mono_silence() -> Vec<u8> {
+    vec![0u8; WAV_SAMPLE_RATE as usize * 2]
+}
+
+/// The 16-byte `fmt ` chunk payload for 16-bit mono PCM at `sample_rate`.
+fn wav_fmt_chunk(sample_rate: u32) -> Vec<u8> {
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&sample_rate.to_le_bytes());
+    fmt.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    fmt.extend_from_slice(&2u16.to_le_bytes());
+    fmt.extend_from_slice(&16u16.to_le_bytes());
+    fmt
+}
+
 fn write_minimal_wav(path: &Path) {
-    let sample_rate = 8_000u32;
-    let sample_count = sample_rate as usize; // 1s mono
-    let pcm = vec![0u8; sample_count * 2];
+    let pcm = mono_silence();
+    let fmt = wav_fmt_chunk(WAV_SAMPLE_RATE);
     let data_size = pcm.len() as u32;
     let file_size = 36 + data_size;
     let mut file = std::fs::File::create(path).unwrap();
@@ -46,15 +126,63 @@ fn write_minimal_wav(path: &Path) {
     file.write_all(&file_size.to_le_bytes()).unwrap();
     file.write_all(b"WAVEfmt ").unwrap();
     file.write_all(&16u32.to_le_bytes()).unwrap();
-    file.write_all(&1u16.to_le_bytes()).unwrap();
-    file.write_all(&1u16.to_le_bytes()).unwrap();
-    file.write_all(&sample_rate.to_le_bytes()).unwrap();
-    file.write_all(&(sample_rate * 2).to_le_bytes()).unwrap();
-    file.write_all(&2u16.to_le_bytes()).unwrap();
-    file.write_all(&16u16.to_le_bytes()).unwrap();
+    file.write_all(&fmt).unwrap();
     file.write_all(b"data").unwrap();
     file.write_all(&data_size.to_le_bytes()).unwrap();
     file.write_all(&pcm).unwrap();
+}
+
+fn syncsafe_len(len: usize) -> [u8; 4] {
+    [
+        ((len >> 21) & 0x7F) as u8,
+        ((len >> 14) & 0x7F) as u8,
+        ((len >> 7) & 0x7F) as u8,
+        (len & 0x7F) as u8,
+    ]
+}
+
+fn push_riff_chunk(out: &mut Vec<u8>, id: &[u8; 4], data: &[u8]) {
+    out.extend_from_slice(id);
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(data);
+    if data.len() % 2 == 1 {
+        out.push(0);
+    }
+}
+
+/// A WAV whose ID3 chunk carries `TXXX SERATO_PLAYCOUNT`, like Serato writes.
+fn write_tagged_wav(path: &Path, play_count: i64) {
+    let pcm = mono_silence();
+    let fmt = wav_fmt_chunk(WAV_SAMPLE_RATE);
+
+    let mut frame_data = vec![0u8];
+    frame_data.extend_from_slice(b"SERATO_PLAYCOUNT");
+    frame_data.push(0);
+    frame_data.extend_from_slice(play_count.to_string().as_bytes());
+
+    let mut frame = Vec::new();
+    frame.extend_from_slice(b"TXXX");
+    frame.extend_from_slice(&syncsafe_len(frame_data.len()));
+    frame.extend_from_slice(&[0, 0]);
+    frame.extend_from_slice(&frame_data);
+
+    let mut id3 = Vec::new();
+    id3.extend_from_slice(b"ID3");
+    id3.extend_from_slice(&[4, 0, 0]);
+    id3.extend_from_slice(&syncsafe_len(frame.len()));
+    id3.extend_from_slice(&frame);
+
+    let mut chunks = Vec::new();
+    push_riff_chunk(&mut chunks, b"fmt ", &fmt);
+    push_riff_chunk(&mut chunks, b"data", &pcm);
+    push_riff_chunk(&mut chunks, b"id3 ", &id3);
+
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&((chunks.len() + 4) as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(&chunks);
+    std::fs::write(path, out).unwrap();
 }
 
 fn write_wav_with_artwork(path: &Path, artwork: &[u8]) {

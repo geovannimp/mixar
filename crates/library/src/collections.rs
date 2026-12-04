@@ -666,6 +666,18 @@ impl WritableLibrary for LibraryManager {
         let path = normalize_path(path)?;
         let id = Self::track_id_for(&path);
         let created = !self.store().track_exists(&id)?;
+        // The baseline is insert-only, so an adapter import must capture the
+        // file's Serato count itself; otherwise a track first seen through an
+        // adapter would keep 0 forever. A missing or unreadable file
+        // contributes 0 and never fails the import.
+        let seeded = created.then(|| TrackMetadata {
+            serato_play_count_baseline: codec::read_file_tags(&path)
+                .ok()
+                .and_then(|tags| tags.serato_play_count)
+                .unwrap_or(0),
+            ..metadata.clone()
+        });
+        let metadata = seeded.as_ref().unwrap_or(metadata);
         let source =
             self.upsert_file_source_normalized(&path, metadata, TrackMetadataOrigin::Import)?;
         // Adapter metadata may already be mapped, but the file's own vendor

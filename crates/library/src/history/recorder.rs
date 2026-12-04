@@ -655,7 +655,7 @@ fn enrich_snapshot_from_library(db: &Db, snap: &mut DeckPlaySnapshot) {
     }
 }
 
-fn file_uri(path: Option<&str>) -> String {
+pub(crate) fn file_uri(path: Option<&str>) -> String {
     match path {
         Some(p) if p.starts_with("file://") => p.to_string(),
         Some(p) => format!("file://{}", p),

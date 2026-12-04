@@ -41,6 +41,7 @@ pub fn track_metadata(model: &tracks::Model) -> TrackMetadata {
             .energy
             .and_then(|v| u8::try_from(v).ok())
             .and_then(valid_energy_level),
+        serato_play_count_baseline: model.serato_play_count_baseline,
         comment: model.comment.clone(),
         year: model.year.and_then(non_zero_u16),
         track_number: model.track_number.and_then(non_zero_u16),

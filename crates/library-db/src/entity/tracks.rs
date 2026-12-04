@@ -35,6 +35,12 @@ pub struct Model {
     pub rating: Option<i32>,
     /// Track energy level, 1–10; `NULL` means unknown.
     pub energy: Option<i32>,
+    /// Play count read from the file's Serato tag when the row was first
+    /// imported. A one-time baseline written only when a row is inserted:
+    /// later refreshes, rescans and edits never rewrite it. Rows imported
+    /// before this column existed hold `0` with no backfill, even when the file
+    /// carries a Serato count. Always `0` for an untagged file.
+    pub serato_play_count_baseline: i64,
     pub comment: Option<String>,
     pub year: Option<i32>,
     pub track_number: Option<i32>,

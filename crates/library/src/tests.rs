@@ -173,6 +173,64 @@ fn import_track_inserts_missing_file_track() {
     assert!(!again.created, "re-import updates the existing row");
 }
 
+fn serato_play_count_baseline(lib: &LibraryManager, id: &TrackId) -> i64 {
+    use sea_orm::EntityTrait;
+    crate::entity::TrackEntity::find_by_id(id.as_str())
+        .one(lib.db.conn().unwrap().as_connection())
+        .unwrap()
+        .expect("track row")
+        .serato_play_count_baseline
+}
+pub(crate) fn serato_play_count_tag(value: &str) -> Vec<u8> {
+    let mut data = vec![0u8];
+    data.extend_from_slice(b"SERATO_PLAYCOUNT");
+    data.push(0);
+    data.extend_from_slice(value.as_bytes());
+    id3_tag(&[id3_frame(b"TXXX", &data)])
+}
+#[test]
+fn serato_play_count_baseline_is_stored_once_on_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("baseline.wav");
+    write_tagged_wav(&path, &serato_play_count_tag("12"));
+    let lib = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    assert_eq!(serato_play_count_baseline(&lib, &id), 12);
+    // A later tag value must never move the stored baseline.
+    write_tagged_wav(&path, &serato_play_count_tag("99"));
+    lib.refresh_file_source(&path).unwrap();
+    assert_eq!(serato_play_count_baseline(&lib, &id), 12, "refresh");
+    lib.import_file_path(&path).unwrap();
+    assert_eq!(serato_play_count_baseline(&lib, &id), 12, "re-import");
+    // An untagged file has a real zero baseline, not an absent one.
+    let bare = dir.path().join("bare.wav");
+    write_minimal_wav(&bare);
+    let bare_id = lib.import_file_path(&bare).unwrap().id().clone();
+    assert_eq!(serato_play_count_baseline(&lib, &bare_id), 0);
+}
+#[test]
+fn import_track_seeds_play_count_baseline_from_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("adapter.wav");
+    write_tagged_wav(&path, &serato_play_count_tag("12"));
+    let mut lib = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();
+
+    let imported = lib.import_track(&path, &TrackMetadata::default()).unwrap();
+    assert!(imported.created, "first adapter import inserts the track");
+    assert_eq!(serato_play_count_baseline(&lib, imported.source.id()), 12);
+
+    // The baseline is insert-only: a later adapter import keeps the first value
+    // even when the file tag has moved on.
+    write_tagged_wav(&path, &serato_play_count_tag("99"));
+    let again = lib.import_track(&path, &TrackMetadata::default()).unwrap();
+    assert!(!again.created, "re-import updates the existing row");
+    assert_eq!(
+        serato_play_count_baseline(&lib, imported.source.id()),
+        12,
+        "existing row keeps its baseline"
+    );
+}
+
 #[test]
 fn update_track_metadata_normalizes_key_and_blank_fields() {
     let mut lib = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();

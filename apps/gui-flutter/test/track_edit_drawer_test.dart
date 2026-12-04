@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/library/history_refresh.dart';
+import 'package:gui_flutter/providers/library/play_count_provider.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/app_notice.dart';
@@ -89,6 +91,13 @@ void main() {
     of: find.widgetWithText(MixarInput, label),
     matching: find.byType(EditableText),
   );
+
+  /// The drawer's provider container, reached through a rendered widget.
+  ProviderContainer playCountDrawerContainer(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.text('Play count')),
+        listen: false,
+      );
 
   Future<void> chooseAndSave(WidgetTester tester, Finder target) async {
     await tester.ensureVisible(target);
@@ -661,5 +670,129 @@ void main() {
     final save = saveButton();
     expect(save, findsOneWidget);
     expect(tester.getBottomLeft(save).dy, lessThanOrEqualTo(600));
+  });
+
+  testWidgets('drawer shows the read-only play count for its track', (
+    tester,
+  ) async {
+    final fake = await pumpDrawer(
+      tester,
+      FakeLibraryTransport(
+        getTrackHandler: (id) async => _track,
+        trackPlayCountHandler: (id) async => 12,
+      ),
+    );
+    expect(find.text('Play count'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(
+      find.widgetWithText(MixarInput, 'Play count'),
+      findsNothing,
+      reason: 'the count is derived, not an editable metadata field',
+    );
+    expect(fake.trackPlayCountCalls, [_track.id]);
+  });
+
+  testWidgets('a failed count does not read as zero', (tester) async {
+    await pumpDrawer(
+      tester,
+      FakeLibraryTransport(
+        getTrackHandler: (id) async => _track,
+        trackPlayCountHandler: (id) async => throw StateError('no history'),
+      ),
+    );
+    expect(find.text('0'), findsNothing);
+    expect(find.text('—'), findsOneWidget);
+  });
+
+  testWidgets('a successful zero is shown as 0', (tester) async {
+    await pumpDrawer(
+      tester,
+      FakeLibraryTransport(
+        getTrackHandler: (id) async => _track,
+        trackPlayCountHandler: (id) async => 0,
+      ),
+    );
+    expect(find.text('0'), findsOneWidget);
+  });
+
+  testWidgets('the count reloads when the history refresh tick bumps', (
+    tester,
+  ) async {
+    var count = 12;
+    await pumpDrawer(
+      tester,
+      FakeLibraryTransport(
+        getTrackHandler: (id) async => _track,
+        trackPlayCountHandler: (id) async => count,
+      ),
+    );
+    expect(find.text('12'), findsOneWidget);
+    count = 13;
+    final container = playCountDrawerContainer(tester);
+    container.read(historyRefreshTickProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    expect(find.text('13'), findsOneWidget);
+  });
+
+  testWidgets('a slow response for another track cannot overwrite this one', (
+    tester,
+  ) async {
+    final other = Completer<int>();
+    final fake = FakeLibraryTransport(
+      getTrackHandler: (id) async => _track,
+      trackPlayCountHandler: (id) =>
+          id == _track.id ? Future<int>.value(12) : other.future,
+    );
+    await pumpDrawer(tester, fake);
+    expect(find.text('12'), findsOneWidget);
+    final container = playCountDrawerContainer(tester);
+    // A previous drawer (or any caller) is still resolving another track.
+    final subscription = container.listen(
+      trackPlayCountProvider('other-track'),
+      (_, _) {},
+      fireImmediately: true,
+    );
+    addTearDown(subscription.close);
+    other.complete(99);
+    await tester.pump();
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('99'), findsNothing);
+  });
+
+  testWidgets('a stale earlier response cannot overwrite a newer one', (
+    tester,
+  ) async {
+    var calls = 0;
+    final stale = Completer<int>();
+    await pumpDrawer(
+      tester,
+      FakeLibraryTransport(
+        getTrackHandler: (id) async => _track,
+        trackPlayCountHandler: (id) {
+          calls++;
+          return switch (calls) {
+            1 => Future<int>.value(12),
+            2 => stale.future,
+            _ => Future<int>.value(14),
+          };
+        },
+      ),
+    );
+    expect(find.text('12'), findsOneWidget);
+    final container = playCountDrawerContainer(tester);
+    // The first refresh is still in flight when a second one supersedes it.
+    container.read(historyRefreshTickProvider.notifier).bump();
+    await tester.pump();
+    container.read(historyRefreshTickProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    expect(find.text('14'), findsOneWidget);
+    stale.complete(13);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('14'),
+      findsOneWidget,
+      reason: 'the old result is dropped',
+    );
+    expect(find.text('13'), findsNothing);
   });
 }
