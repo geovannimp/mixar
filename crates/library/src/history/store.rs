@@ -1,10 +1,13 @@
 //! SQLite index for history sessions.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
+
+#[cfg(test)]
+use std::cell::Cell;
 
 use library_core::{LibraryError, Result};
 use sea_orm::sea_query::OnConflict;
@@ -38,16 +41,19 @@ pub struct PlayCountSnapshot {
     pub session_paths: Vec<PathBuf>,
 }
 
-/// How many per-session play summaries the cache retains.
-///
-/// Retained history is never pruned, so a multi-year library can exceed this
-/// cap. Beyond it the least recently used summary is dropped and the next
-/// lookup re-parses that one session: the cache stays bounded instead of
-/// growing with the whole history.
-const PLAY_COUNT_CACHE_CAPACITY: usize = 1024;
-
 /// File identity for a cached session summary: path, byte length, and mtime.
 type SessionKey = (PathBuf, u64, Option<SystemTime>);
+
+// Counts sessions actually read and parsed on the current thread.
+//
+// Test-only: it exists so a test can prove a resolve consults the cache before
+// parsing. It is thread-local rather than global because the test binary runs
+// its other play-count tests on parallel threads, and a shared counter would
+// race with their parses.
+#[cfg(test)]
+thread_local! {
+    static SESSION_PARSE_COUNT: Cell<usize> = const { Cell::new(0) };
+}
 
 /// What one session contributes to play counts: how many plays it records per
 /// track, and per `file://` location for entries committed without a track id.
@@ -91,61 +97,48 @@ impl SessionSummary {
     }
 }
 
-struct CachedSummary {
-    summary: Arc<SessionSummary>,
-    last_used: u64,
-}
-
 /// Process-wide cache of per-session play summaries used by play counts.
 ///
 /// Retained history is never pruned, so re-parsing every session on each lookup
 /// would grow with the user's lifetime of sets. The [`SessionKey`] carries the
 /// file's length and modification time, so a rewritten session misses the cache
 /// instead of serving a stale count.
+///
+/// The cache is bounded by the *current* history, not by a fixed entry cap:
+/// each resolve prunes summaries whose session is no longer retained, so memory
+/// is proportional to the retained history summaries rather than to process
+/// lifetime. A fixed cap below the session count would be worse than useless
+/// here: the full sequential scan visits every session, so it would evict the
+/// entries the same pass is about to read, and every lookup would reparse the
+/// whole history.
 struct PlayCountCache {
-    summaries: HashMap<SessionKey, CachedSummary>,
-    clock: u64,
+    summaries: HashMap<SessionKey, Arc<SessionSummary>>,
 }
 
 impl PlayCountCache {
     fn new() -> Self {
         Self {
             summaries: HashMap::new(),
-            clock: 0,
         }
     }
 
-    fn tick(&mut self) -> u64 {
-        self.clock += 1;
-        self.clock
-    }
-
-    fn get(&mut self, key: &SessionKey) -> Option<Arc<SessionSummary>> {
-        let tick = self.tick();
-        let cached = self.summaries.get_mut(key)?;
-        cached.last_used = tick;
-        Some(Arc::clone(&cached.summary))
+    fn get(&self, key: &SessionKey) -> Option<Arc<SessionSummary>> {
+        self.summaries.get(key).map(Arc::clone)
     }
 
     fn insert(&mut self, key: SessionKey, summary: Arc<SessionSummary>) {
-        let tick = self.tick();
-        if self.summaries.len() >= PLAY_COUNT_CACHE_CAPACITY && !self.summaries.contains_key(&key) {
-            let oldest = self
-                .summaries
-                .iter()
-                .min_by_key(|(_, cached)| cached.last_used)
-                .map(|(key, _)| key.clone());
-            if let Some(oldest) = oldest {
-                self.summaries.remove(&oldest);
-            }
-        }
-        self.summaries.insert(
-            key,
-            CachedSummary {
-                summary,
-                last_used: tick,
-            },
-        );
+        // A rewrite changes the key but not the path; drop the superseded
+        // summary so a session keeps at most one cached entry.
+        self.summaries
+            .retain(|(cached, _, _), _| cached.as_path() != key.0.as_path());
+        self.summaries.insert(key, summary);
+    }
+
+    /// Drops summaries for sessions that are no longer in the history.
+    fn retain(&mut self, session_paths: &[PathBuf]) {
+        let retained: HashSet<&Path> = session_paths.iter().map(PathBuf::as_path).collect();
+        self.summaries
+            .retain(|(path, _, _), _| retained.contains(path.as_path()));
     }
 }
 
@@ -174,9 +167,15 @@ fn stat_error(err: std::io::Error) -> LibraryError {
 /// `Ok(None)` means the session vanished: a file or directory that no longer
 /// exists contributes nothing to the count.
 ///
-/// Lookup, parse and insert share one lock scope. Two overlapping resolves of
-/// the same session must not both parse it, and parsing here is cheap: a small
-/// local file, no network, and this path only runs for the open drawer.
+/// On a miss the file is read and parsed once, then its summary is cached under
+/// the stat key above. On a rewrite the changed length or mtime yields a new
+/// key, so the next resolve reparses the file; inserting the new summary drops
+/// the superseded entry for the same path.
+///
+/// Lookup, parse and insert share one lock scope, and that is deliberate: two
+/// overlapping resolves of the same session must not both parse it. Holding the
+/// lock across the parse is accepted because parsing here is cheap (a small
+/// local file, no network) and this path only runs for the open drawer.
 fn load_session_summary(path: &Path) -> Result<Option<Arc<SessionSummary>>> {
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
@@ -189,6 +188,9 @@ fn load_session_summary(path: &Path) -> Result<Option<Arc<SessionSummary>>> {
     if let Some(summary) = cache.get(&key) {
         return Ok(Some(summary));
     }
+
+    #[cfg(test)]
+    SESSION_PARSE_COUNT.with(|count| count.set(count.get() + 1));
 
     let document = match xspf::read_document(path) {
         Ok(document) => document,
@@ -206,6 +208,14 @@ fn load_session_summary(path: &Path) -> Result<Option<Arc<SessionSummary>>> {
     Ok(Some(summary))
 }
 
+/// Drops cached summaries for sessions that are no longer in the history.
+///
+/// Called once per resolve with the snapshot's session list, so the cache
+/// tracks retained history instead of growing for the life of the process.
+fn retain_only_cached_sessions(session_paths: &[PathBuf]) {
+    lock_play_count_cache().retain(session_paths);
+}
+
 /// Adds the plays recorded in the snapshot's session files to its baseline.
 ///
 /// Each committed entry counts once: an entry with a track id matches only that
@@ -213,8 +223,10 @@ fn load_session_summary(path: &Path) -> Result<Option<Arc<SessionSummary>>> {
 /// URI of the track. A session file that no longer exists contributes nothing;
 /// any other read or parse failure is returned as an error. Per-session
 /// summaries are cached by file state, so repeated lookups do not re-read the
-/// retained history.
+/// retained history; each pass first drops summaries for sessions that are no
+/// longer retained.
 pub fn resolve_play_count(snapshot: &PlayCountSnapshot) -> Result<i64> {
+    retain_only_cached_sessions(&snapshot.session_paths);
     let canonical_uri = snapshot
         .track_path
         .as_deref()
@@ -327,8 +339,22 @@ mod tests {
     use crate::history::xspf::{write_document, HistoryEntry};
     use crate::{LibraryBuses, LibraryConfig, LibraryManager, TrackId};
 
+    /// Serialises tests that share the process-wide play-count cache.
+    ///
+    /// A resolve prunes every cached session missing from its own snapshot, so
+    /// a parallel test resolving a different library would evict this test's
+    /// entries and turn a cache-hit assertion into a reparse.
+    static PLAY_COUNT_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn play_count_test_lock() -> MutexGuard<'static, ()> {
+        PLAY_COUNT_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     struct Fixture {
         _dir: tempfile::TempDir,
+        _lock: MutexGuard<'static, ()>,
         db_path: PathBuf,
         lib: LibraryManager,
     }
@@ -343,6 +369,7 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
+        let lock = play_count_test_lock();
         let dir = tempfile::tempdir().expect("tempdir");
         let db_path = dir.path().join("library.db");
         let mut lib = LibraryManager::open(&db_path, LibraryConfig::default()).expect("library");
@@ -350,6 +377,7 @@ mod tests {
         lib.set_history_settings(settings(true));
         Fixture {
             _dir: dir,
+            _lock: lock,
             db_path,
             lib,
         }
@@ -703,6 +731,7 @@ mod tests {
 
     #[test]
     fn play_count_reflects_a_session_rewritten_after_a_cached_resolve() {
+        let _guard = play_count_test_lock();
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("session.xspf");
         let mut doc = HistoryDocument::new_session("Set");
@@ -735,6 +764,7 @@ mod tests {
 
     #[test]
     fn play_count_keeps_tracks_separate_inside_a_cached_session() {
+        let _guard = play_count_test_lock();
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("session.xspf");
         let mut doc = HistoryDocument::new_session("Set");
@@ -760,45 +790,97 @@ mod tests {
     }
 
     #[test]
-    fn play_count_cache_evicts_the_least_recently_used_session() {
-        let mut cache = PlayCountCache::new();
-        let key = |index: u64| (PathBuf::from(format!("/history/{index}.xspf")), index, None);
+    fn play_count_consults_the_cache_before_parsing() {
+        let _guard = play_count_test_lock();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("session.xspf");
+        let mut doc = HistoryDocument::new_session("Set");
+        doc.entries
+            .push(entry("e1", Some("track-1"), "file:///music/a.flac"));
+        write_document(&path, &doc).expect("write");
 
-        let first = Arc::new(SessionSummary::default());
-        cache.insert(key(0), Arc::clone(&first));
-        for index in 1..PLAY_COUNT_CACHE_CAPACITY as u64 {
-            cache.insert(key(index), Arc::new(SessionSummary::default()));
-        }
-        assert_eq!(cache.summaries.len(), PLAY_COUNT_CACHE_CAPACITY);
+        let snapshot = PlayCountSnapshot {
+            track_id: "track-1".into(),
+            baseline: 0,
+            track_path: None,
+            session_paths: vec![path.clone()],
+        };
 
-        // Touching the oldest entry makes the next one the eviction candidate.
-        let cached = cache.get(&key(0)).expect("cached summary");
-        assert!(Arc::ptr_eq(&cached, &first));
-        cache.insert(
-            key(PLAY_COUNT_CACHE_CAPACITY as u64),
-            Arc::new(SessionSummary::default()),
+        assert_eq!(resolve_play_count(&snapshot).expect("first"), 1);
+        let parsed = SESSION_PARSE_COUNT.with(Cell::get);
+
+        // Same length and mtime: the cached summary must be reused, not re-read.
+        assert_eq!(resolve_play_count(&snapshot).expect("cached"), 1);
+        assert_eq!(
+            SESSION_PARSE_COUNT.with(Cell::get),
+            parsed,
+            "an unchanged session was parsed again"
         );
 
-        assert_eq!(cache.summaries.len(), PLAY_COUNT_CACHE_CAPACITY);
-        assert!(cache.get(&key(0)).is_some());
-        assert!(cache.get(&key(1)).is_none());
+        // A rewrite changes the file state, so the next resolve must parse it
+        // again and see the new entry.
+        doc.entries
+            .push(entry("e2", Some("track-1"), "file:///music/a.flac"));
+        write_document(&path, &doc).expect("rewrite");
+        assert_eq!(resolve_play_count(&snapshot).expect("rewritten"), 2);
+        assert!(
+            SESSION_PARSE_COUNT.with(Cell::get) > parsed,
+            "a rewritten session was served from the stale cache"
+        );
     }
 
     #[test]
-    fn play_count_cache_retains_more_sessions_than_a_small_library() {
+    fn play_count_cache_keeps_every_retained_session() {
         let mut cache = PlayCountCache::new();
         let key = |index: u64| (PathBuf::from(format!("/history/{index}.xspf")), index, None);
 
-        // Well past the old 32-session cap: none of these may be evicted, or a
-        // repeated lookup would re-parse sessions it had already summarised.
+        // No fixed cap: every retained session stays cached, so a repeated
+        // lookup never re-parses what an earlier pass already summarised.
         for index in 0..40 {
             cache.insert(key(index), Arc::new(SessionSummary::default()));
         }
+        cache.retain(
+            &(0..40)
+                .map(|index| PathBuf::from(format!("/history/{index}.xspf")))
+                .collect::<Vec<_>>(),
+        );
 
         assert_eq!(cache.summaries.len(), 40);
         for index in 0..40 {
             assert!(cache.get(&key(index)).is_some(), "session {index} evicted");
         }
+    }
+
+    #[test]
+    fn play_count_cache_drops_sessions_no_longer_in_history() {
+        let mut cache = PlayCountCache::new();
+        let path = |index: u64| PathBuf::from(format!("/history/{index}.xspf"));
+        for index in 0..5 {
+            cache.insert(
+                (path(index), index, None),
+                Arc::new(SessionSummary::default()),
+            );
+        }
+
+        // Only sessions 1 and 4 are still retained.
+        cache.retain(&[path(1), path(4)]);
+
+        assert_eq!(cache.summaries.len(), 2);
+        assert!(cache.get(&(path(1), 1, None)).is_some());
+        assert!(cache.get(&(path(4), 4, None)).is_some());
+        assert!(cache.get(&(path(0), 0, None)).is_none());
+    }
+
+    #[test]
+    fn play_count_cache_keeps_only_the_current_summary_after_a_rewrite() {
+        let mut cache = PlayCountCache::new();
+        let path = PathBuf::from("/history/session.xspf");
+
+        cache.insert((path.clone(), 1, None), Arc::new(SessionSummary::default()));
+        cache.insert((path.clone(), 2, None), Arc::new(SessionSummary::default()));
+
+        assert_eq!(cache.summaries.len(), 1);
+        assert!(cache.get(&(path, 2, None)).is_some());
     }
 
     #[test]
@@ -835,6 +917,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn play_count_errors_when_a_session_path_cannot_be_stat_ed() {
+        let _guard = play_count_test_lock();
         let dir = tempfile::tempdir().expect("tempdir");
         let blocker = dir.path().join("regular-file");
         std::fs::write(&blocker, b"not a directory").expect("regular file");
@@ -851,6 +934,7 @@ mod tests {
 
     #[test]
     fn play_count_saturates_at_i64_max() {
+        let _guard = play_count_test_lock();
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("session.xspf");
         let mut doc = HistoryDocument::new_session("Set");
