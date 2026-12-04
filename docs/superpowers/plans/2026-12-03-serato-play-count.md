@@ -37,8 +37,8 @@
 **Files:**
 - Modify: `crates/codec/src/tags.rs` (add field, read TXXX frame, inline tests)
 - Create: `crates/library-db/src/migrations/serato_play_count_baseline.rs`
-- Modify: `crates/library-db/src/entity/tracks.rs`, `crates/library-db/src/migrations/mod.rs`
-- Modify: `crates/library/src/collections.rs`, `crates/library/src/store.rs`
+- Modify: `crates/library-db/src/entity/tracks.rs`, `crates/library-db/src/migrations/mod.rs`, `crates/library-db/src/migrations/canonical_track_facts.rs`
+- Modify: `crates/library-core/src/types.rs`, `crates/library/src/collections.rs`, `crates/library/src/store.rs`, `crates/library/src/tags.rs`, `crates/library/src/model.rs`
 - Test: `crates/library/src/tests.rs` (library-level import/refresh test)
 
 **Interfaces:**
@@ -105,7 +105,7 @@ Expected: PASS (format check clean).
 - [ ] **Step 13: Commit**
 
 ```bash
-git add crates/codec/src/tags.rs crates/library-db crates/library/src/tests.rs crates/library/src/collections.rs crates/library/src/store.rs
+git add crates/codec/src/tags.rs crates/library-db crates/library-core/src/types.rs crates/library/src/tests.rs crates/library/src/collections.rs crates/library/src/store.rs crates/library/src/tags.rs crates/library/src/model.rs crates/library-db/src/migrations/canonical_track_facts.rs
 git commit -m "feat(library): store Serato play-count baseline on import"
 ```
 
