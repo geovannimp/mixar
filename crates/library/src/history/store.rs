@@ -352,6 +352,23 @@ mod tests {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A lock-guarded session document that no test has written yet.
+    ///
+    /// The guard has to outlive the test body, so it comes back with the
+    /// temporary directory instead of being acquired inside each test.
+    fn play_count_session() -> (
+        MutexGuard<'static, ()>,
+        tempfile::TempDir,
+        PathBuf,
+        HistoryDocument,
+    ) {
+        let guard = play_count_test_lock();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("session.xspf");
+        let doc = HistoryDocument::new_session("Set");
+        (guard, dir, path, doc)
+    }
+
     struct Fixture {
         _dir: tempfile::TempDir,
         _lock: MutexGuard<'static, ()>,
@@ -748,10 +765,7 @@ mod tests {
 
     #[test]
     fn play_count_reflects_a_session_rewritten_after_a_cached_resolve() {
-        let _guard = play_count_test_lock();
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("session.xspf");
-        let mut doc = HistoryDocument::new_session("Set");
+        let (_guard, _dir, path, mut doc) = play_count_session();
         doc.entries
             .push(entry("e1", Some("track-1"), "file:///music/a.flac"));
         write_document(&path, &doc).expect("write");
@@ -781,10 +795,7 @@ mod tests {
 
     #[test]
     fn play_count_keeps_tracks_separate_inside_a_cached_session() {
-        let _guard = play_count_test_lock();
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("session.xspf");
-        let mut doc = HistoryDocument::new_session("Set");
+        let (_guard, _dir, path, mut doc) = play_count_session();
         doc.entries
             .push(entry("a1", Some("track-a"), "file:///music/a.flac"));
         doc.entries
@@ -808,10 +819,7 @@ mod tests {
 
     #[test]
     fn play_count_consults_the_cache_before_parsing() {
-        let _guard = play_count_test_lock();
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("session.xspf");
-        let mut doc = HistoryDocument::new_session("Set");
+        let (_guard, _dir, path, mut doc) = play_count_session();
         doc.entries
             .push(entry("e1", Some("track-1"), "file:///music/a.flac"));
         write_document(&path, &doc).expect("write");
@@ -951,10 +959,7 @@ mod tests {
 
     #[test]
     fn play_count_saturates_at_i64_max() {
-        let _guard = play_count_test_lock();
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("session.xspf");
-        let mut doc = HistoryDocument::new_session("Set");
+        let (_guard, _dir, path, mut doc) = play_count_session();
         doc.entries
             .push(entry("e1", Some("track-1"), "file:///music/a.flac"));
         write_document(&path, &doc).expect("write");

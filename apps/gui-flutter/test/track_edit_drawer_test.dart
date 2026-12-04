@@ -92,6 +92,13 @@ void main() {
     matching: find.byType(EditableText),
   );
 
+  /// The drawer's provider container, reached through a rendered widget.
+  ProviderContainer playCountDrawerContainer(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.text('Play count')),
+        listen: false,
+      );
+
   Future<void> chooseAndSave(WidgetTester tester, Finder target) async {
     await tester.ensureVisible(target);
     await tester.pumpAndSettle();
@@ -721,10 +728,7 @@ void main() {
     );
     expect(find.text('12'), findsOneWidget);
     count = 13;
-    final container = ProviderScope.containerOf(
-      tester.element(find.text('Play count')),
-      listen: false,
-    );
+    final container = playCountDrawerContainer(tester);
     container.read(historyRefreshTickProvider.notifier).bump();
     await tester.pumpAndSettle();
     expect(find.text('13'), findsOneWidget);
@@ -741,10 +745,7 @@ void main() {
     );
     await pumpDrawer(tester, fake);
     expect(find.text('12'), findsOneWidget);
-    final container = ProviderScope.containerOf(
-      tester.element(find.text('Play count')),
-      listen: false,
-    );
+    final container = playCountDrawerContainer(tester);
     // A previous drawer (or any caller) is still resolving another track.
     final subscription = container.listen(
       trackPlayCountProvider('other-track'),
@@ -778,10 +779,7 @@ void main() {
       ),
     );
     expect(find.text('12'), findsOneWidget);
-    final container = ProviderScope.containerOf(
-      tester.element(find.text('Play count')),
-      listen: false,
-    );
+    final container = playCountDrawerContainer(tester);
     // The first refresh is still in flight when a second one supersedes it.
     container.read(historyRefreshTickProvider.notifier).bump();
     await tester.pump();
