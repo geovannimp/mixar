@@ -179,8 +179,8 @@ Future<void Function()> _pumpLanes(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Grid on one deck accents only its lane and removing the editor '
-      'restores it', (tester) async {
+  testWidgets('Grid on one deck accents only its lane; leaving Grid and '
+      'removing the editor restore it', (tester) async {
     final removeEditors = await _pumpLanes(tester);
     final lane0 = find.byKey(const ValueKey('lane-0'));
     final lane1 = find.byKey(const ValueKey('lane-1'));
@@ -225,6 +225,21 @@ void main() {
     final exited0 = await sampleGrid(tester, within: lane0);
     expect(exited0, isNotNull);
     expect(exited0!.barAlpha, closeTo(neutral0.barAlpha, 2));
+
+    // Return to Grid so removing the editor exercises the active-mode
+    // disposal path rather than the already-cleared Pads state.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('panel-0')),
+        matching: find.byIcon(LucideIcons.audioLines),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final reaccented0 = await sampleGrid(tester, within: lane0);
+    expect(reaccented0, isNotNull);
+    expect(reaccented0!.barAlpha, greaterThan(neutral0.barAlpha + 40));
 
     removeEditors();
     await tester.pump();
