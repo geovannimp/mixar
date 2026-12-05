@@ -18,7 +18,10 @@ use codec::{
 use library_core::{ColorLabel, Library, TrackId, TrackMetadata};
 
 use crate::serato_adoption::{SERATO_KIND_CUES, SERATO_KIND_GRID, SERATO_KIND_LOOPS};
-use crate::tests::{geob_frame, id3_tag, serato_fixture, stored_grid, write_tagged_wav};
+use crate::tests::{
+    geob_frame, id3_tag, serato_fixture, stored_grid, write_flac_comments, write_mp4_serato,
+    write_tagged_wav,
+};
 use crate::{LibraryConfig, LibraryManager, TagWriteBack, TrackMetadataEdit};
 
 // ---------------------------------------------------------------------------
@@ -97,6 +100,39 @@ fn single_cue_file(dir: &Path) -> PathBuf {
             &markers2_payload(&[("CUE", cue_record(0, 1000, [1, 2, 3], "Intro"))]),
         )],
     )
+}
+
+/// A FLAC carrying the vendored Markers2 cues/loops and BeatGrid values.
+fn flac_serato_file(dir: &Path) -> PathBuf {
+    let path = dir.join("track.flac");
+    let markers2 = serato_fixture("flac/markers2/hocues-and-loops.octet-stream");
+    let grid = serato_fixture("flac/beatgrid/analyzed.octet-stream");
+    write_flac_comments(
+        &path,
+        &[
+            ("SERATO_MARKERS_V2", markers2.as_slice()),
+            ("SERATO_BEATGRID", grid.as_slice()),
+        ],
+    );
+    path
+}
+
+/// An MP4/M4A carrying the vendored markersv2, legacy markers and BeatGrid
+/// values, in the shape Serato itself writes.
+fn mp4_serato_file(dir: &Path) -> PathBuf {
+    let path = dir.join("track.m4a");
+    let markers2 = serato_fixture("mp4/markers2/hotcues-and-loops.octet-stream");
+    let legacy = serato_fixture("mp4/markers_/hotcues-and-loops.octet-stream");
+    let grid = serato_fixture("mp4/beatgrid/analyzed.octet-stream");
+    write_mp4_serato(
+        &path,
+        &[
+            ("markersv2", markers2.as_slice()),
+            ("markers", legacy.as_slice()),
+            ("beatgrid", grid.as_slice()),
+        ],
+    );
+    path
 }
 
 fn manager(write_back: bool) -> LibraryManager {
@@ -212,6 +248,115 @@ fn cue_and_loop_edits_reach_an_adopted_file() {
         .map(|saved| (saved.slot, saved.in_ms, saved.out_ms))
         .collect();
     assert_eq!(slots, vec![(0, 1000, 2000), (2, 1000, 3000)]);
+}
+
+#[test]
+fn flac_cue_and_loop_edits_reach_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = flac_serato_file(dir.path());
+    let lib = manager(true);
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    assert_eq!(payload(&path).cues.len(), 5, "the file carried five cues");
+
+    lib.save_track_hot_cue(
+        &id,
+        0,
+        5_000,
+        None,
+        Some("#AABBCC".into()),
+        Some("Drop".into()),
+    )
+    .unwrap();
+    assert!(mirror_with(&lib, &id, true));
+    let after = payload(&path);
+    assert_eq!(after.container, Some(codec::SeratoContainer::Flac));
+    let slot0 = after.cues.iter().find(|cue| cue.slot == 0).unwrap();
+    assert_eq!(slot0.position_ms, 5_000);
+    assert_eq!(slot0.label.as_deref(), Some("Drop"));
+    assert_eq!(after.cues.len(), 5, "the other imported cues survive");
+
+    lib.save_track_loop(&id, 2, 10_000, 12_000, Some("New".into()), None)
+        .unwrap();
+    assert!(mirror(&lib, &id));
+    let after = payload(&path);
+    let slot2 = after.loops.iter().find(|saved| saved.slot == 2).unwrap();
+    assert_eq!((slot2.in_ms, slot2.out_ms), (10_000, 12_000));
+    assert_eq!(after.loops.len(), 3, "the other imported loops survive");
+}
+
+#[test]
+fn mp4_cue_and_loop_edits_write_both_marker_atoms() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = mp4_serato_file(dir.path());
+    let lib = manager(true);
+    let id = lib.import_file_path(&path).unwrap().id().clone();
+    assert_eq!(payload(&path).cues.len(), 6, "the file carried six cues");
+
+    // Slot 5 exists only in markersv2; the legacy atom cannot represent it.
+    lib.save_track_hot_cue(
+        &id,
+        5,
+        9_000,
+        None,
+        Some("#00FF00".into()),
+        Some("Late".into()),
+    )
+    .unwrap();
+    assert!(mirror_with(&lib, &id, true));
+    let after = payload(&path);
+    assert_eq!(after.container, Some(codec::SeratoContainer::Mp4));
+    let slot5 = after.cues.iter().find(|cue| cue.slot == 5).unwrap();
+    assert_eq!(slot5.position_ms, 9_000);
+    assert_eq!(slot5.label.as_deref(), Some("Late"));
+    assert_eq!(after.cues.len(), 6);
+    assert!(
+        after.frames.iter().any(
+            |frame| frame.kind == codec::serato::SeratoFrameKind::Markers2
+                && frame.status == codec::serato::FrameStatus::Valid
+        ),
+        "markersv2 is written"
+    );
+    assert!(
+        after.frames.iter().any(|frame| frame.kind
+            == codec::serato::SeratoFrameKind::MarkersLegacy
+            && frame.status == codec::serato::FrameStatus::Valid),
+        "the legacy markers atom is kept consistent"
+    );
+
+    lib.save_track_loop(&id, 2, 10_000, 12_000, Some("New".into()), None)
+        .unwrap();
+    assert!(mirror(&lib, &id));
+    let after = payload(&path);
+    let slot2 = after.loops.iter().find(|saved| saved.slot == 2).unwrap();
+    assert_eq!((slot2.in_ms, slot2.out_ms), (10_000, 12_000));
+    assert_eq!(after.loops.len(), 3, "the other imported loops survive");
+}
+
+#[test]
+fn write_back_off_keeps_flac_and_mp4_byte_identical() {
+    let flac_dir = tempfile::tempdir().unwrap();
+    let flac = flac_serato_file(flac_dir.path());
+    let mp4_dir = tempfile::tempdir().unwrap();
+    let mp4 = mp4_serato_file(mp4_dir.path());
+
+    let lib = manager(false);
+    for path in [&flac, &mp4] {
+        let id = lib.import_file_path(path).unwrap().id().clone();
+        let before = std::fs::read(path).unwrap();
+        lib.save_track_hot_cue(&id, 0, 9_000, None, None, None)
+            .unwrap();
+        assert!(
+            crate::tags::plan_for_track(&lib, &id, false).is_none(),
+            "write-back off creates no plan for {}",
+            path.display()
+        );
+        assert_eq!(
+            std::fs::read(path).unwrap(),
+            before,
+            "{} stays byte-identical",
+            path.display()
+        );
+    }
 }
 
 #[test]

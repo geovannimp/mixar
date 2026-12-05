@@ -12,8 +12,8 @@ use sea_orm::{ActiveModelTrait, ConnectionTrait, DatabaseBackend, EntityTrait, S
 
 use crate::entity::{tracks, TrackEntity};
 use crate::tests::{
-    geob_frame, id3_tag, serato_fixture, stored_grid, tea_leaves_tag, write_minimal_wav,
-    write_tagged_wav,
+    geob_frame, id3_tag, serato_fixture, stored_grid, tea_leaves_tag, write_flac_comments,
+    write_minimal_wav, write_mp4_serato, write_tagged_wav,
 };
 use crate::{
     beat_grid, deck_data, list_hot_cues, list_loops, Library, LibraryConfig, LibraryError,
@@ -382,6 +382,141 @@ fn file_path_deck_load_adopts() {
     });
     assert_eq!(prepared.track_id, id);
     assert_file_cues_imported(&lib, &id);
+}
+
+// ---------------------------------------------------------------------------
+// 2b. FLAC and MP4/M4A carriers (#744)
+// ---------------------------------------------------------------------------
+
+/// A FLAC carrying the vendored Markers2 and BeatGrid values.
+fn flac_carrier(path: &Path) {
+    let markers2 = serato_fixture("flac/markers2/hocues-and-loops.octet-stream");
+    let grid = serato_fixture("flac/beatgrid/analyzed.octet-stream");
+    write_flac_comments(
+        path,
+        &[
+            ("SERATO_MARKERS_V2", markers2.as_slice()),
+            ("SERATO_BEATGRID", grid.as_slice()),
+        ],
+    );
+}
+
+/// An MP4/M4A carrying the vendored Markers2, legacy markers and BeatGrid values.
+fn mp4_carrier(path: &Path) {
+    let markers2 = serato_fixture("mp4/markers2/hotcues-and-loops.octet-stream");
+    let legacy = serato_fixture("mp4/markers_/hotcues-and-loops.octet-stream");
+    let grid = serato_fixture("mp4/beatgrid/analyzed.octet-stream");
+    write_mp4_serato(
+        path,
+        &[
+            ("markersv2", markers2.as_slice()),
+            ("markers", legacy.as_slice()),
+            ("beatgrid", grid.as_slice()),
+        ],
+    );
+}
+
+#[test]
+fn flac_and_mp4_imports_adopt_vendor_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let flac = dir.path().join("cues.flac");
+    flac_carrier(&flac);
+    let mp4 = dir.path().join("cues.m4a");
+    mp4_carrier(&mp4);
+
+    let lib = library();
+
+    let flac_id = lib.import_file_path(&flac).unwrap().id().clone();
+    assert_eq!(
+        assert_marked(&lib, &flac_id).adopted_kinds,
+        SERATO_KIND_CUES | SERATO_KIND_LOOPS | SERATO_KIND_GRID | SERATO_KIND_COLOUR
+    );
+    let cues = cue_map(&lib, &flac_id);
+    assert_eq!(cues.len(), 5);
+    assert_eq!(cues[&0].position_ms, 0);
+    assert_eq!(cues[&0].label.as_deref(), Some("Start of Track"));
+    assert_eq!(cues[&5].position_ms, 125_472);
+    assert_eq!(list_loops(&lib.db, &flac_id).unwrap().len(), 3);
+    assert_eq!(stored_grid(&lib, &flac_id).bpm(), Some(115.0));
+
+    let mp4_id = lib.import_file_path(&mp4).unwrap().id().clone();
+    assert_eq!(
+        assert_marked(&lib, &mp4_id).adopted_kinds,
+        SERATO_KIND_CUES | SERATO_KIND_LOOPS | SERATO_KIND_GRID | SERATO_KIND_COLOUR
+    );
+    let cues = cue_map(&lib, &mp4_id);
+    assert_eq!(cues.len(), 6);
+    assert_eq!(cues[&0].position_ms, 254);
+    assert_eq!(cues[&5].position_ms, 58_689);
+    assert_eq!(list_loops(&lib.db, &mp4_id).unwrap().len(), 3);
+    assert_eq!(stored_grid(&lib, &mp4_id).bpm(), Some(115.0));
+}
+
+#[test]
+fn flac_and_mp4_rows_imported_before_support_adopt_on_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let flac = dir.path().join("legacy.flac");
+    flac_carrier(&flac);
+    let mp4 = dir.path().join("legacy.m4a");
+    mp4_carrier(&mp4);
+
+    let lib = library();
+    // How a pre-#744 library stored these rows: ordinary tags only, no marker.
+    let flac_id = seed_unmarked(&lib, &flac);
+    let mp4_id = seed_unmarked(&lib, &mp4);
+    assert_eq!(state(&lib, &flac_id).imported_at, None);
+    assert_eq!(state(&lib, &mp4_id).imported_at, None);
+
+    lib.refresh_file_source(&flac).unwrap();
+    lib.refresh_file_source(&mp4).unwrap();
+
+    assert_marked(&lib, &flac_id);
+    assert_eq!(cue_map(&lib, &flac_id).len(), 5);
+    assert_marked(&lib, &mp4_id);
+    assert_eq!(cue_map(&lib, &mp4_id).len(), 6);
+}
+
+fn assert_adoption_keeps_user_slot_zero(
+    lib: &LibraryManager,
+    path: &Path,
+    carried_slot_one_ms: i32,
+    carried_cues: usize,
+) {
+    let id = seed_unmarked(lib, path);
+    // A cue the user saved before this row could adopt the file (the direct
+    // store call skips the public save's adoption gate).
+    deck_data::save_hot_cue(
+        &lib.db,
+        &id,
+        0,
+        999,
+        None,
+        Some("#ABCDEF".into()),
+        Some("mine".into()),
+    )
+    .unwrap();
+
+    lib.ensure_serato_adopted(&id).unwrap();
+
+    let cues = cue_map(lib, &id);
+    assert_eq!(cues.len(), carried_cues, "the file's other cues are filled");
+    assert_eq!(cues[&0].position_ms, 999, "the user cue is verbatim");
+    assert_eq!(cues[&0].color.as_deref(), Some("#ABCDEF"));
+    assert_eq!(cues[&0].label.as_deref(), Some("mine"));
+    assert_eq!(cues[&1].position_ms, carried_slot_one_ms);
+}
+
+#[test]
+fn flac_and_mp4_adoption_keeps_existing_user_cues() {
+    let dir = tempfile::tempdir().unwrap();
+    let flac = dir.path().join("occupied.flac");
+    flac_carrier(&flac);
+    let mp4 = dir.path().join("occupied.m4a");
+    mp4_carrier(&mp4);
+
+    let lib = library();
+    assert_adoption_keeps_user_slot_zero(&lib, &flac, 254, 5);
+    assert_adoption_keeps_user_slot_zero(&lib, &mp4, 21_124, 6);
 }
 
 #[cfg(feature = "analysis")]
