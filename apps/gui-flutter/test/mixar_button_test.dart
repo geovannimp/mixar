@@ -287,13 +287,13 @@ void main() {
       expectCircularSurface(tester, side, reason: label);
     }
 
-    final now = find.ancestor(
-      of: find.text('Now'),
+    final setDownbeat = find.ancestor(
+      of: find.text('Set downbeat at playhead'),
       matching: find.byType(MixerButton),
     );
-    final nowSurface = surfaceDecorations(tester, now).last;
-    expect(nowSurface.shape, BoxShape.rectangle);
-    expect(nowSurface.borderRadius, theme.style.borderRadius.pill);
+    final setDownbeatSurface = surfaceDecorations(tester, setDownbeat).last;
+    expect(setDownbeatSurface.shape, BoxShape.rectangle);
+    expect(setDownbeatSurface.borderRadius, theme.style.borderRadius.pill);
 
     await tester.tap(mixerButton('Increase BPM'));
     await tester.pump();
