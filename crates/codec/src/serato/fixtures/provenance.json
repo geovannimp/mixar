@@ -95,7 +95,7 @@
       "kind": "stored FLAC SERATO_MARKERS_V2 Vorbis-comment value (base64 of the application/octet-stream envelope, linefeeds every 72 chars)"
     },
     {
-      "path": "flac/markers2/track-color-993333.octet-stream",
+      "path": "flac/markers2/track-color-ff9999.octet-stream",
       "upstream_path": "src/test/serato/data/flac/markers2/track-color-993333.octet-stream",
       "bytes": 752,
       "sha256": "0232dcde877aa126432417b1e13998b9b789e8ecd6debf486f196c020ce32e94",

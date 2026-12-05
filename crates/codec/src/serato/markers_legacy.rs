@@ -135,10 +135,12 @@ pub(crate) fn parse_mp4(data: &[u8]) -> Result<LegacyMarkers, ()> {
                     position_ms: start_ms,
                 });
             }
-        } else if start_ms != UNSET_MP4 && end_ms != UNSET_MP4 {
+        } else if start_ms != UNSET_MP4 {
+            // A set start with an unset end is still meaningful: it overrides a
+            // Markers2 loop start while leaving that loop's end in place.
             out.loops[index - 5] = Some(LegacyLoop {
                 in_ms: start_ms,
-                out_ms: Some(end_ms),
+                out_ms: (end_ms != UNSET_MP4).then_some(end_ms),
             });
         }
     }

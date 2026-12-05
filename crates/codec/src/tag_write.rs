@@ -90,7 +90,9 @@ use lofty::tag::{ItemKey, ItemValue, MergeTag, SplitTag, Tag, TagExt, TagItem, T
 use crate::paths::is_stem_path;
 use crate::serato;
 use crate::serato::write::{FramePatch, SeratoWritePlan};
-use crate::serato::{SeratoFrameKind, SeratoPayload, SeratoWriteKind, SeratoWriteSnapshot};
+use crate::serato::{
+    SeratoFrame, SeratoFrameKind, SeratoPayload, SeratoWriteKind, SeratoWriteSnapshot,
+};
 
 /// One writable tag field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -519,7 +521,7 @@ pub fn write_track_payload(
 
     let Some((before, plan)) = planned else {
         if report.wrote() {
-            stage_ordinary_write(path, &tagged)?;
+            stage_ordinary_write(path, &tagged, None)?;
         }
         return Ok(PayloadWriteReport {
             track: report,
@@ -528,7 +530,7 @@ pub fn write_track_payload(
     };
     if !plan.wrote() {
         if report.wrote() {
-            stage_ordinary_write(path, &tagged)?;
+            stage_ordinary_write(path, &tagged, Some((&before, &plan)))?;
         }
         return Ok(PayloadWriteReport {
             track: report,
@@ -697,7 +699,7 @@ fn write_vorbis_payload(
             serato::xiph_mp4::restore_flac_malformed_items(temp_path, &malformed)
         },
         |temp_path| {
-            if let Some((before, plan)) = verify.filter(|(_, plan)| plan.wrote()) {
+            if let Some((before, plan)) = verify {
                 verify_staged_serato(temp_path, path, before, plan)?;
             }
             serato::xiph_mp4::verify_flac_malformed_items(temp_path, &malformed)
@@ -739,7 +741,7 @@ fn write_mp4_payload(
                 })?;
             ilst.replace_atom(Atom::new(
                 AtomIdent::Freeform {
-                    mean: Cow::Borrowed("com.serato.dj"),
+                    mean: Cow::Borrowed(serato::SERATO_DJ_MEAN),
                     name: Cow::Owned(name.to_string()),
                 },
                 AtomData::UTF8(value),
@@ -765,10 +767,8 @@ fn write_mp4_payload(
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
         |temp_path| match verify {
-            Some((before, plan)) if plan.wrote() => {
-                verify_staged_serato(temp_path, path, before, plan)
-            }
-            _ => Ok(()),
+            Some((before, plan)) => verify_staged_serato(temp_path, path, before, plan),
+            None => Ok(()),
         },
     )?;
 
@@ -1038,7 +1038,15 @@ fn staged_replace(
 }
 
 /// Stage an ordinary-only tags rewrite through Lofty.
-fn stage_ordinary_write(path: &Path, tagged: &lofty::file::TaggedFile) -> anyhow::Result<()> {
+///
+/// When a Serato snapshot was supplied but produced no patch, the same
+/// preservation verification as a combined write still runs: an ordinary tag
+/// rewrite must not drop untouched vendor carriers.
+fn stage_ordinary_write(
+    path: &Path,
+    tagged: &lofty::file::TaggedFile,
+    verify: Option<(&SeratoPayload, &SeratoWritePlan)>,
+) -> anyhow::Result<()> {
     let target = TargetFile::capture(path)?;
     staged_replace(
         target,
@@ -1047,7 +1055,10 @@ fn stage_ordinary_write(path: &Path, tagged: &lofty::file::TaggedFile) -> anyhow
                 .save_to_path(temp_path, WriteOptions::default())
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
-        |_temp_path| Ok(()),
+        |temp_path| match verify {
+            Some((before, plan)) => verify_staged_serato(temp_path, path, before, plan),
+            None => Ok(()),
+        },
     )
 }
 
@@ -1083,7 +1094,7 @@ fn verify_staged_serato(
     plan: &SeratoWritePlan,
 ) -> anyhow::Result<()> {
     let after = serato::read_file_serato(temp_path)?;
-    if !after.scan_complete {
+    if plan.wrote() && !after.scan_complete {
         anyhow::bail!("staged tag could not be read back completely");
     }
     for patch in &plan.patches {
@@ -1100,26 +1111,11 @@ fn verify_staged_serato(
             ),
         }
     }
-    for frame in &before.frames {
-        if plan.patches.iter().any(|patch| patch.kind == frame.kind) {
-            continue;
-        }
-        // FLAC/MP4 values are compared as the exact stored bytes, so a
-        // malformed or foreign value cannot pass by decoding to the same
-        // (empty) payload.
-        let preserved = after.frames.iter().any(|candidate| {
-            candidate.kind == frame.kind
-                && match (&frame.stored, &candidate.stored) {
-                    (Some(before), Some(after)) => before == after,
-                    _ => candidate.payload == frame.payload,
-                }
-        });
-        if !preserved {
-            anyhow::bail!(
-                "staged {} frame changed but was not part of the write",
-                descriptor_name(frame.kind)
-            );
-        }
+    if let Some(kind) = unpreserved_frame_kind(before, &after, plan) {
+        anyhow::bail!(
+            "staged {} frame changed but was not part of the write",
+            descriptor_name(kind)
+        );
     }
 
     // The recognized frames above are not the whole carrier: unknown
@@ -1133,6 +1129,47 @@ fn verify_staged_serato(
         "staged tag changed a foreign Serato value"
     );
     Ok(())
+}
+
+/// The stored values of one frame kind, sorted so equal multisets compare equal.
+fn frame_values(frames: &[SeratoFrame], kind: SeratoFrameKind) -> Vec<Vec<u8>> {
+    let mut values: Vec<Vec<u8>> = frames
+        .iter()
+        .filter(|frame| frame.kind == kind)
+        .map(|frame| match &frame.stored {
+            Some(stored) => stored.clone(),
+            None => frame.payload.clone(),
+        })
+        .collect();
+    values.sort();
+    values
+}
+
+/// First frame kind the write did not patch whose stored-value multiplicity
+/// changed in the staged copy.
+///
+/// Comparing counts, not membership, matters: two identical untouched frames
+/// must not both be satisfied by one surviving carrier.
+fn unpreserved_frame_kind(
+    before: &SeratoPayload,
+    after: &SeratoPayload,
+    plan: &SeratoWritePlan,
+) -> Option<SeratoFrameKind> {
+    let mut kinds: Vec<SeratoFrameKind> = Vec::new();
+    for kind in before
+        .frames
+        .iter()
+        .map(|frame| frame.kind)
+        .chain(after.frames.iter().map(|frame| frame.kind))
+    {
+        if !kinds.contains(&kind) {
+            kinds.push(kind);
+        }
+    }
+    kinds.into_iter().find(|&kind| {
+        !plan.patches.iter().any(|patch| patch.kind == kind)
+            && frame_values(&before.frames, kind) != frame_values(&after.frames, kind)
+    })
 }
 
 /// Keep a Vorbis tag's rating readable when it carried a `RATING:<email>` alias.
@@ -2349,6 +2386,40 @@ mod tests {
         .unwrap_err();
         let message = err.to_string();
         assert!(message.contains("open") || message.contains("read tags"));
+    }
+
+    #[test]
+    fn untouched_frame_multiplicity_is_compared() {
+        fn frame(kind: SeratoFrameKind, payload: &[u8]) -> SeratoFrame {
+            SeratoFrame {
+                kind,
+                status: crate::serato::FrameStatus::Valid,
+                payload: payload.to_vec(),
+                stored: None,
+            }
+        }
+
+        let plan = SeratoWritePlan::default();
+        let before = SeratoPayload {
+            frames: vec![
+                frame(SeratoFrameKind::BeatGrid, b"grid"),
+                frame(SeratoFrameKind::BeatGrid, b"grid"),
+            ],
+            ..Default::default()
+        };
+        let dropped = SeratoPayload {
+            frames: vec![frame(SeratoFrameKind::BeatGrid, b"grid")],
+            ..Default::default()
+        };
+        assert_eq!(
+            unpreserved_frame_kind(&before, &dropped, &plan),
+            Some(SeratoFrameKind::BeatGrid),
+            "one surviving carrier cannot satisfy two identical untouched frames"
+        );
+        assert_eq!(
+            unpreserved_frame_kind(&before, &before.clone(), &plan),
+            None
+        );
     }
 
     #[test]

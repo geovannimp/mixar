@@ -28,7 +28,7 @@ use super::{markers2, SeratoContainer, SeratoFrameKind};
 /// Shared prefix of every stored Serato value.
 const VALUE_PREFIX: &[u8] = b"application/octet-stream\0\0";
 /// Freeform mean (`----:com.serato.dj:*`) that carries Serato data in MP4.
-const MP4_MEAN: &[u8] = b"com.serato.dj";
+const MP4_MEAN: &[u8] = super::SERATO_DJ_MEAN.as_bytes();
 /// Largest carrier block read into memory (Vorbis comment or freeform atom).
 const MAX_CARRIER_BYTES: u64 = 16 * 1024 * 1024;
 /// Hard cap on Vorbis-comment items inspected in one block.
@@ -203,6 +203,12 @@ fn vorbis_values(block: &[u8]) -> VorbisValues {
         parsed
             .items
             .push((item[..equals].to_vec(), item[equals + 1..].to_vec()));
+    }
+
+    // Trailing bytes after the declared items mean this block was not fully
+    // understood; a later rewrite could otherwise drop them silently.
+    if pos != block.len() {
+        parsed.complete = false;
     }
 
     parsed
@@ -521,9 +527,13 @@ fn frame(kind: SeratoFrameKind, field: &str, stored: &[u8], complete: &mut bool)
 /// Base64-decode a stored value and unwrap its field envelope.
 ///
 /// Whitespace and trailing NULs are ignored. A length of `1 mod 4` is Serato's
-/// base64 padding-chop quirk, so the trailing character is dropped before the
-/// normal decode. A value that does not decode to the *expected* field name is
-/// malformed; a wrong field name can never stand in for another field.
+/// base64 padding-chop quirk for *stored carrier values*: the trailing character
+/// is the chopped remainder and must be dropped. (The Markers2 logical payload
+/// uses the opposite repair in [`markers2::decode_base64`], which appends an
+/// `A`.) Dropping it here before calling `decode_base64` means that function's
+/// `1 mod 4` branch never fires, so the two quirks are not double-corrected. A
+/// value that does not decode to the *expected* field name is malformed; a
+/// wrong field name can never stand in for another field.
 fn decode_field(stored: &[u8], field: &str) -> Option<Vec<u8>> {
     let mut text: Vec<u8> = stored
         .iter()
@@ -644,9 +654,21 @@ pub(crate) fn restore_flac_malformed_items(
     };
     let (vendor, mut items) = parse_comment_body(&blocks[comment_index].1)?;
 
-    let mut changed = false;
+    let mut present: std::collections::BTreeMap<CommentItem, usize> =
+        std::collections::BTreeMap::new();
+    for item in &items {
+        *present.entry(item.clone()).or_default() += 1;
+    }
+    let mut wanted_counts: std::collections::BTreeMap<CommentItem, usize> =
+        std::collections::BTreeMap::new();
     for item in wanted {
-        if !items.contains(item) {
+        *wanted_counts.entry(item.clone()).or_default() += 1;
+    }
+
+    let mut changed = false;
+    for (item, count) in wanted_counts {
+        let missing = count.saturating_sub(present.get(&item).copied().unwrap_or(0));
+        for _ in 0..missing {
             items.push(item.clone());
             changed = true;
         }
@@ -677,15 +699,26 @@ pub(crate) fn restore_flac_malformed_items(
     Ok(())
 }
 
-/// Check that the malformed items this write had to preserve are still present.
+/// Check that the malformed items this write had to preserve are still present,
+/// including how many times each exact `(key, value)` pair occurs.
 pub(crate) fn verify_flac_malformed_items(
     path: &Path,
     wanted: &[(Vec<u8>, Vec<u8>)],
 ) -> anyhow::Result<()> {
     let present = flac_malformed_items(path)?;
+    let mut present_counts: std::collections::BTreeMap<CommentItem, usize> =
+        std::collections::BTreeMap::new();
+    for item in &present {
+        *present_counts.entry(item.clone()).or_default() += 1;
+    }
+    let mut wanted_counts: std::collections::BTreeMap<CommentItem, usize> =
+        std::collections::BTreeMap::new();
     for item in wanted {
+        *wanted_counts.entry(item.clone()).or_default() += 1;
+    }
+    for (item, count) in wanted_counts {
         anyhow::ensure!(
-            present.contains(item),
+            present_counts.get(&item).copied().unwrap_or(0) >= count,
             "staged FLAC lost a malformed Serato comment"
         );
     }

@@ -152,6 +152,7 @@ pub(crate) fn plan(
     let mut loops_changed = false;
     let mut colour_changed = false;
     let mut colour_refused = false;
+    let mut cues_refused = false;
 
     if need_markers {
         if let Some(frame) = markers2 {
@@ -170,7 +171,12 @@ pub(crate) fn plan(
     }
     if need_cues || need_loops {
         if let Some(frame) = legacy {
-            let edits = patch_legacy(&frame.payload, snapshot, payload.container)?;
+            let edits = patch_legacy(
+                &frame.payload,
+                snapshot,
+                payload.container,
+                markers2.is_some(),
+            )?;
             if let Some(bytes) = edits.payload {
                 plan.patches.push(FramePatch {
                     kind: SeratoFrameKind::MarkersLegacy,
@@ -179,6 +185,7 @@ pub(crate) fn plan(
             }
             cues_changed |= edits.cues;
             loops_changed |= edits.loops;
+            cues_refused |= edits.cues_refused;
         }
     }
 
@@ -198,11 +205,17 @@ pub(crate) fn plan(
 
     for kind in requested {
         let outcome = match kind {
-            SeratoWriteKind::Cues => kind_outcome(
-                need_cues,
-                markers2.is_some() || legacy.is_some(),
-                cues_changed,
-            ),
+            SeratoWriteKind::Cues => {
+                if cues_refused {
+                    FieldWrite::Refused
+                } else {
+                    kind_outcome(
+                        need_cues,
+                        markers2.is_some() || legacy.is_some(),
+                        cues_changed,
+                    )
+                }
+            }
             SeratoWriteKind::Loops => kind_outcome(
                 need_loops,
                 markers2.is_some() || legacy.is_some(),
@@ -687,6 +700,10 @@ fn patch_color_record(existing: &[u8], rgb: u32) -> anyhow::Result<Vec<u8>> {
 struct LegacyEdits {
     cues: bool,
     loops: bool,
+    /// A cue outside legacy slots 0–4 was requested, and no Markers2 frame
+    /// exists to carry it, so the cue request was refused instead of dropping
+    /// the extra slots silently.
+    cues_refused: bool,
     payload: Option<Vec<u8>>,
 }
 
@@ -694,14 +711,19 @@ fn patch_legacy(
     payload: &[u8],
     snapshot: &SeratoWriteSnapshot,
     container: Option<SeratoContainer>,
+    markers2_present: bool,
 ) -> anyhow::Result<LegacyEdits> {
     match container {
-        Some(SeratoContainer::Mp4) => patch_legacy_mp4(payload, snapshot),
-        _ => patch_legacy_id3(payload, snapshot),
+        Some(SeratoContainer::Mp4) => patch_legacy_mp4(payload, snapshot, markers2_present),
+        _ => patch_legacy_id3(payload, snapshot, markers2_present),
     }
 }
 
-fn patch_legacy_id3(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::Result<LegacyEdits> {
+fn patch_legacy_id3(
+    payload: &[u8],
+    snapshot: &SeratoWriteSnapshot,
+    markers2_present: bool,
+) -> anyhow::Result<LegacyEdits> {
     if payload.len() < LEGACY_TOTAL_LEN || payload[0] != 2 || payload[1] != 5 {
         anyhow::bail!("legacy markers payload has no 02 05 header");
     }
@@ -717,38 +739,26 @@ fn patch_legacy_id3(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::R
     let mut edits = LegacyEdits::default();
 
     if let Some(cues) = snapshot.cues.as_ref() {
-        let mut map = std::collections::BTreeMap::new();
-        for cue in cues.iter().filter(|cue| cue.slot < LEGACY_CUE_SLOTS) {
-            if map.insert(cue.slot, cue).is_some() {
-                anyhow::bail!("duplicated requested hot-cue slot {}", cue.slot);
+        let selected = legacy_cue_selection(cues)?;
+        if selected.unrepresentable && !markers2_present {
+            edits.cues_refused = true;
+        } else {
+            for slot in 0..LEGACY_CUE_SLOTS {
+                let entry = 6 + usize::from(slot) * LEGACY_ENTRY_LEN;
+                let desired = selected.map.get(&slot).map(|cue| cue.position_ms);
+                if desired.is_some_and(|ms| ms > SERATO32_MAX) {
+                    anyhow::bail!(
+                        "cue slot {slot} position does not fit the legacy markers layout"
+                    );
+                }
+                let wrote = write_legacy_value(&mut out, entry, desired);
+                edits.cues |= wrote;
             }
-        }
-        for slot in 0..LEGACY_CUE_SLOTS {
-            let entry = 6 + usize::from(slot) * LEGACY_ENTRY_LEN;
-            let desired = map.get(&slot).map(|cue| cue.position_ms);
-            if desired.is_some_and(|ms| ms > SERATO32_MAX) {
-                anyhow::bail!("cue slot {slot} position does not fit the legacy markers layout");
-            }
-            let wrote = write_legacy_value(&mut out, entry, desired);
-            edits.cues |= wrote;
         }
     }
 
     if let Some(loops) = snapshot.loops.as_ref() {
-        let mut map = std::collections::BTreeMap::new();
-        for saved in loops.iter().filter(|saved| saved.slot < LEGACY_LOOP_SLOTS) {
-            if map.insert(saved.slot, saved).is_some() {
-                anyhow::bail!("duplicated requested loop slot {}", saved.slot);
-            }
-            if saved.out_ms <= saved.in_ms {
-                anyhow::bail!(
-                    "loop slot {} ends before it starts ({} → {})",
-                    saved.slot,
-                    saved.in_ms,
-                    saved.out_ms
-                );
-            }
-        }
+        let map = legacy_loop_selection(loops)?;
         for slot in 0..LEGACY_LOOP_SLOTS {
             let entry = 6 + (usize::from(slot) + usize::from(LEGACY_CUE_SLOTS)) * LEGACY_ENTRY_LEN;
             let desired = map.get(&slot);
@@ -772,13 +782,68 @@ fn patch_legacy_id3(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::R
     Ok(edits)
 }
 
+/// Requested legacy cue slots, plus whether the request also names a slot the
+/// legacy descriptor cannot represent (Markers2 carries slots 0–7, legacy 0–4).
+struct LegacyCueSelection<'a> {
+    map: std::collections::BTreeMap<u8, &'a SeratoCue>,
+    unrepresentable: bool,
+}
+
+fn legacy_cue_selection(cues: &[SeratoCue]) -> anyhow::Result<LegacyCueSelection<'_>> {
+    let mut map = std::collections::BTreeMap::new();
+    let mut unrepresentable = false;
+    for cue in cues {
+        if cue.slot >= LEGACY_CUE_SLOTS {
+            unrepresentable = true;
+            continue;
+        }
+        if map.insert(cue.slot, cue).is_some() {
+            anyhow::bail!("duplicated requested hot-cue slot {}", cue.slot);
+        }
+    }
+    Ok(LegacyCueSelection {
+        map,
+        unrepresentable,
+    })
+}
+
+/// Requested legacy loop slots (`0..=8`), rejecting duplicates and inverted
+/// bounds. Higher DB-only slots are not representable here.
+fn legacy_loop_selection(
+    loops: &[SeratoLoop],
+) -> anyhow::Result<std::collections::BTreeMap<u8, &SeratoLoop>> {
+    let mut map = std::collections::BTreeMap::new();
+    for saved in loops {
+        if saved.slot >= LEGACY_LOOP_SLOTS {
+            continue;
+        }
+        if map.insert(saved.slot, saved).is_some() {
+            anyhow::bail!("duplicated requested loop slot {}", saved.slot);
+        }
+        if saved.out_ms <= saved.in_ms {
+            anyhow::bail!(
+                "loop slot {} ends before it starts ({} → {})",
+                saved.slot,
+                saved.in_ms,
+                saved.out_ms
+            );
+        }
+    }
+    Ok(map)
+}
+
 /// Patch the MP4 `markers` atom. Its 14 entries hold two plain big-endian `u32`
 /// positions (`0xFFFFFFFF` unset) instead of the ID3 flag/`serato32` layout.
 /// Positions, reserved bytes and colour stay as they are apart from the words
-/// this request owns; the type and lock bytes are rewritten canonically for
-/// every touched entry (Serato ignores Markers2-only cues when `markers` says a
-/// slot is unset, so a promoted slot must also become a set cue).
-fn patch_legacy_mp4(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::Result<LegacyEdits> {
+/// this request owns; the type byte is canonicalised for every touched entry
+/// (Serato ignores Markers2-only cues when `markers` says a slot is unset, so a
+/// promoted slot must also become a set cue). The lock byte is preserved, and
+/// is only cleared when the slot becomes unset.
+fn patch_legacy_mp4(
+    payload: &[u8],
+    snapshot: &SeratoWriteSnapshot,
+    markers2_present: bool,
+) -> anyhow::Result<LegacyEdits> {
     if payload.len() < MP4_LEGACY_TOTAL_LEN || payload[0] != 2 || payload[1] != 5 {
         anyhow::bail!("MP4 legacy markers payload has no 02 05 header");
     }
@@ -797,43 +862,32 @@ fn patch_legacy_mp4(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::R
     let mut edits = LegacyEdits::default();
 
     if let Some(cues) = snapshot.cues.as_ref() {
-        let mut map = std::collections::BTreeMap::new();
-        for cue in cues.iter().filter(|cue| cue.slot < LEGACY_CUE_SLOTS) {
-            if map.insert(cue.slot, cue).is_some() {
-                anyhow::bail!("duplicated requested hot-cue slot {}", cue.slot);
+        let selected = legacy_cue_selection(cues)?;
+        if selected.unrepresentable && !markers2_present {
+            edits.cues_refused = true;
+        } else {
+            for slot in 0..LEGACY_CUE_SLOTS {
+                let entry = 6 + usize::from(slot) * MP4_LEGACY_ENTRY_LEN;
+                let desired = selected.map.get(&slot).map(|cue| cue.position_ms);
+                anyhow::ensure!(
+                    desired != Some(MP4_LEGACY_UNSET),
+                    "cue slot {slot} position collides with the MP4 unset sentinel"
+                );
+                edits.cues |= write_legacy_value_mp4(&mut out, entry, desired);
+                let type_id = if desired.is_some() {
+                    MP4_LEGACY_CUE_SET
+                } else {
+                    MP4_LEGACY_CUE_UNSET
+                };
+                edits.cues |=
+                    write_legacy_type_lock_mp4(&mut out, entry, type_id, desired.is_none());
             }
-        }
-        for slot in 0..LEGACY_CUE_SLOTS {
-            let entry = 6 + usize::from(slot) * MP4_LEGACY_ENTRY_LEN;
-            let desired = map.get(&slot).map(|cue| cue.position_ms);
-            anyhow::ensure!(
-                desired != Some(MP4_LEGACY_UNSET),
-                "cue slot {slot} position collides with the MP4 unset sentinel"
-            );
-            edits.cues |= write_legacy_value_mp4(&mut out, entry, desired);
-            let type_id = if desired.is_some() {
-                MP4_LEGACY_CUE_SET
-            } else {
-                MP4_LEGACY_CUE_UNSET
-            };
-            edits.cues |= write_legacy_type_lock_mp4(&mut out, entry, type_id);
         }
     }
 
     if let Some(loops) = snapshot.loops.as_ref() {
-        let mut map = std::collections::BTreeMap::new();
-        for saved in loops.iter().filter(|saved| saved.slot < LEGACY_LOOP_SLOTS) {
-            if map.insert(saved.slot, saved).is_some() {
-                anyhow::bail!("duplicated requested loop slot {}", saved.slot);
-            }
-            if saved.out_ms <= saved.in_ms {
-                anyhow::bail!(
-                    "loop slot {} ends before it starts ({} → {})",
-                    saved.slot,
-                    saved.in_ms,
-                    saved.out_ms
-                );
-            }
+        let map = legacy_loop_selection(loops)?;
+        for saved in map.values() {
             anyhow::ensure!(
                 saved.in_ms != MP4_LEGACY_UNSET && saved.out_ms != MP4_LEGACY_UNSET,
                 "loop slot {} bounds collide with the MP4 unset sentinel",
@@ -851,7 +905,8 @@ fn patch_legacy_mp4(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::R
             edits.loops |= write_legacy_value_mp4(&mut out, entry, start);
             edits.loops |= write_legacy_value_mp4(&mut out, entry + 4, end);
             // Unset loops keep the loop type, exactly like Serato's own export.
-            edits.loops |= write_legacy_type_lock_mp4(&mut out, entry, MP4_LEGACY_LOOP);
+            edits.loops |=
+                write_legacy_type_lock_mp4(&mut out, entry, MP4_LEGACY_LOOP, desired.is_none());
         }
     }
 
@@ -879,12 +934,15 @@ fn write_legacy_value_mp4(entry: &mut [u8], offset: usize, value: Option<u32>) -
         ]
 }
 
-/// Write an MP4 legacy entry's canonical type and lock bytes. Returns whether
-/// anything changed. A touched entry is never left locked.
-fn write_legacy_type_lock_mp4(out: &mut [u8], entry: usize, type_id: u8) -> bool {
+/// Write an MP4 legacy entry's canonical type byte, preserving its lock byte.
+/// Returns whether anything changed. The lock is cleared only when the slot is
+/// written as unset, never for an entry that keeps a position.
+fn write_legacy_type_lock_mp4(out: &mut [u8], entry: usize, type_id: u8, clear_lock: bool) -> bool {
     let before = (out[entry + 17], out[entry + 18]);
     out[entry + 17] = type_id;
-    out[entry + 18] = 0;
+    if clear_lock {
+        out[entry + 18] = 0;
+    }
     before != (out[entry + 17], out[entry + 18])
 }
 

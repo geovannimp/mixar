@@ -106,6 +106,12 @@ impl Default for SeratoPayload {
     }
 }
 
+/// MP4 freeform `mean` that carries Serato data (`----:com.serato.dj:<name>`).
+///
+/// The reader, writer and test fixtures share this one literal so a typo cannot
+/// produce a carrier the other side no longer recognizes.
+pub const SERATO_DJ_MEAN: &str = "com.serato.dj";
+
 /// Which vendor frame a [`SeratoFrame`] came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SeratoFrameKind {

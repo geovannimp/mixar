@@ -373,6 +373,12 @@ fn aiff_with(form: &[u8; 4], chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
 /// Minimal standalone FLAC: `fLaC`, a valid STREAMINFO block and, unless
 /// `comments` is empty, one VORBIS_COMMENT block carrying the raw values.
 fn flac_with(comments: &[(&str, &[u8])]) -> Vec<u8> {
+    flac_with_comment_tail(comments, &[])
+}
+
+/// Like [`flac_with`], with extra raw bytes appended inside the
+/// VORBIS_COMMENT block after the declared items.
+fn flac_with_comment_tail(comments: &[(&str, &[u8])], tail: &[u8]) -> Vec<u8> {
     let mut streaminfo = Vec::new();
     streaminfo.extend_from_slice(&4_096u16.to_be_bytes()); // minimum block size
     streaminfo.extend_from_slice(&4_096u16.to_be_bytes()); // maximum block size
@@ -402,6 +408,7 @@ fn flac_with(comments: &[(&str, &[u8])]) -> Vec<u8> {
             body.extend_from_slice(&(item.len() as u32).to_le_bytes());
             body.extend_from_slice(&item);
         }
+        body.extend_from_slice(tail);
         out.push(0x80 | 4); // VORBIS_COMMENT, last
         out.extend_from_slice(&(body.len() as u32).to_be_bytes()[1..]);
         out.extend_from_slice(&body);
@@ -1719,10 +1726,13 @@ fn mp4_markers2_legacy_and_beatgrid_fixtures_decode_exactly() {
 
 #[test]
 fn flac_and_mp4_track_colour_fixtures_decode() {
-    let stored = fixture("flac/markers2/track-color-993333.octet-stream");
+    let stored = fixture("flac/markers2/track-color-ff9999.octet-stream");
     let payload = payload_of("colour.flac", &flac_with(&[("SERATO_MARKERS_V2", &stored)]));
     assert_eq!(payload.container, Some(SeratoContainer::Flac));
     assert_eq!(payload.color_rgb, Some(0xFF_9999));
+    // The vendored payload also carries `BPMLOCK=0`; keep that footprint
+    // explicit so the colour-only fixture cannot hide a regression there.
+    assert_eq!(payload.bpm_locked, Some(false));
     assert!(payload.cues.is_empty());
     assert!(payload.loops.is_empty());
 
@@ -1730,6 +1740,7 @@ fn flac_and_mp4_track_colour_fixtures_decode() {
     let payload = payload_of("colour.m4a", &mp4_with(&[("markersv2", &stored)]));
     assert_eq!(payload.container, Some(SeratoContainer::Mp4));
     assert_eq!(payload.color_rgb, Some(0xFF_9999));
+    assert_eq!(payload.bpm_locked, Some(false));
     assert!(payload.cues.is_empty());
     assert!(payload.loops.is_empty());
 }
@@ -4185,10 +4196,18 @@ fn mp4_clear_synchronises_both_marker_atoms() {
 }
 
 #[test]
-fn mp4_write_promotes_unset_legacy_cue_and_canonicalises_type_and_lock() {
-    let mut legacy = legacy_payload_mp4(&empty_legacy());
-    // Loop slot 8 starts locked, like the upstream fixture's "Locked ILoop".
-    legacy[6 + 8 * 19 + 18] = 1;
+fn mp4_write_promotes_unset_legacy_cue_and_preserves_locks() {
+    let mut entries = empty_legacy();
+    entries[1] = LegacyEntry {
+        start: Some(1234),
+        end: None,
+        color: 0x00_11_22,
+    };
+    let mut legacy = legacy_payload_mp4(&entries);
+    // Loop slot 8 starts locked, like the upstream fixture's "Locked ILoop";
+    // cue slot 1 is a locked entry whose position this write does not change.
+    legacy[6 + 13 * 19 + 18] = 1;
+    legacy[6 + 19 + 18] = 1;
     let file = temp_file(
         "promote.m4a",
         &mp4_with_freeforms(&[
@@ -4207,12 +4226,20 @@ fn mp4_write_promotes_unset_legacy_cue_and_canonicalises_type_and_lock() {
         ]),
     );
     let snapshot = SeratoWriteSnapshot {
-        cues: Some(vec![SeratoCue {
-            slot: 2,
-            position_ms: 7777,
-            label: Some("Promoted".into()),
-            color_rgb: Some(0x00_11_22),
-        }]),
+        cues: Some(vec![
+            SeratoCue {
+                slot: 1,
+                position_ms: 1234,
+                label: Some("Unchanged".into()),
+                color_rgb: Some(0x00_11_22),
+            },
+            SeratoCue {
+                slot: 2,
+                position_ms: 7777,
+                label: Some("Promoted".into()),
+                color_rgb: Some(0x00_11_22),
+            },
+        ]),
         loops: Some(vec![SeratoLoop {
             slot: 8,
             in_ms: 4000,
@@ -4240,21 +4267,175 @@ fn mp4_write_promotes_unset_legacy_cue_and_canonicalises_type_and_lock() {
         )
         .unwrap(),
     );
-    // Slot 2 was an empty placeholder; promoting it must set both the position
-    // and Serato's canonical "set cue" type, with no lock.
+    // Slot 2 was an empty placeholder; promoting it must set the position and
+    // Serato's canonical "set cue" type, with its untouched lock byte still 0.
     assert_eq!(legacy.cues[2], Some(7777));
     assert_eq!(legacy.shadows[2][17], 1, "promoted cue type");
     assert_eq!(legacy.shadows[2][18], 0, "promoted cue lock");
-    // A slot the request leaves unset keeps the canonical unset cue type.
+    // Slot 1 is touched by the full-slot rewrite but keeps its position, so its
+    // existing lock must survive and its canonical type is restored.
+    assert_eq!(legacy.cues[1], Some(1234));
+    assert_eq!(legacy.shadows[1][17], 1, "unchanged cue type");
+    assert_eq!(legacy.shadows[1][18], 1, "unchanged cue lock is preserved");
+    // A slot the request leaves unset keeps the canonical unset cue type and
+    // gets its lock cleared because the position sentinel is written.
     assert_eq!(legacy.shadows[0][17], 0, "unset cue type");
     assert_eq!(legacy.shadows[0][18], 0, "unset cue lock");
-    // The edited loop keeps the loop type and is unlocked; the cleared loop
-    // slots stay loop-typed, exactly like Serato's own export.
+    // The edited loop keeps the loop type; its lock is preserved. Cleared loop
+    // slots stay loop-typed with their lock cleared, like Serato's own export.
     assert_eq!(legacy.loops[8], Some((4000, 5000)));
     assert_eq!(legacy.shadows[13][17], 3, "set loop type");
-    assert_eq!(legacy.shadows[13][18], 0, "set loop lock");
+    assert_eq!(legacy.shadows[13][18], 1, "set loop lock is preserved");
     assert_eq!(legacy.shadows[12][17], 3, "unset loop type");
     assert_eq!(legacy.shadows[12][18], 0, "unset loop lock");
+}
+
+#[test]
+fn mp4_legacy_only_refuses_unrepresentable_cue_slots() {
+    let mut entries = empty_legacy();
+    entries[0] = LegacyEntry {
+        start: Some(1000),
+        end: None,
+        color: 0x11_22_33,
+    };
+    let legacy = legacy_payload_mp4(&entries);
+    let file = temp_file(
+        "legacy-only.m4a",
+        &mp4_with_freeforms(&[(
+            "com.serato.dj",
+            "markers",
+            &stored_carrier("Serato Markers_", &legacy, true),
+            1,
+        )]),
+    );
+    let before = fs::read(&file.path).unwrap();
+
+    let refused = SeratoWriteSnapshot {
+        cues: Some(vec![
+            SeratoCue {
+                slot: 0,
+                position_ms: 1000,
+                label: None,
+                color_rgb: None,
+            },
+            SeratoCue {
+                slot: 5,
+                position_ms: 5000,
+                label: None,
+                color_rgb: None,
+            },
+        ]),
+        ..Default::default()
+    };
+    let report = write_snapshot(&file.path, &TrackTags::default(), &refused).unwrap();
+    assert_eq!(
+        report.serato_outcome(SeratoWriteKind::Cues),
+        Some(FieldWrite::Refused),
+        "slots 5+ have no Markers2 frame to carry them"
+    );
+    assert!(!report.wrote(), "a refused cue request changes nothing");
+    assert_eq!(fs::read(&file.path).unwrap(), before);
+
+    // Without the unrepresentable slot, the same legacy-only file is writable.
+    let representable = SeratoWriteSnapshot {
+        cues: Some(vec![SeratoCue {
+            slot: 0,
+            position_ms: 2000,
+            label: None,
+            color_rgb: None,
+        }]),
+        ..Default::default()
+    };
+    let report = write_snapshot(&file.path, &TrackTags::default(), &representable).unwrap();
+    assert_eq!(
+        report.serato_outcome(SeratoWriteKind::Cues),
+        Some(FieldWrite::Written)
+    );
+    let bytes = fs::read(&file.path).unwrap();
+    let after = refs::legacy_mp4(
+        &refs::carrier_payload(
+            &mp4_freeform_value(&bytes, "com.serato.dj", "markers"),
+            "Serato Markers_",
+        )
+        .unwrap(),
+    );
+    assert_eq!(after.cues[0], Some(2000));
+}
+
+#[test]
+fn mp4_legacy_loop_with_unset_end_keeps_markers2_end() {
+    let markers2 = markers2_payload(&[("LOOP", loop_record(0, 1000, 5000, [1, 2, 3], 1, "Roll"))]);
+    let mut entries = empty_legacy();
+    entries[5] = LegacyEntry {
+        start: Some(3000),
+        end: None,
+        color: 0,
+    };
+    let legacy = legacy_payload_mp4(&entries);
+    let file = mp4_with(&[
+        (
+            "markersv2",
+            &stored_carrier("Serato Markers2", &markers2, true),
+        ),
+        ("markers", &stored_carrier("Serato Markers_", &legacy, true)),
+    ]);
+    let payload = payload_of("legacy-loop-start.m4a", &file);
+    assert_eq!(
+        payload
+            .loops
+            .iter()
+            .map(|saved| (saved.slot, saved.in_ms, saved.out_ms))
+            .collect::<Vec<_>>(),
+        vec![(0, 3000, 5000)],
+        "a set legacy start with an unset end overrides only the start"
+    );
+}
+
+#[test]
+fn trailing_vorbis_comment_bytes_mark_the_scan_incomplete() {
+    let stored = fixture("flac/beatgrid/analyzed.octet-stream");
+    let file = flac_with_comment_tail(&[("SERATO_BEATGRID", &stored)], b"\xAA");
+    let payload = payload_of("trailing.flac", &file);
+    assert_eq!(payload.container, Some(SeratoContainer::Flac));
+    assert!(
+        !payload.scan_complete,
+        "bytes after the declared Vorbis items make the scan untrustworthy"
+    );
+}
+
+#[test]
+fn text_only_saves_restore_duplicate_malformed_values() {
+    let malformed = b"\xFF\x80".to_vec();
+    let file = temp_file(
+        "duplicate-malformed.flac",
+        &flac_with(&[
+            ("TITLE", b"Old".as_slice()),
+            ("SERATO_BEATGRID", malformed.as_slice()),
+            ("SERATO_BEATGRID", malformed.as_slice()),
+        ]),
+    );
+    let report = write_track_payload(
+        &file.path,
+        &TrackTags {
+            title: Some("New".into()),
+            ..TrackTags::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert!(report.wrote());
+
+    let bytes = fs::read(&file.path).unwrap();
+    let restored: Vec<Vec<u8>> = refs::flac_comments(&bytes)
+        .into_iter()
+        .filter(|(key, _)| key == "SERATO_BEATGRID")
+        .map(|(_, value)| value)
+        .collect();
+    assert_eq!(
+        restored,
+        vec![malformed.clone(), malformed],
+        "both identical malformed values survive, by occurrence count"
+    );
 }
 
 #[test]
