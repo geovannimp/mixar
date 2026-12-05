@@ -124,7 +124,7 @@ If an adopted multi-segment grid has a bounded last segment, Mixar skips the who
 
 The carrier must be MP3, WAV, AIFF/AIFC, FLAC or MP4/M4A. MP3/WAV/AIFF use ID3v2.3 or ID3v2.4; FLAC uses the `SERATO_MARKERS_V2` and `SERATO_BEATGRID` Vorbis comments; MP4 uses the `----:com.serato.dj:markersv2`, `:markers` and `:beatgrid` freeform atoms. Each requested descriptor must already exist exactly once and must be readable and structurally usable. A missing, duplicated, corrupt or unusable shape is skipped or refused; Mixar does not author a replacement descriptor. Unknown Markers2 records such as `FLIP`, reserved bytes and other unowned content survive the patch.
 
-MP4 writes both `markersv2` and the legacy `markers` atom: Serato only shows all cues when the first 5 cues and all loops are also in `markers`, so those slots are kept consistent. Cues 5–7 have no legacy slot and remain only in `markersv2`.
+When the file already carries both, MP4 writes `markersv2` and the legacy `markers` atom together: Serato only shows all cues when the first 5 cues and all loops are also in `markers`, so those slots are kept consistent. A missing descriptor is never authored. Cues 5–7 have no legacy slot and remain only in `markersv2`.
 
 Ogg Vorbis Serato tags and raw AAC sidecar XML are unsupported. Rekordbox's separate USB export route uses ANLZ files, tracked in [#452](https://github.com/geovannimp/mixar/issues/452).
 

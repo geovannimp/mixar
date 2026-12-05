@@ -98,7 +98,7 @@ If a value is missing, check the format matrix and the Serato limits above. Ordi
 | APE, WavPack, Musepack | Comment, year, track/disc number and colour; BPM, key and rating are skipped | Not supported |
 | Native NI Stem files (`.stem.mp4`) | Skipped; see below | Skipped; see below |
 
-Ogg Vorbis Serato tags and raw AAC sidecar XML are not supported. On M4A, Mixar keeps both `markersv2` and the legacy `markers` atom in sync because Serato only shows all cues when the first five cues and all loops are also in `markers`; cues 5–7 stay only in `markersv2`. An unsupported Serato write does not prevent supported ordinary fields from being written. A skipped file or field is left as it was, and Mixar logs the reason instead of guessing.
+Ogg Vorbis Serato tags and raw AAC sidecar XML are not supported. On M4A files that already carry both `markersv2` and the legacy `markers` atom, Mixar keeps them in sync because Serato only shows all cues when the first five cues and all loops are also in `markers`; cues 5–7 stay only in `markersv2`. A missing descriptor is never authored. An unsupported Serato write does not prevent supported ordinary fields from being written. A skipped file or field is left as it was, and Mixar logs the reason instead of guessing.
 
 ### Why `.stem.mp4` files are skipped
 
