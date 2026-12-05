@@ -4692,3 +4692,104 @@ fn injected_stage_failure_leaves_flac_and_mp4_carriers_untouched() {
         assert_eq!(fs::read(&file.path).unwrap(), before);
     }
 }
+
+#[test]
+fn ordinary_write_survives_untouched_carrier_reenvelope() {
+    // A valid Markers2 carrier with a trailing NUL is accepted by the reader;
+    // Lofty drops that NUL when it re-encodes the carrier. The ordinary fields
+    // must still be written, and the untouched vendor frame must stay
+    // semantically identical.
+    let grid = grid_payload(&[(0.0, 4u32), (2.0, 120.0f32.to_bits())]);
+    let mut flac_markers2 = stored_carrier("Serato Markers2", &flac_markers2_writable(), true);
+    flac_markers2.push(0);
+    let flac = temp_file(
+        "reenvelope.flac",
+        &flac_with_comment_tail(
+            &[
+                ("SERATO_MARKERS_V2", &flac_markers2),
+                (
+                    "SERATO_BEATGRID",
+                    &stored_carrier("Serato BeatGrid", &grid, true),
+                ),
+            ],
+            b"trailing bytes make the scan incomplete",
+        ),
+    );
+    let flac_before = flac.read_payload();
+    assert!(!flac_before.scan_complete);
+    assert_eq!(
+        status_of(&flac_before, SeratoFrameKind::Markers2),
+        FrameStatus::Valid
+    );
+    let flac_markers2_before = frames_by_kind(&flac_before, SeratoFrameKind::Markers2)[0]
+        .payload
+        .clone();
+
+    let mut mp4_markers2 = stored_carrier("Serato Markers2", &mp4_markers2_writable(), true);
+    mp4_markers2.push(0);
+    let mp4 = temp_file(
+        "reenvelope.m4a",
+        &mp4_with_freeforms(&[
+            ("com.serato.dj", "markersv2", &mp4_markers2, 1),
+            // A non-UTF-8 data atom marks the scan incomplete; Markers2 itself
+            // is still valid.
+            ("com.serato.dj", "beatgrid", b"\xFF", 99),
+        ]),
+    );
+    let mp4_before = mp4.read_payload();
+    assert!(!mp4_before.scan_complete);
+    assert_eq!(
+        status_of(&mp4_before, SeratoFrameKind::Markers2),
+        FrameStatus::Valid
+    );
+    let mp4_markers2_before = frames_by_kind(&mp4_before, SeratoFrameKind::Markers2)[0]
+        .payload
+        .clone();
+
+    let snapshot = SeratoWriteSnapshot {
+        grid: Some(SeratoWriteGrid::Native(SeratoBeatGrid {
+            markers: vec![SeratoGridMarker::Terminal {
+                position_seconds: 0.5,
+                bpm: 128.0,
+            }],
+        })),
+        ..Default::default()
+    };
+    let tags = TrackTags {
+        title: Some("Re-enveloped".into()),
+        bpm: Some(128.0),
+        ..TrackTags::default()
+    };
+    for (file, markers2_before) in [(&flac, flac_markers2_before), (&mp4, mp4_markers2_before)] {
+        let report = write_snapshot(&file.path, &tags, &snapshot).unwrap();
+        assert!(report.wrote());
+        assert_eq!(
+            report.track.outcome(TagField::Title),
+            Some(FieldWrite::Written)
+        );
+        assert_eq!(
+            report.serato_outcome(SeratoWriteKind::Grid),
+            Some(FieldWrite::Refused)
+        );
+        assert_eq!(
+            frames_by_kind(&file.read_payload(), SeratoFrameKind::Markers2)[0].payload,
+            markers2_before
+        );
+    }
+    assert_eq!(
+        crate::read_file_tags(&flac.path).unwrap().title.as_deref(),
+        Some("Re-enveloped")
+    );
+
+    use lofty::config::ParseOptions;
+    use lofty::file::AudioFile;
+    use lofty::mp4::Mp4File;
+    use lofty::tag::Accessor as _;
+    let mut source = fs::File::open(&mp4.path).unwrap();
+    let tagged =
+        Mp4File::read_from(&mut source, ParseOptions::new().read_properties(false)).unwrap();
+    assert_eq!(
+        tagged.ilst().and_then(|ilst| ilst.title()).as_deref(),
+        Some("Re-enveloped")
+    );
+}

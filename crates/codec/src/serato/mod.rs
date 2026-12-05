@@ -112,6 +112,13 @@ impl Default for SeratoPayload {
 /// produce a carrier the other side no longer recognizes.
 pub const SERATO_DJ_MEAN: &str = "com.serato.dj";
 
+/// MP4 freeform name that carries the Markers2 payload.
+pub const SERATO_MARKERS_V2_ATOM: &str = "markersv2";
+/// MP4 freeform name that carries the legacy Markers_ payload.
+pub const SERATO_MARKERS_ATOM: &str = "markers";
+/// MP4 freeform name that carries the beat-grid payload.
+pub const SERATO_BEATGRID_ATOM: &str = "beatgrid";
+
 /// Which vendor frame a [`SeratoFrame`] came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SeratoFrameKind {

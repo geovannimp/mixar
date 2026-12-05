@@ -699,9 +699,7 @@ fn write_vorbis_payload(
             serato::xiph_mp4::restore_flac_malformed_items(temp_path, &malformed)
         },
         |temp_path| {
-            if let Some((before, plan)) = verify {
-                verify_staged_serato(temp_path, path, before, plan)?;
-            }
+            verify_staged_serato_if_planned(temp_path, path, verify)?;
             serato::xiph_mp4::verify_flac_malformed_items(temp_path, &malformed)
         },
     )?;
@@ -766,10 +764,7 @@ fn write_mp4_payload(
             mp4.save_to_path(temp_path, WriteOptions::default())
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
-        |temp_path| match verify {
-            Some((before, plan)) => verify_staged_serato(temp_path, path, before, plan),
-            None => Ok(()),
-        },
+        |temp_path| verify_staged_serato_if_planned(temp_path, path, verify),
     )?;
 
     Ok(PayloadWriteReport {
@@ -1055,10 +1050,7 @@ fn stage_ordinary_write(
                 .save_to_path(temp_path, WriteOptions::default())
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
-        |temp_path| match verify {
-            Some((before, plan)) => verify_staged_serato(temp_path, path, before, plan),
-            None => Ok(()),
-        },
+        |temp_path| verify_staged_serato_if_planned(temp_path, path, verify),
     )
 }
 
@@ -1082,11 +1074,26 @@ fn stage_id3_write(
     )
 }
 
+/// Run the vendor-frame verification when this write planned one.
+fn verify_staged_serato_if_planned(
+    temp_path: &Path,
+    before_path: &Path,
+    verify: Option<(&SeratoPayload, &SeratoWritePlan)>,
+) -> anyhow::Result<()> {
+    match verify {
+        Some((before, plan)) => verify_staged_serato(temp_path, before_path, before, plan),
+        None => Ok(()),
+    }
+}
+
 /// Re-read the staged copy and confirm the vendor frames landed as planned.
 ///
-/// Every frame this write did not own must come back byte-identical, and every
-/// patched frame must decode to exactly the planned payload; anything else
-/// aborts the replacement while the original file is still untouched.
+/// Every frame this write did not own must come back with the same decoded
+/// payload, and every patched frame must decode to exactly the planned payload;
+/// anything else aborts the replacement while the original file is still
+/// untouched. A tag library may legitimately re-envelope an untouched carrier
+/// (re-wrap base64, drop a trailing NUL) without changing what it means, so only
+/// undecodable frames are compared by their raw stored bytes.
 fn verify_staged_serato(
     temp_path: &Path,
     before_path: &Path,
@@ -1131,21 +1138,29 @@ fn verify_staged_serato(
     Ok(())
 }
 
-/// The stored values of one frame kind, sorted so equal multisets compare equal.
+/// The comparable value of one frame: its decoded payload when the reader could
+/// decode it, otherwise the raw carrier bytes it could not decode.
+fn frame_value(frame: &SeratoFrame) -> Vec<u8> {
+    match (frame.status, &frame.stored) {
+        (crate::serato::FrameStatus::Valid, _) => frame.payload.clone(),
+        (crate::serato::FrameStatus::Invalid, Some(stored)) => stored.clone(),
+        (crate::serato::FrameStatus::Invalid, None) => frame.payload.clone(),
+    }
+}
+
+/// The comparable values of one frame kind, sorted so equal multisets compare
+/// equal.
 fn frame_values(frames: &[SeratoFrame], kind: SeratoFrameKind) -> Vec<Vec<u8>> {
     let mut values: Vec<Vec<u8>> = frames
         .iter()
         .filter(|frame| frame.kind == kind)
-        .map(|frame| match &frame.stored {
-            Some(stored) => stored.clone(),
-            None => frame.payload.clone(),
-        })
+        .map(frame_value)
         .collect();
     values.sort();
     values
 }
 
-/// First frame kind the write did not patch whose stored-value multiplicity
+/// First frame kind the write did not patch whose comparable-value multiplicity
 /// changed in the staged copy.
 ///
 /// Comparing counts, not membership, matters: two identical untouched frames
@@ -2419,6 +2434,72 @@ mod tests {
         assert_eq!(
             unpreserved_frame_kind(&before, &before.clone(), &plan),
             None
+        );
+    }
+
+    #[test]
+    fn untouched_frames_compare_decoded_payloads() {
+        fn frame(
+            kind: SeratoFrameKind,
+            status: crate::serato::FrameStatus,
+            payload: &[u8],
+            stored: Option<&[u8]>,
+        ) -> SeratoFrame {
+            SeratoFrame {
+                kind,
+                status,
+                payload: payload.to_vec(),
+                stored: stored.map(<[u8]>::to_vec),
+            }
+        }
+
+        let plan = SeratoWritePlan::default();
+        let before = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Valid,
+                b"payload",
+                Some(b"payload\0"),
+            )],
+            ..Default::default()
+        };
+        let reenveloped = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Valid,
+                b"payload",
+                Some(b"payload"),
+            )],
+            ..Default::default()
+        };
+        assert_eq!(
+            unpreserved_frame_kind(&before, &reenveloped, &plan),
+            None,
+            "a tag library may re-envelope a carrier without changing its payload"
+        );
+
+        let invalid_before = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Invalid,
+                b"",
+                Some(b"\xFF"),
+            )],
+            ..Default::default()
+        };
+        let invalid_after = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Invalid,
+                b"",
+                Some(b"\xFE"),
+            )],
+            ..Default::default()
+        };
+        assert_eq!(
+            unpreserved_frame_kind(&invalid_before, &invalid_after, &plan),
+            Some(SeratoFrameKind::Markers2),
+            "undecodable frames are still compared byte-for-byte"
         );
     }
 

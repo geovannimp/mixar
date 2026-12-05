@@ -126,7 +126,7 @@ pub(crate) fn plan(
     if !payload.scan_complete {
         // An incomplete scan cannot prove which frames exist, so none may be
         // authored or patched. The ordinary fields still have a trustworthy
-        // tag, and the vendor frames stay byte-identical.
+        // tag, and the vendor frames keep their decoded contents.
         plan.outcomes = requested
             .into_iter()
             .map(|kind| (kind, FieldWrite::Refused))

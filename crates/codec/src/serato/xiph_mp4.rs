@@ -23,7 +23,10 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 
 use super::id3::{RawGeoBFrame, TagScan};
-use super::{markers2, SeratoContainer, SeratoFrameKind};
+use super::{
+    markers2, SeratoContainer, SeratoFrameKind, SERATO_BEATGRID_ATOM, SERATO_MARKERS_ATOM,
+    SERATO_MARKERS_V2_ATOM,
+};
 
 /// Shared prefix of every stored Serato value.
 const VALUE_PREFIX: &[u8] = b"application/octet-stream\0\0";
@@ -401,11 +404,14 @@ fn slice_atom(data: &[u8], pos: usize) -> Option<([u8; 4], &[u8], usize)> {
 }
 
 fn mp4_field(name: &[u8]) -> Option<(SeratoFrameKind, &'static str)> {
-    match name {
-        b"markersv2" => Some((SeratoFrameKind::Markers2, "Serato Markers2")),
-        b"markers" => Some((SeratoFrameKind::MarkersLegacy, "Serato Markers_")),
-        b"beatgrid" => Some((SeratoFrameKind::BeatGrid, "Serato BeatGrid")),
-        _ => None,
+    if name == SERATO_MARKERS_V2_ATOM.as_bytes() {
+        Some((SeratoFrameKind::Markers2, "Serato Markers2"))
+    } else if name == SERATO_MARKERS_ATOM.as_bytes() {
+        Some((SeratoFrameKind::MarkersLegacy, "Serato Markers_"))
+    } else if name == SERATO_BEATGRID_ATOM.as_bytes() {
+        Some((SeratoFrameKind::BeatGrid, "Serato BeatGrid"))
+    } else {
+        None
     }
 }
 
@@ -615,9 +621,9 @@ pub(crate) fn mp4_stored_value(
     payload: &[u8],
 ) -> Option<(&'static str, String)> {
     let (name, wrap) = match kind {
-        SeratoFrameKind::Markers2 => ("markersv2", true),
-        SeratoFrameKind::MarkersLegacy => ("markers", true),
-        SeratoFrameKind::BeatGrid => ("beatgrid", false),
+        SeratoFrameKind::Markers2 => (SERATO_MARKERS_V2_ATOM, true),
+        SeratoFrameKind::MarkersLegacy => (SERATO_MARKERS_ATOM, true),
+        SeratoFrameKind::BeatGrid => (SERATO_BEATGRID_ATOM, false),
         _ => return None,
     };
     let field = envelope_field(kind)?;

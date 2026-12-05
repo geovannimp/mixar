@@ -2818,9 +2818,9 @@ pub(crate) fn mp4_serato_carrier(path: &Path) {
     write_mp4_serato(
         path,
         &[
-            ("markersv2", markers2.as_slice()),
-            ("markers", legacy.as_slice()),
-            ("beatgrid", grid.as_slice()),
+            (codec::serato::SERATO_MARKERS_V2_ATOM, markers2.as_slice()),
+            (codec::serato::SERATO_MARKERS_ATOM, legacy.as_slice()),
+            (codec::serato::SERATO_BEATGRID_ATOM, grid.as_slice()),
         ],
     );
 }
