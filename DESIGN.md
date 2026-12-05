@@ -307,7 +307,7 @@ Borders are 1px hairlines; hover slightly increases border contrast rather than 
 - **Tooltips:** `AppTooltip` — square bubble, no border radius; fill is the theme `card`, hairline `border` stroke, ink `foreground` / `mutedForeground` (follows light and dark)
 - **Toasts:** `showMixarToast` (context_show) for concise error feedback — square chrome
 - **Panels:** Bordered deck sections; performance controls grouped in bordered panels per deck spec
-- **Performance pads:** the eight-pad grid is centred in its panel — two rows of four square pads, 8px between neighbours and between rows, and an 8px inset, with a 24px minimum pad side. A pane too short for two rows keeps 24px pads and scrolls; an ultra-narrow pane shrinks the gaps and inset so four columns still fit. Each pad paints its own 1px hairline outline with a 4px corner, and the grid paints no shared seams. Cue/stem colour lives in the dot, the pressed fill, and the lit stem fill.
+- **Performance pads:** the eight-pad grid is centred in its panel — two rows of four square pads, 8px between neighbours and between rows, and an 8px inset, with a 24px minimum pad side. The grid keeps a 24px minimum pad side, an ultra-narrow pane shrinks the gaps and inset, and below four 24px columns it shrinks the pads too, so four columns always fit; short panes scroll. Each pad paints its own 1px hairline outline with a 4px corner, and the grid paints no shared seams. Cue/stem colour lives in the dot, the pressed fill, and the lit stem fill.
 
 ### Motion
 

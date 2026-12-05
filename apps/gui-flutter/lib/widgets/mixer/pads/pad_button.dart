@@ -149,9 +149,7 @@ class _PadButtonState extends State<PadButton> {
     final border = disabled
         ? theme.colors.border
         : pressedFill ??
-              (!disabled && widget.active
-                  ? theme.colors.primary
-                  : theme.colors.border);
+              (widget.active ? theme.colors.primary : theme.colors.border);
     final restFill = chrome?.fill ?? theme.colors.card;
     // Hover only tints the plain card face. A pad that fills with its own
     // colour (a lit stem) keeps it: the pointer is still over the pad when the
@@ -159,7 +157,7 @@ class _PadButtonState extends State<PadButton> {
     final fill = disabled
         ? theme.colors.secondary.withValues(alpha: 0.35)
         : pressedFill ??
-              (!disabled && widget.active
+              (widget.active
                   ? theme.colors.primary
                   : (!disabled && _hovered && restFill == theme.colors.card
                         ? theme.colors.secondary
@@ -170,7 +168,7 @@ class _PadButtonState extends State<PadButton> {
         ? (chrome?.pressedForeground ??
               chrome?.foreground ??
               theme.colors.primaryForeground)
-        : (!disabled && widget.active
+        : (widget.active
               ? theme.colors.primaryForeground
               : (chrome?.foreground ?? theme.colors.foreground));
 

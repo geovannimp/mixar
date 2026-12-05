@@ -86,7 +86,7 @@ class _PadGridState extends State<PadGrid> {
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: metrics.inset,
-                  vertical: _kPadGap,
+                  vertical: _kPadInset,
                 ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
