@@ -345,6 +345,114 @@ fn aiff_with(form: &[u8; 4], chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     out
 }
 
+/// Minimal standalone FLAC: `fLaC`, a valid STREAMINFO block and, unless
+/// `comments` is empty, one VORBIS_COMMENT block carrying the raw values.
+fn flac_with(comments: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut streaminfo = Vec::new();
+    streaminfo.extend_from_slice(&4_096u16.to_be_bytes()); // minimum block size
+    streaminfo.extend_from_slice(&4_096u16.to_be_bytes()); // maximum block size
+    streaminfo.extend_from_slice(&[0, 0, 0]); // minimum frame size unknown
+    streaminfo.extend_from_slice(&[0, 0, 0]); // maximum frame size unknown
+                                              // Sample rate 44.1 kHz, stereo, 16 bits per sample, zero total samples.
+    let packed = (44_100u64 << 44) | (1u64 << 41) | (15u64 << 36);
+    streaminfo.extend_from_slice(&packed.to_be_bytes());
+    streaminfo.extend_from_slice(&[0u8; 16]); // MD5 of the unencoded audio
+    assert_eq!(streaminfo.len(), 34);
+
+    let mut out = Vec::new();
+    out.extend_from_slice(b"fLaC");
+    out.push(u8::from(comments.is_empty()) << 7); // STREAMINFO, last if empty
+    out.extend_from_slice(&(streaminfo.len() as u32).to_be_bytes()[1..]);
+    out.extend_from_slice(&streaminfo);
+
+    if !comments.is_empty() {
+        let vendor = b"mixar serato fixture";
+        let mut body = Vec::new();
+        body.extend_from_slice(&(vendor.len() as u32).to_le_bytes());
+        body.extend_from_slice(vendor);
+        body.extend_from_slice(&(comments.len() as u32).to_le_bytes());
+        for (key, value) in comments {
+            let mut item = format!("{key}=").into_bytes();
+            item.extend_from_slice(value);
+            body.extend_from_slice(&(item.len() as u32).to_le_bytes());
+            body.extend_from_slice(&item);
+        }
+        out.push(0x80 | 4); // VORBIS_COMMENT, last
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes()[1..]);
+        out.extend_from_slice(&body);
+    }
+    out
+}
+
+/// One MP4 atom: big-endian size, four-byte identifier, payload.
+fn mp4_atom(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&(u32::try_from(8 + data.len()).unwrap()).to_be_bytes());
+    out.extend_from_slice(id);
+    out.extend_from_slice(data);
+    out
+}
+
+/// Minimal MP4/M4A carrying the given `com.serato.dj` freeform atoms.
+fn mp4_with(values: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut ftyp = Vec::new();
+    ftyp.extend_from_slice(b"M4A ");
+    ftyp.extend_from_slice(&0u32.to_be_bytes());
+    ftyp.extend_from_slice(b"M4A ");
+    ftyp.extend_from_slice(b"isom");
+    ftyp.extend_from_slice(b"mp42");
+
+    let mut ilst_body = Vec::new();
+    for (name, value) in values {
+        let mut data = Vec::new();
+        data.extend_from_slice(&1u32.to_be_bytes()); // UTF-8 data
+        data.extend_from_slice(&0u32.to_be_bytes()); // locale
+        data.extend_from_slice(value);
+        let mut freeform = Vec::new();
+        freeform.extend_from_slice(&mp4_atom(b"mean", b"\0\0\0\0com.serato.dj"));
+        freeform.extend_from_slice(&mp4_atom(
+            b"name",
+            &[&[0u8; 4][..], name.as_bytes()].concat(),
+        ));
+        freeform.extend_from_slice(&mp4_atom(b"data", &data));
+        ilst_body.extend_from_slice(&mp4_atom(b"----", &freeform));
+    }
+
+    let ilst = mp4_atom(b"ilst", &ilst_body);
+    let mut meta_body = Vec::new();
+    meta_body.extend_from_slice(&0u32.to_be_bytes()); // full atom version/flags
+    meta_body.extend_from_slice(&ilst);
+
+    let mut moov_body = Vec::new();
+    moov_body.extend_from_slice(&mp4_atom(b"udta", &mp4_atom(b"meta", &meta_body)));
+
+    let mut out = mp4_atom(b"ftyp", &ftyp);
+    out.extend_from_slice(&mp4_atom(b"moov", &moov_body));
+    out
+}
+
+/// The stored carrier value for `payload`: base64 of the shared
+/// `application/octet-stream\0\0<field>\0` envelope.
+fn carrier_value(field: &str, payload: &[u8]) -> Vec<u8> {
+    let mut envelope = b"application/octet-stream\0\0".to_vec();
+    envelope.extend_from_slice(field.as_bytes());
+    envelope.push(0);
+    envelope.extend_from_slice(payload);
+    B64.encode(&envelope).into_bytes()
+}
+
+/// Insert a newline every 72 characters, as Serato's stored values do.
+fn wrap72(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (index, chunk) in text.chunks(72).enumerate() {
+        if index > 0 {
+            out.push(b'\n');
+        }
+        out.extend_from_slice(chunk);
+    }
+    out
+}
+
 /// Apply ID3 unsynchronisation: insert `00` after every `FF` that is followed
 /// by `00` or a byte >= `E0`, and at the end of the data.
 fn unsynchronise(data: &[u8]) -> Vec<u8> {
@@ -1221,16 +1329,491 @@ fn containers_without_a_metadata_chunk_have_no_auxiliary_data() {
 
 #[test]
 fn unsupported_containers_have_no_auxiliary_data() {
+    let mut ogg = b"OggS".to_vec();
+    ogg.resize(128, 0);
+    assert_eq!(payload_of("track.ogg", &ogg), SeratoPayload::default());
+
+    let mut aac = vec![0xFF, 0xF1, 0x50, 0x80];
+    aac.resize(128, 0);
+    assert_eq!(payload_of("track.aac", &aac), SeratoPayload::default());
+
+    assert_eq!(payload_of("empty.bin", b""), SeratoPayload::default());
+}
+
+#[test]
+fn recognised_but_unreadable_flac_and_mp4_are_incomplete_not_unsupported() {
     let mut flac = b"fLaC".to_vec();
     flac.resize(64, 0);
-    assert_eq!(payload_of("track.flac", &flac), SeratoPayload::default());
+    let payload = payload_of("truncated.flac", &flac);
+    assert_eq!(payload.container, Some(SeratoContainer::Flac));
+    assert!(!payload.scan_complete);
+    assert!(payload.frames.is_empty());
 
     let mut m4a = vec![0, 0, 0, 0x20];
     m4a.extend_from_slice(b"ftypM4A ");
     m4a.resize(64, 0);
-    assert_eq!(payload_of("track.m4a", &m4a), SeratoPayload::default());
+    let payload = payload_of("truncated.m4a", &m4a);
+    assert_eq!(payload.container, Some(SeratoContainer::Mp4));
+    assert!(!payload.scan_complete);
+    assert!(payload.frames.is_empty());
+}
 
-    assert_eq!(payload_of("empty.bin", b""), SeratoPayload::default());
+fn assert_cues_match_reference(payload: &SeratoPayload, reference: &refs::RefMarkers2) {
+    assert_eq!(payload.cues.len(), reference.cues.len());
+    for (cue, expected) in payload.cues.iter().zip(&reference.cues) {
+        assert_eq!(cue.slot, expected.slot);
+        assert_eq!(cue.position_ms, expected.position_ms);
+        assert_eq!(
+            cue.color_rgb,
+            Some(
+                (u32::from(expected.rgb.0) << 16)
+                    | (u32::from(expected.rgb.1) << 8)
+                    | u32::from(expected.rgb.2)
+            )
+        );
+        let label = if expected.label.is_empty() {
+            None
+        } else {
+            Some(expected.label.as_str())
+        };
+        assert_eq!(cue.label.as_deref(), label);
+    }
+}
+
+fn assert_loops_match_reference(payload: &SeratoPayload, reference: &refs::RefMarkers2) {
+    assert_eq!(payload.loops.len(), reference.loops.len());
+    for (saved, expected) in payload.loops.iter().zip(&reference.loops) {
+        assert_eq!(saved.slot, expected.slot);
+        assert_eq!(saved.in_ms, expected.in_ms);
+        assert_eq!(saved.out_ms, expected.out_ms);
+        assert_eq!(saved.color_rgb, Some(expected.argb & 0x00FF_FFFF));
+        let label = if expected.label.is_empty() {
+            None
+        } else {
+            Some(expected.label.as_str())
+        };
+        assert_eq!(saved.label.as_deref(), label);
+    }
+}
+
+fn assert_grid_matches_reference(payload: &SeratoPayload, reference: &refs::RefGrid) {
+    let grid = payload.beatgrid.as_ref().expect("decoded beat grid");
+    assert_eq!(grid.markers.len(), reference.markers.len());
+    for (marker, (position, value)) in grid.markers.iter().zip(&reference.markers) {
+        match marker {
+            SeratoGridMarker::NonTerminal {
+                position_seconds,
+                beats_to_next,
+            } => {
+                assert_eq!(*position_seconds, f64::from(*position));
+                assert_eq!(*beats_to_next, *value as u32);
+            }
+            SeratoGridMarker::Terminal {
+                position_seconds,
+                bpm,
+            } => {
+                assert_eq!(*position_seconds, f64::from(*position));
+                assert_eq!(*bpm, f64::from(*value));
+            }
+        }
+    }
+}
+
+/// Raw stored value of a FLAC comment key, read independently of production.
+fn flac_value(file: &[u8], key: &str) -> Vec<u8> {
+    refs::flac_comments(file)
+        .into_iter()
+        .find(|(candidate, _)| candidate == key)
+        .map(|(_, value)| value)
+        .expect("fixture comment")
+}
+
+/// Raw stored value of an MP4 `com.serato.dj` freeform atom, read independently.
+fn mp4_value(file: &[u8], name: &str) -> Vec<u8> {
+    refs::mp4_freeforms(file)
+        .into_iter()
+        .find(|(mean, candidate, _)| mean == "com.serato.dj" && candidate == name)
+        .map(|(_, _, value)| value)
+        .expect("fixture atom")
+}
+
+#[test]
+fn flac_markers2_and_beatgrid_fixtures_decode_exactly() {
+    let markers2_stored = fixture("flac/markers2/hocues-and-loops.octet-stream");
+    let beatgrid_stored = fixture("flac/beatgrid/analyzed.octet-stream");
+    let file = flac_with(&[
+        ("SERATO_MARKERS_V2", &markers2_stored),
+        ("SERATO_BEATGRID", &beatgrid_stored),
+    ]);
+    let payload = payload_of("serato.flac", &file);
+
+    assert_eq!(flac_value(&file, "SERATO_MARKERS_V2"), markers2_stored);
+    assert_eq!(flac_value(&file, "SERATO_BEATGRID"), beatgrid_stored);
+    assert_eq!(payload.container, Some(SeratoContainer::Flac));
+    assert!(payload.scan_complete);
+    assert_eq!(payload.frames.len(), 2);
+    assert_eq!(payload.frames[0].kind, SeratoFrameKind::Markers2);
+    assert_eq!(payload.frames[0].status, FrameStatus::Valid);
+    assert_eq!(
+        payload.frames[0].stored.as_deref(),
+        Some(markers2_stored.as_slice()),
+        "the exact Vorbis-comment value stays available"
+    );
+    assert_eq!(payload.frames[1].kind, SeratoFrameKind::BeatGrid);
+    assert_eq!(payload.frames[1].status, FrameStatus::Valid);
+    assert_eq!(
+        payload.frames[1].stored.as_deref(),
+        Some(beatgrid_stored.as_slice())
+    );
+
+    assert_eq!(
+        payload
+            .cues
+            .iter()
+            .map(|cue| (
+                cue.slot,
+                cue.position_ms,
+                cue.color_rgb.unwrap(),
+                cue.label.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (0, 0, 0xCC0000, Some("Start of Track")),
+            (1, 254, 0xCC8800, None),
+            (3, 21_124, 0xCCCC00, None),
+            (5, 125_472, 0xCC00CC, None),
+            (7, 213_391, 0x8800CC, Some("End of Track")),
+        ]
+    );
+    assert_eq!(
+        payload
+            .loops
+            .iter()
+            .map(|saved| (
+                saved.slot,
+                saved.in_ms,
+                saved.out_ms,
+                saved.color_rgb.unwrap(),
+                saved.label.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (0, 142_167, 146_341, 0x27AAE1, None),
+            (2, 92_080, 100_428, 0x27AAE1, Some("Electric Guitar")),
+            (3, 254, 2_341, 0x27AAE1, Some("Locked ILoop")),
+        ]
+    );
+    assert_eq!(payload.color_rgb, Some(0x00FF_FFFF));
+    assert_eq!(payload.bpm_locked, Some(false));
+
+    let logical = refs::carrier_payload(&markers2_stored, "Serato Markers2").unwrap();
+    assert_cues_match_reference(&payload, &refs::markers2(&logical));
+    assert_loops_match_reference(&payload, &refs::markers2(&logical));
+    let logical = refs::carrier_payload(&beatgrid_stored, "Serato BeatGrid").unwrap();
+    assert_grid_matches_reference(&payload, &refs::beatgrid(&logical).unwrap());
+
+    let grid = payload.beatgrid.unwrap();
+    assert!(matches!(
+        grid.markers.as_slice(),
+        [SeratoGridMarker::Terminal { position_seconds, bpm }]
+            if *position_seconds == f64::from(f32::from_bits(0x3E82_7CC9)) && *bpm == 115.0
+    ));
+}
+
+#[test]
+fn mp4_markers2_legacy_and_beatgrid_fixtures_decode_exactly() {
+    let markers2_stored = fixture("mp4/markers2/hotcues-and-loops.octet-stream");
+    let legacy_stored = fixture("mp4/markers_/hotcues-and-loops.octet-stream");
+    let beatgrid_stored = fixture("mp4/beatgrid/analyzed.octet-stream");
+    let file = mp4_with(&[
+        ("markersv2", &markers2_stored),
+        ("markers", &legacy_stored),
+        ("beatgrid", &beatgrid_stored),
+    ]);
+    let payload = payload_of("serato.m4a", &file);
+
+    assert_eq!(mp4_value(&file, "markersv2"), markers2_stored);
+    assert_eq!(mp4_value(&file, "markers"), legacy_stored);
+    assert_eq!(mp4_value(&file, "beatgrid"), beatgrid_stored);
+    assert_eq!(payload.container, Some(SeratoContainer::Mp4));
+    assert!(payload.scan_complete);
+    assert_eq!(
+        payload
+            .frames
+            .iter()
+            .map(|frame| (frame.kind, frame.status))
+            .collect::<Vec<_>>(),
+        vec![
+            (SeratoFrameKind::Markers2, FrameStatus::Valid),
+            (SeratoFrameKind::MarkersLegacy, FrameStatus::Valid),
+            (SeratoFrameKind::BeatGrid, FrameStatus::Valid),
+        ]
+    );
+    assert_eq!(
+        payload.frames[0].stored.as_deref(),
+        Some(markers2_stored.as_slice())
+    );
+    assert_eq!(
+        payload.frames[1].stored.as_deref(),
+        Some(legacy_stored.as_slice())
+    );
+    assert_eq!(
+        payload.frames[2].stored.as_deref(),
+        Some(beatgrid_stored.as_slice())
+    );
+
+    // The 19-byte legacy entries carry the same positions as the Markers2
+    // slots; names and colours still come from Markers2.
+    assert_eq!(
+        payload
+            .cues
+            .iter()
+            .map(|cue| (
+                cue.slot,
+                cue.position_ms,
+                cue.color_rgb.unwrap(),
+                cue.label.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (0, 254, 0xCC0000, Some("Start")),
+            (1, 21_124, 0xCC8800, Some("After Intro")),
+            (3, 125_472, 0xCCCC00, Some("Break")),
+            (4, 158_863, 0x00CC00, None),
+            (5, 58_689, 0xCC00CC, None),
+            (7, 213_124, 0x8800CC, Some("End")),
+        ]
+    );
+    assert_eq!(
+        payload
+            .loops
+            .iter()
+            .map(|saved| (
+                saved.slot,
+                saved.in_ms,
+                saved.out_ms,
+                saved.color_rgb.unwrap(),
+                saved.label.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (0, 254, 2_341, 0x27AAE1, None),
+            (2, 100_428, 108_776, 0x27AAE1, Some("Electric Guitar")),
+            (3, 75_385, 79_559, 0x27AAE1, Some("Locked loop")),
+        ]
+    );
+    assert_eq!(payload.color_rgb, Some(0x00FF_FFFF));
+    assert_eq!(payload.bpm_locked, Some(false));
+
+    let logical = refs::carrier_payload(&markers2_stored, "Serato Markers2").unwrap();
+    assert_cues_match_reference(&payload, &refs::markers2(&logical));
+    assert_loops_match_reference(&payload, &refs::markers2(&logical));
+    let logical = refs::carrier_payload(&legacy_stored, "Serato Markers_").unwrap();
+    let reference = refs::legacy_mp4(&logical);
+    assert_eq!(
+        reference.cues[..5],
+        [Some(254), Some(21_124), None, Some(125_472), Some(158_863)]
+    );
+    assert_eq!(
+        reference.loops[..4],
+        [
+            Some((254, 2_341)),
+            None,
+            Some((100_428, 108_776)),
+            Some((75_385, 79_559)),
+        ]
+    );
+    let logical = refs::carrier_payload(&beatgrid_stored, "Serato BeatGrid").unwrap();
+    assert_grid_matches_reference(&payload, &refs::beatgrid(&logical).unwrap());
+
+    let grid = payload.beatgrid.unwrap();
+    assert!(matches!(
+        grid.markers.as_slice(),
+        [SeratoGridMarker::Terminal { position_seconds, bpm }]
+            if *position_seconds == f64::from(f32::from_bits(0x3E82_7CC9)) && *bpm == 115.0
+    ));
+}
+
+#[test]
+fn flac_and_mp4_track_colour_fixtures_decode() {
+    let stored = fixture("flac/markers2/track-color-993333.octet-stream");
+    let payload = payload_of("colour.flac", &flac_with(&[("SERATO_MARKERS_V2", &stored)]));
+    assert_eq!(payload.container, Some(SeratoContainer::Flac));
+    assert_eq!(payload.color_rgb, Some(0xFF_9999));
+    assert!(payload.cues.is_empty());
+    assert!(payload.loops.is_empty());
+
+    let stored = fixture("mp4/markers2/track-color-993333.octet-stream");
+    let payload = payload_of("colour.m4a", &mp4_with(&[("markersv2", &stored)]));
+    assert_eq!(payload.container, Some(SeratoContainer::Mp4));
+    assert_eq!(payload.color_rgb, Some(0xFF_9999));
+    assert!(payload.cues.is_empty());
+    assert!(payload.loops.is_empty());
+}
+
+#[test]
+fn absent_recognised_fields_are_empty_not_unsupported() {
+    let flac = flac_with(&[("TITLE", b"a title")]);
+    let payload = payload_of("plain.flac", &flac);
+    assert_eq!(
+        payload,
+        SeratoPayload {
+            container: Some(SeratoContainer::Flac),
+            ..SeratoPayload::default()
+        }
+    );
+
+    let mp4 = mp4_with(&[]);
+    let payload = payload_of("plain.m4a", &mp4);
+    assert_eq!(
+        payload,
+        SeratoPayload {
+            container: Some(SeratoContainer::Mp4),
+            ..SeratoPayload::default()
+        }
+    );
+}
+
+#[test]
+fn cross_container_logical_values_match_the_id3_reader() {
+    let markers2 = fixture("markers2/saved-loops.octet-stream");
+    let grid = fixture("beatgrid/manual-beatgrid-changing-tempo.octet-stream");
+    let id3 = carrier_mp3(&tag_with(
+        4,
+        &[
+            geob_frame(4, "Serato Markers2", &markers2),
+            geob_frame(4, "Serato BeatGrid", &grid),
+        ],
+        0,
+    ));
+    let reference = payload_of("reference.mp3", &id3);
+    assert!(reference.scan_complete);
+
+    let markers2_value = wrap72(&carrier_value("Serato Markers2", &markers2));
+    let grid_value = wrap72(&carrier_value("Serato BeatGrid", &grid));
+    let flac = flac_with(&[
+        ("SERATO_MARKERS_V2", &markers2_value),
+        ("SERATO_BEATGRID", &grid_value),
+    ]);
+    let from_flac = payload_of("reference.flac", &flac);
+    assert_eq!(from_flac.container, Some(SeratoContainer::Flac));
+    assert_eq!(from_flac.cues, reference.cues);
+    assert_eq!(from_flac.loops, reference.loops);
+    assert_eq!(from_flac.beatgrid, reference.beatgrid);
+    assert_eq!(from_flac.color_rgb, reference.color_rgb);
+    assert_eq!(from_flac.bpm_locked, reference.bpm_locked);
+
+    let mp4 = mp4_with(&[("markersv2", &markers2_value), ("beatgrid", &grid_value)]);
+    let from_mp4 = payload_of("reference.m4a", &mp4);
+    assert_eq!(from_mp4.container, Some(SeratoContainer::Mp4));
+    assert_eq!(from_mp4.cues, reference.cues);
+    assert_eq!(from_mp4.loops, reference.loops);
+    assert_eq!(from_mp4.beatgrid, reference.beatgrid);
+    assert_eq!(from_mp4.color_rgb, reference.color_rgb);
+    assert_eq!(from_mp4.bpm_locked, reference.bpm_locked);
+}
+
+#[test]
+fn malformed_flac_values_are_invalid_and_do_not_hide_independent_fields() {
+    let grid = fixture("flac/beatgrid/analyzed.octet-stream");
+    let cases: [(&str, Vec<u8>); 3] = [
+        ("not base64 %%%", b"not base64 %%%".to_vec()),
+        (
+            "wrong field prefix",
+            carrier_value("Serato BeatGrid", &grid),
+        ),
+        (
+            "truncated envelope",
+            B64.encode(b"application/octet-stream\0\0Serato Markers2")
+                .into_bytes(),
+        ),
+    ];
+    for (case, value) in cases {
+        let file = flac_with(&[("SERATO_MARKERS_V2", &value), ("SERATO_BEATGRID", &grid)]);
+        let payload = payload_of("damaged.flac", &file);
+        assert_eq!(payload.container, Some(SeratoContainer::Flac), "{case}");
+        assert!(!payload.scan_complete, "{case}");
+        assert_eq!(
+            status_of(&payload, SeratoFrameKind::Markers2),
+            FrameStatus::Invalid,
+            "{case}"
+        );
+        assert_eq!(
+            status_of(&payload, SeratoFrameKind::BeatGrid),
+            FrameStatus::Valid,
+            "the independent grid still decodes: {case}"
+        );
+        assert!(payload.cues.is_empty(), "{case}");
+        assert!(payload.loops.is_empty(), "{case}");
+        assert_eq!(payload.color_rgb, None, "{case}");
+        assert_grid_matches_reference(
+            &payload,
+            &refs::beatgrid(&refs::carrier_payload(&grid, "Serato BeatGrid").unwrap()).unwrap(),
+        );
+    }
+}
+
+#[test]
+fn malformed_mp4_values_are_invalid_and_do_not_hide_independent_fields() {
+    let grid = fixture("mp4/beatgrid/analyzed.octet-stream");
+    let id3_legacy = fixture("markers_/saved-loops.octet-stream");
+    let cases: [(&str, Vec<u8>); 3] = [
+        ("not base64 %%%", b"not base64 %%%".to_vec()),
+        (
+            "wrong field prefix",
+            carrier_value("Serato Markers2", &grid),
+        ),
+        (
+            "22-byte ID3 legacy layout in an MP4 atom",
+            carrier_value("Serato Markers_", &id3_legacy),
+        ),
+    ];
+    for (case, value) in cases {
+        let file = mp4_with(&[
+            ("markersv2", &value),
+            ("markers", &value),
+            ("beatgrid", &grid),
+        ]);
+        let payload = payload_of("damaged.m4a", &file);
+        assert_eq!(payload.container, Some(SeratoContainer::Mp4), "{case}");
+        assert!(!payload.scan_complete, "{case}");
+        assert_eq!(
+            status_of(&payload, SeratoFrameKind::Markers2),
+            FrameStatus::Invalid,
+            "{case}"
+        );
+        assert_eq!(
+            status_of(&payload, SeratoFrameKind::MarkersLegacy),
+            FrameStatus::Invalid,
+            "{case}"
+        );
+        assert_eq!(
+            status_of(&payload, SeratoFrameKind::BeatGrid),
+            FrameStatus::Valid,
+            "the independent grid still decodes: {case}"
+        );
+        assert!(payload.cues.is_empty(), "{case}");
+        assert!(payload.loops.is_empty(), "{case}");
+        assert_grid_matches_reference(
+            &payload,
+            &refs::beatgrid(&refs::carrier_payload(&grid, "Serato BeatGrid").unwrap()).unwrap(),
+        );
+    }
+
+    // The ID3 reader still expects 22-byte entries and must reject the MP4
+    // 19-byte layout instead of decoding it as garbage.
+    let mp4_legacy = fixture("mp4/markers_/hotcues-and-loops.octet-stream");
+    let logical = refs::carrier_payload(&mp4_legacy, "Serato Markers_").unwrap();
+    let payload = payload_of(
+        "wrong-layout.mp3",
+        &carrier_mp3(&single_geob("Serato Markers_", &logical)),
+    );
+    assert_eq!(
+        status_of(&payload, SeratoFrameKind::MarkersLegacy),
+        FrameStatus::Invalid
+    );
+    assert!(payload.cues.is_empty());
+    assert!(payload.loops.is_empty());
 }
 
 #[test]
@@ -1825,6 +2408,41 @@ fn reading_never_modifies_the_file() {
     let _ = read_file_serato(Path::new(FIXTURES).join("tea-leaves.id3").as_path()).expect("read");
     let after = fs::read(&file.path).expect("read");
     assert_eq!(before, after);
+
+    let flac = temp_file(
+        "untouched.flac",
+        &flac_with(&[
+            (
+                "SERATO_MARKERS_V2",
+                &fixture("flac/markers2/hocues-and-loops.octet-stream"),
+            ),
+            (
+                "SERATO_BEATGRID",
+                &fixture("flac/beatgrid/analyzed.octet-stream"),
+            ),
+        ]),
+    );
+    let before = fs::read(&flac.path).expect("read");
+    let _ = flac.read_payload();
+    assert_eq!(fs::read(&flac.path).expect("read"), before);
+
+    let mp4 = temp_file(
+        "untouched.m4a",
+        &mp4_with(&[
+            (
+                "markersv2",
+                &fixture("mp4/markers2/hotcues-and-loops.octet-stream"),
+            ),
+            (
+                "markers",
+                &fixture("mp4/markers_/hotcues-and-loops.octet-stream"),
+            ),
+            ("beatgrid", &fixture("mp4/beatgrid/analyzed.octet-stream")),
+        ]),
+    );
+    let before = fs::read(&mp4.path).expect("read");
+    let _ = mp4.read_payload();
+    assert_eq!(fs::read(&mp4.path).expect("read"), before);
 }
 
 #[test]

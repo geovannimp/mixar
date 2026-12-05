@@ -34,14 +34,16 @@ pub(crate) struct RawGeoBFrame {
     pub(crate) kind: SeratoFrameKind,
     /// Unmodified logical GEOB object data (after ID3 decoding).
     pub(crate) payload: Vec<u8>,
+    /// Exact carrier value for FLAC/MP4, where the logical payload is wrapped.
+    pub(crate) stored: Option<Vec<u8>>,
 }
 
 /// Result of scanning one file's tag.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TagScan {
     /// Container a tag can live in, or `None` for a container this reader does
-    /// not understand (FLAC, MP4, Ogg, …). Empty frames in such a file are not
-    /// evidence that the file carries no vendor metadata.
+    /// not understand (Ogg Vorbis, raw AAC, …). Empty frames in such a file are
+    /// not evidence that the file carries no vendor metadata.
     pub(crate) container: Option<SeratoContainer>,
     pub(crate) frames: Vec<RawGeoBFrame>,
     /// `false` when a bound was exceeded, a value was structurally invalid or a
@@ -137,6 +139,10 @@ pub(crate) fn scan_reader(file: &mut File) -> anyhow::Result<TagScan> {
     let head_len = read_some(file, &mut head)?;
     let head = &head[..head_len];
 
+    if let Some(container) = super::xiph_mp4::container_from_head(head) {
+        return super::xiph_mp4::scan_reader(file, container);
+    }
+
     if head.len() >= 3 && &head[..3] == b"ID3" {
         return Ok(read_tag_at(file, 0, file_len)?.in_container(SeratoContainer::Mp3));
     }
@@ -150,8 +156,8 @@ pub(crate) fn scan_reader(file: &mut File) -> anyhow::Result<TagScan> {
         {
             (ByteOrder::Big, 4, SeratoContainer::Aiff)
         } else {
-            // Unsupported container (FLAC, MP4, Ogg, …): no auxiliary data, and no
-            // claim that the file has none either.
+            // Unsupported container (Ogg Vorbis, raw AAC, …): no auxiliary
+            // data, and no claim that the file has none either.
             return Ok(TagScan::no_tag());
         };
 
@@ -390,6 +396,7 @@ fn parse_tag(tag: &[u8]) -> TagScan {
                             frames.push(RawGeoBFrame {
                                 kind,
                                 payload: object,
+                                stored: None,
                             });
                         }
                     }

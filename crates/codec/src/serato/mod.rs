@@ -2,22 +2,26 @@
 //!
 //! This module reads the vendor metadata that Serato writes into GEOB frames
 //! (`Serato Markers2`, `Serato Markers_`, `Serato BeatGrid`) and the JSON frames
-//! Mixed In Key adds (`CuePoints`, `Key`) from MP3, WAV and AIFF/AIFC files.
-//! The reader never writes to the file and never mutates the tags it reads; the
-//! write side lives in [`write`], which only patches the logical payloads the
-//! reader kept and never authors a frame the file did not already carry.
+//! Mixed In Key adds (`CuePoints`, `Key`) from MP3, WAV and AIFF/AIFC files. It
+//! also reads the FLAC Vorbis comments and MP4 freeform atoms Serato writes in
+//! those containers. The reader never writes to the file and never mutates the
+//! tags it reads; the write side lives in [`write`], which only patches the
+//! logical payloads the reader kept and never authors a frame the file did not
+//! already carry.
 //!
 //! The result preserves the difference between "no such frame" (no entry in
 //! [`SeratoPayload::frames`]), "present but empty" ([`FrameStatus::Valid`] with
 //! no decoded rows) and "present but corrupt" ([`FrameStatus::Invalid`]), and
-//! keeps every recognized frame's logical payload bytes so write-back can patch
-//! them without re-serializing the aggregated, provenance-free view.
+//! keeps every recognized frame's logical payload and original carrier value so
+//! write-back can patch or preserve them without re-serializing the aggregated,
+//! provenance-free view.
 
 mod beatgrid;
 mod id3;
 mod markers2;
 mod markers_legacy;
 mod mixed_in_key;
+mod xiph_mp4;
 pub(crate) use mixed_in_key::decode_json_object;
 pub(crate) mod write;
 
@@ -30,12 +34,12 @@ use std::path::Path;
 
 /// Read the Serato and Mixed In Key metadata of `path`.
 ///
-/// Returns empty data for unsupported containers, files without an ID3 tag, and
-/// unsupported ID3 versions; [`SeratoPayload::container`] tells the first case
-/// apart, so an unsupported file is never mistaken for one proven to carry no
-/// vendor frames. Structural problems inside a tag set
-/// [`SeratoPayload::scan_complete`] to `false` instead of failing the read; only
-/// file I/O errors are returned as `Err`.
+/// Returns empty data for unsupported containers (Ogg Vorbis, raw AAC, …), files
+/// without a readable tag, and unsupported ID3 versions;
+/// [`SeratoPayload::container`] tells the first case apart, so an unsupported
+/// file is never mistaken for one proven to carry no vendor frames. Structural
+/// problems inside a tag set [`SeratoPayload::scan_complete`] to `false` instead
+/// of failing the read; only file I/O errors are returned as `Err`.
 pub fn read_file_serato(path: &Path) -> anyhow::Result<SeratoPayload> {
     let scan = id3::scan_path(path)?;
     Ok(build_payload(scan))
@@ -61,8 +65,8 @@ pub(crate) fn id3v2_major(path: &Path) -> anyhow::Result<Option<u8>> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeratoPayload {
     /// Container the tag scan understood, or `None` when the file is not
-    /// MP3/WAV/AIFF. An unsupported container returns no frames, which is not
-    /// evidence that the file carries no vendor metadata.
+    /// MP3/WAV/AIFF/FLAC/MP4. An unsupported container returns no frames, which
+    /// is not evidence that the file carries no vendor metadata.
     pub container: Option<SeratoContainer>,
     /// `false` when a bound was exceeded, a value was structurally invalid or a
     /// compressed/encrypted GEOB frame had to be skipped.
@@ -112,12 +116,14 @@ pub enum SeratoFrameKind {
     MikKey,
 }
 
-/// Container this reader can find an ID3 tag in.
+/// Container this reader can find Serato data in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SeratoContainer {
     Mp3,
     Wav,
     Aiff,
+    Flac,
+    Mp4,
 }
 
 /// Whether a recognized frame could be decoded.
@@ -132,8 +138,13 @@ pub enum FrameStatus {
 pub struct SeratoFrame {
     pub kind: SeratoFrameKind,
     pub status: FrameStatus,
-    /// Unmodified logical GEOB object data (after ID3 decoding).
+    /// Unmodified logical payload (after ID3 decoding, or after the FLAC/MP4
+    /// `application/octet-stream` envelope decoding).
     pub payload: Vec<u8>,
+    /// Exact carrier value the payload came from, for FLAC/MP4. `None` for ID3,
+    /// where the GEOB object data is already the logical payload. Malformed
+    /// carrier values are kept too, so write-back can leave them untouched.
+    pub(crate) stored: Option<Vec<u8>>,
 }
 
 /// One cue, in its original zero-based slot.
@@ -210,7 +221,12 @@ fn build_payload(scan: id3::TagScan) -> SeratoPayload {
                     Err(markers2::Markers2Error::Invalid) => {}
                 },
                 SeratoFrameKind::MarkersLegacy => {
-                    parsed_frame.legacy = markers_legacy::parse(&frame.payload).ok()
+                    parsed_frame.legacy = match scan.container {
+                        Some(SeratoContainer::Mp4) => {
+                            markers_legacy::parse_mp4(&frame.payload).ok()
+                        }
+                        _ => markers_legacy::parse(&frame.payload).ok(),
+                    }
                 }
                 SeratoFrameKind::BeatGrid => {
                     parsed_frame.grid = beatgrid::parse(&frame.payload).ok()
@@ -236,6 +252,7 @@ fn build_payload(scan: id3::TagScan) -> SeratoPayload {
             kind: frame.kind,
             status: frame_status(frame.kind, parsed_frame),
             payload: frame.payload.clone(),
+            stored: frame.stored.clone(),
         });
     }
 
