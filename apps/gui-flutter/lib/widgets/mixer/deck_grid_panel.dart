@@ -2,24 +2,29 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
-import 'package:gui_flutter/widgets/shell/m_divider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+/// Smallest touch target every grid control keeps.
+const _kGridTouchTarget = 48.0;
+
+/// Below this width the icon buttons move onto their own line so the tempo
+/// field and the downbeat action keep their labels.
+const _kGridStackWidth = 200.0;
+
 /// Beat-grid edit panel for the performance surface.
 ///
-/// ```
+/// ```text
 /// Grid
 /// Tempo
 /// −  [128.00]  +
-/// Downbeat
-/// ⇤  Beat 1  ⇥
+/// Alignment
+/// ←  Set downbeat at playhead  →
 /// ```
 class DeckGridPanel extends StatelessWidget {
   const new({
@@ -53,56 +58,152 @@ class DeckGridPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final controlsDisabled = _controlsDisabled;
-    final chipStyle = theme.typography.body.sm.copyWith(
+    final sectionStyle = theme.typography.body.xs.copyWith(
+      color: theme.colors.mutedForeground,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 1.4,
+    );
+    final groupStyle = theme.typography.body.xs.copyWith(
+      color: theme.colors.mutedForeground,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.8,
+    );
+    final actionStyle = theme.typography.body.sm.copyWith(
       fontWeight: FontWeight.w700,
     );
 
-    Widget sideCell({
-      required Widget child,
-      required VoidCallback? onPress,
+    Widget groupLabel(String label) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(label, style: groupStyle),
+    );
+
+    Widget iconAction({
       required String tip,
+      required IconData icon,
+      required VoidCallback? onPress,
     }) {
-      return AspectRatio(
-        aspectRatio: 1,
+      return SizedBox.square(
+        dimension: _kGridTouchTarget,
         child: AppTooltip(
           tip: tip,
           child: MixerButton.icon(
             variant: .outline,
-            size: .xs,
+            size: .sm,
             semanticsLabel: tip,
-            // Same content insets the regular `xs` mixer constructor uses.
-            padding: mixarMixerXsContentPadding,
             onPress: controlsDisabled ? null : onPress,
-            child: child,
+            child: Icon(icon, size: 18),
           ),
         ),
       );
     }
 
-    Widget centerCell({
-      required Widget child,
-      required VoidCallback? onPress,
-      int flex = 2,
-    }) {
-      return Expanded(
-        flex: flex,
-        child: MixerButton(
-          variant: .outline,
-          size: .xs,
-          onPress: controlsDisabled ? null : onPress,
-          child: child,
-        ),
+    final bpmField = _BpmField(
+      bpm: bpm,
+      enabled: !controlsDisabled,
+      onSubmit: onBpmSubmit,
+    );
+
+    final tempoRow = LayoutBuilder(
+      builder: (context, constraints) {
+        final minus = iconAction(
+          tip: 'Decrease BPM',
+          icon: LucideIcons.minus,
+          onPress: onBpmDown,
+        );
+        final plus = iconAction(
+          tip: 'Increase BPM',
+          icon: LucideIcons.plus,
+          onPress: onBpmUp,
+        );
+        if (constraints.maxWidth < _kGridStackWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              bpmField,
+              const SizedBox(height: 8),
+              Row(children: [minus, const Spacer(), plus]),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            minus,
+            const SizedBox(width: 8),
+            Expanded(child: bpmField),
+            const SizedBox(width: 8),
+            plus,
+          ],
+        );
+      },
+    );
+
+    Widget downbeatAction() {
+      const padding = EdgeInsets.symmetric(horizontal: 10, vertical: 12);
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          // MixerButton lays its label out in a Row, which gives children an
+          // unbounded width. A fixed text width lets the full label wrap
+          // instead of overflowing a narrow panel.
+          final textWidth = constraints.hasBoundedWidth
+              ? (constraints.maxWidth - padding.horizontal).clamp(
+                  0.0,
+                  double.infinity,
+                )
+              : null;
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _kGridTouchTarget),
+            child: MixerButton(
+              variant: .outline,
+              size: .sm,
+              padding: padding,
+              semanticsLabel: 'Set downbeat at playhead',
+              onPress: controlsDisabled ? null : onSetDownbeat,
+              child: SizedBox(
+                width: textWidth,
+                child: Text(
+                  'Set downbeat at playhead',
+                  textAlign: TextAlign.center,
+                  style: actionStyle,
+                ),
+              ),
+            ),
+          );
+        },
       );
     }
 
-    Widget textCell({
-      required String label,
-      required VoidCallback? onPress,
-      int flex = 2,
-    }) => centerCell(
-      onPress: onPress,
-      flex: flex,
-      child: Text(label, style: chipStyle, textAlign: TextAlign.center),
+    final alignmentRow = LayoutBuilder(
+      builder: (context, constraints) {
+        final back = iconAction(
+          tip: 'Nudge grid back',
+          icon: LucideIcons.arrowLeftFromLine,
+          onPress: onNudgeBack,
+        );
+        final forward = iconAction(
+          tip: 'Nudge grid forward',
+          icon: LucideIcons.arrowRightFromLine,
+          onPress: onNudgeForward,
+        );
+        if (constraints.maxWidth < _kGridStackWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              downbeatAction(),
+              const SizedBox(height: 8),
+              Row(children: [back, const Spacer(), forward]),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            back,
+            const SizedBox(width: 8),
+            Expanded(child: downbeatAction()),
+            const SizedBox(width: 8),
+            forward,
+          ],
+        );
+      },
     );
 
     final controls = ConstrainedBox(
@@ -111,74 +212,13 @@ class DeckGridPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Grid',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Text('Grid', style: sectionStyle),
           const SizedBox(height: 12),
-          Text(
-            'Tempo',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.xs,
-          ),
-          const SizedBox(height: 4),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sideCell(
-                  tip: 'Decrease BPM',
-                  child: const Icon(LucideIcons.minus, size: 16),
-                  onPress: onBpmDown,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: _BpmField(
-                    bpm: bpm,
-                    enabled: !controlsDisabled,
-                    onSubmit: onBpmSubmit,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                sideCell(
-                  tip: 'Increase BPM',
-                  child: const Icon(LucideIcons.plus, size: 16),
-                  onPress: onBpmUp,
-                ),
-              ],
-            ),
-          ),
-          const MDivider(),
-          Text(
-            'Downbeat',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.xs,
-          ),
-          const SizedBox(height: 4),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sideCell(
-                  tip: 'Nudge grid back',
-                  onPress: onNudgeBack,
-                  child: const Icon(LucideIcons.arrowLeftFromLine, size: 16),
-                ),
-                const SizedBox(width: 8),
-                textCell(label: 'Now', onPress: onSetDownbeat),
-                const SizedBox(width: 8),
-                sideCell(
-                  tip: 'Nudge grid forward',
-                  onPress: onNudgeForward,
-                  child: const Icon(LucideIcons.arrowRightFromLine, size: 16),
-                ),
-              ],
-            ),
-          ),
+          groupLabel('Tempo'),
+          tempoRow,
+          const SizedBox(height: 12),
+          groupLabel('Alignment'),
+          alignmentRow,
         ],
       ),
     );
@@ -294,9 +334,12 @@ class _BpmFieldState extends State<_BpmField> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final bpmTextStyle = theme.typography.body.sm.copyWith(
+    final bpmTextStyle = theme.typography.mono.md.copyWith(
       fontWeight: FontWeight.w700,
-      fontFeatures: const [FontFeature.tabularFigures()],
+      fontFeatures: const [
+        FontFeature.tabularFigures(),
+        FontFeature.slashedZero(),
+      ],
     );
 
     return Listener(
@@ -313,6 +356,7 @@ class _BpmFieldState extends State<_BpmField> {
         textInputAction: TextInputAction.done,
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))],
         style: bpmTextStyle,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         controller: _controller,
         focusNode: _focus,
         onChanged: (_) => _hasUserEdit = true,

@@ -14,6 +14,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
 
+const _gridAction = 'Set downbeat at playhead';
+
 void main() {
   Future<void> pumpPanel(
     WidgetTester tester, {
@@ -73,7 +75,7 @@ void main() {
     );
     expect(find.text('Cue'), findsOneWidget);
     expect(find.text('IN'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.repeat2));
@@ -81,12 +83,15 @@ void main() {
     expect(find.text('IN'), findsOneWidget);
     expect(find.text('OUT'), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.audioLines));
     await tester.pumpAndSettle();
-    expect(find.text('Now'), findsOneWidget);
+    expect(find.text('Grid'), findsOneWidget);
+    expect(find.text('Tempo'), findsOneWidget);
+    expect(find.text('Alignment'), findsOneWidget);
+    expect(find.text(_gridAction), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
     expect(find.text('IN'), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
@@ -96,13 +101,13 @@ void main() {
     expect(find.bySemanticsLabel('Jog wheel'), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
     expect(find.text('IN'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.layoutGrid));
     await tester.pumpAndSettle();
     expect(find.text('Cue'), findsOneWidget);
     expect(find.text('IN'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
   });
 
@@ -157,6 +162,22 @@ void main() {
     final rail = tester.getRect(find.byKey(kMTabBarKey));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     expect(rail.center.dx, greaterThan(select.center.dx));
+  });
+
+  testWidgets('Grid tab fits the narrowest deck panel', (tester) async {
+    await pumpPanel(tester, size: const Size(300, 250));
+    await tester.tap(find.byIcon(LucideIcons.audioLines));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Grid'), findsOneWidget);
+    expect(find.text('Tempo'), findsOneWidget);
+    expect(find.text('Alignment'), findsOneWidget);
+    expect(find.text(_gridAction), findsOneWidget);
+    expect(find.bySemanticsLabel('Nudge grid back'), findsOneWidget);
+    expect(find.bySemanticsLabel('Nudge grid forward'), findsOneWidget);
+    expect(find.bySemanticsLabel('Decrease BPM'), findsOneWidget);
+    expect(find.bySemanticsLabel('Increase BPM'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the shell paints no outer frame', (tester) async {
