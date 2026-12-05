@@ -108,6 +108,7 @@ class DeckGridPanel extends StatelessWidget {
         bpm: bpm,
         enabled: !controlsDisabled,
         onSubmit: onBpmSubmit,
+        compact: layout == _GridLayout.ultra,
       );
       final minus = iconAction(
         tip: 'Decrease BPM',
@@ -289,11 +290,20 @@ class DeckGridPanel extends StatelessWidget {
 }
 
 class _BpmField extends StatefulWidget {
-  const new({required this.bpm, required this.enabled, required this.onSubmit});
+  const new({
+    required this.bpm,
+    required this.enabled,
+    required this.onSubmit,
+    this.compact = false,
+  });
 
   final double? bpm;
   final bool enabled;
   final ValueChanged<double> onSubmit;
+
+  /// Ultra-narrow decks drop the field's horizontal insets so the full
+  /// two-decimal value fits beside the 48 dp icon pairs.
+  final bool compact;
 
   @override
   State<_BpmField> createState() => _BpmFieldState();
@@ -401,7 +411,10 @@ class _BpmFieldState extends State<_BpmField> {
         textInputAction: TextInputAction.done,
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))],
         style: bpmTextStyle,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.compact ? 4 : 12,
+          vertical: 12,
+        ),
         controller: _controller,
         focusNode: _focus,
         onChanged: (_) => _hasUserEdit = true,

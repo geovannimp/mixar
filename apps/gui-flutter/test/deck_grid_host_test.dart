@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -586,5 +588,78 @@ void main() {
     );
     expect(tester.widget<MixerButton>(action).onPress, isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('two-decimal BPM stays readable in an ultra-narrow panel', (
+    tester,
+  ) async {
+    // The test font has one-em advances; load the real face so the width
+    // assertion matches the rendered app.
+    final loader = FontLoader('Noto Sans Mono')
+      ..addFont(
+        Future.value(
+          ByteData.sublistView(
+            File('fonts/NotoSansMono-Variable.ttf').readAsBytesSync(),
+          ),
+        ),
+      );
+    await loader.load();
+
+    // 81 px is the Grid panel's width at the 4-deck 1024x768 minimum: 129 px
+    // performance panel minus the 48 px tab rail.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 81,
+                height: 250,
+                child: DeckGridPanel(
+                  bpm: 128,
+                  onSetDownbeat: () {},
+                  onNudgeBack: () {},
+                  onNudgeForward: () {},
+                  onBpmDown: () {},
+                  onBpmUp: () {},
+                  onBpmSubmit: (_) {},
+                  hasTrack: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final editableFinder = find.byType(EditableText);
+    final editable = tester.widget<EditableText>(editableFinder);
+    expect(editable.controller.text, '128.00');
+
+    final painter = TextPainter(
+      text: TextSpan(text: editable.controller.text, style: editable.style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    expect(
+      painter.width,
+      lessThanOrEqualTo(tester.getSize(editableFinder).width),
+      reason: 'the full two-decimal value must fit without clipping',
+    );
+    expect(tester.takeException(), isNull);
+
+    // FontLoader schedules a system-font relayout after the face registers;
+    // drain it so the harness does not report a pending frame at teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pump();
+    await tester.pump();
   });
 }
