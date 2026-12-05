@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
@@ -90,6 +91,52 @@ Widget deckToolIconAction({
         child: Icon(icon, size: 18),
       ),
     ),
+  );
+}
+
+/// 48 dp labelled action that wraps its label instead of overflowing.
+///
+/// MixerButton lays its label out in a Row, which gives children an unbounded
+/// width. A fixed text width lets the label wrap, and narrow actions drop
+/// their horizontal insets so whole words stay readable. [onPress] is nullable
+/// so callers gate disabled controls themselves.
+Widget deckToolLabelledAction({
+  required String label,
+  required VoidCallback? onPress,
+  String? semanticsLabel,
+  MixarButtonVariant variant = MixarButtonVariant.outline,
+}) {
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      final padding = EdgeInsets.symmetric(
+        horizontal: constraints.maxWidth < 140 ? 2 : 10,
+        vertical: 12,
+      );
+      final textWidth = constraints.hasBoundedWidth
+          ? (constraints.maxWidth - padding.horizontal).clamp(
+              0.0,
+              double.infinity,
+            )
+          : null;
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
+        child: MixerButton(
+          variant: variant,
+          size: .sm,
+          padding: padding,
+          semanticsLabel: semanticsLabel,
+          onPress: onPress,
+          child: SizedBox(
+            width: textWidth,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: deckToolActionStyle(context),
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 

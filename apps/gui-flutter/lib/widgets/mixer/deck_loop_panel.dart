@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show SavedLoop;
 import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -200,63 +199,19 @@ class DeckLoopPanel extends StatelessWidget {
       };
     }
 
-    Widget labelledAction({
-      required String label,
-      required String semanticsLabel,
-      required VoidCallback onPress,
-      required bool lit,
-    }) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          // MixerButton lays its label out in a Row, which gives children an
-          // unbounded width. A fixed text width lets the label wrap instead of
-          // overflowing the ultra-narrow four-deck pane.
-          final padding = EdgeInsets.symmetric(
-            horizontal: constraints.maxWidth < 140 ? 2 : 10,
-            vertical: 12,
-          );
-          final textWidth = constraints.hasBoundedWidth
-              ? (constraints.maxWidth - padding.horizontal).clamp(
-                  0.0,
-                  double.infinity,
-                )
-              : null;
-          return ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
-            child: MixerButton(
-              variant: lit
-                  ? MixarButtonVariant.secondary
-                  : MixarButtonVariant.outline,
-              size: .sm,
-              padding: padding,
-              semanticsLabel: semanticsLabel,
-              onPress: disabled ? null : onPress,
-              child: SizedBox(
-                width: textWidth,
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: deckToolActionStyle(context),
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    }
-
     Widget regionGroup(DeckToolLayout layout) {
-      final setIn = labelledAction(
+      final setIn = deckToolLabelledAction(
         label: 'Set in',
         semanticsLabel: 'Set loop in',
-        lit: loopPending,
-        onPress: onLoopIn,
+        variant: loopPending
+            ? MixarButtonVariant.secondary
+            : MixarButtonVariant.outline,
+        onPress: disabled ? null : onLoopIn,
       );
-      final setOut = labelledAction(
+      final setOut = deckToolLabelledAction(
         label: 'Set out',
         semanticsLabel: 'Set loop out',
-        lit: false,
-        onPress: onLoopOut,
+        onPress: disabled ? null : onLoopOut,
       );
       if (layout == DeckToolLayout.ultra) {
         return Column(
@@ -273,11 +228,13 @@ class DeckLoopPanel extends StatelessWidget {
       );
     }
 
-    final loopAction = labelledAction(
+    final loopAction = deckToolLabelledAction(
       label: 'Loop',
       semanticsLabel: 'Toggle loop',
-      lit: active,
-      onPress: onToggleLoop,
+      variant: active
+          ? MixarButtonVariant.secondary
+          : MixarButtonVariant.outline,
+      onPress: disabled ? null : onToggleLoop,
     );
 
     final body = LayoutBuilder(

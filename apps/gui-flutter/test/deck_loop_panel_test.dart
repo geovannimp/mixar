@@ -114,7 +114,7 @@ void main() {
     expect(button(tester, 'Double loop length').onPress, isNull);
   });
 
-  testWidgets('tapping each control calls its callback once', (tester) async {
+  testWidgets('each control calls only its own callback', (tester) async {
     var toggle = 0;
     var halve = 0;
     var double = 0;
@@ -129,6 +129,15 @@ void main() {
       onLoopOut: () => loopOut++,
     );
 
+    List<int> counts() => [halve, double, loopIn, loopOut, toggle];
+    void reset() {
+      halve = 0;
+      double = 0;
+      loopIn = 0;
+      loopOut = 0;
+      toggle = 0;
+    }
+
     Future<void> tapControl(String semanticsLabel) async {
       await tester.tap(
         find.byWidgetPredicate(
@@ -139,12 +148,23 @@ void main() {
     }
 
     await tapControl('Halve loop length');
+    expect(counts(), [1, 0, 0, 0, 0]);
+    reset();
+
     await tapControl('Double loop length');
+    expect(counts(), [0, 1, 0, 0, 0]);
+    reset();
+
     await tapControl('Set loop in');
+    expect(counts(), [0, 0, 1, 0, 0]);
+    reset();
+
     await tapControl('Set loop out');
+    expect(counts(), [0, 0, 0, 1, 0]);
+    reset();
+
     await tester.tap(find.text('Loop'));
     await tester.pumpAndSettle();
-
-    expect([toggle, halve, double, loopIn, loopOut], [1, 1, 1, 1, 1]);
+    expect(counts(), [0, 0, 0, 0, 1]);
   });
 }

@@ -5,7 +5,6 @@ import 'package:gui_flutter/core/models/pad_modes.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -113,42 +112,10 @@ class DeckGridPanel extends StatelessWidget {
     }
 
     Widget downbeatAction() {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          // MixerButton lays its label out in a Row, which gives children an
-          // unbounded width. A fixed text width lets the full label wrap
-          // instead of overflowing a narrow panel.
-          // Narrow actions drop their insets so the whole word "downbeat"
-          // stays on one line instead of splitting.
-          final padding = EdgeInsets.symmetric(
-            horizontal: constraints.maxWidth < 140 ? 2 : 10,
-            vertical: 12,
-          );
-          final textWidth = constraints.hasBoundedWidth
-              ? (constraints.maxWidth - padding.horizontal).clamp(
-                  0.0,
-                  double.infinity,
-                )
-              : null;
-          return ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
-            child: MixerButton(
-              variant: .outline,
-              size: .sm,
-              padding: padding,
-              semanticsLabel: 'Set downbeat at playhead',
-              onPress: controlsDisabled ? null : onSetDownbeat,
-              child: SizedBox(
-                width: textWidth,
-                child: Text(
-                  'Set downbeat at playhead',
-                  textAlign: TextAlign.center,
-                  style: deckToolActionStyle(context),
-                ),
-              ),
-            ),
-          );
-        },
+      return deckToolLabelledAction(
+        label: 'Set downbeat at playhead',
+        semanticsLabel: 'Set downbeat at playhead',
+        onPress: controlsDisabled ? null : onSetDownbeat,
       );
     }
 
