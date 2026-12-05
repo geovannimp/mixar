@@ -698,7 +698,7 @@ fn write_vorbis_payload(
         },
         |temp_path| {
             if let Some((before, plan)) = verify.filter(|(_, plan)| plan.wrote()) {
-                verify_staged_serato(temp_path, before, plan)?;
+                verify_staged_serato(temp_path, path, before, plan)?;
             }
             serato::xiph_mp4::verify_flac_malformed_items(temp_path, &malformed)
         },
@@ -765,7 +765,9 @@ fn write_mp4_payload(
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
         |temp_path| match verify {
-            Some((before, plan)) if plan.wrote() => verify_staged_serato(temp_path, before, plan),
+            Some((before, plan)) if plan.wrote() => {
+                verify_staged_serato(temp_path, path, before, plan)
+            }
             _ => Ok(()),
         },
     )?;
@@ -1065,7 +1067,7 @@ fn stage_id3_write(
             tag.save_to(file, options)
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
-        |temp_path| verify_staged_serato(temp_path, before, plan),
+        |temp_path| verify_staged_serato(temp_path, path, before, plan),
     )
 }
 
@@ -1076,6 +1078,7 @@ fn stage_id3_write(
 /// aborts the replacement while the original file is still untouched.
 fn verify_staged_serato(
     temp_path: &Path,
+    before_path: &Path,
     before: &SeratoPayload,
     plan: &SeratoWritePlan,
 ) -> anyhow::Result<()> {
@@ -1118,6 +1121,17 @@ fn verify_staged_serato(
             );
         }
     }
+
+    // The recognized frames above are not the whole carrier: unknown
+    // `com.serato.dj` atoms and `SERATO_*` Vorbis items are not modeled by the
+    // reader, so compare their raw values separately. A tag library that drops
+    // one of them must abort the replacement.
+    let before_foreign = serato::xiph_mp4::foreign_serato_values(before_path)?;
+    let after_foreign = serato::xiph_mp4::foreign_serato_values(temp_path)?;
+    anyhow::ensure!(
+        before_foreign == after_foreign,
+        "staged tag changed a foreign Serato value"
+    );
     Ok(())
 }
 

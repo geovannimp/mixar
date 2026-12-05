@@ -48,6 +48,12 @@ const MP4_LEGACY_ENTRY_LEN: usize = 19;
 const MP4_LEGACY_TOTAL_LEN: usize = 6 + 14 * MP4_LEGACY_ENTRY_LEN + 4;
 /// `0xFFFFFFFF` marks an unset MP4 legacy position.
 const MP4_LEGACY_UNSET: u32 = u32::MAX;
+/// MP4 legacy entry type byte for an unset cue.
+const MP4_LEGACY_CUE_UNSET: u8 = 0;
+/// MP4 legacy entry type byte for a set cue.
+const MP4_LEGACY_CUE_SET: u8 = 1;
+/// MP4 legacy entry type byte for a saved loop, set or unset.
+const MP4_LEGACY_LOOP: u8 = 3;
 /// Legacy "value is set" flag byte.
 const LEGACY_SET: u8 = 0x00;
 /// Legacy "value is unset" flag byte and position sentinel.
@@ -93,11 +99,11 @@ impl SeratoWritePlan {
 
 /// Plan the frame patches for `snapshot`.
 ///
-/// `Err` means the whole combined write must be refused: the scan could not be
-/// trusted, an owned descriptor is invalid or duplicated, or one owned record
-/// is structurally unusable. A missing (or non-adopted) descriptor is not an
-/// error; it reports [`FieldWrite::Refused`] for that kind instead, which is how
-/// "never author a frame" survives.
+/// `Err` means the shape is genuinely unsafe: an owned descriptor is
+/// duplicated or unreadable, or one owned record is structurally unusable. A
+/// missing (or non-adopted) descriptor is not an error, and neither is an
+/// incomplete scan: both report [`FieldWrite::Refused`] per kind, which is how
+/// "never author a frame" survives without blocking ordinary tag writes.
 pub(crate) fn plan(
     payload: &SeratoPayload,
     snapshot: &SeratoWriteSnapshot,
@@ -118,7 +124,14 @@ pub(crate) fn plan(
         return Ok(plan);
     }
     if !payload.scan_complete {
-        anyhow::bail!("Serato tag scan is incomplete; refusing to rewrite vendor frames");
+        // An incomplete scan cannot prove which frames exist, so none may be
+        // authored or patched. The ordinary fields still have a trustworthy
+        // tag, and the vendor frames stay byte-identical.
+        plan.outcomes = requested
+            .into_iter()
+            .map(|kind| (kind, FieldWrite::Refused))
+            .collect();
+        return Ok(plan);
     }
 
     let need_cues = snapshot.cues.is_some();
@@ -761,7 +774,10 @@ fn patch_legacy_id3(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::R
 
 /// Patch the MP4 `markers` atom. Its 14 entries hold two plain big-endian `u32`
 /// positions (`0xFFFFFFFF` unset) instead of the ID3 flag/`serato32` layout.
-/// Only the position words change: reserved bytes, colour, type and lock stay.
+/// Positions, reserved bytes and colour stay as they are apart from the words
+/// this request owns; the type and lock bytes are rewritten canonically for
+/// every touched entry (Serato ignores Markers2-only cues when `markers` says a
+/// slot is unset, so a promoted slot must also become a set cue).
 fn patch_legacy_mp4(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::Result<LegacyEdits> {
     if payload.len() < MP4_LEGACY_TOTAL_LEN || payload[0] != 2 || payload[1] != 5 {
         anyhow::bail!("MP4 legacy markers payload has no 02 05 header");
@@ -795,6 +811,12 @@ fn patch_legacy_mp4(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::R
                 "cue slot {slot} position collides with the MP4 unset sentinel"
             );
             edits.cues |= write_legacy_value_mp4(&mut out, entry, desired);
+            let type_id = if desired.is_some() {
+                MP4_LEGACY_CUE_SET
+            } else {
+                MP4_LEGACY_CUE_UNSET
+            };
+            edits.cues |= write_legacy_type_lock_mp4(&mut out, entry, type_id);
         }
     }
 
@@ -828,6 +850,8 @@ fn patch_legacy_mp4(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::R
             };
             edits.loops |= write_legacy_value_mp4(&mut out, entry, start);
             edits.loops |= write_legacy_value_mp4(&mut out, entry + 4, end);
+            // Unset loops keep the loop type, exactly like Serato's own export.
+            edits.loops |= write_legacy_type_lock_mp4(&mut out, entry, MP4_LEGACY_LOOP);
         }
     }
 
@@ -853,6 +877,15 @@ fn write_legacy_value_mp4(entry: &mut [u8], offset: usize, value: Option<u32>) -
             entry[offset + 2],
             entry[offset + 3],
         ]
+}
+
+/// Write an MP4 legacy entry's canonical type and lock bytes. Returns whether
+/// anything changed. A touched entry is never left locked.
+fn write_legacy_type_lock_mp4(out: &mut [u8], entry: usize, type_id: u8) -> bool {
+    let before = (out[entry + 17], out[entry + 18]);
+    out[entry + 17] = type_id;
+    out[entry + 18] = 0;
+    before != (out[entry + 17], out[entry + 18])
 }
 
 /// Write one legacy start/end value slot (flag byte plus four `serato32` bytes).

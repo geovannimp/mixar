@@ -52,19 +52,41 @@ pub(crate) fn container_from_head(head: &[u8]) -> Option<SeratoContainer> {
 /// incomplete instead of returning an error.
 pub(crate) fn scan_reader(file: &mut File, container: SeratoContainer) -> anyhow::Result<TagScan> {
     match container {
-        SeratoContainer::Flac => scan_flac(file),
+        SeratoContainer::Flac => scan_flac(file, 0),
         SeratoContainer::Mp4 => scan_mp4(file),
         _ => unreachable!("only FLAC and MP4 are dispatched here"),
     }
+}
+
+/// Offset of the `fLaC` marker when `file` starts with an ID3v2 tag that is
+/// immediately followed by FLAC metadata. `None` for a plain MP3 or a damaged
+/// prefix, which keep the ID3 path.
+pub(crate) fn id3v2_flac_offset(file: &mut File) -> anyhow::Result<Option<u64>> {
+    let mut header = [0u8; 10];
+    if !read_at(file, 0, &mut header)? || &header[..3] != b"ID3" {
+        return Ok(None);
+    }
+    let Some(size) = syncsafe_u32(&header[6..10]) else {
+        return Ok(None);
+    };
+    // ID3v2.4 may put a 10-byte footer after the declared size.
+    let after_tag = 10u64 + u64::from(size);
+    for offset in [after_tag, after_tag.saturating_add(10)] {
+        let mut marker = [0u8; 4];
+        if read_at(file, offset, &mut marker)? && &marker == b"fLaC" {
+            return Ok(Some(offset));
+        }
+    }
+    Ok(None)
 }
 
 // ---------------------------------------------------------------------------
 // FLAC Vorbis comments
 // ---------------------------------------------------------------------------
 
-fn scan_flac(file: &mut File) -> anyhow::Result<TagScan> {
+pub(crate) fn scan_flac(file: &mut File, marker: u64) -> anyhow::Result<TagScan> {
     let file_len = file.metadata()?.len();
-    let mut pos = 4u64; // after `fLaC`
+    let mut pos = marker.saturating_add(4); // after `fLaC`
     let mut frames = Vec::new();
     let mut complete = true;
 
@@ -379,6 +401,105 @@ fn mp4_field(name: &[u8]) -> Option<(SeratoFrameKind, &'static str)> {
         b"beatgrid" => Some((SeratoFrameKind::BeatGrid, "Serato BeatGrid")),
         _ => None,
     }
+}
+
+/// Raw values of Serato carriers this writer does not own, in a stable order.
+///
+/// Recognized frames are compared through their decoded payloads by the
+/// write-back verification. These are the fields it must not touch: unknown
+/// `SERATO_*` Vorbis items and unknown `com.serato.dj` freeform atoms. They are
+/// read from the bytes, not through a tag library, so a value lofty would drop
+/// is still compared.
+pub(crate) fn foreign_serato_values(path: &Path) -> anyhow::Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    let bytes = std::fs::read(path)?;
+    let mut values = if bytes.get(..4) == Some(b"fLaC")
+        || (bytes.get(..3) == Some(b"ID3") && flac_marker_offset(&bytes).is_ok())
+    {
+        foreign_flac_values(&bytes)?
+    } else if bytes.get(4..8) == Some(b"ftyp") {
+        foreign_mp4_values(&bytes)?
+    } else {
+        Vec::new()
+    };
+    values.sort();
+    Ok(values)
+}
+
+fn foreign_flac_values(bytes: &[u8]) -> anyhow::Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    let (_, blocks, _) = split_flac(bytes)?;
+    let mut values = Vec::new();
+    for (block_type, body) in blocks {
+        if block_type != 4 {
+            continue;
+        }
+        let Ok((_, items)) = parse_comment_body(&body) else {
+            continue;
+        };
+        for (key, value) in items {
+            if flac_field(&key).is_none() && is_serato_key(&key) {
+                values.push((key, value));
+            }
+        }
+    }
+    Ok(values)
+}
+
+fn is_serato_key(key: &[u8]) -> bool {
+    key.get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"SERATO_"))
+}
+
+fn foreign_mp4_values(bytes: &[u8]) -> anyhow::Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    let Some(moov) = child_atom(bytes, b"moov") else {
+        return Ok(Vec::new());
+    };
+    let Some(udta) = child_atom(moov, b"udta") else {
+        return Ok(Vec::new());
+    };
+    let Some(meta) = child_atom(udta, b"meta") else {
+        return Ok(Vec::new());
+    };
+    // `meta` is normally a full atom with a four-byte version/flags prefix, but
+    // some encoders write it as a plain container.
+    let meta = if child_atom(meta, b"ilst").is_some() {
+        meta
+    } else {
+        meta.get(4..).unwrap_or(&[])
+    };
+    let Some(ilst) = child_atom(meta, b"ilst") else {
+        return Ok(Vec::new());
+    };
+
+    let mut values = Vec::new();
+    let mut pos = 0usize;
+    while let Some((id, body, next)) = slice_atom(ilst, pos) {
+        pos = next;
+        if &id != b"----" {
+            continue;
+        }
+        let parsed = parse_freeform(body);
+        let (Some(mean), Some(name)) = (parsed.mean, parsed.name) else {
+            continue;
+        };
+        if mean != MP4_MEAN || mp4_field(&name).is_some() {
+            continue;
+        }
+        for (_, value) in parsed.data_atoms {
+            values.push((name.clone(), value));
+        }
+    }
+    Ok(values)
+}
+
+fn child_atom<'a>(body: &'a [u8], wanted: &[u8; 4]) -> Option<&'a [u8]> {
+    let mut pos = 0usize;
+    while let Some((id, payload, next)) = slice_atom(body, pos) {
+        if &id == wanted {
+            return Some(payload);
+        }
+        pos = next;
+    }
+    None
 }
 
 // ---------------------------------------------------------------------------

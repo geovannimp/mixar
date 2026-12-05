@@ -144,6 +144,12 @@ pub(crate) fn scan_reader(file: &mut File) -> anyhow::Result<TagScan> {
     }
 
     if head.len() >= 3 && &head[..3] == b"ID3" {
+        // FLAC files may carry a leading ID3v2 tag (lofty re-emits it). Reads
+        // must follow the same prefix the writer preserves instead of
+        // misreporting a frame-less MP3 scan.
+        if let Some(marker) = super::xiph_mp4::id3v2_flac_offset(file)? {
+            return super::xiph_mp4::scan_flac(file, marker);
+        }
         return Ok(read_tag_at(file, 0, file_len)?.in_container(SeratoContainer::Mp3));
     }
 

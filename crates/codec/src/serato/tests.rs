@@ -27,6 +27,31 @@ fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+/// The vendored fixtures are byte-exact upstream copies; a CRLF conversion, a
+/// partial checkout or an accidental edit must fail loudly instead of silently
+/// changing what the decoder tests prove.
+#[test]
+fn vendored_fixtures_match_provenance() {
+    let text = fs::read_to_string(Path::new(FIXTURES).join("provenance.json"))
+        .expect("fixture provenance");
+    let provenance: serde_json::Value = serde_json::from_str(&text).expect("provenance JSON");
+    let files = provenance["files"].as_array().expect("fixture list");
+    let entries = files
+        .iter()
+        .chain(std::iter::once(&provenance["sample_derived"]));
+    let mut checked = 0;
+    for entry in entries {
+        let rel = entry["path"].as_str().expect("fixture path");
+        let bytes = fixture(rel);
+        let expected_len = entry["bytes"].as_u64().expect("fixture size");
+        assert_eq!(bytes.len() as u64, expected_len, "{rel} size");
+        let expected_hash = entry["sha256"].as_str().expect("fixture sha256");
+        assert_eq!(sha256_hex(&bytes), expected_hash, "{rel} sha256");
+        checked += 1;
+    }
+    assert!(checked >= 19, "provenance lists every vendored fixture");
+}
+
 struct TempFile {
     _dir: tempfile::TempDir,
     path: PathBuf,
@@ -1526,6 +1551,55 @@ fn flac_markers2_and_beatgrid_fixtures_decode_exactly() {
         grid.markers.as_slice(),
         [SeratoGridMarker::Terminal { position_seconds, bpm }]
             if *position_seconds == f64::from(f32::from_bits(0x3E82_7CC9)) && *bpm == 115.0
+    ));
+}
+
+#[test]
+fn id3v2_prefixed_flac_reads_its_serato_frames() {
+    let markers2_stored = fixture("flac/markers2/hocues-and-loops.octet-stream");
+    let beatgrid_stored = fixture("flac/beatgrid/analyzed.octet-stream");
+    let flac = flac_with(&[
+        ("SERATO_MARKERS_V2", &markers2_stored),
+        ("SERATO_BEATGRID", &beatgrid_stored),
+    ]);
+
+    let mut title = vec![3u8]; // UTF-8
+    title.extend_from_slice(b"Old Title");
+    let mut prefixed = tag_with(4, &[frame(4, b"TIT2", 0, &title)], 0);
+    prefixed.extend_from_slice(&flac);
+    let payload = payload_of("prefixed.flac", &prefixed);
+
+    assert_eq!(
+        payload.container,
+        Some(SeratoContainer::Flac),
+        "an ID3 prefix must not be mistaken for an MP3 tag"
+    );
+    assert!(payload.scan_complete);
+    assert_eq!(
+        payload
+            .frames
+            .iter()
+            .map(|frame| (frame.kind, frame.status))
+            .collect::<Vec<_>>(),
+        vec![
+            (SeratoFrameKind::Markers2, FrameStatus::Valid),
+            (SeratoFrameKind::BeatGrid, FrameStatus::Valid),
+        ]
+    );
+    assert_eq!(
+        payload.frames[0].stored.as_deref(),
+        Some(markers2_stored.as_slice())
+    );
+    assert_eq!(
+        payload.frames[1].stored.as_deref(),
+        Some(beatgrid_stored.as_slice())
+    );
+    assert_eq!(payload.cues.len(), 5);
+    assert_eq!(payload.loops.len(), 3);
+    assert!(matches!(
+        payload.beatgrid.map(|grid| grid.markers),
+        Some(markers)
+            if matches!(markers.last(), Some(SeratoGridMarker::Terminal { bpm, .. }) if *bpm == 115.0)
     ));
 }
 
@@ -3505,7 +3579,15 @@ fn legacy_payload_mp4(entries: &[LegacyEntry; 14]) -> Vec<u8> {
         out.push((rgb >> 16) as u8);
         out.push((rgb >> 8) as u8);
         out.push(rgb as u8);
-        out.push(if is_loop { 3 } else { 1 });
+        // Serato's canonical type bytes: set cue 1, unset cue 0, loop 3 in
+        // both states.
+        out.push(if is_loop {
+            3
+        } else if entry.start.is_some() {
+            1
+        } else {
+            0
+        });
         out.push(0);
     }
     out.extend_from_slice(&[0x00, 0xFF, 0xFF, 0xFF]);
@@ -3665,6 +3747,7 @@ fn flac_write_patches_markers2_and_beatgrid_with_vorbis_encoding() {
                 stored_carrier("Serato BeatGrid", &grid, true),
             ),
             ("UNRELATED", b"keep-me".to_vec()),
+            ("SERATO_TRACK_ID", b"keep-me-serato".to_vec()),
         ]),
     );
 
@@ -3726,6 +3809,11 @@ fn flac_write_patches_markers2_and_beatgrid_with_vorbis_encoding() {
     assert_stored_value(&markers2_value, true);
     assert_stored_value(&grid_value, true);
     assert_eq!(flac_value(&bytes, "UNRELATED"), b"keep-me");
+    assert_eq!(
+        flac_value(&bytes, "SERATO_TRACK_ID"),
+        b"keep-me-serato",
+        "an unknown Serato-prefixed Vorbis key survives"
+    );
 
     let decoded_markers2 = refs::markers2(
         &refs::carrier_payload(&markers2_value, "Serato Markers2").expect("Markers2 envelope"),
@@ -3810,6 +3898,7 @@ fn mp4_write_patches_both_marker_atoms_and_beatgrid() {
                 1,
             ),
             ("com.example", "note", b"keep-me", 1),
+            ("com.serato.dj", "trackid", b"keep-me-serato", 1),
         ]),
     );
 
@@ -3896,6 +3985,11 @@ fn mp4_write_patches_both_marker_atoms_and_beatgrid() {
         b"keep-me",
         "an unrelated freeform atom survives"
     );
+    assert_eq!(
+        mp4_freeform_value(&bytes, "com.serato.dj", "trackid"),
+        b"keep-me-serato",
+        "an unknown com.serato.dj atom survives"
+    );
     for name in ["markersv2", "markers", "beatgrid"] {
         assert_eq!(
             refs::mp4_freeform_data_type(&bytes, "com.serato.dj", name),
@@ -3945,7 +4039,16 @@ fn mp4_write_patches_both_marker_atoms_and_beatgrid() {
             &[0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00],
             "entry {index} reserved bytes"
         );
-        assert_eq!(entry[17], if index < 5 { 1 } else { 3 });
+        let expected_type = if index < 5 {
+            if decoded_legacy.cues[index].is_some() {
+                1
+            } else {
+                0
+            }
+        } else {
+            3
+        };
+        assert_eq!(entry[17], expected_type, "entry {index} type");
     }
     assert_eq!(
         decoded_legacy.footer_color & 0x00FF_FFFF,
@@ -4082,6 +4185,79 @@ fn mp4_clear_synchronises_both_marker_atoms() {
 }
 
 #[test]
+fn mp4_write_promotes_unset_legacy_cue_and_canonicalises_type_and_lock() {
+    let mut legacy = legacy_payload_mp4(&empty_legacy());
+    // Loop slot 8 starts locked, like the upstream fixture's "Locked ILoop".
+    legacy[6 + 8 * 19 + 18] = 1;
+    let file = temp_file(
+        "promote.m4a",
+        &mp4_with_freeforms(&[
+            (
+                "com.serato.dj",
+                "markersv2",
+                &stored_carrier("Serato Markers2", &mp4_markers2_writable(), true),
+                1,
+            ),
+            (
+                "com.serato.dj",
+                "markers",
+                &stored_carrier("Serato Markers_", &legacy, true),
+                1,
+            ),
+        ]),
+    );
+    let snapshot = SeratoWriteSnapshot {
+        cues: Some(vec![SeratoCue {
+            slot: 2,
+            position_ms: 7777,
+            label: Some("Promoted".into()),
+            color_rgb: Some(0x00_11_22),
+        }]),
+        loops: Some(vec![SeratoLoop {
+            slot: 8,
+            in_ms: 4000,
+            out_ms: 5000,
+            label: Some("LegacyOnly".into()),
+            color_rgb: Some(0x00_33_44),
+        }]),
+        ..Default::default()
+    };
+    let report = write_snapshot(&file.path, &TrackTags::default(), &snapshot).unwrap();
+    assert_eq!(
+        report.serato_outcome(SeratoWriteKind::Cues),
+        Some(FieldWrite::Written)
+    );
+    assert_eq!(
+        report.serato_outcome(SeratoWriteKind::Loops),
+        Some(FieldWrite::Written)
+    );
+
+    let bytes = fs::read(&file.path).unwrap();
+    let legacy = refs::legacy_mp4(
+        &refs::carrier_payload(
+            &mp4_freeform_value(&bytes, "com.serato.dj", "markers"),
+            "Serato Markers_",
+        )
+        .unwrap(),
+    );
+    // Slot 2 was an empty placeholder; promoting it must set both the position
+    // and Serato's canonical "set cue" type, with no lock.
+    assert_eq!(legacy.cues[2], Some(7777));
+    assert_eq!(legacy.shadows[2][17], 1, "promoted cue type");
+    assert_eq!(legacy.shadows[2][18], 0, "promoted cue lock");
+    // A slot the request leaves unset keeps the canonical unset cue type.
+    assert_eq!(legacy.shadows[0][17], 0, "unset cue type");
+    assert_eq!(legacy.shadows[0][18], 0, "unset cue lock");
+    // The edited loop keeps the loop type and is unlocked; the cleared loop
+    // slots stay loop-typed, exactly like Serato's own export.
+    assert_eq!(legacy.loops[8], Some((4000, 5000)));
+    assert_eq!(legacy.shadows[13][17], 3, "set loop type");
+    assert_eq!(legacy.shadows[13][18], 0, "set loop lock");
+    assert_eq!(legacy.shadows[12][17], 3, "unset loop type");
+    assert_eq!(legacy.shadows[12][18], 0, "unset loop lock");
+}
+
+#[test]
 fn text_only_saves_keep_flac_serato_values_including_malformed() {
     let markers2_value = stored_carrier("Serato Markers2", &flac_markers2_writable(), true);
     let malformed_grid = b"\xFF\xFE\x00\x80".to_vec();
@@ -4091,6 +4267,7 @@ fn text_only_saves_keep_flac_serato_values_including_malformed() {
             ("SERATO_MARKERS_V2", markers2_value.clone()),
             ("SERATO_BEATGRID", malformed_grid.clone()),
             ("UNRELATED", b"keep-me".to_vec()),
+            ("SERATO_TRACK_ID", b"keep-me-serato".to_vec()),
         ]),
     );
     assert!(!file.read_payload().scan_complete);
@@ -4112,22 +4289,57 @@ fn text_only_saves_keep_flac_serato_values_including_malformed() {
     assert_eq!(flac_value(&bytes, "SERATO_MARKERS_V2"), markers2_value);
     assert_eq!(flac_value(&bytes, "SERATO_BEATGRID"), malformed_grid);
     assert_eq!(flac_value(&bytes, "UNRELATED"), b"keep-me");
+    assert_eq!(flac_value(&bytes, "SERATO_TRACK_ID"), b"keep-me-serato");
     let payload = file.read_payload();
     assert_eq!(payload.container, Some(SeratoContainer::Flac));
 
-    // A combined write on this incomplete scan is refused before staging.
-    let before = fs::read(&file.path).unwrap();
+    // A combined text + grid write on a fresh incomplete scan still writes the
+    // ordinary fields; the vendor frames are left byte-identical. (A fresh
+    // carrier avoids re-saving an audio-less synthetic FLAC, which exercises a
+    // separate Lofty resize bug.)
+    let combined = temp_file(
+        "combined.flac",
+        &flac_carrier(&[
+            ("SERATO_MARKERS_V2", markers2_value.clone()),
+            ("SERATO_BEATGRID", malformed_grid.clone()),
+            ("UNRELATED", b"keep-me".to_vec()),
+            ("SERATO_TRACK_ID", b"keep-me-serato".to_vec()),
+        ]),
+    );
     let snapshot = SeratoWriteSnapshot {
-        cues: Some(vec![SeratoCue {
-            slot: 0,
-            position_ms: 2000,
-            label: None,
-            color_rgb: Some(0x00_00_FF),
-        }]),
+        grid: Some(SeratoWriteGrid::Native(SeratoBeatGrid {
+            markers: vec![SeratoGridMarker::Terminal {
+                position_seconds: 0.5,
+                bpm: 128.0,
+            }],
+        })),
         ..Default::default()
     };
-    assert!(write_snapshot(&file.path, &TrackTags::default(), &snapshot).is_err());
-    assert_eq!(fs::read(&file.path).unwrap(), before);
+    let report = write_snapshot(
+        &combined.path,
+        &TrackTags {
+            title: Some("Grid Edit".into()),
+            ..TrackTags::default()
+        },
+        &snapshot,
+    )
+    .unwrap();
+    assert!(report.wrote(), "ordinary fields are still written");
+    assert_eq!(
+        report.serato_outcome(SeratoWriteKind::Grid),
+        Some(FieldWrite::Refused)
+    );
+    let bytes = fs::read(&combined.path).unwrap();
+    assert_eq!(flac_value(&bytes, "SERATO_MARKERS_V2"), markers2_value);
+    assert_eq!(flac_value(&bytes, "SERATO_BEATGRID"), malformed_grid);
+    assert_eq!(flac_value(&bytes, "SERATO_TRACK_ID"), b"keep-me-serato");
+    assert_eq!(
+        crate::read_file_tags(&combined.path)
+            .unwrap()
+            .title
+            .as_deref(),
+        Some("Grid Edit")
+    );
 }
 
 #[test]
@@ -4140,6 +4352,7 @@ fn text_only_saves_keep_mp4_serato_values_including_malformed() {
             ("com.serato.dj", "markersv2", &markers2_value, 1),
             ("com.serato.dj", "beatgrid", &malformed_grid, 99),
             ("com.example", "note", b"keep-me", 1),
+            ("com.serato.dj", "trackid", b"keep-me-serato", 1),
         ]),
     );
     assert!(!file.read_payload().scan_complete);
@@ -4170,6 +4383,10 @@ fn text_only_saves_keep_mp4_serato_values_including_malformed() {
         mp4_freeform_value(&bytes, "com.example", "note"),
         b"keep-me"
     );
+    assert_eq!(
+        mp4_freeform_value(&bytes, "com.serato.dj", "trackid"),
+        b"keep-me-serato"
+    );
     let payload = file.read_payload();
     assert_eq!(payload.container, Some(SeratoContainer::Mp4));
     let beatgrid = frames_by_kind(&payload, SeratoFrameKind::BeatGrid)
@@ -4179,19 +4396,66 @@ fn text_only_saves_keep_mp4_serato_values_including_malformed() {
     assert_eq!(beatgrid.status, FrameStatus::Invalid);
     assert_eq!(beatgrid.stored.as_deref(), Some(malformed_grid.as_slice()));
 
-    // A combined write on this incomplete scan is refused before staging.
-    let before = fs::read(&file.path).unwrap();
+    // A combined text + grid write on a fresh incomplete scan still writes the
+    // ordinary fields; the vendor frames are left byte-identical. (A fresh
+    // carrier keeps the synthetic MP4's missing audio track out of the second
+    // generation.)
+    let combined = temp_file(
+        "combined.m4a",
+        &mp4_with_freeforms(&[
+            ("com.serato.dj", "markersv2", &markers2_value, 1),
+            ("com.serato.dj", "beatgrid", &malformed_grid, 99),
+            ("com.example", "note", b"keep-me", 1),
+            ("com.serato.dj", "trackid", b"keep-me-serato", 1),
+        ]),
+    );
     let snapshot = SeratoWriteSnapshot {
-        cues: Some(vec![SeratoCue {
-            slot: 0,
-            position_ms: 2000,
-            label: None,
-            color_rgb: Some(0x00_00_FF),
-        }]),
+        grid: Some(SeratoWriteGrid::Native(SeratoBeatGrid {
+            markers: vec![SeratoGridMarker::Terminal {
+                position_seconds: 0.5,
+                bpm: 128.0,
+            }],
+        })),
         ..Default::default()
     };
-    assert!(write_snapshot(&file.path, &TrackTags::default(), &snapshot).is_err());
-    assert_eq!(fs::read(&file.path).unwrap(), before);
+    let report = write_snapshot(
+        &combined.path,
+        &TrackTags {
+            title: Some("Grid Edit".into()),
+            ..TrackTags::default()
+        },
+        &snapshot,
+    )
+    .unwrap();
+    assert!(report.wrote(), "ordinary fields are still written");
+    assert_eq!(
+        report.serato_outcome(SeratoWriteKind::Grid),
+        Some(FieldWrite::Refused)
+    );
+    let bytes = fs::read(&combined.path).unwrap();
+    assert_eq!(
+        mp4_freeform_value(&bytes, "com.serato.dj", "markersv2"),
+        markers2_value
+    );
+    assert_eq!(
+        mp4_freeform_value(&bytes, "com.serato.dj", "beatgrid"),
+        malformed_grid
+    );
+    assert_eq!(
+        mp4_freeform_value(&bytes, "com.serato.dj", "trackid"),
+        b"keep-me-serato"
+    );
+
+    use lofty::config::ParseOptions;
+    use lofty::file::AudioFile;
+    use lofty::mp4::Mp4File;
+    use lofty::tag::Accessor as _;
+    let mut source = fs::File::open(&combined.path).unwrap();
+    let mp4 = Mp4File::read_from(&mut source, ParseOptions::new().read_properties(false)).unwrap();
+    assert_eq!(
+        mp4.ilst().and_then(|ilst| ilst.title()).as_deref(),
+        Some("Grid Edit")
+    );
 }
 
 #[test]
