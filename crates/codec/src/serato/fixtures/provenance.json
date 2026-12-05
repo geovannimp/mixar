@@ -88,6 +88,55 @@
       "kind": "logical Serato BeatGrid tag data (starts with 01 00), eight markers, changing tempo"
     },
     {
+      "path": "flac/markers2/hocues-and-loops.octet-stream",
+      "upstream_path": "src/test/serato/data/flac/markers2/hocues-and-loops.octet-stream",
+      "bytes": 752,
+      "sha256": "16ac2d645eb621758529ca085ba96f3e2d8f7cb71a065ab03bf8d22cc12f49f9",
+      "kind": "stored FLAC SERATO_MARKERS_V2 Vorbis-comment value (base64 of the application/octet-stream envelope, linefeeds every 72 chars)"
+    },
+    {
+      "path": "flac/markers2/track-color-993333.octet-stream",
+      "upstream_path": "src/test/serato/data/flac/markers2/track-color-993333.octet-stream",
+      "bytes": 752,
+      "sha256": "0232dcde877aa126432417b1e13998b9b789e8ecd6debf486f196c020ce32e94",
+      "kind": "stored FLAC SERATO_MARKERS_V2 Vorbis-comment value with only a COLOR record"
+    },
+    {
+      "path": "flac/beatgrid/analyzed.octet-stream",
+      "upstream_path": "src/test/serato/data/flac/beatgrid/analyzed.octet-stream",
+      "bytes": 78,
+      "sha256": "e40d1097a7764bc04c8d1b093346139cf50d61fe6047da22cca987ad526528d0",
+      "kind": "stored FLAC SERATO_BEATGRID Vorbis-comment value; the last character is the base64 padding-chop quirk"
+    },
+    {
+      "path": "mp4/markers2/hotcues-and-loops.octet-stream",
+      "upstream_path": "src/test/serato/data/mp4/markers2/hotcues-and-loops.octet-stream",
+      "bytes": 752,
+      "sha256": "920439cd4672630061df48904a4547ea9a20bbe98eacc845de176a7ae2bf0e46",
+      "kind": "stored MP4 com.serato.dj:markersv2 freeform-atom value (linefeeds every 72 chars)"
+    },
+    {
+      "path": "mp4/markers2/track-color-993333.octet-stream",
+      "upstream_path": "src/test/serato/data/mp4/markers2/track-color-993333.octet-stream",
+      "bytes": 752,
+      "sha256": "0232dcde877aa126432417b1e13998b9b789e8ecd6debf486f196c020ce32e94",
+      "kind": "stored MP4 com.serato.dj:markersv2 freeform-atom value with only a COLOR record"
+    },
+    {
+      "path": "mp4/markers_/hotcues-and-loops.octet-stream",
+      "upstream_path": "src/test/serato/data/mp4/markers_/hotcues-and-loops.octet-stream",
+      "bytes": 430,
+      "sha256": "c83f38974fd6433a697c657fb8d467159d88218b536f9f19442ba251634038a7",
+      "kind": "stored MP4 com.serato.dj:markers freeform-atom value (19-byte legacy entries, linefeeds every 72 chars, extra trailing base64 char)"
+    },
+    {
+      "path": "mp4/beatgrid/analyzed.octet-stream",
+      "upstream_path": "src/test/serato/data/mp4/beatgrid/analyzed.octet-stream",
+      "bytes": 78,
+      "sha256": "757f03e43ea5391e14ac91aa995cfef585f224430b89e37baa7d342375e51dac",
+      "kind": "stored MP4 com.serato.dj:beatgrid freeform-atom value; the last character is the base64 padding-chop quirk"
+    },
+    {
       "path": "carriers/empty.mp3",
       "upstream_path": "src/test/id3-test-data/empty.mp3",
       "bytes": 2506,
