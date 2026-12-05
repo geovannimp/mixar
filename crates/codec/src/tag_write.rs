@@ -509,16 +509,12 @@ pub fn write_track_payload(
                     .collect(),
             });
         };
-        TagWriteReport {
-            container: Some(container),
-            fields: requests
-                .into_iter()
-                .map(|request| {
-                    let field = request.field();
-                    (field, apply(tag, request))
-                })
-                .collect(),
-        }
+        apply_requests(
+            tag,
+            container,
+            requests,
+            tag_type == TagType::VorbisComments,
+        )
     };
 
     let Some((before, plan)) = planned else {
@@ -683,6 +679,11 @@ fn write_vorbis_payload(
     }
 
     flac.set_vorbis_comments(comments);
+    // `FlacFile::write_to` unconditionally re-saves the ID3v2 tag it read, but
+    // that tag is read-only on FLAC and every write would fail. The Vorbis
+    // writer already preserves a leading ID3v2 prefix on disk, so drop only the
+    // in-memory copy.
+    let _ = flac.remove_id3v2();
     // Lofty drops non-UTF-8 Vorbis values while reading; re-add the malformed
     // ones byte-for-byte after the tag library has written the staged copy.
     let malformed = serato::xiph_mp4::flac_malformed_items(path)?;
@@ -1479,6 +1480,62 @@ mod tests {
         std::fs::write(path, bytes).unwrap();
     }
 
+    /// One Ogg page carrying complete packets (the CRC is not verified on read).
+    fn ogg_page(packets: &[&[u8]], header_type_flag: u8, sequence: u32) -> Vec<u8> {
+        let mut segments = Vec::new();
+        let mut content = Vec::new();
+        for packet in packets {
+            let mut remaining = packet.len();
+            while remaining >= 255 {
+                segments.push(255);
+                remaining -= 255;
+            }
+            segments.push(remaining as u8);
+            content.extend_from_slice(packet);
+        }
+
+        let mut out = Vec::new();
+        out.extend_from_slice(b"OggS");
+        out.push(0); // version
+        out.push(header_type_flag);
+        out.extend_from_slice(&0u64.to_le_bytes()); // granule position
+        out.extend_from_slice(&1u32.to_le_bytes()); // serial
+        out.extend_from_slice(&sequence.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes()); // checksum (not verified)
+        out.push(u8::try_from(segments.len()).unwrap());
+        out.extend_from_slice(&segments);
+        out.extend_from_slice(&content);
+        out
+    }
+
+    /// Minimal Ogg Vorbis carrier with one `RATING:<email>` comment.
+    fn ogg_vorbis_with_rating(email: &str, value: &str) -> Vec<u8> {
+        let mut ident = b"\x01vorbis".to_vec();
+        ident.extend_from_slice(&0u32.to_le_bytes()); // version
+        ident.push(2); // channels
+        ident.extend_from_slice(&44_100u32.to_le_bytes());
+        ident.extend_from_slice(&0i32.to_le_bytes()); // bitrate maximum
+        ident.extend_from_slice(&128_000i32.to_le_bytes()); // nominal
+        ident.extend_from_slice(&0i32.to_le_bytes()); // minimum
+        ident.push(0xB8); // blocksize nibbles
+        ident.push(1); // framing
+
+        let vendor = b"mixar ogg fixture";
+        let item = format!("RATING:{email}={value}");
+        let mut comment = b"\x03vorbis".to_vec();
+        comment.extend_from_slice(&u32::try_from(vendor.len()).unwrap().to_le_bytes());
+        comment.extend_from_slice(vendor);
+        comment.extend_from_slice(&1u32.to_le_bytes()); // one item
+        comment.extend_from_slice(&u32::try_from(item.len()).unwrap().to_le_bytes());
+        comment.extend_from_slice(item.as_bytes());
+
+        // The first page must hold only the identification packet: lofty's
+        // file-type guess looks for `vorbis` at byte 29.
+        let mut ogg = ogg_page(&[&ident], 0x02, 0);
+        ogg.extend_from_slice(&ogg_page(&[&comment, b"\x05vorbis"], 0, 1));
+        ogg
+    }
+
     fn temp_path(name: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);
@@ -1633,6 +1690,94 @@ mod tests {
         assert_eq!(tag.get_string(ItemKey::TrackTitle), Some("Night Drive"));
         assert_eq!(tag.get_string(ItemKey::Popularimeter), Some("1.0"));
         assert_eq!(read_file_tags(&path).unwrap().rating, Some(5));
+    }
+
+    #[test]
+    fn ogg_vorbis_rating_alias_is_collapsed_by_the_generic_writer() {
+        let (_dir, path) = temp_path("alias.ogg");
+        std::fs::write(&path, ogg_vorbis_with_rating("foo@example.com", "100")).unwrap();
+        assert_eq!(read_file_tags(&path).unwrap().rating, Some(5));
+
+        // Ogg Vorbis/Opus/Speex go through the generic tag path, not the FLAC
+        // typed path; the alias collapse must still run there.
+        let report = write_track_tags(
+            &path,
+            &TrackTags {
+                title: Some("Night Drive".into()),
+                ..TrackTags::default()
+            },
+        )
+        .unwrap();
+        assert!(report.wrote());
+        assert_eq!(
+            report.container,
+            Some(TagContainer::VorbisComments),
+            "the generic Vorbis path handled this file"
+        );
+
+        let tagged = Probe::open(&path).unwrap().read().unwrap();
+        let tag = tagged.primary_tag().expect("vorbis comments");
+        assert_eq!(tag.get_string(ItemKey::TrackTitle), Some("Night Drive"));
+        assert_eq!(
+            tag.get_string(ItemKey::Popularimeter),
+            Some("1.0"),
+            "the alias is rewritten as a plain normalized rating"
+        );
+        assert_eq!(read_file_tags(&path).unwrap().rating, Some(5));
+    }
+
+    fn id3v2_title_tag(title: &str) -> Vec<u8> {
+        fn syncsafe(len: usize) -> [u8; 4] {
+            [
+                ((len >> 21) & 0x7F) as u8,
+                ((len >> 14) & 0x7F) as u8,
+                ((len >> 7) & 0x7F) as u8,
+                (len & 0x7F) as u8,
+            ]
+        }
+
+        let mut data = vec![3u8]; // UTF-8
+        data.extend_from_slice(title.as_bytes());
+        let mut frame = b"TIT2".to_vec();
+        frame.extend_from_slice(&syncsafe(data.len()));
+        frame.extend_from_slice(&[0, 0]); // flags
+        frame.extend_from_slice(&data);
+
+        let mut tag = b"ID3\x04\x00\x00".to_vec();
+        tag.extend_from_slice(&syncsafe(frame.len()));
+        tag.extend_from_slice(&frame);
+        tag
+    }
+
+    #[test]
+    fn id3v2_prefixed_flac_is_still_writable() {
+        let (_dir, path) = temp_path("prefixed.flac");
+        write_minimal_flac(&path, true);
+        let flac = std::fs::read(&path).unwrap();
+        let mut prefixed = id3v2_title_tag("Old Title");
+        prefixed.extend_from_slice(&flac);
+        std::fs::write(&path, prefixed).unwrap();
+
+        let report = write_track_tags(
+            &path,
+            &TrackTags {
+                title: Some("Night Drive".into()),
+                bpm: Some(127.98),
+                ..TrackTags::default()
+            },
+        )
+        .unwrap();
+        assert!(report.wrote());
+
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[..3], b"ID3", "the leading ID3v2 tag survives");
+        assert!(
+            bytes.windows(4).any(|window| window == b"fLaC"),
+            "the FLAC stream marker is still present"
+        );
+        let tags = read_file_tags(&path).unwrap();
+        assert_eq!(tags.title.as_deref(), Some("Night Drive"));
+        assert_eq!(tags.bpm, Some(127.98));
     }
 
     #[test]

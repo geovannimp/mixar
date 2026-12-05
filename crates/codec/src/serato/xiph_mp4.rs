@@ -517,7 +517,7 @@ pub(crate) fn restore_flac_malformed_items(
         return Ok(());
     }
     let bytes = std::fs::read(path)?;
-    let (mut blocks, audio) = split_flac(&bytes)?;
+    let (prefix, mut blocks, audio) = split_flac(&bytes)?;
     let Some(comment_index) = blocks.iter().position(|(kind, _)| *kind == 4) else {
         anyhow::bail!("staged FLAC lost its Vorbis-comment block");
     };
@@ -542,6 +542,7 @@ pub(crate) fn restore_flac_malformed_items(
         .collect();
 
     let mut out = Vec::new();
+    out.extend_from_slice(prefix);
     out.extend_from_slice(b"fLaC");
     let last = blocks.len() - 1;
     for (index, (kind, body)) in blocks.iter().enumerate() {
@@ -574,13 +575,12 @@ type CommentItem = (Vec<u8>, Vec<u8>);
 type CommentBody = (Vec<u8>, Vec<CommentItem>);
 type MetadataBlock = (u8, Vec<u8>);
 
-/// Metadata blocks `(type, body)` and the audio bytes after the chain.
-fn split_flac(bytes: &[u8]) -> anyhow::Result<(Vec<MetadataBlock>, &[u8])> {
-    anyhow::ensure!(
-        bytes.get(..4) == Some(b"fLaC"),
-        "staged FLAC has no stream marker"
-    );
-    let mut pos = 4usize;
+/// Bytes before `fLaC` (a leading ID3v2 tag), the metadata blocks `(type, body)`
+/// and the audio bytes after the chain.
+fn split_flac(bytes: &[u8]) -> anyhow::Result<(&[u8], Vec<MetadataBlock>, &[u8])> {
+    let marker = flac_marker_offset(bytes)?;
+    let prefix = &bytes[..marker];
+    let mut pos = marker + 4;
     let mut blocks = Vec::new();
     loop {
         let Some(header) = bytes.get(pos..pos + 4) else {
@@ -599,11 +599,43 @@ fn split_flac(bytes: &[u8]) -> anyhow::Result<(Vec<MetadataBlock>, &[u8])> {
             break;
         }
     }
-    Ok((blocks, &bytes[pos..]))
+    Ok((prefix, blocks, &bytes[pos..]))
+}
+
+/// Offset of `fLaC`, tolerating a leading ID3v2 tag (which FLAC files may carry
+/// and lofty re-emits before the stream marker).
+fn flac_marker_offset(bytes: &[u8]) -> anyhow::Result<usize> {
+    if bytes.get(..4) == Some(b"fLaC") {
+        return Ok(0);
+    }
+    if bytes.get(..3) == Some(b"ID3") {
+        if let Some(size) = bytes.get(6..10).and_then(syncsafe_u32) {
+            let after_tag = 10 + size as usize;
+            // ID3v2.4 may put a 10-byte footer after the declared size.
+            for offset in [after_tag, after_tag.saturating_add(10)] {
+                if bytes.get(offset..offset + 4) == Some(b"fLaC") {
+                    return Ok(offset);
+                }
+            }
+        }
+    }
+    anyhow::bail!("staged FLAC has no stream marker")
+}
+
+fn syncsafe_u32(bytes: &[u8]) -> Option<u32> {
+    if bytes.len() != 4 || bytes.iter().any(|byte| byte & 0x80 != 0) {
+        return None;
+    }
+    Some(
+        (u32::from(bytes[0]) << 21)
+            | (u32::from(bytes[1]) << 14)
+            | (u32::from(bytes[2]) << 7)
+            | u32::from(bytes[3]),
+    )
 }
 
 fn parse_flac_comment(bytes: &[u8]) -> anyhow::Result<Option<CommentBody>> {
-    let (blocks, _) = split_flac(bytes)?;
+    let (_, blocks, _) = split_flac(bytes)?;
     blocks
         .into_iter()
         .find(|(kind, _)| *kind == 4)
