@@ -4,6 +4,7 @@ import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
+import 'package:gui_flutter/widgets/shell/mixar_wash_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -447,7 +448,15 @@ void main() {
     );
     expect(
       gradient.colors.first,
-      Color.alphaBlend(accent.withValues(alpha: 0.16), theme.colors.card),
+      isNot(theme.colors.card),
+      reason: 'a non-zero wash must tint the leading edge',
+    );
+    expect(
+      gradient.colors.first,
+      Color.alphaBlend(
+        accent.withValues(alpha: MixarWashCard.washAlpha),
+        theme.colors.card,
+      ),
       reason: 'the wash is the bare variant accent over the card',
     );
 
