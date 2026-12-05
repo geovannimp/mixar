@@ -164,8 +164,12 @@ void main() {
     expect(rail.center.dx, greaterThan(select.center.dx));
   });
 
-  testWidgets('Grid tab fits the narrowest deck panel', (tester) async {
-    await pumpPanel(tester, size: const Size(300, 250));
+  testWidgets('Grid tab stacks and stays reachable in the narrow deck slot', (
+    tester,
+  ) async {
+    // A 300 px deck gives its performance panel 216 px after the 84 px tempo
+    // rail; the 48 px tab rail and 16 px padding leave 136 px of content.
+    await pumpPanel(tester, size: const Size(216, 250));
     await tester.tap(find.byIcon(LucideIcons.audioLines));
     await tester.pumpAndSettle();
 
@@ -173,10 +177,23 @@ void main() {
     expect(find.text('Tempo'), findsOneWidget);
     expect(find.text('Alignment'), findsOneWidget);
     expect(find.text(_gridAction), findsOneWidget);
-    expect(find.bySemanticsLabel('Nudge grid back'), findsOneWidget);
-    expect(find.bySemanticsLabel('Nudge grid forward'), findsOneWidget);
-    expect(find.bySemanticsLabel('Decrease BPM'), findsOneWidget);
-    expect(find.bySemanticsLabel('Increase BPM'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Stacked branch: the arrows sit under their wide control.
+    final field = tester.getRect(find.byType(EditableText));
+    final decrease = tester.getRect(find.bySemanticsLabel('Decrease BPM'));
+    expect(decrease.top, greaterThan(field.bottom));
+    final action = tester.getRect(find.text(_gridAction));
+    final back = tester.getRect(find.bySemanticsLabel('Nudge grid back'));
+    expect(back.top, greaterThan(action.bottom));
+
+    // The bottom nudge row must be reachable inside the panel.
+    final forward = find.bySemanticsLabel('Nudge grid forward');
+    await tester.ensureVisible(forward);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(forward);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

@@ -72,8 +72,8 @@ class DeckGridPanel extends StatelessWidget {
       fontWeight: FontWeight.w700,
     );
 
-    Widget groupLabel(String label) => Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+    Widget groupLabel(String label, {double bottom = 6}) => Padding(
+      padding: EdgeInsets.only(bottom: bottom),
       child: Text(label, style: groupStyle),
     );
 
@@ -206,26 +206,40 @@ class DeckGridPanel extends StatelessWidget {
       },
     );
 
-    final controls = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 280),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Grid', style: sectionStyle),
-          const SizedBox(height: 12),
-          groupLabel('Tempo'),
-          tempoRow,
-          const SizedBox(height: 12),
-          groupLabel('Alignment'),
-          alignmentRow,
-        ],
-      ),
-    );
-
-    final body = Padding(
-      padding: const EdgeInsets.all(16),
-      child: Center(child: controls),
+    // The stacked form needs a second 48 dp row in each group, so it can be
+    // taller than a short deck pane. Compact its spacing and scroll when the
+    // content still does not fit instead of clipping the bottom nudge row.
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked = constraints.maxWidth - 32 < _kGridStackWidth;
+        final labelGap = stacked ? 2.0 : 6.0;
+        final sectionGap = stacked ? 8.0 : 12.0;
+        final groupGap = stacked ? 8.0 : 12.0;
+        final controls = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 280),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Grid', style: sectionStyle),
+              SizedBox(height: sectionGap),
+              groupLabel('Tempo', bottom: labelGap),
+              tempoRow,
+              SizedBox(height: groupGap),
+              groupLabel('Alignment', bottom: labelGap),
+              alignmentRow,
+            ],
+          ),
+        );
+        return Padding(
+          padding: stacked
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+              : const EdgeInsets.all(16),
+          child: stacked
+              ? SingleChildScrollView(child: controls)
+              : Center(child: controls),
+        );
+      },
     );
 
     if (!bordered) {
