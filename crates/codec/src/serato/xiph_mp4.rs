@@ -17,6 +17,10 @@
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::path::Path;
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 
 use super::id3::{RawGeoBFrame, TagScan};
 use super::{markers2, SeratoContainer, SeratoFrameKind};
@@ -421,6 +425,232 @@ fn decode_field(stored: &[u8], field: &str) -> Option<Vec<u8>> {
         return None;
     }
     Some(rest[end + 1..].to_vec())
+}
+
+/// The envelope field name a recognized frame is stored under.
+fn envelope_field(kind: SeratoFrameKind) -> Option<&'static str> {
+    match kind {
+        SeratoFrameKind::Markers2 => Some("Serato Markers2"),
+        SeratoFrameKind::MarkersLegacy => Some("Serato Markers_"),
+        SeratoFrameKind::BeatGrid => Some("Serato BeatGrid"),
+        SeratoFrameKind::MikCuePoints | SeratoFrameKind::MikKey => None,
+    }
+}
+
+/// Base64 of the shared envelope, padding chopped, optionally wrapped at 72
+/// characters with a linefeed between groups (Serato's own layout).
+fn encode_stored(field: &str, payload: &[u8], wrap: bool) -> String {
+    let mut envelope = VALUE_PREFIX.to_vec();
+    envelope.extend_from_slice(field.as_bytes());
+    envelope.push(0);
+    envelope.extend_from_slice(payload);
+    let mut text = STANDARD.encode(&envelope);
+    while text.ends_with('=') {
+        text.pop();
+    }
+    if !wrap {
+        return text;
+    }
+
+    let bytes = text.into_bytes();
+    let mut out = Vec::with_capacity(bytes.len() + bytes.len() / 72);
+    for (index, chunk) in bytes.chunks(72).enumerate() {
+        if index > 0 {
+            out.push(b'\n');
+        }
+        out.extend_from_slice(chunk);
+    }
+    String::from_utf8(out).expect("base64 is ASCII")
+}
+
+/// The FLAC Vorbis key and stored value for a recognized frame.
+pub(crate) fn flac_stored_value(
+    kind: SeratoFrameKind,
+    payload: &[u8],
+) -> Option<(&'static str, String)> {
+    let key = match kind {
+        SeratoFrameKind::Markers2 => "SERATO_MARKERS_V2",
+        SeratoFrameKind::BeatGrid => "SERATO_BEATGRID",
+        _ => return None,
+    };
+    let field = envelope_field(kind)?;
+    Some((key, encode_stored(field, payload, true)))
+}
+
+/// The MP4 `com.serato.dj` freeform name and stored value for a recognized
+/// frame. `markers`/`markersv2` wrap at 72 characters; `beatgrid` does not.
+pub(crate) fn mp4_stored_value(
+    kind: SeratoFrameKind,
+    payload: &[u8],
+) -> Option<(&'static str, String)> {
+    let (name, wrap) = match kind {
+        SeratoFrameKind::Markers2 => ("markersv2", true),
+        SeratoFrameKind::MarkersLegacy => ("markers", true),
+        SeratoFrameKind::BeatGrid => ("beatgrid", false),
+        _ => return None,
+    };
+    let field = envelope_field(kind)?;
+    Some((name, encode_stored(field, payload, wrap)))
+}
+
+/// Raw Vorbis-comment items whose value is not valid UTF-8. Lofty drops these
+/// while reading FLAC, so write-back has to restore them from the original
+/// bytes after the tag library has done its work.
+pub(crate) fn flac_malformed_items(path: &Path) -> anyhow::Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    let bytes = std::fs::read(path)?;
+    let Some((_, items)) = parse_flac_comment(&bytes)? else {
+        return Ok(Vec::new());
+    };
+    Ok(items
+        .into_iter()
+        .filter(|(_, value)| std::str::from_utf8(value).is_err())
+        .collect())
+}
+
+/// Re-insert any raw FLAC items that lofty dropped, then rewrite the metadata
+/// chain. Only items passed in (the malformed ones) are added.
+pub(crate) fn restore_flac_malformed_items(
+    path: &Path,
+    wanted: &[(Vec<u8>, Vec<u8>)],
+) -> anyhow::Result<()> {
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let bytes = std::fs::read(path)?;
+    let (mut blocks, audio) = split_flac(&bytes)?;
+    let Some(comment_index) = blocks.iter().position(|(kind, _)| *kind == 4) else {
+        anyhow::bail!("staged FLAC lost its Vorbis-comment block");
+    };
+    let (vendor, mut items) = parse_comment_body(&blocks[comment_index].1)?;
+
+    let mut changed = false;
+    for item in wanted {
+        if !items.contains(item) {
+            items.push(item.clone());
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(());
+    }
+    blocks[comment_index].1 = encode_comment_body(&vendor, &items);
+    blocks = blocks
+        .into_iter()
+        .enumerate()
+        .filter(|(index, (kind, _))| *kind != 4 || *index == comment_index)
+        .map(|(_, block)| block)
+        .collect();
+
+    let mut out = Vec::new();
+    out.extend_from_slice(b"fLaC");
+    let last = blocks.len() - 1;
+    for (index, (kind, body)) in blocks.iter().enumerate() {
+        out.push(if index == last { 0x80 } else { 0 } | kind);
+        let len = u32::try_from(body.len())?;
+        out.extend_from_slice(&len.to_be_bytes()[1..]);
+        out.extend_from_slice(body);
+    }
+    out.extend_from_slice(audio);
+    std::fs::write(path, out)?;
+    Ok(())
+}
+
+/// Check that the malformed items this write had to preserve are still present.
+pub(crate) fn verify_flac_malformed_items(
+    path: &Path,
+    wanted: &[(Vec<u8>, Vec<u8>)],
+) -> anyhow::Result<()> {
+    let present = flac_malformed_items(path)?;
+    for item in wanted {
+        anyhow::ensure!(
+            present.contains(item),
+            "staged FLAC lost a malformed Serato comment"
+        );
+    }
+    Ok(())
+}
+
+type CommentItem = (Vec<u8>, Vec<u8>);
+type CommentBody = (Vec<u8>, Vec<CommentItem>);
+type MetadataBlock = (u8, Vec<u8>);
+
+/// Metadata blocks `(type, body)` and the audio bytes after the chain.
+fn split_flac(bytes: &[u8]) -> anyhow::Result<(Vec<MetadataBlock>, &[u8])> {
+    anyhow::ensure!(
+        bytes.get(..4) == Some(b"fLaC"),
+        "staged FLAC has no stream marker"
+    );
+    let mut pos = 4usize;
+    let mut blocks = Vec::new();
+    loop {
+        let Some(header) = bytes.get(pos..pos + 4) else {
+            anyhow::bail!("staged FLAC metadata is truncated");
+        };
+        let header = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        let len = (header & 0x00FF_FFFF) as usize;
+        let start = pos + 4;
+        let end = start
+            .checked_add(len)
+            .filter(|end| *end <= bytes.len())
+            .ok_or_else(|| anyhow::anyhow!("staged FLAC metadata is truncated"))?;
+        blocks.push((((header >> 24) & 0x7F) as u8, bytes[start..end].to_vec()));
+        pos = end;
+        if header & 0x8000_0000 != 0 {
+            break;
+        }
+    }
+    Ok((blocks, &bytes[pos..]))
+}
+
+fn parse_flac_comment(bytes: &[u8]) -> anyhow::Result<Option<CommentBody>> {
+    let (blocks, _) = split_flac(bytes)?;
+    blocks
+        .into_iter()
+        .find(|(kind, _)| *kind == 4)
+        .map(|(_, body)| parse_comment_body(&body))
+        .transpose()
+}
+
+fn parse_comment_body(body: &[u8]) -> anyhow::Result<CommentBody> {
+    let mut pos = 0usize;
+    let vendor_len = read_le_u32(body, &mut pos)
+        .ok_or_else(|| anyhow::anyhow!("FLAC vendor length is truncated"))?;
+    let vendor = body
+        .get(pos..pos + vendor_len)
+        .ok_or_else(|| anyhow::anyhow!("FLAC vendor is truncated"))?
+        .to_vec();
+    pos += vendor_len;
+    let count = read_le_u32(body, &mut pos)
+        .ok_or_else(|| anyhow::anyhow!("FLAC comment count is truncated"))?;
+    let mut items = Vec::new();
+    for _ in 0..count {
+        let len = read_le_u32(body, &mut pos)
+            .ok_or_else(|| anyhow::anyhow!("FLAC comment length is truncated"))?;
+        let item = body
+            .get(pos..pos + len)
+            .ok_or_else(|| anyhow::anyhow!("FLAC comment is truncated"))?;
+        pos += len;
+        let Some(equals) = item.iter().position(|byte| *byte == b'=') else {
+            continue;
+        };
+        items.push((item[..equals].to_vec(), item[equals + 1..].to_vec()));
+    }
+    Ok((vendor, items))
+}
+
+fn encode_comment_body(vendor: &[u8], items: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(&(vendor.len() as u32).to_le_bytes());
+    body.extend_from_slice(vendor);
+    body.extend_from_slice(&(items.len() as u32).to_le_bytes());
+    for (key, value) in items {
+        let len = key.len() + 1 + value.len();
+        body.extend_from_slice(&(len as u32).to_le_bytes());
+        body.extend_from_slice(key);
+        body.push(b'=');
+        body.extend_from_slice(value);
+    }
+    body
 }
 
 fn empty(container: SeratoContainer) -> TagScan {

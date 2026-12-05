@@ -21,7 +21,7 @@ mod id3;
 mod markers2;
 mod markers_legacy;
 mod mixed_in_key;
-mod xiph_mp4;
+pub(crate) mod xiph_mp4;
 pub(crate) use mixed_in_key::decode_json_object;
 pub(crate) mod write;
 

@@ -72,16 +72,20 @@
 //! whose `stem` manifest Mixar does not own, so writing an `ilst` through
 //! lofty's single-tag path would be a guess at which track's tag is meant.
 
+use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::config::{ParseOptions, WriteOptions};
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
+use lofty::flac::FlacFile;
 use lofty::id3::v2::{Frame as Id3Frame, FrameFlags, GeneralEncapsulatedObject, Id3v2Tag};
+use lofty::mp4::{Atom, AtomData, AtomIdent, Mp4File};
+use lofty::ogg::tag::VorbisComments;
 use lofty::probe::Probe;
 use lofty::tag::items::popularimeter::Popularimeter;
-use lofty::tag::{ItemKey, ItemValue, Tag, TagExt, TagItem, TagType};
+use lofty::tag::{ItemKey, ItemValue, MergeTag, SplitTag, Tag, TagExt, TagItem, TagType};
 
 use crate::paths::is_stem_path;
 use crate::serato;
@@ -442,12 +446,17 @@ pub fn write_track_payload(
         });
     }
 
-    let mut tagged = Probe::open(path)
+    // Guess the container from the file head only: a FLAC/MP4 tag is written
+    // through its concrete typed tag below, never through the generic `Tag`
+    // that drops format-specific keys and atoms.
+    let probe = Probe::open(path)
         .map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?
-        .read()
-        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
-
-    let container = TagContainer::of(tagged.file_type().primary_tag_type());
+        .guess_file_type()
+        .map_err(|e| anyhow::anyhow!("read {}: {e}", path.display()))?;
+    let Some(file_type) = probe.file_type() else {
+        anyhow::bail!("open {}: unrecognized audio container", path.display());
+    };
+    let container = TagContainer::of(file_type.primary_tag_type());
     let Some(container) = container else {
         return Ok(PayloadWriteReport {
             track: TagWriteReport::all(None, &fields, FieldWrite::Unsupported),
@@ -458,8 +467,8 @@ pub fn write_track_payload(
         });
     };
 
-    let tag_type = tagged.file_type().primary_tag_type();
-    if !tagged.tag_support(tag_type).is_writable() {
+    let tag_type = file_type.primary_tag_type();
+    if !file_type.tag_support(tag_type).is_writable() {
         if serato_changes {
             anyhow::bail!(
                 "{} has no writable tag for the vendor frames",
@@ -474,6 +483,18 @@ pub fn write_track_payload(
                 .collect(),
         });
     }
+
+    if file_type == FileType::Flac {
+        return write_vorbis_payload(path, requests, planned, serato_outcomes);
+    }
+    if file_type == FileType::Mp4 {
+        return write_mp4_payload(path, requests, planned, serato_outcomes);
+    }
+
+    let mut tagged = Probe::open(path)
+        .map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?
+        .read()
+        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
     if tagged.tag(tag_type).is_none() {
         tagged.insert_tag(Tag::new(tag_type));
     }
@@ -488,7 +509,7 @@ pub fn write_track_payload(
                     .collect(),
             });
         };
-        let report = TagWriteReport {
+        TagWriteReport {
             container: Some(container),
             fields: requests
                 .into_iter()
@@ -497,16 +518,7 @@ pub fn write_track_payload(
                     (field, apply(tag, request))
                 })
                 .collect(),
-        };
-        if report.wrote() && tag_type == TagType::VorbisComments {
-            // `RATING:<email>` is a per-app Vorbis rating (Picard writes them).
-            // lofty's split turns it into its internal `email|stars|counter`
-            // text, which its writer would emit verbatim under plain `RATING` —
-            // a value no other reader can parse. Rewrite it as the plain
-            // normalized float instead, so the star survives the save.
-            collapse_vorbis_rating_aliases(tag);
         }
-        report
     };
 
     let Some((before, plan)) = planned else {
@@ -550,6 +562,213 @@ pub fn write_track_payload(
     }
     apply_frame_patches(&mut id3, &plan.patches, options)?;
     stage_id3_write(path, &id3, options, &before, &plan)?;
+    Ok(PayloadWriteReport {
+        track: report,
+        serato: serato_outcomes,
+    })
+}
+
+/// Apply ordinary fields to a generic tag, then collapse a per-app Vorbis
+/// rating alias into the plain normalized value the reader prefers.
+fn apply_requests(
+    tag: &mut Tag,
+    container: TagContainer,
+    requests: Vec<Request<'_>>,
+    collapse_vorbis: bool,
+) -> TagWriteReport {
+    let report = TagWriteReport {
+        container: Some(container),
+        fields: requests
+            .into_iter()
+            .map(|request| {
+                let field = request.field();
+                (field, apply(tag, request))
+            })
+            .collect(),
+    };
+    if collapse_vorbis && report.wrote() {
+        // `RATING:<email>` is a per-app Vorbis rating (Picard writes them).
+        // lofty's split turns it into its internal `email|stars|counter`
+        // text, which its writer would emit verbatim under plain `RATING` —
+        // a value no other reader can parse. Rewrite it as the plain
+        // normalized float instead, so the star survives the save.
+        collapse_vorbis_rating_aliases(tag);
+    }
+    report
+}
+
+fn is_vorbis_rating_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    upper == "RATING" || upper.starts_with("RATING:")
+}
+
+/// Put the rating back into the typed Vorbis tag after `MergeTag` dropped a
+/// plain `RATING` (it only understands lofty's internal alias text).
+fn restore_vorbis_rating(
+    comments: &mut VorbisComments,
+    generic: &Tag,
+    original: &[(String, String)],
+    wrote: bool,
+) {
+    let keys: Vec<String> = comments
+        .items()
+        .filter(|(key, _)| is_vorbis_rating_key(key))
+        .map(|(key, _)| key.to_string())
+        .collect();
+    for key in keys {
+        let _ = comments.remove(&key).count();
+    }
+    if wrote {
+        // The generic tag already collapsed an alias to the plain `0.0–1.0`
+        // form (`apply_requests` does that whenever anything was written).
+        if let Some(value) = generic.get_string(ItemKey::Popularimeter) {
+            if !value.contains('|') {
+                comments.insert("RATING".to_string(), value.to_string());
+            }
+        }
+        return;
+    }
+    // A Serato-only write must leave the rating exactly as it was.
+    for (key, value) in original {
+        comments.push(key.clone(), value.clone());
+    }
+}
+
+/// Write ordinary Vorbis fields and Serato patches into one staged FLAC copy.
+fn write_vorbis_payload(
+    path: &Path,
+    requests: Vec<Request<'_>>,
+    planned: Option<(SeratoPayload, SeratoWritePlan)>,
+    serato_outcomes: Vec<(SeratoWriteKind, FieldWrite)>,
+) -> anyhow::Result<PayloadWriteReport> {
+    let mut source =
+        File::open(path).map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?;
+    let mut flac = FlacFile::read_from(&mut source, ParseOptions::new().read_properties(false))
+        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
+
+    let comments = flac.vorbis_comments().cloned().unwrap_or_default();
+    // `SplitTag` consumes a plain `RATING`, and `MergeTag` only understands
+    // lofty's internal `email|stars|counter` form, so keep the original rating
+    // items to restore them (or overwrite them with the collapsed value).
+    let original_ratings: Vec<(String, String)> = comments
+        .items()
+        .filter(|(key, _)| is_vorbis_rating_key(key))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    let (remainder, mut generic) = comments.split_tag();
+    let report = apply_requests(&mut generic, TagContainer::VorbisComments, requests, true);
+    let mut comments = remainder.merge_tag(generic.clone());
+    restore_vorbis_rating(&mut comments, &generic, &original_ratings, report.wrote());
+
+    let plan = planned.as_ref().map(|(_, plan)| plan);
+    if let Some(plan) = plan {
+        for patch in &plan.patches {
+            let (key, value) = serato::xiph_mp4::flac_stored_value(patch.kind, &patch.payload)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{} cannot be stored in a FLAC Vorbis comment",
+                        descriptor_name(patch.kind)
+                    )
+                })?;
+            comments.insert(key.to_string(), value);
+        }
+    }
+
+    let wrote_serato = plan.is_some_and(SeratoWritePlan::wrote);
+    if !report.wrote() && !wrote_serato {
+        return Ok(PayloadWriteReport {
+            track: report,
+            serato: serato_outcomes,
+        });
+    }
+
+    flac.set_vorbis_comments(comments);
+    // Lofty drops non-UTF-8 Vorbis values while reading; re-add the malformed
+    // ones byte-for-byte after the tag library has written the staged copy.
+    let malformed = serato::xiph_mp4::flac_malformed_items(path)?;
+    let target = TargetFile::capture(path)?;
+    let verify = planned.as_ref().map(|(before, plan)| (before, plan));
+    staged_replace(
+        target,
+        |temp_path, _file| {
+            flac.save_to_path(temp_path, WriteOptions::default())
+                .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))?;
+            serato::xiph_mp4::restore_flac_malformed_items(temp_path, &malformed)
+        },
+        |temp_path| {
+            if let Some((before, plan)) = verify.filter(|(_, plan)| plan.wrote()) {
+                verify_staged_serato(temp_path, before, plan)?;
+            }
+            serato::xiph_mp4::verify_flac_malformed_items(temp_path, &malformed)
+        },
+    )?;
+
+    Ok(PayloadWriteReport {
+        track: report,
+        serato: serato_outcomes,
+    })
+}
+
+/// Write ordinary MP4 fields and Serato patches into one staged copy.
+fn write_mp4_payload(
+    path: &Path,
+    requests: Vec<Request<'_>>,
+    planned: Option<(SeratoPayload, SeratoWritePlan)>,
+    serato_outcomes: Vec<(SeratoWriteKind, FieldWrite)>,
+) -> anyhow::Result<PayloadWriteReport> {
+    let mut source =
+        File::open(path).map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?;
+    let mut mp4 = Mp4File::read_from(&mut source, ParseOptions::new().read_properties(false))
+        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
+
+    let ilst = mp4.ilst().cloned().unwrap_or_default();
+    let (remainder, mut generic) = ilst.split_tag();
+    let report = apply_requests(&mut generic, TagContainer::Mp4Ilst, requests, false);
+    let mut ilst = remainder.merge_tag(generic);
+
+    let plan = planned.as_ref().map(|(_, plan)| plan);
+    if let Some(plan) = plan {
+        for patch in &plan.patches {
+            let (name, value) = serato::xiph_mp4::mp4_stored_value(patch.kind, &patch.payload)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{} cannot be stored in an MP4 freeform atom",
+                        descriptor_name(patch.kind)
+                    )
+                })?;
+            ilst.replace_atom(Atom::new(
+                AtomIdent::Freeform {
+                    mean: Cow::Borrowed("com.serato.dj"),
+                    name: Cow::Owned(name.to_string()),
+                },
+                AtomData::UTF8(value),
+            ));
+        }
+    }
+
+    let wrote_serato = plan.is_some_and(SeratoWritePlan::wrote);
+    if !report.wrote() && !wrote_serato {
+        return Ok(PayloadWriteReport {
+            track: report,
+            serato: serato_outcomes,
+        });
+    }
+
+    mp4.set_ilst(ilst);
+    let target = TargetFile::capture(path)?;
+    let verify = planned.as_ref().map(|(before, plan)| (before, plan));
+    staged_replace(
+        target,
+        |temp_path, _file| {
+            mp4.save_to_path(temp_path, WriteOptions::default())
+                .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
+        },
+        |temp_path| match verify {
+            Some((before, plan)) if plan.wrote() => verify_staged_serato(temp_path, before, plan),
+            _ => Ok(()),
+        },
+    )?;
+
     Ok(PayloadWriteReport {
         track: report,
         serato: serato_outcomes,
@@ -881,10 +1100,16 @@ fn verify_staged_serato(
         if plan.patches.iter().any(|patch| patch.kind == frame.kind) {
             continue;
         }
-        let preserved = after
-            .frames
-            .iter()
-            .any(|candidate| candidate.kind == frame.kind && candidate.payload == frame.payload);
+        // FLAC/MP4 values are compared as the exact stored bytes, so a
+        // malformed or foreign value cannot pass by decoding to the same
+        // (empty) payload.
+        let preserved = after.frames.iter().any(|candidate| {
+            candidate.kind == frame.kind
+                && match (&frame.stored, &candidate.stored) {
+                    (Some(before), Some(after)) => before == after,
+                    _ => candidate.payload == frame.payload,
+                }
+        });
         if !preserved {
             anyhow::bail!(
                 "staged {} frame changed but was not part of the write",

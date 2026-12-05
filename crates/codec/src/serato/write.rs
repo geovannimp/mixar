@@ -27,8 +27,8 @@ use base64::Engine as _;
 
 use super::markers2::decode_base64;
 use super::{
-    SeratoCue, SeratoFrameKind, SeratoGridMarker, SeratoLoop, SeratoPayload, SeratoWriteGrid,
-    SeratoWriteKind, SeratoWriteSnapshot,
+    SeratoContainer, SeratoCue, SeratoFrameKind, SeratoGridMarker, SeratoLoop, SeratoPayload,
+    SeratoWriteGrid, SeratoWriteKind, SeratoWriteSnapshot,
 };
 use crate::tag_write::FieldWrite;
 
@@ -42,6 +42,12 @@ const LEGACY_LOOP_SLOTS: u8 = 9;
 const LEGACY_ENTRY_LEN: usize = 22;
 /// Legacy header (magic + count) plus entries plus footer.
 const LEGACY_TOTAL_LEN: usize = 6 + 14 * LEGACY_ENTRY_LEN + 4;
+/// Bytes per MP4 `markers` entry.
+const MP4_LEGACY_ENTRY_LEN: usize = 19;
+/// MP4 legacy header (magic + count) plus entries plus footer.
+const MP4_LEGACY_TOTAL_LEN: usize = 6 + 14 * MP4_LEGACY_ENTRY_LEN + 4;
+/// `0xFFFFFFFF` marks an unset MP4 legacy position.
+const MP4_LEGACY_UNSET: u32 = u32::MAX;
 /// Legacy "value is set" flag byte.
 const LEGACY_SET: u8 = 0x00;
 /// Legacy "value is unset" flag byte and position sentinel.
@@ -151,7 +157,7 @@ pub(crate) fn plan(
     }
     if need_cues || need_loops {
         if let Some(frame) = legacy {
-            let edits = patch_legacy(&frame.payload, snapshot)?;
+            let edits = patch_legacy(&frame.payload, snapshot, payload.container)?;
             if let Some(bytes) = edits.payload {
                 plan.patches.push(FramePatch {
                     kind: SeratoFrameKind::MarkersLegacy,
@@ -671,7 +677,18 @@ struct LegacyEdits {
     payload: Option<Vec<u8>>,
 }
 
-fn patch_legacy(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::Result<LegacyEdits> {
+fn patch_legacy(
+    payload: &[u8],
+    snapshot: &SeratoWriteSnapshot,
+    container: Option<SeratoContainer>,
+) -> anyhow::Result<LegacyEdits> {
+    match container {
+        Some(SeratoContainer::Mp4) => patch_legacy_mp4(payload, snapshot),
+        _ => patch_legacy_id3(payload, snapshot),
+    }
+}
+
+fn patch_legacy_id3(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::Result<LegacyEdits> {
     if payload.len() < LEGACY_TOTAL_LEN || payload[0] != 2 || payload[1] != 5 {
         anyhow::bail!("legacy markers payload has no 02 05 header");
     }
@@ -740,6 +757,102 @@ fn patch_legacy(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::Resul
         edits.payload = Some(out);
     }
     Ok(edits)
+}
+
+/// Patch the MP4 `markers` atom. Its 14 entries hold two plain big-endian `u32`
+/// positions (`0xFFFFFFFF` unset) instead of the ID3 flag/`serato32` layout.
+/// Only the position words change: reserved bytes, colour, type and lock stay.
+fn patch_legacy_mp4(payload: &[u8], snapshot: &SeratoWriteSnapshot) -> anyhow::Result<LegacyEdits> {
+    if payload.len() < MP4_LEGACY_TOTAL_LEN || payload[0] != 2 || payload[1] != 5 {
+        anyhow::bail!("MP4 legacy markers payload has no 02 05 header");
+    }
+    let count = u32::from_be_bytes([payload[2], payload[3], payload[4], payload[5]]);
+    if count != 14 {
+        anyhow::bail!("MP4 legacy markers payload declares {count} entries, expected 14");
+    }
+    if payload[MP4_LEGACY_TOTAL_LEN..]
+        .iter()
+        .any(|byte| *byte != 0)
+    {
+        anyhow::bail!("MP4 legacy markers payload has an unrepresentable tail");
+    }
+
+    let mut out = payload.to_vec();
+    let mut edits = LegacyEdits::default();
+
+    if let Some(cues) = snapshot.cues.as_ref() {
+        let mut map = std::collections::BTreeMap::new();
+        for cue in cues.iter().filter(|cue| cue.slot < LEGACY_CUE_SLOTS) {
+            if map.insert(cue.slot, cue).is_some() {
+                anyhow::bail!("duplicated requested hot-cue slot {}", cue.slot);
+            }
+        }
+        for slot in 0..LEGACY_CUE_SLOTS {
+            let entry = 6 + usize::from(slot) * MP4_LEGACY_ENTRY_LEN;
+            let desired = map.get(&slot).map(|cue| cue.position_ms);
+            anyhow::ensure!(
+                desired != Some(MP4_LEGACY_UNSET),
+                "cue slot {slot} position collides with the MP4 unset sentinel"
+            );
+            edits.cues |= write_legacy_value_mp4(&mut out, entry, desired);
+        }
+    }
+
+    if let Some(loops) = snapshot.loops.as_ref() {
+        let mut map = std::collections::BTreeMap::new();
+        for saved in loops.iter().filter(|saved| saved.slot < LEGACY_LOOP_SLOTS) {
+            if map.insert(saved.slot, saved).is_some() {
+                anyhow::bail!("duplicated requested loop slot {}", saved.slot);
+            }
+            if saved.out_ms <= saved.in_ms {
+                anyhow::bail!(
+                    "loop slot {} ends before it starts ({} → {})",
+                    saved.slot,
+                    saved.in_ms,
+                    saved.out_ms
+                );
+            }
+            anyhow::ensure!(
+                saved.in_ms != MP4_LEGACY_UNSET && saved.out_ms != MP4_LEGACY_UNSET,
+                "loop slot {} bounds collide with the MP4 unset sentinel",
+                saved.slot
+            );
+        }
+        for slot in 0..LEGACY_LOOP_SLOTS {
+            let entry =
+                6 + (usize::from(slot) + usize::from(LEGACY_CUE_SLOTS)) * MP4_LEGACY_ENTRY_LEN;
+            let desired = map.get(&slot);
+            let (start, end) = match desired {
+                Some(saved) => (Some(saved.in_ms), Some(saved.out_ms)),
+                None => (None, None),
+            };
+            edits.loops |= write_legacy_value_mp4(&mut out, entry, start);
+            edits.loops |= write_legacy_value_mp4(&mut out, entry + 4, end);
+        }
+    }
+
+    if edits.cues || edits.loops {
+        edits.payload = Some(out);
+    }
+    Ok(edits)
+}
+
+/// Write one MP4 position word. Returns whether anything changed.
+fn write_legacy_value_mp4(entry: &mut [u8], offset: usize, value: Option<u32>) -> bool {
+    let before = [
+        entry[offset],
+        entry[offset + 1],
+        entry[offset + 2],
+        entry[offset + 3],
+    ];
+    entry[offset..offset + 4].copy_from_slice(&value.unwrap_or(MP4_LEGACY_UNSET).to_be_bytes());
+    before
+        != [
+            entry[offset],
+            entry[offset + 1],
+            entry[offset + 2],
+            entry[offset + 3],
+        ]
 }
 
 /// Write one legacy start/end value slot (flag byte plus four `serato32` bytes).

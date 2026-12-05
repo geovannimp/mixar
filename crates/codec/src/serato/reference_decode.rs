@@ -497,6 +497,21 @@ fn vorbis_items(block: &[u8]) -> Vec<(String, Vec<u8>)> {
 
 /// `(mean, name, data)` for every `----` freeform atom in an MP4 `moov.udta.meta.ilst`.
 pub(crate) fn mp4_freeforms(bytes: &[u8]) -> Vec<(String, String, Vec<u8>)> {
+    mp4_freeforms_typed(bytes)
+        .into_iter()
+        .map(|(mean, name, _, data)| (mean, name, data))
+        .collect()
+}
+
+/// The `data` atom type code for one `mean:name` freeform atom.
+pub(crate) fn mp4_freeform_data_type(bytes: &[u8], mean: &str, name: &str) -> Option<u32> {
+    mp4_freeforms_typed(bytes)
+        .into_iter()
+        .find(|(found_mean, found_name, _, _)| found_mean == mean && found_name == name)
+        .map(|(_, _, data_type, _)| data_type)
+}
+
+fn mp4_freeforms_typed(bytes: &[u8]) -> Vec<(String, String, u32, Vec<u8>)> {
     let Some(moov) = mp4_find(bytes, b"moov") else {
         return Vec::new();
     };
@@ -543,7 +558,8 @@ pub(crate) fn mp4_freeforms(bytes: &[u8]) -> Vec<(String, String, Vec<u8>)> {
         if data.len() < 8 {
             continue;
         }
-        out.push((mean, name, data[8..].to_vec()));
+        let data_type = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+        out.push((mean, name, data_type, data[8..].to_vec()));
     }
     out
 }
