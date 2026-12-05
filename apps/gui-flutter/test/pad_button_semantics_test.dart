@@ -74,6 +74,27 @@ void main() {
     );
   });
 
+  testWidgets('every pad paints its own 4 px rounded hairline', (tester) async {
+    final theme = MixarThemeData.dark();
+    const radius = BorderRadius.all(Radius.circular(4));
+
+    await pumpPad(
+      tester,
+      pad: PadButton(onPress: () {}, child: const Text('X')),
+    );
+    final resting = padDecorationOf(tester, find.byType(PadButton));
+    expect(resting.borderRadius, radius);
+    expect((resting.border! as Border).top.color, theme.colors.border);
+
+    await pumpPad(
+      tester,
+      pad: PadButton(active: true, onPress: () {}, child: const Text('X')),
+    );
+    final active = padDecorationOf(tester, find.byType(PadButton));
+    expect(active.borderRadius, radius);
+    expect((active.border! as Border).top.color, theme.colors.primary);
+  });
+
   testWidgets('a disabled pad paints the muted face', (tester) async {
     final theme = MixarThemeData.dark();
     await pumpPad(

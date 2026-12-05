@@ -69,7 +69,9 @@ void main() {
     return pointer;
   }
 
-  testWidgets('rest pads show every stem with a neutral seam', (tester) async {
+  testWidgets('rest pads show every stem with a neutral outline', (
+    tester,
+  ) async {
     await pumpStems(tester);
 
     expect(find.text('MUTE'), findsNWidgets(4));
@@ -84,8 +86,8 @@ void main() {
         find.byType(PadButton).at(stem),
       );
       expect(decoration.color, theme.colors.card);
-      // The grid paints the seam; the pad itself is fill only.
-      expect(decoration.border, isNull);
+      // Every pad wears its own neutral hairline.
+      expect((decoration.border! as Border).top.color, theme.colors.border);
     }
   });
 
@@ -112,7 +114,7 @@ void main() {
     );
   });
 
-  testWidgets('hover shifts the pad fill, not its seam', (tester) async {
+  testWidgets('hover shifts the pad fill, not its outline', (tester) async {
     await pumpStems(tester);
     final pointer = await hoverPad(tester, 1);
     expect(
@@ -178,7 +180,7 @@ void main() {
 
     final decoration = padDecorationOf(tester, find.byType(PadButton).at(0));
     expect(decoration.color, theme.colors.secondary.withValues(alpha: 0.35));
-    expect(decoration.border, isNull);
+    expect((decoration.border! as Border).top.color, theme.colors.border);
 
     // Inert pads must not keep the bright name that made them look enabled.
     final name = tester.widget<Text>(find.text('Drums').first);

@@ -64,9 +64,12 @@ void main() {
       tester,
       find.byKey(const ValueKey('key-shift-pad-2-active')),
     );
-    // Latched pads fill with primary; the grid owns the seam.
+    // Latched pads fill with primary and wear the primary outline.
     expect(activeDecoration.color, MixarThemeData.dark().colors.primary);
-    expect(activeDecoration.border, isNull);
+    expect(
+      (activeDecoration.border! as Border).top.color,
+      MixarThemeData.dark().colors.primary,
+    );
     // The caption must switch to on-primary ink, or it falls to ~1.4:1.
     final caption = tester.widget<Text>(
       find.descendant(
