@@ -395,6 +395,15 @@ fn mp4_atom(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
 
 /// Minimal MP4/M4A carrying the given `com.serato.dj` freeform atoms.
 fn mp4_with(values: &[(&str, &[u8])]) -> Vec<u8> {
+    let typed: Vec<(&str, &[u8], u32)> = values
+        .iter()
+        .map(|(name, value)| (*name, *value, 1))
+        .collect();
+    mp4_with_typed(&typed)
+}
+
+/// Like [`mp4_with`], but with an explicit MP4 `data` atom type code.
+fn mp4_with_typed(values: &[(&str, &[u8], u32)]) -> Vec<u8> {
     let mut ftyp = Vec::new();
     ftyp.extend_from_slice(b"M4A ");
     ftyp.extend_from_slice(&0u32.to_be_bytes());
@@ -403,9 +412,9 @@ fn mp4_with(values: &[(&str, &[u8])]) -> Vec<u8> {
     ftyp.extend_from_slice(b"mp42");
 
     let mut ilst_body = Vec::new();
-    for (name, value) in values {
+    for (name, value, data_type) in values {
         let mut data = Vec::new();
-        data.extend_from_slice(&1u32.to_be_bytes()); // UTF-8 data
+        data.extend_from_slice(&data_type.to_be_bytes());
         data.extend_from_slice(&0u32.to_be_bytes()); // locale
         data.extend_from_slice(value);
         let mut freeform = Vec::new();
@@ -1739,6 +1748,11 @@ fn malformed_flac_values_are_invalid_and_do_not_hide_independent_fields() {
             "{case}"
         );
         assert_eq!(
+            payload.frames[0].stored.as_deref(),
+            Some(value.as_slice()),
+            "the malformed stored value is retained: {case}"
+        );
+        assert_eq!(
             status_of(&payload, SeratoFrameKind::BeatGrid),
             FrameStatus::Valid,
             "the independent grid still decodes: {case}"
@@ -1783,9 +1797,19 @@ fn malformed_mp4_values_are_invalid_and_do_not_hide_independent_fields() {
             "{case}"
         );
         assert_eq!(
+            payload.frames[0].stored.as_deref(),
+            Some(value.as_slice()),
+            "the malformed stored value is retained: {case}"
+        );
+        assert_eq!(
             status_of(&payload, SeratoFrameKind::MarkersLegacy),
             FrameStatus::Invalid,
             "{case}"
+        );
+        assert_eq!(
+            payload.frames[1].stored.as_deref(),
+            Some(value.as_slice()),
+            "the malformed legacy stored value is retained: {case}"
         );
         assert_eq!(
             status_of(&payload, SeratoFrameKind::BeatGrid),
@@ -1814,6 +1838,95 @@ fn malformed_mp4_values_are_invalid_and_do_not_hide_independent_fields() {
     );
     assert!(payload.cues.is_empty());
     assert!(payload.loops.is_empty());
+}
+
+#[test]
+fn non_utf8_flac_values_are_invalid_and_keep_their_raw_bytes() {
+    let markers2 = fixture("flac/markers2/hocues-and-loops.octet-stream");
+    let mut value = carrier_value("Serato Markers2", &markers2);
+    value.extend_from_slice(&[0xFF, 0xFE]); // not valid UTF-8, but still the stored carrier value
+    let grid = fixture("flac/beatgrid/analyzed.octet-stream");
+    let file = flac_with(&[("SERATO_MARKERS_V2", &value), ("SERATO_BEATGRID", &grid)]);
+    let payload = payload_of("non-utf8.flac", &file);
+
+    assert_eq!(payload.container, Some(SeratoContainer::Flac));
+    assert!(!payload.scan_complete);
+    assert_eq!(payload.frames.len(), 2);
+    assert_eq!(payload.frames[0].kind, SeratoFrameKind::Markers2);
+    assert_eq!(payload.frames[0].status, FrameStatus::Invalid);
+    assert_eq!(
+        payload.frames[0].stored.as_deref(),
+        Some(value.as_slice()),
+        "the exact non-UTF-8 bytes survive for write-back"
+    );
+    assert!(payload.cues.is_empty());
+    assert!(payload.loops.is_empty());
+    assert_eq!(
+        status_of(&payload, SeratoFrameKind::BeatGrid),
+        FrameStatus::Valid,
+        "the independent grid still decodes"
+    );
+    assert_grid_matches_reference(
+        &payload,
+        &refs::beatgrid(&refs::carrier_payload(&grid, "Serato BeatGrid").unwrap()).unwrap(),
+    );
+}
+
+#[test]
+fn non_utf8_mp4_values_are_invalid_and_keep_their_raw_bytes() {
+    let markers2 = fixture("mp4/markers2/hotcues-and-loops.octet-stream");
+    let mut value = carrier_value("Serato Markers2", &markers2);
+    value.extend_from_slice(&[0xFF, 0xFE]); // not valid UTF-8, but still the stored data payload
+    let grid = fixture("mp4/beatgrid/analyzed.octet-stream");
+    let file = mp4_with(&[("markersv2", &value), ("beatgrid", &grid)]);
+    let payload = payload_of("non-utf8.m4a", &file);
+
+    assert_eq!(payload.container, Some(SeratoContainer::Mp4));
+    assert!(!payload.scan_complete);
+    assert_eq!(payload.frames.len(), 2);
+    assert_eq!(payload.frames[0].kind, SeratoFrameKind::Markers2);
+    assert_eq!(payload.frames[0].status, FrameStatus::Invalid);
+    assert_eq!(
+        payload.frames[0].stored.as_deref(),
+        Some(value.as_slice()),
+        "the exact non-UTF-8 data bytes survive for write-back"
+    );
+    assert!(payload.cues.is_empty());
+    assert!(payload.loops.is_empty());
+    assert_eq!(
+        status_of(&payload, SeratoFrameKind::BeatGrid),
+        FrameStatus::Valid,
+        "the independent grid still decodes"
+    );
+}
+
+#[test]
+fn mp4_wrong_data_type_is_invalid_and_incomplete() {
+    let markers2 = fixture("mp4/markers2/hotcues-and-loops.octet-stream");
+    let value = carrier_value("Serato Markers2", &markers2);
+    let grid = fixture("mp4/beatgrid/analyzed.octet-stream");
+    // Type 0 is a reserved type, not UTF-8 (type 1).
+    let file = mp4_with_typed(&[("markersv2", &value, 0), ("beatgrid", &grid, 1)]);
+    let payload = payload_of("wrong-type.m4a", &file);
+
+    assert_eq!(payload.container, Some(SeratoContainer::Mp4));
+    assert!(
+        !payload.scan_complete,
+        "a present atom with the wrong data type is malformed"
+    );
+    assert_eq!(payload.frames.len(), 2);
+    assert_eq!(payload.frames[0].kind, SeratoFrameKind::Markers2);
+    assert_eq!(payload.frames[0].status, FrameStatus::Invalid);
+    assert_eq!(
+        payload.frames[0].stored.as_deref(),
+        Some(value.as_slice()),
+        "the raw data payload is retained"
+    );
+    assert!(payload.cues.is_empty());
+    assert_eq!(
+        status_of(&payload, SeratoFrameKind::BeatGrid),
+        FrameStatus::Valid
+    );
 }
 
 #[test]

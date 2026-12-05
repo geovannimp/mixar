@@ -9,17 +9,14 @@
 //! `markers` uses a 19-byte entry layout on MP4 instead of ID3's 22 bytes; that
 //! is decoded by [`super::markers_legacy::parse_mp4`].
 //!
-//! Only Lofty is used to reach the carrier values; no Lofty type escapes the
-//! crate. A malformed value keeps its original bytes in the frame, marks the
-//! scan incomplete and yields an invalid frame instead of failing the read.
+//! The carriers are walked byte-for-byte rather than through a tag library:
+//! Serato values are opaque bytes, and a tag library's UTF-8 rules would drop a
+//! non-UTF-8 value entirely, losing the very bytes write-back must preserve. A
+//! damaged value still produces an invalid frame with its raw bytes in
+//! [`RawGeoBFrame::stored`] and marks the scan incomplete.
 
 use std::fs::File;
-use std::io::{Seek, SeekFrom};
-
-use lofty::config::ParseOptions;
-use lofty::file::AudioFile;
-use lofty::flac::FlacFile;
-use lofty::mp4::{AtomData, AtomIdent, Mp4File};
+use std::io::{self, Read, Seek, SeekFrom};
 
 use super::id3::{RawGeoBFrame, TagScan};
 use super::{markers2, SeratoContainer, SeratoFrameKind};
@@ -27,7 +24,11 @@ use super::{markers2, SeratoContainer, SeratoFrameKind};
 /// Shared prefix of every stored Serato value.
 const VALUE_PREFIX: &[u8] = b"application/octet-stream\0\0";
 /// Freeform mean (`----:com.serato.dj:*`) that carries Serato data in MP4.
-const MP4_MEAN: &str = "com.serato.dj";
+const MP4_MEAN: &[u8] = b"com.serato.dj";
+/// Largest carrier block read into memory (Vorbis comment or freeform atom).
+const MAX_CARRIER_BYTES: u64 = 16 * 1024 * 1024;
+/// Hard cap on Vorbis-comment items inspected in one block.
+const MAX_VORBIS_ITEMS: usize = 65_536;
 
 /// Container recognized from the first bytes of a file, if this module reads it.
 pub(crate) fn container_from_head(head: &[u8]) -> Option<SeratoContainer> {
@@ -42,38 +43,80 @@ pub(crate) fn container_from_head(head: &[u8]) -> Option<SeratoContainer> {
 
 /// Scan a FLAC or MP4 file for Serato carrier values.
 ///
-/// The handle may be at any position; this seeks back to the start and leaves it
-/// after the parsed metadata. Structural parse failures mark the scan
+/// The handle may be at any position; this seeks to the bytes it needs and
+/// leaves it after the parsed metadata. Structural failures mark the scan
 /// incomplete instead of returning an error.
 pub(crate) fn scan_reader(file: &mut File, container: SeratoContainer) -> anyhow::Result<TagScan> {
-    file.seek(SeekFrom::Start(0))?;
-    // Properties and artwork are irrelevant here and reading them rejects
-    // minimal carriers that are still valid tag containers (and would decode
-    // cover art on every library scan).
-    let options = ParseOptions::new()
-        .read_properties(false)
-        .read_cover_art(false);
     match container {
-        SeratoContainer::Flac => Ok(scan_flac(file, options)?),
-        SeratoContainer::Mp4 => Ok(scan_mp4(file, options)?),
+        SeratoContainer::Flac => scan_flac(file),
+        SeratoContainer::Mp4 => scan_mp4(file),
         _ => unreachable!("only FLAC and MP4 are dispatched here"),
     }
 }
 
-fn scan_flac(file: &mut File, options: ParseOptions) -> anyhow::Result<TagScan> {
-    let Ok(flac) = FlacFile::read_from(file, options) else {
-        return Ok(incomplete(SeratoContainer::Flac));
-    };
+// ---------------------------------------------------------------------------
+// FLAC Vorbis comments
+// ---------------------------------------------------------------------------
+
+fn scan_flac(file: &mut File) -> anyhow::Result<TagScan> {
+    let file_len = file.metadata()?.len();
+    let mut pos = 4u64; // after `fLaC`
     let mut frames = Vec::new();
     let mut complete = true;
-    if let Some(comments) = flac.vorbis_comments() {
-        for (key, value) in comments.items() {
-            let Some((kind, field)) = flac_field(key) else {
-                continue;
-            };
-            frames.push(frame(kind, field, value.as_bytes(), &mut complete));
+
+    loop {
+        let Some(header_end) = pos.checked_add(4) else {
+            complete = false;
+            break;
+        };
+        if header_end > file_len {
+            complete = false;
+            break;
+        }
+        let mut header = [0u8; 4];
+        if !read_at(file, pos, &mut header)? {
+            complete = false;
+            break;
+        }
+        let last = header[0] & 0x80 != 0;
+        let block_type = header[0] & 0x7F;
+        let block_len = u32::from_be_bytes([0, header[1], header[2], header[3]]) as u64;
+        let Some(block_end) = header_end.checked_add(block_len) else {
+            complete = false;
+            break;
+        };
+        if block_end > file_len {
+            complete = false;
+            break;
+        }
+
+        if block_type == 4 {
+            if block_len > MAX_CARRIER_BYTES {
+                complete = false;
+            } else {
+                let mut block = vec![0u8; block_len as usize];
+                if !read_at(file, header_end, &mut block)? {
+                    complete = false;
+                    break;
+                }
+                let parsed = vorbis_values(&block);
+                if !parsed.complete {
+                    complete = false;
+                }
+                for (key, value) in parsed.items {
+                    if let Some((kind, field)) = flac_field(&key) {
+                        frames.push(frame(kind, field, &value, &mut complete));
+                    }
+                }
+            }
+        }
+
+        pos = block_end;
+        if last {
+            break;
         }
     }
+
     Ok(TagScan {
         container: Some(SeratoContainer::Flac),
         frames,
@@ -81,31 +124,181 @@ fn scan_flac(file: &mut File, options: ParseOptions) -> anyhow::Result<TagScan> 
     })
 }
 
-fn scan_mp4(file: &mut File, options: ParseOptions) -> anyhow::Result<TagScan> {
-    let Ok(mp4) = Mp4File::read_from(file, options) else {
-        return Ok(incomplete(SeratoContainer::Mp4));
+struct VorbisValues {
+    items: Vec<(Vec<u8>, Vec<u8>)>,
+    complete: bool,
+}
+
+/// Read the raw `KEY=value` items of one VORBIS_COMMENT block.
+///
+/// Keys and values stay bytes: a value does not need to be UTF-8 here, and
+/// base64 decoding operates on bytes.
+fn vorbis_values(block: &[u8]) -> VorbisValues {
+    let mut parsed = VorbisValues {
+        items: Vec::new(),
+        complete: true,
     };
+    let mut pos = 0usize;
+    let Some(vendor_len) = read_le_u32(block, &mut pos) else {
+        parsed.complete = false;
+        return parsed;
+    };
+    let Some(after_vendor) = pos
+        .checked_add(vendor_len)
+        .filter(|end| *end <= block.len())
+    else {
+        parsed.complete = false;
+        return parsed;
+    };
+    pos = after_vendor;
+    let Some(count) = read_le_u32(block, &mut pos) else {
+        parsed.complete = false;
+        return parsed;
+    };
+    if count > MAX_VORBIS_ITEMS {
+        parsed.complete = false;
+    }
+
+    for _ in 0..count.min(MAX_VORBIS_ITEMS) {
+        let Some(item_len) = read_le_u32(block, &mut pos) else {
+            parsed.complete = false;
+            break;
+        };
+        let Some(item_end) = pos.checked_add(item_len).filter(|end| *end <= block.len()) else {
+            parsed.complete = false;
+            break;
+        };
+        let item = &block[pos..item_end];
+        pos = item_end;
+        let Some(equals) = item.iter().position(|byte| *byte == b'=') else {
+            parsed.complete = false;
+            continue;
+        };
+        parsed
+            .items
+            .push((item[..equals].to_vec(), item[equals + 1..].to_vec()));
+    }
+
+    parsed
+}
+
+fn read_le_u32(data: &[u8], pos: &mut usize) -> Option<usize> {
+    let bytes = data.get(*pos..*pos + 4)?;
+    *pos += 4;
+    Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize)
+}
+
+fn flac_field(key: &[u8]) -> Option<(SeratoFrameKind, &'static str)> {
+    if key.eq_ignore_ascii_case(b"SERATO_MARKERS_V2") {
+        Some((SeratoFrameKind::Markers2, "Serato Markers2"))
+    } else if key.eq_ignore_ascii_case(b"SERATO_BEATGRID") {
+        Some((SeratoFrameKind::BeatGrid, "Serato BeatGrid"))
+    } else {
+        None
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MP4 freeform atoms
+// ---------------------------------------------------------------------------
+
+fn scan_mp4(file: &mut File) -> anyhow::Result<TagScan> {
+    let file_len = file.metadata()?.len();
+    let (moov_start, moov_end) = match find_region_strict(file, 0, file_len, b"moov")? {
+        Region::Found { start, end } => (start, end),
+        // A file with `ftyp` but no readable `moov` is structurally damaged.
+        Region::Absent | Region::Malformed => {
+            return Ok(incomplete(SeratoContainer::Mp4));
+        }
+    };
+    let (udta_start, udta_end) = match find_region_strict(file, moov_start, moov_end, b"udta")? {
+        Region::Found { start, end } => (start, end),
+        Region::Absent => return Ok(empty(SeratoContainer::Mp4)),
+        Region::Malformed => return Ok(incomplete(SeratoContainer::Mp4)),
+    };
+    let (meta_start, meta_end) = match find_region_strict(file, udta_start, udta_end, b"meta")? {
+        Region::Found { start, end } => (start, end),
+        Region::Absent => return Ok(empty(SeratoContainer::Mp4)),
+        Region::Malformed => return Ok(incomplete(SeratoContainer::Mp4)),
+    };
+    // `meta` is normally a full atom with a four-byte version/flags prefix, but
+    // some encoders write it as a plain container.
+    let meta_start = if looks_like_atom(file, meta_start, meta_end)? {
+        meta_start
+    } else {
+        meta_start.saturating_add(4)
+    };
+    let (ilst_start, ilst_end) = match find_region_strict(file, meta_start, meta_end, b"ilst")? {
+        Region::Found { start, end } => (start, end),
+        Region::Absent => return Ok(empty(SeratoContainer::Mp4)),
+        Region::Malformed => return Ok(incomplete(SeratoContainer::Mp4)),
+    };
+
     let mut frames = Vec::new();
     let mut complete = true;
-    if let Some(ilst) = mp4.ilst() {
-        for atom in ilst {
-            let AtomIdent::Freeform { mean, name } = atom.ident() else {
-                continue;
-            };
-            if mean.as_ref() != MP4_MEAN {
-                continue;
-            }
-            let Some((kind, field)) = mp4_field(name.as_ref()) else {
-                continue;
-            };
-            for data in atom.data() {
-                let Some(value) = atom_data_bytes(data) else {
-                    continue;
-                };
-                frames.push(frame(kind, field, value, &mut complete));
+    let mut pos = ilst_start;
+    while pos < ilst_end {
+        let Some(atom) = read_atom_header(file, pos, ilst_end)? else {
+            complete = false;
+            break;
+        };
+        pos = atom.atom_end;
+        if &atom.id != b"----" {
+            continue;
+        }
+        if atom.body_len > MAX_CARRIER_BYTES {
+            complete = false;
+            continue;
+        }
+        let mut body = vec![0u8; atom.body_len as usize];
+        if !read_at(file, atom.body_start, &mut body)? {
+            complete = false;
+            break;
+        }
+        let parsed = parse_freeform(&body);
+        if !parsed.complete {
+            complete = false;
+        }
+        let Some(mean) = parsed.mean else {
+            continue;
+        };
+        if mean != MP4_MEAN {
+            continue;
+        }
+        let Some(name) = parsed.name else {
+            // A `com.serato.dj` freeform without a readable name cannot be
+            // attributed, but it still makes the scan untrustworthy.
+            complete = false;
+            continue;
+        };
+        let Some((kind, field)) = mp4_field(&name) else {
+            continue;
+        };
+        if parsed.data_atoms.is_empty() {
+            complete = false;
+            frames.push(RawGeoBFrame {
+                kind,
+                payload: Vec::new(),
+                stored: Some(Vec::new()),
+            });
+            continue;
+        }
+        for (data_type, value) in parsed.data_atoms {
+            if data_type != 1 {
+                // Present but not stored as UTF-8: retain the raw payload and
+                // mark it invalid rather than skipping the atom silently.
+                complete = false;
+                frames.push(RawGeoBFrame {
+                    kind,
+                    payload: Vec::new(),
+                    stored: Some(value),
+                });
+            } else {
+                frames.push(frame(kind, field, &value, &mut complete));
             }
         }
     }
+
     Ok(TagScan {
         container: Some(SeratoContainer::Mp4),
         frames,
@@ -113,15 +306,81 @@ fn scan_mp4(file: &mut File, options: ParseOptions) -> anyhow::Result<TagScan> {
     })
 }
 
-fn incomplete(container: SeratoContainer) -> TagScan {
-    TagScan {
-        container: Some(container),
-        frames: Vec::new(),
-        scan_complete: false,
+struct Freeform {
+    mean: Option<Vec<u8>>,
+    name: Option<Vec<u8>>,
+    /// `(data type code, payload after the eight-byte type/locale prefix)`.
+    data_atoms: Vec<(u32, Vec<u8>)>,
+    complete: bool,
+}
+
+fn parse_freeform(body: &[u8]) -> Freeform {
+    let mut parsed = Freeform {
+        mean: None,
+        name: None,
+        data_atoms: Vec::new(),
+        complete: true,
+    };
+    let mut pos = 0usize;
+    while pos < body.len() {
+        let Some((id, payload, next)) = slice_atom(body, pos) else {
+            parsed.complete = false;
+            break;
+        };
+        pos = next;
+        match &id {
+            b"mean" | b"name" => {
+                let Some(text) = payload.get(4..) else {
+                    parsed.complete = false;
+                    continue;
+                };
+                if &id == b"mean" {
+                    if parsed.mean.is_none() {
+                        parsed.mean = Some(text.to_vec());
+                    }
+                } else if parsed.name.is_none() {
+                    parsed.name = Some(text.to_vec());
+                }
+            }
+            b"data" => {
+                if payload.len() < 8 {
+                    parsed.complete = false;
+                    continue;
+                }
+                let data_type =
+                    u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]);
+                parsed.data_atoms.push((data_type, payload[8..].to_vec()));
+            }
+            _ => {}
+        }
+    }
+    parsed
+}
+
+fn slice_atom(data: &[u8], pos: usize) -> Option<([u8; 4], &[u8], usize)> {
+    let header = data.get(pos..pos + 8)?;
+    let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
+    if size < 8 {
+        return None;
+    }
+    let end = pos.checked_add(size)?;
+    let body = data.get(pos + 8..end)?;
+    Some(([header[4], header[5], header[6], header[7]], body, end))
+}
+
+fn mp4_field(name: &[u8]) -> Option<(SeratoFrameKind, &'static str)> {
+    match name {
+        b"markersv2" => Some((SeratoFrameKind::Markers2, "Serato Markers2")),
+        b"markers" => Some((SeratoFrameKind::MarkersLegacy, "Serato Markers_")),
+        b"beatgrid" => Some((SeratoFrameKind::BeatGrid, "Serato BeatGrid")),
+        _ => None,
     }
 }
 
-/// Decode one stored value, keeping the raw value whatever the outcome.
+// ---------------------------------------------------------------------------
+// Shared decoding
+// ---------------------------------------------------------------------------
+
 fn frame(kind: SeratoFrameKind, field: &str, stored: &[u8], complete: &mut bool) -> RawGeoBFrame {
     let payload = decode_field(stored, field);
     if payload.is_none() {
@@ -164,31 +423,151 @@ fn decode_field(stored: &[u8], field: &str) -> Option<Vec<u8>> {
     Some(rest[end + 1..].to_vec())
 }
 
-fn flac_field(key: &str) -> Option<(SeratoFrameKind, &'static str)> {
-    if key.eq_ignore_ascii_case("SERATO_MARKERS_V2") {
-        Some((SeratoFrameKind::Markers2, "Serato Markers2"))
-    } else if key.eq_ignore_ascii_case("SERATO_BEATGRID") {
-        Some((SeratoFrameKind::BeatGrid, "Serato BeatGrid"))
-    } else {
-        None
+fn empty(container: SeratoContainer) -> TagScan {
+    TagScan {
+        container: Some(container),
+        frames: Vec::new(),
+        scan_complete: true,
     }
 }
 
-fn mp4_field(name: &str) -> Option<(SeratoFrameKind, &'static str)> {
-    match name {
-        "markersv2" => Some((SeratoFrameKind::Markers2, "Serato Markers2")),
-        "markers" => Some((SeratoFrameKind::MarkersLegacy, "Serato Markers_")),
-        "beatgrid" => Some((SeratoFrameKind::BeatGrid, "Serato BeatGrid")),
-        _ => None,
+fn incomplete(container: SeratoContainer) -> TagScan {
+    TagScan {
+        container: Some(container),
+        frames: Vec::new(),
+        scan_complete: false,
     }
 }
 
-/// Freeform values are normally UTF-8; retain binary data too so a malformed
-/// value is still surfaced as invalid rather than silently dropped.
-fn atom_data_bytes(data: &AtomData) -> Option<&[u8]> {
-    match data {
-        AtomData::UTF8(text) | AtomData::UTF16(text) => Some(text.as_bytes()),
-        AtomData::Unknown { data, .. } => Some(data),
-        _ => None,
+// ---------------------------------------------------------------------------
+// Bounded file access
+// ---------------------------------------------------------------------------
+
+/// Result of looking for one atom inside a byte range.
+enum Region {
+    Found { start: u64, end: u64 },
+    Absent,
+    Malformed,
+}
+
+fn find_region_strict(
+    file: &mut File,
+    start: u64,
+    end: u64,
+    wanted: &[u8; 4],
+) -> anyhow::Result<Region> {
+    let mut pos = start;
+    while pos < end {
+        let Some(atom) = read_atom_header(file, pos, end)? else {
+            return Ok(Region::Malformed);
+        };
+        if &atom.id == wanted {
+            return Ok(Region::Found {
+                start: atom.body_start,
+                end: atom.atom_end,
+            });
+        }
+        pos = atom.atom_end;
     }
+    Ok(Region::Absent)
+}
+
+struct AtomHeader {
+    id: [u8; 4],
+    body_start: u64,
+    body_len: u64,
+    atom_end: u64,
+}
+
+fn read_atom_header(file: &mut File, pos: u64, end: u64) -> anyhow::Result<Option<AtomHeader>> {
+    let Some(header_end) = pos.checked_add(8) else {
+        return Ok(None);
+    };
+    if header_end > end {
+        return Ok(None);
+    }
+    let mut header = [0u8; 8];
+    if !read_at(file, pos, &mut header)? {
+        return Ok(None);
+    }
+    let id = [header[4], header[5], header[6], header[7]];
+    let mut size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as u64;
+    let mut header_len = 8u64;
+    if size == 1 {
+        let Some(extended_end) = pos.checked_add(16) else {
+            return Ok(None);
+        };
+        if extended_end > end {
+            return Ok(None);
+        }
+        let mut extended = [0u8; 8];
+        if !read_at(file, pos + 8, &mut extended)? {
+            return Ok(None);
+        }
+        size = u64::from_be_bytes(extended);
+        header_len = 16;
+    } else if size == 0 {
+        // The atom extends to the end of its parent.
+        size = end - pos;
+    }
+    if size < header_len {
+        return Ok(None);
+    }
+    let Some(atom_end) = pos.checked_add(size) else {
+        return Ok(None);
+    };
+    if atom_end > end {
+        return Ok(None);
+    }
+    Ok(Some(AtomHeader {
+        id,
+        body_start: pos + header_len,
+        body_len: size - header_len,
+        atom_end,
+    }))
+}
+
+/// Whether `start` looks like an atom header that fits in `[start, end)`.
+///
+/// Used only to tell a full `meta` atom (four version/flags bytes first) from
+/// the non-standard plain-container form.
+fn looks_like_atom(file: &mut File, start: u64, end: u64) -> anyhow::Result<bool> {
+    let Some(header_end) = start.checked_add(8) else {
+        return Ok(false);
+    };
+    if header_end > end {
+        return Ok(false);
+    }
+    let mut header = [0u8; 8];
+    if !read_at(file, start, &mut header)? {
+        return Ok(false);
+    }
+    let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as u64;
+    if size < 8 {
+        return Ok(false);
+    }
+    let id = &header[4..8];
+    if !id
+        .iter()
+        .all(|byte| byte.is_ascii_graphic() || *byte == b' ')
+    {
+        return Ok(false);
+    }
+    Ok(start
+        .checked_add(size)
+        .is_some_and(|atom_end| atom_end <= end))
+}
+
+fn read_at(file: &mut File, offset: u64, buf: &mut [u8]) -> io::Result<bool> {
+    file.seek(SeekFrom::Start(offset))?;
+    let mut filled = 0usize;
+    while filled < buf.len() {
+        match file.read(&mut buf[filled..]) {
+            Ok(0) => return Ok(false),
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(true)
 }
