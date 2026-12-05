@@ -44,7 +44,7 @@ Reading is deliberately broader than writing. Mixar can read these ordinary fiel
 - Colour label, ISRC and ReplayGain.
 - Audio-derived details such as duration, sample rate, channels and bitrate.
 
-On MP3, WAV and AIFF/AIFC files, Mixar also reads Serato hot cues, saved loops, native beat grids and exact track colour. It reads Mixed In Key cue points, key and energy too. Mixed In Key cues are a fallback when no Serato markers exist. An ordinary key tag wins over Mixed In Key's key fallback.
+On MP3, WAV, AIFF/AIFC, FLAC and M4A/MP4 files, Mixar also reads Serato hot cues, saved loops, native beat grids and exact track colour. It reads Mixed In Key cue points, key and energy too. Mixed In Key cues are a fallback when no Serato markers exist. An ordinary key tag wins over Mixed In Key's key fallback.
 
 ## What gets written
 
@@ -92,13 +92,13 @@ If a value is missing, check the format matrix and the Serato limits above. Ordi
 | --- | --- | --- |
 | MP3, WAV, AIFF/AIFC | Supported fields, in the ID3 tag (the rating goes into each reader's own `POPM` frame; see below) | Adopted data in compatible existing ID3 descriptors |
 | AAC | Supported fields, in the ID3 tag | Not supported; Serato uses sidecar XML for AAC |
-| FLAC | Supported fields, in the Vorbis comment block | Not supported yet; see #744 below |
+| FLAC | Supported fields, in the Vorbis comment block | Adopted data in the existing `SERATO_MARKERS_V2` and `SERATO_BEATGRID` Vorbis comments |
 | OGG, Opus | Supported fields, in the Vorbis comment block | Not supported |
-| M4A / MP4 | Supported fields, in the iTunes-style metadata atoms | Not supported yet; see #744 below |
+| M4A / MP4 (AAC and ALAC) | Supported fields, in the iTunes-style metadata atoms | Adopted data in the existing `----:com.serato.dj` freeform atoms (`markersv2`, `markers`, `beatgrid`); `.mp4` uses the MP4 path |
 | APE, WavPack, Musepack | Comment, year, track/disc number and colour; BPM, key and rating are skipped | Not supported |
 | Native NI Stem files (`.stem.mp4`) | Skipped; see below | Skipped; see below |
 
-FLAC and M4A Serato support is tracked in [#744](https://github.com/geovannimp/mixar/issues/744). An unsupported Serato write does not prevent supported ordinary fields from being written. A skipped file or field is left as it was, and Mixar logs the reason instead of guessing.
+Ogg Vorbis Serato tags and raw AAC sidecar XML are not supported. On M4A, Mixar keeps both `markersv2` and the legacy `markers` atom in sync because Serato only shows all cues when the first five cues and all loops are also in `markers`; cues 5–7 stay only in `markersv2`. An unsupported Serato write does not prevent supported ordinary fields from being written. A skipped file or field is left as it was, and Mixar logs the reason instead of guessing.
 
 ### Why `.stem.mp4` files are skipped
 
