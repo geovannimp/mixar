@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_loop_panel.dart';
+import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
@@ -52,11 +56,45 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Pumps the real pane (vertical tab rail included) with Loop selected.
+  Future<void> pumpPerformancePanel(
+    WidgetTester tester, {
+    Size size = const Size(360, 320),
+  }) async {
+    final theme = MixarThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
+        ],
+        child: mixarTestMaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: const DeckPerformancePanel(hasTrack: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(LucideIcons.repeat2));
+    await tester.pumpAndSettle();
+  }
+
   MixerButton button(WidgetTester tester, String semanticsLabel) {
     return tester
         .widgetList<MixerButton>(find.byType(MixerButton))
         .firstWhere((b) => b.semanticsLabel == semanticsLabel);
   }
+
+  /// A button by its semantics label, without relying on the merged semantic
+  /// node (labelled actions also carry their visible text).
+  Finder control(String semanticsLabel) => find.byWidgetPredicate(
+    (w) => w is MixerButton && w.semanticsLabel == semanticsLabel,
+  );
 
   testWidgets('renders the Loop controls with the new labels', (tester) async {
     await pumpPanel(tester);
@@ -166,5 +204,98 @@ void main() {
     await tester.tap(find.text('Loop'));
     await tester.pumpAndSettle();
     expect(counts(), [0, 0, 0, 0, 1]);
+  });
+
+  testWidgets('Loop tab fits a 300x250 pane without scrolling', (tester) async {
+    await pumpPerformancePanel(tester, size: const Size(300, 250));
+
+    final panel = tester.getRect(find.byType(DeckPerformancePanel));
+    for (final label in ['Loop', 'Length', 'Set in', 'Set out']) {
+      final finder = find.text(label);
+      expect(finder, findsOneWidget, reason: label);
+      final rect = tester.getRect(finder);
+      expect(rect.top, greaterThanOrEqualTo(panel.top), reason: label);
+      expect(rect.bottom, lessThanOrEqualTo(panel.bottom), reason: label);
+    }
+
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-loop-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Loop tab stacks in a 216x250 pane and keeps Set out reachable', (
+    tester,
+  ) async {
+    // A 300 px deck gives its performance panel 216 px after the 84 px tempo
+    // rail; the 48 px tab rail and 16 px padding leave 136 px of content.
+    await pumpPerformancePanel(tester, size: const Size(216, 250));
+
+    expect(find.text('Length'), findsOneWidget);
+    expect(find.text('Set in'), findsOneWidget);
+    expect(find.text('Set out'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Stacked branch: the stepper icons sit under the value chip.
+    final chip = tester.getRect(find.text('4 beats'));
+    final minus = tester.getRect(find.bySemanticsLabel('Halve loop length'));
+    expect(minus.top, greaterThan(chip.bottom));
+
+    final setOut = control('Set loop out');
+    await tester.ensureVisible(setOut);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(setOut);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Loop tab scrolls a 129x168 pane and keeps Set out tappable', (
+    tester,
+  ) async {
+    await pumpPerformancePanel(tester, size: const Size(129, 168));
+    expect(tester.takeException(), isNull);
+
+    expect(find.byKey(const ValueKey('deck-loop-scroll')), findsOneWidget);
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-loop-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(
+      tester.state<ScrollableState>(scroll).position.maxScrollExtent,
+      greaterThan(0),
+    );
+
+    final setOut = control('Set loop out');
+    await tester.ensureVisible(setOut);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(setOut);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Loop tab keeps Double tappable in a short wide 294x168 pane', (
+    tester,
+  ) async {
+    await pumpPerformancePanel(tester, size: const Size(294, 168));
+    expect(tester.takeException(), isNull);
+
+    final plus = find.bySemanticsLabel('Double loop length');
+    expect(plus, findsOneWidget);
+    final panel = tester.getRect(find.byType(DeckPerformancePanel));
+    final rect = tester.getRect(plus);
+    expect(rect.top, greaterThanOrEqualTo(panel.top));
+    expect(rect.bottom, lessThanOrEqualTo(panel.bottom));
+
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }
