@@ -523,6 +523,20 @@ fn status_of(payload: &SeratoPayload, kind: SeratoFrameKind) -> FrameStatus {
         .expect("frame of that kind")
 }
 
+/// Assert that `file` has an incomplete scan with a valid Markers2 frame, and
+/// return that frame's logical payload.
+fn valid_markers2_of_incomplete_scan(file: &TempFile) -> Vec<u8> {
+    let payload = file.read_payload();
+    assert!(!payload.scan_complete);
+    assert_eq!(
+        status_of(&payload, SeratoFrameKind::Markers2),
+        FrameStatus::Valid
+    );
+    frames_by_kind(&payload, SeratoFrameKind::Markers2)[0]
+        .payload
+        .clone()
+}
+
 // ---------------------------------------------------------------------------
 // Acceptance sample (fixture `tea-leaves.id3`)
 // ---------------------------------------------------------------------------
@@ -4715,36 +4729,20 @@ fn ordinary_write_survives_untouched_carrier_reenvelope() {
             b"trailing bytes make the scan incomplete",
         ),
     );
-    let flac_before = flac.read_payload();
-    assert!(!flac_before.scan_complete);
-    assert_eq!(
-        status_of(&flac_before, SeratoFrameKind::Markers2),
-        FrameStatus::Valid
-    );
-    let flac_markers2_before = frames_by_kind(&flac_before, SeratoFrameKind::Markers2)[0]
-        .payload
-        .clone();
+    let flac_markers2_before = valid_markers2_of_incomplete_scan(&flac);
 
     let mut mp4_markers2 = stored_carrier("Serato Markers2", &mp4_markers2_writable(), true);
     mp4_markers2.push(0);
     let mp4 = temp_file(
         "reenvelope.m4a",
         &mp4_with_freeforms(&[
-            ("com.serato.dj", "markersv2", &mp4_markers2, 1),
+            (SERATO_DJ_MEAN, SERATO_MARKERS_V2_ATOM, &mp4_markers2, 1),
             // A non-UTF-8 data atom marks the scan incomplete; Markers2 itself
             // is still valid.
-            ("com.serato.dj", "beatgrid", b"\xFF", 99),
+            (SERATO_DJ_MEAN, SERATO_BEATGRID_ATOM, b"\xFF", 99),
         ]),
     );
-    let mp4_before = mp4.read_payload();
-    assert!(!mp4_before.scan_complete);
-    assert_eq!(
-        status_of(&mp4_before, SeratoFrameKind::Markers2),
-        FrameStatus::Valid
-    );
-    let mp4_markers2_before = frames_by_kind(&mp4_before, SeratoFrameKind::Markers2)[0]
-        .payload
-        .clone();
+    let mp4_markers2_before = valid_markers2_of_incomplete_scan(&mp4);
 
     let snapshot = SeratoWriteSnapshot {
         grid: Some(SeratoWriteGrid::Native(SeratoBeatGrid {
