@@ -197,6 +197,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Grid tab fits the four-deck minimum panel', (tester) async {
+    // At the 1024x768 minimum window with four decks, a 300 px deck card
+    // leaves 129 px for the performance panel after its tempo rail. The
+    // 48 px tab rail leaves 81 px, so the panel must stack its icon pairs.
+    await pumpPanel(tester, size: const Size(129, 250));
+    await tester.tap(find.byIcon(LucideIcons.audioLines));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_gridAction), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final back = find.bySemanticsLabel('Nudge grid back');
+    final forward = find.bySemanticsLabel('Nudge grid forward');
+    expect(back, findsOneWidget);
+    expect(forward, findsOneWidget);
+    expect(tester.getSize(back).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(back).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(forward).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(forward).height, greaterThanOrEqualTo(48));
+    expect(
+      tester.getRect(back).bottom,
+      lessThanOrEqualTo(tester.getRect(forward).top),
+      reason: 'ultra-narrow icon pairs stack one per line',
+    );
+
+    await tester.ensureVisible(back);
+    await tester.pumpAndSettle();
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(forward);
+    await tester.pumpAndSettle();
+    await tester.tap(forward);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the shell paints no outer frame', (tester) async {
     await pumpPanel(tester, size: const Size(370, 250));
 

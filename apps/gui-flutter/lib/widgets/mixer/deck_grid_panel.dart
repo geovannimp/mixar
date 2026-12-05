@@ -17,6 +17,12 @@ const _kGridTouchTarget = 48.0;
 /// field and the downbeat action keep their labels.
 const _kGridStackWidth = 200.0;
 
+/// Two 48 dp buttons plus their gap. Below this the pair stacks vertically,
+/// one per line, so a four-deck pane's 49 px control area still fits them.
+const _kGridUltraNarrowWidth = 104.0;
+
+enum _GridLayout { wide, stacked, ultra }
+
 /// Beat-grid edit panel for the performance surface.
 ///
 /// ```text
@@ -97,45 +103,52 @@ class DeckGridPanel extends StatelessWidget {
       );
     }
 
-    final bpmField = _BpmField(
-      bpm: bpm,
-      enabled: !controlsDisabled,
-      onSubmit: onBpmSubmit,
-    );
-
-    final tempoRow = LayoutBuilder(
-      builder: (context, constraints) {
-        final minus = iconAction(
-          tip: 'Decrease BPM',
-          icon: LucideIcons.minus,
-          onPress: onBpmDown,
-        );
-        final plus = iconAction(
-          tip: 'Increase BPM',
-          icon: LucideIcons.plus,
-          onPress: onBpmUp,
-        );
-        if (constraints.maxWidth < _kGridStackWidth) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              bpmField,
-              const SizedBox(height: 8),
-              Row(children: [minus, const Spacer(), plus]),
-            ],
-          );
-        }
-        return Row(
+    Widget tempoGroup(_GridLayout layout) {
+      final field = _BpmField(
+        bpm: bpm,
+        enabled: !controlsDisabled,
+        onSubmit: onBpmSubmit,
+      );
+      final minus = iconAction(
+        tip: 'Decrease BPM',
+        icon: LucideIcons.minus,
+        onPress: onBpmDown,
+      );
+      final plus = iconAction(
+        tip: 'Increase BPM',
+        icon: LucideIcons.plus,
+        onPress: onBpmUp,
+      );
+      return switch (layout) {
+        _GridLayout.wide => Row(
           children: [
             minus,
             const SizedBox(width: 8),
-            Expanded(child: bpmField),
+            Expanded(child: field),
             const SizedBox(width: 8),
             plus,
           ],
-        );
-      },
-    );
+        ),
+        _GridLayout.stacked => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            field,
+            const SizedBox(height: 8),
+            Row(children: [minus, const Spacer(), plus]),
+          ],
+        ),
+        _GridLayout.ultra => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            field,
+            const SizedBox(height: 8),
+            Center(child: minus),
+            const SizedBox(height: 8),
+            Center(child: plus),
+          ],
+        ),
+      };
+    }
 
     Widget downbeatAction() {
       const padding = EdgeInsets.symmetric(horizontal: 10, vertical: 12);
@@ -172,29 +185,19 @@ class DeckGridPanel extends StatelessWidget {
       );
     }
 
-    final alignmentRow = LayoutBuilder(
-      builder: (context, constraints) {
-        final back = iconAction(
-          tip: 'Nudge grid back',
-          icon: LucideIcons.arrowLeftFromLine,
-          onPress: onNudgeBack,
-        );
-        final forward = iconAction(
-          tip: 'Nudge grid forward',
-          icon: LucideIcons.arrowRightFromLine,
-          onPress: onNudgeForward,
-        );
-        if (constraints.maxWidth < _kGridStackWidth) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              downbeatAction(),
-              const SizedBox(height: 8),
-              Row(children: [back, const Spacer(), forward]),
-            ],
-          );
-        }
-        return Row(
+    Widget alignmentGroup(_GridLayout layout) {
+      final back = iconAction(
+        tip: 'Nudge grid back',
+        icon: LucideIcons.arrowLeftFromLine,
+        onPress: onNudgeBack,
+      );
+      final forward = iconAction(
+        tip: 'Nudge grid forward',
+        icon: LucideIcons.arrowRightFromLine,
+        onPress: onNudgeForward,
+      );
+      return switch (layout) {
+        _GridLayout.wide => Row(
           children: [
             back,
             const SizedBox(width: 8),
@@ -202,19 +205,44 @@ class DeckGridPanel extends StatelessWidget {
             const SizedBox(width: 8),
             forward,
           ],
-        );
-      },
-    );
+        ),
+        _GridLayout.stacked => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            downbeatAction(),
+            const SizedBox(height: 8),
+            Row(children: [back, const Spacer(), forward]),
+          ],
+        ),
+        _GridLayout.ultra => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            downbeatAction(),
+            const SizedBox(height: 8),
+            Center(child: back),
+            const SizedBox(height: 8),
+            Center(child: forward),
+          ],
+        ),
+      };
+    }
 
-    // The stacked form needs a second 48 dp row in each group, so it can be
-    // taller than a short deck pane. Compact its spacing and scroll when the
-    // content still does not fit instead of clipping the bottom nudge row.
+    // The stacked and ultra-narrow forms need extra 48 dp rows, so they can
+    // be taller than a short deck pane. Compact their spacing and scroll when
+    // the content still does not fit instead of clipping the bottom nudge row.
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final stacked = constraints.maxWidth - 32 < _kGridStackWidth;
-        final labelGap = stacked ? 2.0 : 6.0;
-        final sectionGap = stacked ? 8.0 : 12.0;
-        final groupGap = stacked ? 8.0 : 12.0;
+        final groupWidth = constraints.maxWidth - 32;
+        final layout = groupWidth < _kGridUltraNarrowWidth
+            ? _GridLayout.ultra
+            : groupWidth < _kGridStackWidth
+            ? _GridLayout.stacked
+            : _GridLayout.wide;
+        final wide = layout == _GridLayout.wide;
+        final ultra = layout == _GridLayout.ultra;
+        final labelGap = wide ? 6.0 : 2.0;
+        final sectionGap = wide ? 12.0 : 8.0;
+        final groupGap = wide ? 12.0 : 8.0;
         final controls = ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 280),
           child: Column(
@@ -224,20 +252,23 @@ class DeckGridPanel extends StatelessWidget {
               Text('Grid', style: sectionStyle),
               SizedBox(height: sectionGap),
               groupLabel('Tempo', bottom: labelGap),
-              tempoRow,
+              tempoGroup(layout),
               SizedBox(height: groupGap),
               groupLabel('Alignment', bottom: labelGap),
-              alignmentRow,
+              alignmentGroup(layout),
             ],
           ),
         );
         return Padding(
-          padding: stacked
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-              : const EdgeInsets.all(16),
-          child: stacked
-              ? SingleChildScrollView(child: controls)
-              : Center(child: controls),
+          padding: EdgeInsets.symmetric(
+            // A single 48 dp target must fit the four-deck pane's 49 px
+            // control area once the 48 px tab rail is taken out.
+            horizontal: ultra ? 4 : 16,
+            vertical: wide ? 16 : 8,
+          ),
+          child: wide
+              ? Center(child: controls)
+              : SingleChildScrollView(child: controls),
         );
       },
     );
