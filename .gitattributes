@@ -1,0 +1,6 @@
+# Vendored codec fixtures are byte-exact copies (see
+# crates/codec/src/serato/fixtures/provenance.json). Git's text conversion
+# would invalidate their recorded sizes and SHA-256 hashes.
+crates/codec/src/serato/fixtures/**/*.octet-stream -text
+crates/codec/src/serato/fixtures/carriers/*.mp3 -text
+crates/codec/src/serato/fixtures/*.id3 -text

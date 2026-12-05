@@ -27,6 +27,10 @@ Implementation: `codec::write_track_payload` (lofty plus the Serato patcher) wri
 1. Turn on **Settings → Library → File tags** (`LibraryConfig::tag_write_back`, `TagWriteBack::On`).
 2. Trigger a write through analysis, a hot-cue or saved-loop save/delete, a manual beat-grid save, or a colour edit.
 3. Check the file in another reader against the library row. Allow for the lossy cases below, such as fractional BPM on ID3v2 and BPM/key on APE. A second run with the same values changes nothing because the write is idempotent.
+4. Serato DJ Pro itself has no automated check here; verify by hand:
+   - An M4A that already carries both `markersv2` and the legacy `markers` atom shows cue slots 0–7 and the saved loops (slots 5–7 are visible through `markersv2` only).
+   - A written FLAC shows its cues and saved loops.
+   - Beat grids still appear after an analysis or beat-grid save that also writes an ordinary tag (BPM, key).
 
 `TagWritePlan::include_track_tags` controls whether the trigger includes the ordinary fields from `library::tags::app_managed_tags`. Analysis and manual beat-grid saves include them; the beat-grid path uses the grid's BPM. Hot-cue, saved-loop and colour edits mirror only the adopted Serato state. Non-colour metadata-editor changes stay DB-only.
 
@@ -107,9 +111,9 @@ intent.
 
 ## Serato metadata
 
-The shipped writer patches Serato's proprietary, reverse-engineered ID3 descriptors. It writes only data kinds recorded in the track's adoption mask. A kind that Mixar never adopted looks unchanged to the writer rather than like a deliberate clear.
+The shipped writer patches Serato's proprietary, reverse-engineered descriptors: ID3 `GEOB` frames on MP3, WAV and AIFF/AIFC, Vorbis comments on FLAC, and freeform `----:com.serato.dj` atoms on MP4/M4A (AAC and ALAC; `.mp4` uses the MP4 path). It writes only data kinds recorded in the track's adoption mask. A kind that Mixar never adopted looks unchanged to the writer rather than like a deliberate clear.
 
-| Data | Existing ID3 descriptors | Shipped behavior / loss |
+| Data | Existing descriptors | Shipped behavior / loss |
 | --- | --- | --- |
 | Cues | `Serato Markers2`, with legacy `Serato Markers_` kept consistent | Slots 0–7; slots 8–15 are DB-only; legacy carries only slots 0–4 |
 | Saved loops | `Serato Markers2` and legacy `Serato Markers_` | Slots 0–7 in Markers2, legacy slot 8 only in legacy; Markers2 RGB is mirrored when present; absent colour preserves the existing ARGB and legacy colour bytes |
@@ -118,9 +122,11 @@ The shipped writer patches Serato's proprietary, reverse-engineered ID3 descript
 
 If an adopted multi-segment grid has a bounded last segment, Mixar skips the whole file update, including ordinary tags and other Serato data. The library keeps its changes.
 
-The carrier must be MP3, WAV or AIFF/AIFC with ID3v2.3 or ID3v2.4. Each requested descriptor must already exist exactly once and must be readable and structurally usable. A missing, duplicated, corrupt or unusable shape is skipped or refused; Mixar does not author a replacement descriptor. Unknown Markers2 records such as `FLIP`, reserved bytes and other unowned content survive the patch.
+The carrier must be MP3, WAV, AIFF/AIFC, FLAC or MP4/M4A. MP3/WAV/AIFF use ID3v2.3 or ID3v2.4; FLAC uses the `SERATO_MARKERS_V2` and `SERATO_BEATGRID` Vorbis comments; MP4 uses the `----:com.serato.dj:markersv2`, `:markers` and `:beatgrid` freeform atoms. Each requested descriptor must already exist exactly once and must be readable and structurally usable. A missing, duplicated, corrupt or unusable shape is skipped or refused; Mixar does not author a replacement descriptor. Unknown Markers2 records such as `FLIP`, reserved bytes and other unowned content survive the patch.
 
-FLAC and M4A read/write support remains in [#744](https://github.com/geovannimp/mixar/issues/744). Ogg Vorbis and AAC sidecar XML are unsupported. Rekordbox's separate USB export route uses ANLZ files, tracked in [#452](https://github.com/geovannimp/mixar/issues/452).
+When the file already carries both, MP4 writes `markersv2` and the legacy `markers` atom together: Serato only shows all cues when the first 5 cues and all loops are also in `markers`, so those slots are kept consistent. A missing descriptor is never authored. Cues 5–7 have no legacy slot and remain only in `markersv2`.
+
+Ogg Vorbis Serato tags and raw AAC sidecar XML are unsupported. Rekordbox's separate USB export route uses ANLZ files, tracked in [#452](https://github.com/geovannimp/mixar/issues/452).
 
 Mixed In Key `GEOB` frames are never patched. The ordinary `COMM` comment field can carry Mixed In Key's human-readable `5A - Energy 7` text, and a Mixar comment write can replace that text.
 
@@ -129,5 +135,6 @@ Mixed In Key `GEOB` frames are never patched. The ordinary `COMM` comment field 
 - `cargo test -p codec tag_write`: the per-container matrix (text fields, BPM rounding, APE's missing BPM/key), the `POPM` frame per writer with its byte scale, foreign-frame reads, ID3v2/Vorbis/MP4 round trips, idempotency, and the Stem refusal.
 - `cargo test -p codec serato`: the independent reference decoder, frame patching, preservation of unowned records, semantic no-ops and atomic ordinary-plus-Serato writes.
 - `cargo test -p library --all-features write`: analysis and beat-grid write-back against a real WAV, plus the untouched-file case with the setting off.
-- `cargo test -p library --all-features serato_write`: adoption masks, slot and grid projection, queued-plan behavior and library-to-file marker mirroring.
+- `cargo test -p library --all-features serato_adoption`: new-file and lazy adoption on WAV, FLAC and MP4/M4A, adoption masks and preservation of existing user data.
+- `cargo test -p library --all-features serato_write`: adoption masks, slot and grid projection, queued-plan behavior and library-to-file marker mirroring on WAV, FLAC and MP4/M4A.
 - `cargo test -p host_flutter --test library_tag_write_back`: the whole stack, app setting → `LibraryTransport` → worker analysis → file tags, read back with lofty rather than Mixar's own reader.

@@ -2673,6 +2673,158 @@ fn write_tagged_mp3(path: &Path, tag: &[u8]) {
     std::fs::write(path, out).unwrap();
 }
 
+/// Minimal standalone FLAC carrying raw Vorbis-comment values.
+///
+/// `fLaC`, a valid STREAMINFO block and one VORBIS_COMMENT block, with no audio
+/// frames — the header-only shape the codec's own FLAC write tests use, so
+/// lofty can read and rewrite it without a vendored audio stream.
+pub(crate) fn write_flac_comments(path: &Path, comments: &[(&str, &[u8])]) {
+    let mut streaminfo = Vec::new();
+    streaminfo.extend_from_slice(&4_096u16.to_be_bytes()); // minimum block size
+    streaminfo.extend_from_slice(&4_096u16.to_be_bytes()); // maximum block size
+    streaminfo.extend_from_slice(&[0, 0, 0]); // minimum frame size unknown
+    streaminfo.extend_from_slice(&[0, 0, 0]); // maximum frame size unknown
+                                              // Sample rate 44.1 kHz, stereo, 16 bits per sample, zero samples.
+    let packed = (44_100u64 << 44) | (1u64 << 41) | (15u64 << 36);
+    streaminfo.extend_from_slice(&packed.to_be_bytes());
+    streaminfo.extend_from_slice(&[0u8; 16]); // MD5 of the unencoded audio
+    assert_eq!(streaminfo.len(), 34);
+
+    let mut out = Vec::new();
+    out.extend_from_slice(b"fLaC");
+    out.push(u8::from(comments.is_empty()) << 7); // STREAMINFO, last if empty
+    out.extend_from_slice(&(streaminfo.len() as u32).to_be_bytes()[1..]);
+    out.extend_from_slice(&streaminfo);
+
+    if !comments.is_empty() {
+        let vendor = b"mixar library test carrier";
+        let mut body = Vec::new();
+        body.extend_from_slice(&(vendor.len() as u32).to_le_bytes());
+        body.extend_from_slice(vendor);
+        body.extend_from_slice(&(comments.len() as u32).to_le_bytes());
+        for (key, value) in comments {
+            let mut item = format!("{key}=").into_bytes();
+            item.extend_from_slice(value);
+            body.extend_from_slice(&(item.len() as u32).to_le_bytes());
+            body.extend_from_slice(&item);
+        }
+        out.push(0x80 | 4); // VORBIS_COMMENT, last
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes()[1..]);
+        out.extend_from_slice(&body);
+    }
+    std::fs::write(path, out).unwrap();
+}
+
+/// One MP4 atom: big-endian size, four-byte identifier, payload.
+fn mp4_atom(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&(u32::try_from(8 + data.len()).unwrap()).to_be_bytes());
+    out.extend_from_slice(id);
+    out.extend_from_slice(data);
+    out
+}
+
+/// A minimal silent audio track.
+///
+/// `lofty`'s `Probe::read` needs one `trak` with an `mdia` holding a sound
+/// `hdlr` and an `mdhd`; properties are not read from it here, but the timescale
+/// is nonzero so the track is a valid M4A (no audio samples are needed).
+fn mp4_silent_trak() -> Vec<u8> {
+    let mut mdhd = Vec::new();
+    mdhd.extend_from_slice(&0u32.to_be_bytes()); // version + flags
+    mdhd.extend_from_slice(&0u32.to_be_bytes()); // creation time
+    mdhd.extend_from_slice(&0u32.to_be_bytes()); // modification time
+    mdhd.extend_from_slice(&44_100u32.to_be_bytes()); // timescale
+    mdhd.extend_from_slice(&0u32.to_be_bytes()); // duration
+    mdhd.extend_from_slice(&0u16.to_be_bytes()); // language
+    mdhd.extend_from_slice(&0u16.to_be_bytes()); // quality
+
+    let mut hdlr = Vec::new();
+    hdlr.extend_from_slice(&[0u8; 8]); // version + flags + pre_defined
+    hdlr.extend_from_slice(b"soun"); // handler type
+    hdlr.extend_from_slice(&[0u8; 12]); // reserved
+    hdlr.push(0); // empty name
+
+    let mut mdia = Vec::new();
+    mdia.extend_from_slice(&mp4_atom(b"mdhd", &mdhd));
+    mdia.extend_from_slice(&mp4_atom(b"hdlr", &hdlr));
+    mp4_atom(b"trak", &mp4_atom(b"mdia", &mdia))
+}
+
+/// Minimal MP4/M4A carrying `com.serato.dj` freeform atoms.
+///
+/// `ftyp`, a zero-length silent track and `moov/udta/meta/ilst`, with each
+/// value stored as UTF-8 data. The silent track is what `lofty`'s `Probe::read`
+/// needs to parse the container; no audio samples are stored.
+pub(crate) fn write_mp4_serato(path: &Path, values: &[(&str, &[u8])]) {
+    let mut ftyp = Vec::new();
+    ftyp.extend_from_slice(b"M4A ");
+    ftyp.extend_from_slice(&0u32.to_be_bytes());
+    ftyp.extend_from_slice(b"M4A ");
+    ftyp.extend_from_slice(b"isom");
+    ftyp.extend_from_slice(b"mp42");
+
+    let mut ilst_body = Vec::new();
+    for (name, value) in values {
+        let mut data = Vec::new();
+        data.extend_from_slice(&1u32.to_be_bytes()); // UTF-8
+        data.extend_from_slice(&0u32.to_be_bytes()); // locale
+        data.extend_from_slice(value);
+        let mut freeform = Vec::new();
+        freeform.extend_from_slice(&mp4_atom(
+            b"mean",
+            &[&[0u8; 4][..], codec::serato::SERATO_DJ_MEAN.as_bytes()].concat(),
+        ));
+        freeform.extend_from_slice(&mp4_atom(
+            b"name",
+            &[&[0u8; 4][..], name.as_bytes()].concat(),
+        ));
+        freeform.extend_from_slice(&mp4_atom(b"data", &data));
+        ilst_body.extend_from_slice(&mp4_atom(b"----", &freeform));
+    }
+
+    let ilst = mp4_atom(b"ilst", &ilst_body);
+    let mut meta_body = Vec::new();
+    meta_body.extend_from_slice(&0u32.to_be_bytes()); // full atom version/flags
+    meta_body.extend_from_slice(&ilst);
+    let mut moov_body = Vec::new();
+    moov_body.extend_from_slice(&mp4_silent_trak());
+    moov_body.extend_from_slice(&mp4_atom(b"udta", &mp4_atom(b"meta", &meta_body)));
+
+    let mut out = mp4_atom(b"ftyp", &ftyp);
+    out.extend_from_slice(&mp4_atom(b"moov", &moov_body));
+    std::fs::write(path, out).unwrap();
+}
+
+/// A FLAC carrying the vendored Markers2 and BeatGrid carrier values.
+pub(crate) fn flac_serato_carrier(path: &Path) {
+    let markers2 = serato_fixture("flac/markers2/hocues-and-loops.octet-stream");
+    let grid = serato_fixture("flac/beatgrid/analyzed.octet-stream");
+    write_flac_comments(
+        path,
+        &[
+            ("SERATO_MARKERS_V2", markers2.as_slice()),
+            ("SERATO_BEATGRID", grid.as_slice()),
+        ],
+    );
+}
+
+/// An MP4/M4A carrying the vendored Markers2, legacy markers and BeatGrid
+/// carrier values, in the shape Serato itself writes.
+pub(crate) fn mp4_serato_carrier(path: &Path) {
+    let markers2 = serato_fixture("mp4/markers2/hotcues-and-loops.octet-stream");
+    let legacy = serato_fixture("mp4/markers_/hotcues-and-loops.octet-stream");
+    let grid = serato_fixture("mp4/beatgrid/analyzed.octet-stream");
+    write_mp4_serato(
+        path,
+        &[
+            (codec::serato::SERATO_MARKERS_V2_ATOM, markers2.as_slice()),
+            (codec::serato::SERATO_MARKERS_ATOM, legacy.as_slice()),
+            (codec::serato::SERATO_BEATGRID_ATOM, grid.as_slice()),
+        ],
+    );
+}
+
 pub(crate) fn serato_track_id(path: &Path) -> TrackId {
     LibraryManager::track_id_for(&crate::normalize_path(path).unwrap())
 }

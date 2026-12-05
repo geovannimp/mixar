@@ -72,21 +72,27 @@
 //! whose `stem` manifest Mixar does not own, so writing an `ilst` through
 //! lofty's single-tag path would be a guess at which track's tag is meant.
 
+use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::config::{ParseOptions, WriteOptions};
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
+use lofty::flac::FlacFile;
 use lofty::id3::v2::{Frame as Id3Frame, FrameFlags, GeneralEncapsulatedObject, Id3v2Tag};
+use lofty::mp4::{Atom, AtomData, AtomIdent, Mp4File};
+use lofty::ogg::tag::VorbisComments;
 use lofty::probe::Probe;
 use lofty::tag::items::popularimeter::Popularimeter;
-use lofty::tag::{ItemKey, ItemValue, Tag, TagExt, TagItem, TagType};
+use lofty::tag::{ItemKey, ItemValue, MergeTag, SplitTag, Tag, TagExt, TagItem, TagType};
 
 use crate::paths::is_stem_path;
 use crate::serato;
 use crate::serato::write::{FramePatch, SeratoWritePlan};
-use crate::serato::{SeratoFrameKind, SeratoPayload, SeratoWriteKind, SeratoWriteSnapshot};
+use crate::serato::{
+    SeratoFrame, SeratoFrameKind, SeratoPayload, SeratoWriteKind, SeratoWriteSnapshot,
+};
 
 /// One writable tag field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -442,12 +448,17 @@ pub fn write_track_payload(
         });
     }
 
-    let mut tagged = Probe::open(path)
+    // Guess the container from the file head only: a FLAC/MP4 tag is written
+    // through its concrete typed tag below, never through the generic `Tag`
+    // that drops format-specific keys and atoms.
+    let probe = Probe::open(path)
         .map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?
-        .read()
-        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
-
-    let container = TagContainer::of(tagged.file_type().primary_tag_type());
+        .guess_file_type()
+        .map_err(|e| anyhow::anyhow!("read {}: {e}", path.display()))?;
+    let Some(file_type) = probe.file_type() else {
+        anyhow::bail!("open {}: unrecognized audio container", path.display());
+    };
+    let container = TagContainer::of(file_type.primary_tag_type());
     let Some(container) = container else {
         return Ok(PayloadWriteReport {
             track: TagWriteReport::all(None, &fields, FieldWrite::Unsupported),
@@ -458,8 +469,8 @@ pub fn write_track_payload(
         });
     };
 
-    let tag_type = tagged.file_type().primary_tag_type();
-    if !tagged.tag_support(tag_type).is_writable() {
+    let tag_type = file_type.primary_tag_type();
+    if !file_type.tag_support(tag_type).is_writable() {
         if serato_changes {
             anyhow::bail!(
                 "{} has no writable tag for the vendor frames",
@@ -474,6 +485,18 @@ pub fn write_track_payload(
                 .collect(),
         });
     }
+
+    if file_type == FileType::Flac {
+        return write_vorbis_payload(path, requests, planned, serato_outcomes);
+    }
+    if file_type == FileType::Mp4 {
+        return write_mp4_payload(path, requests, planned, serato_outcomes);
+    }
+
+    let mut tagged = Probe::open(path)
+        .map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?
+        .read()
+        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
     if tagged.tag(tag_type).is_none() {
         tagged.insert_tag(Tag::new(tag_type));
     }
@@ -488,30 +511,17 @@ pub fn write_track_payload(
                     .collect(),
             });
         };
-        let report = TagWriteReport {
-            container: Some(container),
-            fields: requests
-                .into_iter()
-                .map(|request| {
-                    let field = request.field();
-                    (field, apply(tag, request))
-                })
-                .collect(),
-        };
-        if report.wrote() && tag_type == TagType::VorbisComments {
-            // `RATING:<email>` is a per-app Vorbis rating (Picard writes them).
-            // lofty's split turns it into its internal `email|stars|counter`
-            // text, which its writer would emit verbatim under plain `RATING` —
-            // a value no other reader can parse. Rewrite it as the plain
-            // normalized float instead, so the star survives the save.
-            collapse_vorbis_rating_aliases(tag);
-        }
-        report
+        apply_requests(
+            tag,
+            container,
+            requests,
+            tag_type == TagType::VorbisComments,
+        )
     };
 
     let Some((before, plan)) = planned else {
         if report.wrote() {
-            stage_ordinary_write(path, &tagged)?;
+            stage_ordinary_write(path, &tagged, None)?;
         }
         return Ok(PayloadWriteReport {
             track: report,
@@ -520,7 +530,7 @@ pub fn write_track_payload(
     };
     if !plan.wrote() {
         if report.wrote() {
-            stage_ordinary_write(path, &tagged)?;
+            stage_ordinary_write(path, &tagged, Some((&before, &plan)))?;
         }
         return Ok(PayloadWriteReport {
             track: report,
@@ -550,6 +560,213 @@ pub fn write_track_payload(
     }
     apply_frame_patches(&mut id3, &plan.patches, options)?;
     stage_id3_write(path, &id3, options, &before, &plan)?;
+    Ok(PayloadWriteReport {
+        track: report,
+        serato: serato_outcomes,
+    })
+}
+
+/// Apply ordinary fields to a generic tag, then collapse a per-app Vorbis
+/// rating alias into the plain normalized value the reader prefers.
+fn apply_requests(
+    tag: &mut Tag,
+    container: TagContainer,
+    requests: Vec<Request<'_>>,
+    collapse_vorbis: bool,
+) -> TagWriteReport {
+    let report = TagWriteReport {
+        container: Some(container),
+        fields: requests
+            .into_iter()
+            .map(|request| {
+                let field = request.field();
+                (field, apply(tag, request))
+            })
+            .collect(),
+    };
+    if collapse_vorbis && report.wrote() {
+        // `RATING:<email>` is a per-app Vorbis rating (Picard writes them).
+        // lofty's split turns it into its internal `email|stars|counter`
+        // text, which its writer would emit verbatim under plain `RATING` —
+        // a value no other reader can parse. Rewrite it as the plain
+        // normalized float instead, so the star survives the save.
+        collapse_vorbis_rating_aliases(tag);
+    }
+    report
+}
+
+fn is_vorbis_rating_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    upper == "RATING" || upper.starts_with("RATING:")
+}
+
+/// Put the rating back into the typed Vorbis tag after `MergeTag` dropped a
+/// plain `RATING` (it only understands lofty's internal alias text).
+fn restore_vorbis_rating(
+    comments: &mut VorbisComments,
+    generic: &Tag,
+    original: &[(String, String)],
+    wrote: bool,
+) {
+    let keys: Vec<String> = comments
+        .items()
+        .filter(|(key, _)| is_vorbis_rating_key(key))
+        .map(|(key, _)| key.to_string())
+        .collect();
+    for key in keys {
+        let _ = comments.remove(&key).count();
+    }
+    if wrote {
+        // The generic tag already collapsed an alias to the plain `0.0–1.0`
+        // form (`apply_requests` does that whenever anything was written).
+        if let Some(value) = generic.get_string(ItemKey::Popularimeter) {
+            if !value.contains('|') {
+                comments.insert("RATING".to_string(), value.to_string());
+            }
+        }
+        return;
+    }
+    // A Serato-only write must leave the rating exactly as it was.
+    for (key, value) in original {
+        comments.push(key.clone(), value.clone());
+    }
+}
+
+/// Write ordinary Vorbis fields and Serato patches into one staged FLAC copy.
+fn write_vorbis_payload(
+    path: &Path,
+    requests: Vec<Request<'_>>,
+    planned: Option<(SeratoPayload, SeratoWritePlan)>,
+    serato_outcomes: Vec<(SeratoWriteKind, FieldWrite)>,
+) -> anyhow::Result<PayloadWriteReport> {
+    let mut source =
+        File::open(path).map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?;
+    let mut flac = FlacFile::read_from(&mut source, ParseOptions::new().read_properties(false))
+        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
+
+    let comments = flac.vorbis_comments().cloned().unwrap_or_default();
+    // `SplitTag` consumes a plain `RATING`, and `MergeTag` only understands
+    // lofty's internal `email|stars|counter` form, so keep the original rating
+    // items to restore them (or overwrite them with the collapsed value).
+    let original_ratings: Vec<(String, String)> = comments
+        .items()
+        .filter(|(key, _)| is_vorbis_rating_key(key))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    let (remainder, mut generic) = comments.split_tag();
+    let report = apply_requests(&mut generic, TagContainer::VorbisComments, requests, true);
+    let mut comments = remainder.merge_tag(generic.clone());
+    restore_vorbis_rating(&mut comments, &generic, &original_ratings, report.wrote());
+
+    let plan = planned.as_ref().map(|(_, plan)| plan);
+    if let Some(plan) = plan {
+        for patch in &plan.patches {
+            let (key, value) = serato::xiph_mp4::flac_stored_value(patch.kind, &patch.payload)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{} cannot be stored in a FLAC Vorbis comment",
+                        descriptor_name(patch.kind)
+                    )
+                })?;
+            comments.insert(key.to_string(), value);
+        }
+    }
+
+    let wrote_serato = plan.is_some_and(SeratoWritePlan::wrote);
+    if !report.wrote() && !wrote_serato {
+        return Ok(PayloadWriteReport {
+            track: report,
+            serato: serato_outcomes,
+        });
+    }
+
+    flac.set_vorbis_comments(comments);
+    // `FlacFile::write_to` unconditionally re-saves the ID3v2 tag it read, but
+    // that tag is read-only on FLAC and every write would fail. The Vorbis
+    // writer already preserves a leading ID3v2 prefix on disk, so drop only the
+    // in-memory copy.
+    let _ = flac.remove_id3v2();
+    // Lofty drops non-UTF-8 Vorbis values while reading; re-add the malformed
+    // ones byte-for-byte after the tag library has written the staged copy.
+    let malformed = serato::xiph_mp4::flac_malformed_items(path)?;
+    let target = TargetFile::capture(path)?;
+    let verify = planned.as_ref().map(|(before, plan)| (before, plan));
+    staged_replace(
+        target,
+        |temp_path, _file| {
+            flac.save_to_path(temp_path, WriteOptions::default())
+                .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))?;
+            serato::xiph_mp4::restore_flac_malformed_items(temp_path, &malformed)
+        },
+        |temp_path| {
+            verify_staged_serato_if_planned(temp_path, path, verify)?;
+            serato::xiph_mp4::verify_flac_malformed_items(temp_path, &malformed)
+        },
+    )?;
+
+    Ok(PayloadWriteReport {
+        track: report,
+        serato: serato_outcomes,
+    })
+}
+
+/// Write ordinary MP4 fields and Serato patches into one staged copy.
+fn write_mp4_payload(
+    path: &Path,
+    requests: Vec<Request<'_>>,
+    planned: Option<(SeratoPayload, SeratoWritePlan)>,
+    serato_outcomes: Vec<(SeratoWriteKind, FieldWrite)>,
+) -> anyhow::Result<PayloadWriteReport> {
+    let mut source =
+        File::open(path).map_err(|e| anyhow::anyhow!("open {}: {e}", path.display()))?;
+    let mut mp4 = Mp4File::read_from(&mut source, ParseOptions::new().read_properties(false))
+        .map_err(|e| anyhow::anyhow!("read tags {}: {e}", path.display()))?;
+
+    let ilst = mp4.ilst().cloned().unwrap_or_default();
+    let (remainder, mut generic) = ilst.split_tag();
+    let report = apply_requests(&mut generic, TagContainer::Mp4Ilst, requests, false);
+    let mut ilst = remainder.merge_tag(generic);
+
+    let plan = planned.as_ref().map(|(_, plan)| plan);
+    if let Some(plan) = plan {
+        for patch in &plan.patches {
+            let (name, value) = serato::xiph_mp4::mp4_stored_value(patch.kind, &patch.payload)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{} cannot be stored in an MP4 freeform atom",
+                        descriptor_name(patch.kind)
+                    )
+                })?;
+            ilst.replace_atom(Atom::new(
+                AtomIdent::Freeform {
+                    mean: Cow::Borrowed(serato::SERATO_DJ_MEAN),
+                    name: Cow::Owned(name.to_string()),
+                },
+                AtomData::UTF8(value),
+            ));
+        }
+    }
+
+    let wrote_serato = plan.is_some_and(SeratoWritePlan::wrote);
+    if !report.wrote() && !wrote_serato {
+        return Ok(PayloadWriteReport {
+            track: report,
+            serato: serato_outcomes,
+        });
+    }
+
+    mp4.set_ilst(ilst);
+    let target = TargetFile::capture(path)?;
+    let verify = planned.as_ref().map(|(before, plan)| (before, plan));
+    staged_replace(
+        target,
+        |temp_path, _file| {
+            mp4.save_to_path(temp_path, WriteOptions::default())
+                .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
+        },
+        |temp_path| verify_staged_serato_if_planned(temp_path, path, verify),
+    )?;
+
     Ok(PayloadWriteReport {
         track: report,
         serato: serato_outcomes,
@@ -816,7 +1033,15 @@ fn staged_replace(
 }
 
 /// Stage an ordinary-only tags rewrite through Lofty.
-fn stage_ordinary_write(path: &Path, tagged: &lofty::file::TaggedFile) -> anyhow::Result<()> {
+///
+/// When a Serato snapshot was supplied but produced no patch, the same
+/// preservation verification as a combined write still runs: an ordinary tag
+/// rewrite must not drop untouched vendor carriers.
+fn stage_ordinary_write(
+    path: &Path,
+    tagged: &lofty::file::TaggedFile,
+    verify: Option<(&SeratoPayload, &SeratoWritePlan)>,
+) -> anyhow::Result<()> {
     let target = TargetFile::capture(path)?;
     staged_replace(
         target,
@@ -825,7 +1050,7 @@ fn stage_ordinary_write(path: &Path, tagged: &lofty::file::TaggedFile) -> anyhow
                 .save_to_path(temp_path, WriteOptions::default())
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
-        |_temp_path| Ok(()),
+        |temp_path| verify_staged_serato_if_planned(temp_path, path, verify),
     )
 }
 
@@ -845,22 +1070,38 @@ fn stage_id3_write(
             tag.save_to(file, options)
                 .map_err(|e| anyhow::anyhow!("write tags {}: {e}", temp_path.display()))
         },
-        |temp_path| verify_staged_serato(temp_path, before, plan),
+        |temp_path| verify_staged_serato(temp_path, path, before, plan),
     )
+}
+
+/// Run the vendor-frame verification when this write planned one.
+fn verify_staged_serato_if_planned(
+    temp_path: &Path,
+    before_path: &Path,
+    verify: Option<(&SeratoPayload, &SeratoWritePlan)>,
+) -> anyhow::Result<()> {
+    match verify {
+        Some((before, plan)) => verify_staged_serato(temp_path, before_path, before, plan),
+        None => Ok(()),
+    }
 }
 
 /// Re-read the staged copy and confirm the vendor frames landed as planned.
 ///
-/// Every frame this write did not own must come back byte-identical, and every
-/// patched frame must decode to exactly the planned payload; anything else
-/// aborts the replacement while the original file is still untouched.
+/// Every frame this write did not own must come back with the same decoded
+/// payload, and every patched frame must decode to exactly the planned payload;
+/// anything else aborts the replacement while the original file is still
+/// untouched. A tag library may legitimately re-envelope an untouched carrier
+/// (re-wrap base64, drop a trailing NUL) without changing what it means, so only
+/// undecodable frames are compared by their raw stored bytes.
 fn verify_staged_serato(
     temp_path: &Path,
+    before_path: &Path,
     before: &SeratoPayload,
     plan: &SeratoWritePlan,
 ) -> anyhow::Result<()> {
     let after = serato::read_file_serato(temp_path)?;
-    if !after.scan_complete {
+    if plan.wrote() && !after.scan_complete {
         anyhow::bail!("staged tag could not be read back completely");
     }
     for patch in &plan.patches {
@@ -877,22 +1118,73 @@ fn verify_staged_serato(
             ),
         }
     }
-    for frame in &before.frames {
-        if plan.patches.iter().any(|patch| patch.kind == frame.kind) {
-            continue;
-        }
-        let preserved = after
-            .frames
-            .iter()
-            .any(|candidate| candidate.kind == frame.kind && candidate.payload == frame.payload);
-        if !preserved {
-            anyhow::bail!(
-                "staged {} frame changed but was not part of the write",
-                descriptor_name(frame.kind)
-            );
+    if let Some(kind) = unpreserved_frame_kind(before, &after, plan) {
+        anyhow::bail!(
+            "staged {} frame changed but was not part of the write",
+            descriptor_name(kind)
+        );
+    }
+
+    // The recognized frames above are not the whole carrier: unknown
+    // `com.serato.dj` atoms and `SERATO_*` Vorbis items are not modeled by the
+    // reader, so compare their raw values separately. A tag library that drops
+    // one of them must abort the replacement.
+    let before_foreign = serato::xiph_mp4::foreign_serato_values(before_path)?;
+    let after_foreign = serato::xiph_mp4::foreign_serato_values(temp_path)?;
+    anyhow::ensure!(
+        before_foreign == after_foreign,
+        "staged tag changed a foreign Serato value"
+    );
+    Ok(())
+}
+
+/// The comparable value of one frame: its decoded payload when the reader could
+/// decode it, otherwise the raw carrier bytes it could not decode.
+fn frame_value(frame: &SeratoFrame) -> Vec<u8> {
+    match (frame.status, &frame.stored) {
+        (crate::serato::FrameStatus::Valid, _) => frame.payload.clone(),
+        (crate::serato::FrameStatus::Invalid, Some(stored)) => stored.clone(),
+        (crate::serato::FrameStatus::Invalid, None) => frame.payload.clone(),
+    }
+}
+
+/// The comparable values of one frame kind, sorted so equal multisets compare
+/// equal.
+fn frame_values(frames: &[SeratoFrame], kind: SeratoFrameKind) -> Vec<Vec<u8>> {
+    let mut values: Vec<Vec<u8>> = frames
+        .iter()
+        .filter(|frame| frame.kind == kind)
+        .map(frame_value)
+        .collect();
+    values.sort();
+    values
+}
+
+/// First frame kind the write did not patch whose comparable-value multiplicity
+/// changed in the staged copy.
+///
+/// Comparing counts, not membership, matters: two identical untouched frames
+/// must not both be satisfied by one surviving carrier.
+fn unpreserved_frame_kind(
+    before: &SeratoPayload,
+    after: &SeratoPayload,
+    plan: &SeratoWritePlan,
+) -> Option<SeratoFrameKind> {
+    let mut kinds: Vec<SeratoFrameKind> = Vec::new();
+    for kind in before
+        .frames
+        .iter()
+        .map(|frame| frame.kind)
+        .chain(after.frames.iter().map(|frame| frame.kind))
+    {
+        if !kinds.contains(&kind) {
+            kinds.push(kind);
         }
     }
-    Ok(())
+    kinds.into_iter().find(|&kind| {
+        !plan.patches.iter().any(|patch| patch.kind == kind)
+            && frame_values(&before.frames, kind) != frame_values(&after.frames, kind)
+    })
 }
 
 /// Keep a Vorbis tag's rating readable when it carried a `RATING:<email>` alias.
@@ -1254,6 +1546,62 @@ mod tests {
         std::fs::write(path, bytes).unwrap();
     }
 
+    /// One Ogg page carrying complete packets (the CRC is not verified on read).
+    fn ogg_page(packets: &[&[u8]], header_type_flag: u8, sequence: u32) -> Vec<u8> {
+        let mut segments = Vec::new();
+        let mut content = Vec::new();
+        for packet in packets {
+            let mut remaining = packet.len();
+            while remaining >= 255 {
+                segments.push(255);
+                remaining -= 255;
+            }
+            segments.push(remaining as u8);
+            content.extend_from_slice(packet);
+        }
+
+        let mut out = Vec::new();
+        out.extend_from_slice(b"OggS");
+        out.push(0); // version
+        out.push(header_type_flag);
+        out.extend_from_slice(&0u64.to_le_bytes()); // granule position
+        out.extend_from_slice(&1u32.to_le_bytes()); // serial
+        out.extend_from_slice(&sequence.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes()); // checksum (not verified)
+        out.push(u8::try_from(segments.len()).unwrap());
+        out.extend_from_slice(&segments);
+        out.extend_from_slice(&content);
+        out
+    }
+
+    /// Minimal Ogg Vorbis carrier with one `RATING:<email>` comment.
+    fn ogg_vorbis_with_rating(email: &str, value: &str) -> Vec<u8> {
+        let mut ident = b"\x01vorbis".to_vec();
+        ident.extend_from_slice(&0u32.to_le_bytes()); // version
+        ident.push(2); // channels
+        ident.extend_from_slice(&44_100u32.to_le_bytes());
+        ident.extend_from_slice(&0i32.to_le_bytes()); // bitrate maximum
+        ident.extend_from_slice(&128_000i32.to_le_bytes()); // nominal
+        ident.extend_from_slice(&0i32.to_le_bytes()); // minimum
+        ident.push(0xB8); // blocksize nibbles
+        ident.push(1); // framing
+
+        let vendor = b"mixar ogg fixture";
+        let item = format!("RATING:{email}={value}");
+        let mut comment = b"\x03vorbis".to_vec();
+        comment.extend_from_slice(&u32::try_from(vendor.len()).unwrap().to_le_bytes());
+        comment.extend_from_slice(vendor);
+        comment.extend_from_slice(&1u32.to_le_bytes()); // one item
+        comment.extend_from_slice(&u32::try_from(item.len()).unwrap().to_le_bytes());
+        comment.extend_from_slice(item.as_bytes());
+
+        // The first page must hold only the identification packet: lofty's
+        // file-type guess looks for `vorbis` at byte 29.
+        let mut ogg = ogg_page(&[&ident], 0x02, 0);
+        ogg.extend_from_slice(&ogg_page(&[&comment, b"\x05vorbis"], 0, 1));
+        ogg
+    }
+
     fn temp_path(name: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);
@@ -1408,6 +1756,94 @@ mod tests {
         assert_eq!(tag.get_string(ItemKey::TrackTitle), Some("Night Drive"));
         assert_eq!(tag.get_string(ItemKey::Popularimeter), Some("1.0"));
         assert_eq!(read_file_tags(&path).unwrap().rating, Some(5));
+    }
+
+    #[test]
+    fn ogg_vorbis_rating_alias_is_collapsed_by_the_generic_writer() {
+        let (_dir, path) = temp_path("alias.ogg");
+        std::fs::write(&path, ogg_vorbis_with_rating("foo@example.com", "100")).unwrap();
+        assert_eq!(read_file_tags(&path).unwrap().rating, Some(5));
+
+        // Ogg Vorbis/Opus/Speex go through the generic tag path, not the FLAC
+        // typed path; the alias collapse must still run there.
+        let report = write_track_tags(
+            &path,
+            &TrackTags {
+                title: Some("Night Drive".into()),
+                ..TrackTags::default()
+            },
+        )
+        .unwrap();
+        assert!(report.wrote());
+        assert_eq!(
+            report.container,
+            Some(TagContainer::VorbisComments),
+            "the generic Vorbis path handled this file"
+        );
+
+        let tagged = Probe::open(&path).unwrap().read().unwrap();
+        let tag = tagged.primary_tag().expect("vorbis comments");
+        assert_eq!(tag.get_string(ItemKey::TrackTitle), Some("Night Drive"));
+        assert_eq!(
+            tag.get_string(ItemKey::Popularimeter),
+            Some("1.0"),
+            "the alias is rewritten as a plain normalized rating"
+        );
+        assert_eq!(read_file_tags(&path).unwrap().rating, Some(5));
+    }
+
+    fn id3v2_title_tag(title: &str) -> Vec<u8> {
+        fn syncsafe(len: usize) -> [u8; 4] {
+            [
+                ((len >> 21) & 0x7F) as u8,
+                ((len >> 14) & 0x7F) as u8,
+                ((len >> 7) & 0x7F) as u8,
+                (len & 0x7F) as u8,
+            ]
+        }
+
+        let mut data = vec![3u8]; // UTF-8
+        data.extend_from_slice(title.as_bytes());
+        let mut frame = b"TIT2".to_vec();
+        frame.extend_from_slice(&syncsafe(data.len()));
+        frame.extend_from_slice(&[0, 0]); // flags
+        frame.extend_from_slice(&data);
+
+        let mut tag = b"ID3\x04\x00\x00".to_vec();
+        tag.extend_from_slice(&syncsafe(frame.len()));
+        tag.extend_from_slice(&frame);
+        tag
+    }
+
+    #[test]
+    fn id3v2_prefixed_flac_is_still_writable() {
+        let (_dir, path) = temp_path("prefixed.flac");
+        write_minimal_flac(&path, true);
+        let flac = std::fs::read(&path).unwrap();
+        let mut prefixed = id3v2_title_tag("Old Title");
+        prefixed.extend_from_slice(&flac);
+        std::fs::write(&path, prefixed).unwrap();
+
+        let report = write_track_tags(
+            &path,
+            &TrackTags {
+                title: Some("Night Drive".into()),
+                bpm: Some(127.98),
+                ..TrackTags::default()
+            },
+        )
+        .unwrap();
+        assert!(report.wrote());
+
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[..3], b"ID3", "the leading ID3v2 tag survives");
+        assert!(
+            bytes.windows(4).any(|window| window == b"fLaC"),
+            "the FLAC stream marker is still present"
+        );
+        let tags = read_file_tags(&path).unwrap();
+        assert_eq!(tags.title.as_deref(), Some("Night Drive"));
+        assert_eq!(tags.bpm, Some(127.98));
     }
 
     #[test]
@@ -1965,6 +2401,106 @@ mod tests {
         .unwrap_err();
         let message = err.to_string();
         assert!(message.contains("open") || message.contains("read tags"));
+    }
+
+    #[test]
+    fn untouched_frame_multiplicity_is_compared() {
+        fn frame(kind: SeratoFrameKind, payload: &[u8]) -> SeratoFrame {
+            SeratoFrame {
+                kind,
+                status: crate::serato::FrameStatus::Valid,
+                payload: payload.to_vec(),
+                stored: None,
+            }
+        }
+
+        let plan = SeratoWritePlan::default();
+        let before = SeratoPayload {
+            frames: vec![
+                frame(SeratoFrameKind::BeatGrid, b"grid"),
+                frame(SeratoFrameKind::BeatGrid, b"grid"),
+            ],
+            ..Default::default()
+        };
+        let dropped = SeratoPayload {
+            frames: vec![frame(SeratoFrameKind::BeatGrid, b"grid")],
+            ..Default::default()
+        };
+        assert_eq!(
+            unpreserved_frame_kind(&before, &dropped, &plan),
+            Some(SeratoFrameKind::BeatGrid),
+            "one surviving carrier cannot satisfy two identical untouched frames"
+        );
+        assert_eq!(
+            unpreserved_frame_kind(&before, &before.clone(), &plan),
+            None
+        );
+    }
+
+    #[test]
+    fn untouched_frames_compare_decoded_payloads() {
+        fn frame(
+            kind: SeratoFrameKind,
+            status: crate::serato::FrameStatus,
+            payload: &[u8],
+            stored: Option<&[u8]>,
+        ) -> SeratoFrame {
+            SeratoFrame {
+                kind,
+                status,
+                payload: payload.to_vec(),
+                stored: stored.map(<[u8]>::to_vec),
+            }
+        }
+
+        let plan = SeratoWritePlan::default();
+        let before = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Valid,
+                b"payload",
+                Some(b"payload\0"),
+            )],
+            ..Default::default()
+        };
+        let reenveloped = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Valid,
+                b"payload",
+                Some(b"payload"),
+            )],
+            ..Default::default()
+        };
+        assert_eq!(
+            unpreserved_frame_kind(&before, &reenveloped, &plan),
+            None,
+            "a tag library may re-envelope a carrier without changing its payload"
+        );
+
+        let invalid_before = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Invalid,
+                b"",
+                Some(b"\xFF"),
+            )],
+            ..Default::default()
+        };
+        let invalid_after = SeratoPayload {
+            frames: vec![frame(
+                SeratoFrameKind::Markers2,
+                crate::serato::FrameStatus::Invalid,
+                b"",
+                Some(b"\xFE"),
+            )],
+            ..Default::default()
+        };
+        assert_eq!(
+            unpreserved_frame_kind(&invalid_before, &invalid_after, &plan),
+            Some(SeratoFrameKind::Markers2),
+            "undecodable frames are still compared byte-for-byte"
+        );
     }
 
     #[test]
