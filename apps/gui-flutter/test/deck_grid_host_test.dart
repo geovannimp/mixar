@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -151,6 +152,12 @@ ProviderContainer _providerContainer(WidgetTester tester) =>
 Finder _button(String label) => find.byWidgetPredicate(
   (widget) => widget is MixerButton && widget.semanticsLabel == label,
 );
+
+Future<void> _loadFont(String family, String path) async {
+  final loader = FontLoader(family)
+    ..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
+  await loader.load();
+}
 
 void main() {
   testWidgets('nudge and BPM edit preserve the tempo map without a dialog', (
@@ -590,20 +597,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('two-decimal BPM stays readable in an ultra-narrow panel', (
+  testWidgets('ultra-narrow panel keeps decimals and whole action words', (
     tester,
   ) async {
-    // The test font has one-em advances; load the real face so the width
-    // assertion matches the rendered app.
-    final loader = FontLoader('Noto Sans Mono')
-      ..addFont(
-        Future.value(
-          ByteData.sublistView(
-            File('fonts/NotoSansMono-Variable.ttf').readAsBytesSync(),
-          ),
-        ),
-      );
-    await loader.load();
+    // The test font has one-em advances; load the real faces so the width
+    // assertions match the rendered app.
+    await _loadFont('Noto Sans Mono', 'fonts/NotoSansMono-Variable.ttf');
+    await _loadFont('Outfit', 'fonts/Outfit-Variable.ttf');
 
     // 81 px is the Grid panel's width at the 4-deck 1024x768 minimum: 129 px
     // performance panel minus the 48 px tab rail.
@@ -651,6 +651,18 @@ void main() {
       lessThanOrEqualTo(tester.getSize(editableFinder).width),
       reason: 'the full two-decimal value must fit without clipping',
     );
+
+    final actionFinder = find.text('Set downbeat at playhead');
+    final actionText = tester.widget<Text>(actionFinder);
+    final word = TextPainter(
+      text: TextSpan(text: 'downbeat', style: actionText.style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    expect(
+      word.width,
+      lessThanOrEqualTo(tester.getSize(actionFinder).width),
+      reason: 'the word downbeat must not be split across lines',
+    );
     expect(tester.takeException(), isNull);
 
     // FontLoader schedules a system-font relayout after the face registers;
@@ -661,5 +673,84 @@ void main() {
     });
     await tester.pump();
     await tester.pump();
+  });
+
+  testWidgets('the focused BPM field nudges tempo with the wheel', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(tester, 500);
+    final editable = find.byType(EditableText);
+    await tester.tap(editable);
+    await tester.pump();
+    expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(editable),
+        scrollDelta: const Offset(0, -100),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(library.saves.map((save) => save.bpm), [120.01]);
+  });
+
+  testWidgets('an unfocused wheel over the BPM field scrolls, not tempo', (
+    tester,
+  ) async {
+    final submitted = <double>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 81,
+                height: 168,
+                child: DeckGridPanel(
+                  bpm: 120,
+                  onSetDownbeat: () {},
+                  onNudgeBack: () {},
+                  onNudgeForward: () {},
+                  onBpmDown: () {},
+                  onBpmUp: () {},
+                  onBpmSubmit: submitted.add,
+                  hasTrack: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final editable = find.byType(EditableText);
+    expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isFalse);
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-grid-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(tester.state<ScrollableState>(scroll).position.pixels, 0);
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(editable),
+        scrollDelta: const Offset(0, 100),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(submitted, isEmpty, reason: 'the wheel belongs to the panel');
+    expect(
+      tester.state<ScrollableState>(scroll).position.pixels,
+      greaterThan(0),
+    );
   });
 }

@@ -212,6 +212,20 @@ void main() {
       reason: 'the same track keeps the same marks; only the style changed',
     );
 
+    // Leaving Grid through the tab bar also returns the lane to neutral.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('panel-0')),
+        matching: find.byIcon(LucideIcons.layoutGrid),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final exited0 = await sampleGrid(tester, within: lane0);
+    expect(exited0, isNotNull);
+    expect(exited0!.barAlpha, closeTo(neutral0.barAlpha, 2));
+
     removeEditors();
     await tester.pump();
     await tester.pump();

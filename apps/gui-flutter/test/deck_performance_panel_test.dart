@@ -197,6 +197,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'Grid tab scrolls a short wide panel and keeps the nudge tappable',
+    (tester) async {
+      // 294 px wide / 168 px tall is the measured short four-deck pane where
+      // the old wide form clipped 118 px.
+      await pumpPanel(tester, size: const Size(294, 168));
+      await tester.tap(find.byIcon(LucideIcons.audioLines));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_gridAction), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final forward = find.bySemanticsLabel('Nudge grid forward');
+      expect(forward, findsOneWidget);
+      final panel = tester.getRect(find.byType(DeckPerformancePanel));
+      final button = tester.getRect(forward);
+      expect(button.top, greaterThanOrEqualTo(panel.top));
+      expect(button.bottom, lessThanOrEqualTo(panel.bottom));
+
+      await tester.tap(forward);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Grid tab shows a scroll affordance at the four-deck minimum', (
+    tester,
+  ) async {
+    await pumpPanel(tester, size: const Size(129, 168));
+    await tester.tap(find.byIcon(LucideIcons.audioLines));
+    await tester.pumpAndSettle();
+
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-grid-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(
+      tester.state<ScrollableState>(scroll).position.maxScrollExtent,
+      greaterThan(0),
+    );
+
+    final bar = tester.widget<RawScrollbar>(
+      find.ancestor(
+        of: find.byKey(const ValueKey('deck-grid-scroll')),
+        matching: find.byType(RawScrollbar),
+      ),
+    );
+    expect(bar.thumbVisibility, isTrue);
+
+    final action = find.text(_gridAction);
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Grid tab fits the four-deck minimum panel', (tester) async {
     // At the 1024x768 minimum window with four decks, a 300 px deck card
     // leaves 129 px for the performance panel after its tempo rail. The

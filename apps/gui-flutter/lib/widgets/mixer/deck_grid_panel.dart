@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
+import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
@@ -20,6 +21,10 @@ const _kGridStackWidth = 200.0;
 /// Two 48 dp buttons plus their gap. Below this the pair stacks vertically,
 /// one per line, so a four-deck pane's 49 px control area still fits them.
 const _kGridUltraNarrowWidth = 104.0;
+
+/// Short performance panes tighten the wide form's spacing so its nudge row
+/// stays in the first viewport (and the scroll view only handles the rest).
+const _kGridShortHeight = 260.0;
 
 enum _GridLayout { wide, stacked, ultra }
 
@@ -152,12 +157,17 @@ class DeckGridPanel extends StatelessWidget {
     }
 
     Widget downbeatAction() {
-      const padding = EdgeInsets.symmetric(horizontal: 10, vertical: 12);
       return LayoutBuilder(
         builder: (context, constraints) {
           // MixerButton lays its label out in a Row, which gives children an
           // unbounded width. A fixed text width lets the full label wrap
           // instead of overflowing a narrow panel.
+          // Narrow actions drop their insets so the whole word "downbeat"
+          // stays on one line instead of splitting.
+          final padding = EdgeInsets.symmetric(
+            horizontal: constraints.maxWidth < 140 ? 2 : 10,
+            vertical: 12,
+          );
           final textWidth = constraints.hasBoundedWidth
               ? (constraints.maxWidth - padding.horizontal).clamp(
                   0.0,
@@ -228,9 +238,9 @@ class DeckGridPanel extends StatelessWidget {
       };
     }
 
-    // The stacked and ultra-narrow forms need extra 48 dp rows, so they can
-    // be taller than a short deck pane. Compact their spacing and scroll when
-    // the content still does not fit instead of clipping the bottom nudge row.
+    // Every mode can meet a short deck pane: the stacked and ultra forms add
+    // 48 dp rows, and a short wide pane tightens its spacing. The scroll area
+    // is the final fallback so the bottom nudge row is never clipped.
     final body = LayoutBuilder(
       builder: (context, constraints) {
         final groupWidth = constraints.maxWidth - 32;
@@ -241,9 +251,13 @@ class DeckGridPanel extends StatelessWidget {
             : _GridLayout.wide;
         final wide = layout == _GridLayout.wide;
         final ultra = layout == _GridLayout.ultra;
-        final labelGap = wide ? 6.0 : 2.0;
-        final sectionGap = wide ? 12.0 : 8.0;
-        final groupGap = wide ? 12.0 : 8.0;
+        final short =
+            wide &&
+            constraints.hasBoundedHeight &&
+            constraints.maxHeight < _kGridShortHeight;
+        final labelGap = short ? 0.0 : (wide ? 6.0 : 2.0);
+        final sectionGap = short ? 2.0 : (wide ? 12.0 : 8.0);
+        final groupGap = short ? 2.0 : (wide ? 12.0 : 8.0);
         final controls = ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 280),
           child: Column(
@@ -265,11 +279,9 @@ class DeckGridPanel extends StatelessWidget {
             // A single 48 dp target must fit the four-deck pane's 49 px
             // control area once the 48 px tab rail is taken out.
             horizontal: ultra ? 4 : 16,
-            vertical: wide ? 16 : 8,
+            vertical: wide ? (short ? 4 : 16) : 8,
           ),
-          child: wide
-              ? Center(child: controls)
-              : SingleChildScrollView(child: controls),
+          child: _GridScrollArea(center: wide, child: controls),
         );
       },
     );
@@ -285,6 +297,55 @@ class DeckGridPanel extends StatelessWidget {
         color: theme.colors.background.withValues(alpha: 0.8),
       ),
       child: body,
+    );
+  }
+}
+
+class _GridScrollArea extends StatefulWidget {
+  const new({required this.center, required this.child});
+
+  /// Centres short content (the wide form) instead of pinning it to the top.
+  final bool center;
+  final Widget child;
+
+  @override
+  State<_GridScrollArea> createState() => _GridScrollAreaState();
+}
+
+class _GridScrollAreaState extends State<_GridScrollArea> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The panel height is not guaranteed: wide forms are taller than a
+        // short four-deck pane too. Always leave a scroll path and show the
+        // thumb (it stays hidden when there is nothing to scroll).
+        final minHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : 0.0;
+        return RawScrollbar(
+          controller: _controller,
+          thumbVisibility: true,
+          interactive: true,
+          child: SingleChildScrollView(
+            key: const ValueKey('deck-grid-scroll'),
+            controller: _controller,
+            physics: mixarScrollPhysics(context),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: minHeight),
+              child: widget.center ? Center(child: widget.child) : widget.child,
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -365,7 +426,9 @@ class _BpmFieldState extends State<_BpmField> {
   }
 
   void _onScroll(PointerScrollEvent event) {
-    if (!widget.enabled || event.scrollDelta.dy == 0) {
+    // The panel scrolls now, so an unfocused wheel over the field belongs to
+    // the panel. Tempo nudging is an editing gesture only.
+    if (!widget.enabled || !_focus.hasFocus || event.scrollDelta.dy == 0) {
       return;
     }
     final step = shiftKeyPressed() ? kGridBpmCoarseStep : kGridBpmStep;
