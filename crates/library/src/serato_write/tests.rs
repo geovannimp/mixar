@@ -19,7 +19,7 @@ use library_core::{ColorLabel, Library, TrackId, TrackMetadata};
 
 use crate::serato_adoption::{SERATO_KIND_CUES, SERATO_KIND_GRID, SERATO_KIND_LOOPS};
 use crate::tests::{
-    geob_frame, id3_tag, serato_fixture, stored_grid, write_flac_comments, write_mp4_serato,
+    flac_serato_carrier, geob_frame, id3_tag, mp4_serato_carrier, serato_fixture, stored_grid,
     write_tagged_wav,
 };
 use crate::{LibraryConfig, LibraryManager, TagWriteBack, TrackMetadataEdit};
@@ -105,15 +105,7 @@ fn single_cue_file(dir: &Path) -> PathBuf {
 /// A FLAC carrying the vendored Markers2 cues/loops and BeatGrid values.
 fn flac_serato_file(dir: &Path) -> PathBuf {
     let path = dir.join("track.flac");
-    let markers2 = serato_fixture("flac/markers2/hocues-and-loops.octet-stream");
-    let grid = serato_fixture("flac/beatgrid/analyzed.octet-stream");
-    write_flac_comments(
-        &path,
-        &[
-            ("SERATO_MARKERS_V2", markers2.as_slice()),
-            ("SERATO_BEATGRID", grid.as_slice()),
-        ],
-    );
+    flac_serato_carrier(&path);
     path
 }
 
@@ -121,17 +113,7 @@ fn flac_serato_file(dir: &Path) -> PathBuf {
 /// values, in the shape Serato itself writes.
 fn mp4_serato_file(dir: &Path) -> PathBuf {
     let path = dir.join("track.m4a");
-    let markers2 = serato_fixture("mp4/markers2/hotcues-and-loops.octet-stream");
-    let legacy = serato_fixture("mp4/markers_/hotcues-and-loops.octet-stream");
-    let grid = serato_fixture("mp4/beatgrid/analyzed.octet-stream");
-    write_mp4_serato(
-        &path,
-        &[
-            ("markersv2", markers2.as_slice()),
-            ("markers", legacy.as_slice()),
-            ("beatgrid", grid.as_slice()),
-        ],
-    );
+    mp4_serato_carrier(&path);
     path
 }
 
@@ -157,6 +139,24 @@ fn frames_of(path: &Path, kind: codec::serato::SeratoFrameKind) -> Vec<Vec<u8>> 
         .filter(|frame| frame.kind == kind)
         .map(|frame| frame.payload)
         .collect()
+}
+
+/// Cue positions decoded straight from the legacy `markers` logical payload, so
+/// a test can prove the legacy atom is consistent without trusting the merged
+/// Markers2-preferred read.
+fn legacy_cue_position(payload: &codec::SeratoPayload, slot: usize) -> Option<u32> {
+    const ENTRY_LEN: usize = 19;
+    let frame = payload
+        .frames
+        .iter()
+        .find(|frame| {
+            frame.kind == codec::serato::SeratoFrameKind::MarkersLegacy
+                && frame.status == codec::serato::FrameStatus::Valid
+        })
+        .expect("legacy markers frame");
+    let entry = 6 + slot * ENTRY_LEN;
+    let position = u32::from_be_bytes(frame.payload[entry..entry + 4].try_into().unwrap());
+    (position != u32::MAX).then_some(position)
 }
 
 /// Run the file mirror a worker command would run.
@@ -321,6 +321,40 @@ fn mp4_cue_and_loop_edits_write_both_marker_atoms() {
             == codec::serato::SeratoFrameKind::MarkersLegacy
             && frame.status == codec::serato::FrameStatus::Valid),
         "the legacy markers atom is kept consistent"
+    );
+    assert_eq!(
+        legacy_cue_position(&after, 0),
+        Some(254),
+        "the untouched legacy slot still carries its own position"
+    );
+
+    // A representable slot must land in both atoms. Decode the legacy payload
+    // independently: the merged read prefers Markers2, so it cannot prove the
+    // legacy copy was updated.
+    lib.save_track_hot_cue(
+        &id,
+        0,
+        4_321,
+        None,
+        Some("#AABBCC".into()),
+        Some("Drop".into()),
+    )
+    .unwrap();
+    assert!(mirror_with(&lib, &id, true));
+    let after = payload(&path);
+    assert_eq!(
+        after
+            .cues
+            .iter()
+            .find(|cue| cue.slot == 0)
+            .unwrap()
+            .position_ms,
+        4_321
+    );
+    assert_eq!(
+        legacy_cue_position(&after, 0),
+        Some(4_321),
+        "the legacy markers atom follows a representable cue edit"
     );
 
     lib.save_track_loop(&id, 2, 10_000, 12_000, Some("New".into()), None)

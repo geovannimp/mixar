@@ -2727,14 +2727,14 @@ fn mp4_atom(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
 /// A minimal silent audio track.
 ///
 /// `lofty`'s `Probe::read` needs one `trak` with an `mdia` holding a sound
-/// `hdlr` and an `mdhd`; properties are not read from it here (zero timescale),
-/// so no audio samples are needed.
+/// `hdlr` and an `mdhd`; properties are not read from it here, but the timescale
+/// is nonzero so the track is a valid M4A (no audio samples are needed).
 fn mp4_silent_trak() -> Vec<u8> {
     let mut mdhd = Vec::new();
     mdhd.extend_from_slice(&0u32.to_be_bytes()); // version + flags
     mdhd.extend_from_slice(&0u32.to_be_bytes()); // creation time
     mdhd.extend_from_slice(&0u32.to_be_bytes()); // modification time
-    mdhd.extend_from_slice(&0u32.to_be_bytes()); // timescale
+    mdhd.extend_from_slice(&44_100u32.to_be_bytes()); // timescale
     mdhd.extend_from_slice(&0u32.to_be_bytes()); // duration
     mdhd.extend_from_slice(&0u16.to_be_bytes()); // language
     mdhd.extend_from_slice(&0u16.to_be_bytes()); // quality
@@ -2771,7 +2771,10 @@ pub(crate) fn write_mp4_serato(path: &Path, values: &[(&str, &[u8])]) {
         data.extend_from_slice(&0u32.to_be_bytes()); // locale
         data.extend_from_slice(value);
         let mut freeform = Vec::new();
-        freeform.extend_from_slice(&mp4_atom(b"mean", b"\0\0\0\0com.serato.dj"));
+        freeform.extend_from_slice(&mp4_atom(
+            b"mean",
+            &[&[0u8; 4][..], codec::serato::SERATO_DJ_MEAN.as_bytes()].concat(),
+        ));
         freeform.extend_from_slice(&mp4_atom(
             b"name",
             &[&[0u8; 4][..], name.as_bytes()].concat(),
@@ -2791,6 +2794,35 @@ pub(crate) fn write_mp4_serato(path: &Path, values: &[(&str, &[u8])]) {
     let mut out = mp4_atom(b"ftyp", &ftyp);
     out.extend_from_slice(&mp4_atom(b"moov", &moov_body));
     std::fs::write(path, out).unwrap();
+}
+
+/// A FLAC carrying the vendored Markers2 and BeatGrid carrier values.
+pub(crate) fn flac_serato_carrier(path: &Path) {
+    let markers2 = serato_fixture("flac/markers2/hocues-and-loops.octet-stream");
+    let grid = serato_fixture("flac/beatgrid/analyzed.octet-stream");
+    write_flac_comments(
+        path,
+        &[
+            ("SERATO_MARKERS_V2", markers2.as_slice()),
+            ("SERATO_BEATGRID", grid.as_slice()),
+        ],
+    );
+}
+
+/// An MP4/M4A carrying the vendored Markers2, legacy markers and BeatGrid
+/// carrier values, in the shape Serato itself writes.
+pub(crate) fn mp4_serato_carrier(path: &Path) {
+    let markers2 = serato_fixture("mp4/markers2/hotcues-and-loops.octet-stream");
+    let legacy = serato_fixture("mp4/markers_/hotcues-and-loops.octet-stream");
+    let grid = serato_fixture("mp4/beatgrid/analyzed.octet-stream");
+    write_mp4_serato(
+        path,
+        &[
+            ("markersv2", markers2.as_slice()),
+            ("markers", legacy.as_slice()),
+            ("beatgrid", grid.as_slice()),
+        ],
+    );
 }
 
 pub(crate) fn serato_track_id(path: &Path) -> TrackId {
