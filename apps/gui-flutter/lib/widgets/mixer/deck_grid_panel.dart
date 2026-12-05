@@ -2,31 +2,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
-import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
+import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
-import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-
-/// Smallest touch target every grid control keeps.
-const _kGridTouchTarget = 48.0;
-
-/// Below this width the icon buttons move onto their own line so the tempo
-/// field and the downbeat action keep their labels.
-const _kGridStackWidth = 200.0;
-
-/// Two 48 dp buttons plus their gap. Below this the pair stacks vertically,
-/// one per line, so a four-deck pane's 49 px control area still fits them.
-const _kGridUltraNarrowWidth = 104.0;
-
-/// Short performance panes tighten the wide form's spacing so its nudge row
-/// stays in the first viewport (and the scroll view only handles the rest).
-const _kGridShortHeight = 260.0;
-
-enum _GridLayout { wide, stacked, ultra }
 
 /// Beat-grid edit panel for the performance surface.
 ///
@@ -69,51 +51,26 @@ class DeckGridPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final controlsDisabled = _controlsDisabled;
-    final sectionStyle = theme.typography.body.xs.copyWith(
-      color: theme.colors.mutedForeground,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 1.4,
-    );
-    final groupStyle = theme.typography.body.xs.copyWith(
-      color: theme.colors.mutedForeground,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.8,
-    );
-    final actionStyle = theme.typography.body.sm.copyWith(
-      fontWeight: FontWeight.w700,
-    );
-
-    Widget groupLabel(String label, {double bottom = 6}) => Padding(
-      padding: EdgeInsets.only(bottom: bottom),
-      child: Text(label, style: groupStyle),
-    );
 
     Widget iconAction({
       required String tip,
       required IconData icon,
       required VoidCallback? onPress,
     }) {
-      return SizedBox.square(
-        dimension: _kGridTouchTarget,
-        child: AppTooltip(
-          tip: tip,
-          child: MixerButton.icon(
-            variant: .outline,
-            size: .sm,
-            semanticsLabel: tip,
-            onPress: controlsDisabled ? null : onPress,
-            child: Icon(icon, size: 18),
-          ),
-        ),
+      return deckToolIconAction(
+        context: context,
+        tip: tip,
+        icon: icon,
+        onPress: controlsDisabled ? null : onPress,
       );
     }
 
-    Widget tempoGroup(_GridLayout layout) {
+    Widget tempoGroup(DeckToolLayout layout) {
       final field = _BpmField(
         bpm: bpm,
         enabled: !controlsDisabled,
         onSubmit: onBpmSubmit,
-        compact: layout == _GridLayout.ultra,
+        compact: layout == DeckToolLayout.ultra,
       );
       final minus = iconAction(
         tip: 'Decrease BPM',
@@ -126,7 +83,7 @@ class DeckGridPanel extends StatelessWidget {
         onPress: onBpmUp,
       );
       return switch (layout) {
-        _GridLayout.wide => Row(
+        DeckToolLayout.wide => Row(
           children: [
             minus,
             const SizedBox(width: 8),
@@ -135,7 +92,7 @@ class DeckGridPanel extends StatelessWidget {
             plus,
           ],
         ),
-        _GridLayout.stacked => Column(
+        DeckToolLayout.stacked => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             field,
@@ -143,7 +100,7 @@ class DeckGridPanel extends StatelessWidget {
             Row(children: [minus, const Spacer(), plus]),
           ],
         ),
-        _GridLayout.ultra => Column(
+        DeckToolLayout.ultra => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             field,
@@ -175,7 +132,7 @@ class DeckGridPanel extends StatelessWidget {
                 )
               : null;
           return ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: _kGridTouchTarget),
+            constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
             child: MixerButton(
               variant: .outline,
               size: .sm,
@@ -187,7 +144,7 @@ class DeckGridPanel extends StatelessWidget {
                 child: Text(
                   'Set downbeat at playhead',
                   textAlign: TextAlign.center,
-                  style: actionStyle,
+                  style: deckToolActionStyle(context),
                 ),
               ),
             ),
@@ -196,7 +153,7 @@ class DeckGridPanel extends StatelessWidget {
       );
     }
 
-    Widget alignmentGroup(_GridLayout layout) {
+    Widget alignmentGroup(DeckToolLayout layout) {
       final back = iconAction(
         tip: 'Nudge grid back',
         icon: LucideIcons.arrowLeftFromLine,
@@ -208,7 +165,7 @@ class DeckGridPanel extends StatelessWidget {
         onPress: onNudgeForward,
       );
       return switch (layout) {
-        _GridLayout.wide => Row(
+        DeckToolLayout.wide => Row(
           children: [
             back,
             const SizedBox(width: 8),
@@ -217,7 +174,7 @@ class DeckGridPanel extends StatelessWidget {
             forward,
           ],
         ),
-        _GridLayout.stacked => Column(
+        DeckToolLayout.stacked => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             downbeatAction(),
@@ -225,7 +182,7 @@ class DeckGridPanel extends StatelessWidget {
             Row(children: [back, const Spacer(), forward]),
           ],
         ),
-        _GridLayout.ultra => Column(
+        DeckToolLayout.ultra => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             downbeatAction(),
@@ -244,17 +201,13 @@ class DeckGridPanel extends StatelessWidget {
     final body = LayoutBuilder(
       builder: (context, constraints) {
         final groupWidth = constraints.maxWidth - 32;
-        final layout = groupWidth < _kGridUltraNarrowWidth
-            ? _GridLayout.ultra
-            : groupWidth < _kGridStackWidth
-            ? _GridLayout.stacked
-            : _GridLayout.wide;
-        final wide = layout == _GridLayout.wide;
-        final ultra = layout == _GridLayout.ultra;
+        final layout = deckToolLayoutFor(groupWidth);
+        final wide = layout == DeckToolLayout.wide;
+        final ultra = layout == DeckToolLayout.ultra;
         final short =
             wide &&
             constraints.hasBoundedHeight &&
-            constraints.maxHeight < _kGridShortHeight;
+            constraints.maxHeight < kDeckToolShortHeight;
         final labelGap = short ? 0.0 : (wide ? 6.0 : 2.0);
         final sectionGap = short ? 2.0 : (wide ? 12.0 : 8.0);
         final groupGap = short ? 2.0 : (wide ? 12.0 : 8.0);
@@ -264,12 +217,12 @@ class DeckGridPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Grid', style: sectionStyle),
+              Text('Grid', style: deckToolSectionStyle(context)),
               SizedBox(height: sectionGap),
-              groupLabel('Tempo', bottom: labelGap),
+              deckToolGroupLabel(context, 'Tempo', bottom: labelGap),
               tempoGroup(layout),
               SizedBox(height: groupGap),
-              groupLabel('Alignment', bottom: labelGap),
+              deckToolGroupLabel(context, 'Alignment', bottom: labelGap),
               alignmentGroup(layout),
             ],
           ),
@@ -281,7 +234,11 @@ class DeckGridPanel extends StatelessWidget {
             horizontal: ultra ? 4 : 16,
             vertical: wide ? (short ? 4 : 16) : 8,
           ),
-          child: _GridScrollArea(center: wide, child: controls),
+          child: DeckToolScrollArea(
+            center: wide,
+            scrollKey: const ValueKey('deck-grid-scroll'),
+            child: controls,
+          ),
         );
       },
     );
@@ -297,55 +254,6 @@ class DeckGridPanel extends StatelessWidget {
         color: theme.colors.background.withValues(alpha: 0.8),
       ),
       child: body,
-    );
-  }
-}
-
-class _GridScrollArea extends StatefulWidget {
-  const new({required this.center, required this.child});
-
-  /// Centres short content (the wide form) instead of pinning it to the top.
-  final bool center;
-  final Widget child;
-
-  @override
-  State<_GridScrollArea> createState() => _GridScrollAreaState();
-}
-
-class _GridScrollAreaState extends State<_GridScrollArea> {
-  final _controller = ScrollController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // The panel height is not guaranteed: wide forms are taller than a
-        // short four-deck pane too. Always leave a scroll path and show the
-        // thumb (it stays hidden when there is nothing to scroll).
-        final minHeight = constraints.hasBoundedHeight
-            ? constraints.maxHeight
-            : 0.0;
-        return RawScrollbar(
-          controller: _controller,
-          thumbVisibility: true,
-          interactive: true,
-          child: SingleChildScrollView(
-            key: const ValueKey('deck-grid-scroll'),
-            controller: _controller,
-            physics: mixarScrollPhysics(context),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: minHeight),
-              child: widget.center ? Center(child: widget.child) : widget.child,
-            ),
-          ),
-        );
-      },
     );
   }
 }

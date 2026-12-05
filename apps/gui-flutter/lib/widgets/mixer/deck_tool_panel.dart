@@ -1,0 +1,156 @@
+import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/utils/scroll_physics.dart';
+import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
+import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+
+/// Smallest touch target every deck tool control keeps.
+const double kDeckToolTouchTarget = 48;
+
+/// Below this width the tool's icon buttons move onto their own line so the
+/// labelled control above them keeps its text.
+const double kDeckToolStackWidth = 200;
+
+/// Two 48 dp buttons plus their gap. Below this a pair stacks vertically, one
+/// per line, so a four-deck pane's 49 px control area still fits them.
+const double kDeckToolUltraNarrowWidth = 104;
+
+/// Short performance panes tighten the wide form's spacing so its last row
+/// stays in the first viewport (and the scroll view only handles the rest).
+const double kDeckToolShortHeight = 260;
+
+enum DeckToolLayout { wide, stacked, ultra }
+
+/// Picks the deck tool form from the width available to its content.
+///
+/// `wide` keeps icon buttons beside the labelled control, `stacked` puts them
+/// on a row underneath it, and `ultra` stacks each icon on its own line.
+DeckToolLayout deckToolLayoutFor(double groupWidth) {
+  if (groupWidth < kDeckToolUltraNarrowWidth) {
+    return DeckToolLayout.ultra;
+  }
+  if (groupWidth < kDeckToolStackWidth) {
+    return DeckToolLayout.stacked;
+  }
+  return DeckToolLayout.wide;
+}
+
+/// Small, wide-tracked caption above the tool's groups (for example "Grid").
+TextStyle deckToolSectionStyle(BuildContext context) {
+  final theme = context.theme;
+  return theme.typography.body.xs.copyWith(
+    color: theme.colors.mutedForeground,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 1.4,
+  );
+}
+
+/// Label style for one group of controls (for example "Tempo").
+TextStyle deckToolGroupStyle(BuildContext context) {
+  final theme = context.theme;
+  return theme.typography.body.xs.copyWith(
+    color: theme.colors.mutedForeground,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.8,
+  );
+}
+
+/// Label style for a labelled action button.
+TextStyle deckToolActionStyle(BuildContext context) {
+  return context.theme.typography.body.sm.copyWith(fontWeight: FontWeight.w700);
+}
+
+/// Group caption with the tool's spacing beneath it.
+Widget deckToolGroupLabel(
+  BuildContext context,
+  String label, {
+  double bottom = 6,
+}) => Padding(
+  padding: EdgeInsets.only(bottom: bottom),
+  child: Text(label, style: deckToolGroupStyle(context)),
+);
+
+/// 48 dp icon action with a tooltip and semantics label.
+///
+/// [onPress] is nullable so callers gate disabled controls themselves.
+Widget deckToolIconAction({
+  required BuildContext context,
+  required String tip,
+  required IconData icon,
+  required VoidCallback? onPress,
+}) {
+  return SizedBox.square(
+    dimension: kDeckToolTouchTarget,
+    child: AppTooltip(
+      tip: tip,
+      child: MixerButton.icon(
+        variant: .outline,
+        size: .sm,
+        semanticsLabel: tip,
+        onPress: onPress,
+        child: Icon(icon, size: 18),
+      ),
+    ),
+  );
+}
+
+/// Scroll fallback shared by the deck tool tabs.
+///
+/// A short pane's height is not guaranteed to fit every form, so the content
+/// always gets a scroll path; the thumb stays hidden when there is nothing to
+/// scroll. [center] centres short content (the wide form) instead of pinning it
+/// to the top, and [scrollKey] lets callers keep an existing test/scroll key.
+class DeckToolScrollArea extends StatefulWidget {
+  const new({
+    required this.center,
+    required this.child,
+    this.scrollKey,
+    super.key,
+  });
+
+  /// Centres short content instead of pinning it to the top.
+  final bool center;
+  final Widget child;
+  final Key? scrollKey;
+
+  @override
+  State<DeckToolScrollArea> createState() => _DeckToolScrollAreaState();
+}
+
+class _DeckToolScrollAreaState extends State<DeckToolScrollArea> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The panel height is not guaranteed: wide forms are taller than a
+        // short four-deck pane too. Always leave a scroll path and show the
+        // thumb (it stays hidden when there is nothing to scroll).
+        final minHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : 0.0;
+        return RawScrollbar(
+          controller: _controller,
+          thumbVisibility: true,
+          interactive: true,
+          child: SingleChildScrollView(
+            key: widget.scrollKey ?? const ValueKey('deck-tool-scroll'),
+            controller: _controller,
+            physics: mixarScrollPhysics(context),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: minHeight),
+              child: widget.center ? Center(child: widget.child) : widget.child,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
