@@ -58,7 +58,6 @@ class DeckGridPanel extends StatelessWidget {
       required VoidCallback? onPress,
     }) {
       return deckToolIconAction(
-        context: context,
         tip: tip,
         icon: icon,
         onPress: controlsDisabled ? null : onPress,

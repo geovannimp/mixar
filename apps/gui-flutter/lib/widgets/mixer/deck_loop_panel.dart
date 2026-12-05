@@ -1,9 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show SavedLoop;
+import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
-import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Tauri `AUTO_LOOP_BEATS`.
 const kAutoLoopBeats = [1, 2, 4, 8, 16, 32];
@@ -69,12 +70,14 @@ int beatsFromLoopMs({
   return best;
 }
 
-/// Tauri-shaped deck loop controls.
+/// Deck loop controls on the shared deck-tool scaffold.
 ///
-/// ```
-/// Loop
-/// ‹ beats ›
-/// IN  OUT
+/// ```text
+/// Length
+/// −   4 beats   +
+/// Region
+/// [ Set in ]  [ Set out ]
+/// [        Loop        ]
 /// ```
 class DeckLoopPanel extends StatelessWidget {
   const new({
@@ -117,116 +120,226 @@ class DeckLoopPanel extends StatelessWidget {
     final active = loopActive;
     final disabled = _controlsDisabled;
     final beatIndex = autoLoopBeatIndex(loopBeats);
-    final chipStyle = theme.typography.body.sm.copyWith(
-      fontWeight: FontWeight.w700,
-    );
-    const buttonPad = EdgeInsets.symmetric(horizontal: 12, vertical: 14);
-    final borderColor = active ? theme.colors.primaryDim : theme.colors.border;
-    // Active: solid teal tint. Idle: translucent scrim so the deck shows
-    // through — one of the few intentional alpha fills.
-    final fillColor = active
-        ? theme.colors.primaryTint
-        : theme.colors.background.withValues(alpha: 0.8);
 
-    MixarButtonVariant activeVariant(bool lit) =>
-        lit ? MixarButtonVariant.secondary : MixarButtonVariant.outline;
-
-    Widget cellButton({
-      required String label,
+    Widget iconAction({
+      required String tip,
+      required IconData icon,
       required VoidCallback? onPress,
-      bool lit = false,
       bool forceDisabled = false,
-      TextStyle? style,
-      String? tip,
     }) {
-      final button = MixerButton(
-        variant: activeVariant(lit),
-        size: .sm,
-        padding: buttonPad,
+      return deckToolIconAction(
+        tip: tip,
+        icon: icon,
         onPress: (disabled || forceDisabled) ? null : onPress,
-        semanticsLabel: tip,
-        child: Text(label, style: style ?? chipStyle),
-      );
-      return Expanded(
-        child: tip == null ? button : AppTooltip(tip: tip, child: button),
       );
     }
 
-    final controls = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 280),
-      child: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MixerButton(
-            variant: activeVariant(active),
-            size: .sm,
-            padding: buttonPad,
-            onPress: disabled ? null : onToggleLoop,
-            child: Text('Loop', style: chipStyle),
+    Widget valueChip() {
+      final style = theme.typography.mono.sm.copyWith(
+        fontWeight: FontWeight.w700,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: active
+                ? theme.colors.primaryTint
+                : theme.colors.background.withValues(alpha: 0.8),
+            border: Border.all(
+              color: active ? theme.colors.primaryDim : theme.colors.border,
+            ),
+            borderRadius: theme.style.borderRadius.md,
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              cellButton(
-                label: '‹',
-                tip: 'Halve loop length',
-                lit: active,
-                forceDisabled: beatIndex <= 0,
-                onPress: onHalveBeats,
-              ),
-              const SizedBox(width: 8),
-              cellButton(
-                label: '$loopBeats',
-                lit: active,
-                onPress: null,
-                style: chipStyle.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
+          child: Center(child: Text('$loopBeats beats', style: style)),
+        ),
+      );
+    }
+
+    Widget lengthGroup(DeckToolLayout layout) {
+      final minus = iconAction(
+        tip: 'Halve loop length',
+        icon: LucideIcons.minus,
+        forceDisabled: beatIndex <= 0,
+        onPress: onHalveBeats,
+      );
+      final plus = iconAction(
+        tip: 'Double loop length',
+        icon: LucideIcons.plus,
+        forceDisabled: beatIndex >= kAutoLoopBeats.length - 1,
+        onPress: onDoubleBeats,
+      );
+      return switch (layout) {
+        DeckToolLayout.wide => Row(
+          children: [
+            minus,
+            const SizedBox(width: 8),
+            Expanded(child: valueChip()),
+            const SizedBox(width: 8),
+            plus,
+          ],
+        ),
+        DeckToolLayout.stacked => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            valueChip(),
+            const SizedBox(height: 8),
+            Row(children: [minus, const Spacer(), plus]),
+          ],
+        ),
+        DeckToolLayout.ultra => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            valueChip(),
+            const SizedBox(height: 8),
+            Center(child: minus),
+            const SizedBox(height: 8),
+            Center(child: plus),
+          ],
+        ),
+      };
+    }
+
+    Widget labelledAction({
+      required String label,
+      required String semanticsLabel,
+      required VoidCallback onPress,
+      required bool lit,
+    }) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          // MixerButton lays its label out in a Row, which gives children an
+          // unbounded width. A fixed text width lets the label wrap instead of
+          // overflowing the ultra-narrow four-deck pane.
+          final padding = EdgeInsets.symmetric(
+            horizontal: constraints.maxWidth < 140 ? 2 : 10,
+            vertical: 12,
+          );
+          final textWidth = constraints.hasBoundedWidth
+              ? (constraints.maxWidth - padding.horizontal).clamp(
+                  0.0,
+                  double.infinity,
+                )
+              : null;
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
+            child: MixerButton(
+              variant: lit
+                  ? MixarButtonVariant.secondary
+                  : MixarButtonVariant.outline,
+              size: .sm,
+              padding: padding,
+              semanticsLabel: semanticsLabel,
+              onPress: disabled ? null : onPress,
+              child: SizedBox(
+                width: textWidth,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: deckToolActionStyle(context),
                 ),
               ),
-              const SizedBox(width: 8),
-              cellButton(
-                label: '›',
-                tip: 'Double loop length',
-                lit: active,
-                forceDisabled: beatIndex >= kAutoLoopBeats.length - 1,
-                onPress: onDoubleBeats,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              cellButton(
-                label: 'IN',
-                lit: active || loopPending,
-                onPress: onLoopIn,
-              ),
-              const SizedBox(width: 8),
-              cellButton(label: 'OUT', lit: active, onPress: onLoopOut),
-            ],
-          ),
+            ),
+          );
+        },
+      );
+    }
+
+    Widget regionGroup(DeckToolLayout layout) {
+      final setIn = labelledAction(
+        label: 'Set in',
+        semanticsLabel: 'Set loop in',
+        lit: loopPending,
+        onPress: onLoopIn,
+      );
+      final setOut = labelledAction(
+        label: 'Set out',
+        semanticsLabel: 'Set loop out',
+        lit: false,
+        onPress: onLoopOut,
+      );
+      if (layout == DeckToolLayout.ultra) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [setIn, const SizedBox(height: 8), setOut],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: setIn),
+          const SizedBox(width: 8),
+          Expanded(child: setOut),
         ],
-      ),
+      );
+    }
+
+    final loopAction = labelledAction(
+      label: 'Loop',
+      semanticsLabel: 'Toggle loop',
+      lit: active,
+      onPress: onToggleLoop,
     );
 
-    final body = Padding(
-      padding: const EdgeInsets.all(16),
-      child: Center(child: controls),
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        final groupWidth = constraints.maxWidth - 32;
+        final layout = deckToolLayoutFor(groupWidth);
+        final wide = layout == DeckToolLayout.wide;
+        final ultra = layout == DeckToolLayout.ultra;
+        final short =
+            wide &&
+            constraints.hasBoundedHeight &&
+            constraints.maxHeight < kDeckToolShortHeight;
+        final labelGap = short ? 0.0 : (wide ? 6.0 : 2.0);
+        final groupGap = short ? 2.0 : (wide ? 12.0 : 8.0);
+        final controls = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 280),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              deckToolGroupLabel(context, 'Length', bottom: labelGap),
+              lengthGroup(layout),
+              SizedBox(height: groupGap),
+              deckToolGroupLabel(context, 'Region', bottom: labelGap),
+              regionGroup(layout),
+              SizedBox(height: groupGap),
+              loopAction,
+            ],
+          ),
+        );
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            // A single 48 dp target must fit the four-deck pane's 49 px
+            // control area once the 48 px tab rail is taken out.
+            horizontal: ultra ? 4 : 16,
+            vertical: wide ? (short ? 4 : 16) : 8,
+          ),
+          child: DeckToolScrollArea(
+            center: wide,
+            scrollKey: const ValueKey('deck-loop-scroll'),
+            child: controls,
+          ),
+        );
+      },
     );
 
     if (!bordered) {
       return ColoredBox(
-        color: active ? fillColor : const Color(0x00000000),
+        color: active ? theme.colors.primaryTint : const Color(0x00000000),
         child: body,
       );
     }
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: borderColor),
+        border: Border.all(
+          color: active ? theme.colors.primaryDim : theme.colors.border,
+        ),
         borderRadius: theme.style.borderRadius.md,
-        color: fillColor,
+        color: active
+            ? theme.colors.primaryTint
+            : theme.colors.background.withValues(alpha: 0.8),
       ),
       child: body,
     );

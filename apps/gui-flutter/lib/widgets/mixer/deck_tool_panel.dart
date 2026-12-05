@@ -74,7 +74,6 @@ Widget deckToolGroupLabel(
 ///
 /// [onPress] is nullable so callers gate disabled controls themselves.
 Widget deckToolIconAction({
-  required BuildContext context,
   required String tip,
   required IconData icon,
   required VoidCallback? onPress,

@@ -74,14 +74,14 @@ void main() {
       isTrue,
     );
     expect(find.text('Cue'), findsOneWidget);
-    expect(find.text('IN'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
     expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.repeat2));
     await tester.pumpAndSettle();
-    expect(find.text('IN'), findsOneWidget);
-    expect(find.text('OUT'), findsOneWidget);
+    expect(find.text('Set in'), findsOneWidget);
+    expect(find.text('Set out'), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
     expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
@@ -93,20 +93,20 @@ void main() {
     expect(find.text('Alignment'), findsOneWidget);
     expect(find.text(_gridAction), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
-    expect(find.text('IN'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.disc3));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Jog wheel'), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
-    expect(find.text('IN'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
     expect(find.text(_gridAction), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.layoutGrid));
     await tester.pumpAndSettle();
     expect(find.text('Cue'), findsOneWidget);
-    expect(find.text('IN'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
     expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
   });
@@ -150,7 +150,7 @@ void main() {
       await tester.tap(find.byIcon(LucideIcons.repeat2));
       await tester.pumpAndSettle();
       expect(find.byType(MixarSelect<PadMode>), findsNothing);
-      expect(find.text('IN'), findsOneWidget);
+      expect(find.text('Set in'), findsOneWidget);
     });
   }
 
