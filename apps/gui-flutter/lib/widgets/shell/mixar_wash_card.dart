@@ -20,8 +20,9 @@ class MixarWashCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
 
-  /// Strength of the wash at the leading edge.
-  static const washAlpha = 0.16;
+  /// Strength of the wash at the leading edge. Low enough that the tint stays
+  /// a flat wash rather than a lit shine, strong enough to read on the card.
+  static const washAlpha = 0.04;
 
   @override
   Widget build(BuildContext context) {
