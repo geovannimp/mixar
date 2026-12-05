@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/performance_modes.dart';
+import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_host.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_jog_host.dart';
@@ -16,7 +18,12 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Pads / Loop / Grid / Jog via vertical [MTabs].
-class DeckPerformancePanel extends StatelessWidget {
+///
+/// When a deck id is given the panel mirrors its selected surface into
+/// [deckPerformanceModeProvider], so that deck's waveform lane can emphasise
+/// the grid while Grid is open. The selection is cleared when the panel
+/// unmounts (the layout hid it) so emphasis never outlives the editor.
+class DeckPerformancePanel extends ConsumerStatefulWidget {
   const new({
     this.deckId,
     this.hasTrack = false,
@@ -35,7 +42,64 @@ class DeckPerformancePanel extends StatelessWidget {
   final DeckAccent accent;
 
   @override
+  ConsumerState<DeckPerformancePanel> createState() =>
+      _DeckPerformancePanelState();
+}
+
+class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
+  DeckPerformanceModeNotifier? _mode;
+  int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _connectMode();
+  }
+
+  void _connectMode() {
+    final deckId = widget.deckId;
+    _mode = deckId == null
+        ? null
+        : ref.read(deckPerformanceModeProvider(deckId).notifier);
+  }
+
+  @override
+  void didUpdateWidget(covariant DeckPerformancePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.deckId == widget.deckId) {
+      return;
+    }
+    _clearAfterBuild(_mode);
+    _selectedIndex = 0;
+    _connectMode();
+  }
+
+  @override
+  void dispose() {
+    // Saved in a field: `ref` is unsafe once the element is unmounting, and
+    // provider writes must wait until the tree is done finalizing.
+    _clearAfterBuild(_mode);
+    super.dispose();
+  }
+
+  static void _clearAfterBuild(DeckPerformanceModeNotifier? mode) {
+    if (mode == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => mode.clear());
+  }
+
+  void _select(int index) {
+    setState(() => _selectedIndex = index);
+    _mode?.show(kDeckPerformanceModes[index]);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final deckId = widget.deckId;
+    final hasTrack = widget.hasTrack;
+    final disabled = widget.disabled;
+    final accent = widget.accent;
     final theme = context.theme;
 
     final radius = theme.style.borderRadius.md;
@@ -50,6 +114,10 @@ class DeckPerformancePanel extends StatelessWidget {
         direction: Axis.vertical,
         expands: true,
         verticalBarWidth: 48,
+        // Preview panels keep MTabs' internal state; a real deck mirrors the
+        // selection into [deckPerformanceModeProvider].
+        index: deckId == null ? null : _selectedIndex,
+        onChange: deckId == null ? null : _select,
         // Right-hand decks (B, D) mirror the rail; previews pick the same
         // side from their accent.
         verticalBarOnRight:
@@ -74,7 +142,7 @@ class DeckPerformancePanel extends StatelessWidget {
                 DeckPerformanceMode.pads =>
                   deckId != null
                       ? DeckPadsHost(
-                          deckId: deckId!,
+                          deckId: deckId,
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
@@ -107,7 +175,7 @@ class DeckPerformancePanel extends StatelessWidget {
                 DeckPerformanceMode.loop =>
                   deckId != null
                       ? DeckLoopHost(
-                          deckId: deckId!,
+                          deckId: deckId,
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
@@ -127,7 +195,7 @@ class DeckPerformancePanel extends StatelessWidget {
                 DeckPerformanceMode.grid =>
                   deckId != null
                       ? DeckGridHost(
-                          deckId: deckId!,
+                          deckId: deckId,
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
@@ -148,7 +216,7 @@ class DeckPerformancePanel extends StatelessWidget {
                   deckId != null
                       ? Center(
                           child: DeckJogHost(
-                            deckId: deckId!,
+                            deckId: deckId,
                             hasTrack: hasTrack,
                             accent: accent,
                             disabled: disabled,

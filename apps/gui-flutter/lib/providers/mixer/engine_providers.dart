@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart'
-    show FutureProviderFamily, ProviderFamily;
+    show FutureProviderFamily, NotifierProviderFamily, ProviderFamily;
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/bus_event_payload.dart';
 import 'package:gui_flutter/core/models/engine_ui.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/fx_params.dart';
 import 'package:gui_flutter/core/utils/jog_ticks.dart';
+import 'package:gui_flutter/core/utils/performance_modes.dart';
 import 'package:gui_flutter/core/utils/track_drag.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
@@ -674,6 +675,50 @@ final ProviderFamily<PadMode, int> deckPadModeProvider =
       (ref, deckId) =>
           ref.watch(engineUiProvider.select((s) => s.padModeFor(deckId))),
     );
+
+/// Which performance surface a deck's panel is showing, for waveform emphasis.
+///
+/// `null` means no panel is reporting a selection (or the panel unmounted),
+/// so the lane keeps the neutral grid. Keyed by deck so two decks on the same
+/// track never share emphasis.
+class DeckPerformanceModeNotifier extends Notifier<DeckPerformanceMode?> {
+  new(this.deckId);
+
+  final int deckId;
+
+  @override
+  DeckPerformanceMode? build() => null;
+
+  void show(DeckPerformanceMode? mode) {
+    if (state != mode) {
+      state = mode;
+    }
+  }
+
+  /// Clears the reported surface from outside a widget build phase.
+  ///
+  /// Provider writes are forbidden while the tree is finalizing, so the panel
+  /// calls this from a post-frame callback after it unmounts. A provider that
+  /// was disposed with its container is left alone.
+  void clear() {
+    if (!ref.mounted) {
+      return;
+    }
+    show(null);
+  }
+}
+
+final NotifierProviderFamily<
+  DeckPerformanceModeNotifier,
+  DeckPerformanceMode?,
+  int
+>
+deckPerformanceModeProvider =
+    NotifierProvider.family<
+      DeckPerformanceModeNotifier,
+      DeckPerformanceMode?,
+      int
+    >(DeckPerformanceModeNotifier.new);
 
 /// True while the deck is really playing stems (live stems fall back to the dry
 /// mix once the producer falls behind).

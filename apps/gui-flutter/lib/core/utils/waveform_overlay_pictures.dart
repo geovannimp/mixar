@@ -5,6 +5,10 @@ import 'package:gui_flutter/core/utils/waveform_overlay_geometry.dart';
 
 const _beatGridBar = Color.fromRGBO(150, 155, 165, 0.42);
 const _beatGridBeat = Color.fromRGBO(150, 155, 165, 0.26);
+// Grid editing keeps the same geometry but paints the active deck's marks in
+// its accent, with the bars still clearly heavier than the beat ticks.
+const _beatGridEditBarAlpha = 0.9;
+const _beatGridEditBeatAlpha = 0.38;
 // Phase arrows sit on top of the bar lines, so they get more weight than the
 // grid itself without becoming chrome.
 const _phaseArrow = Color.fromRGBO(190, 195, 205, 0.9);
@@ -19,13 +23,19 @@ void paintBeatGrid(
   required List<BeatMark> marks,
   required Size size,
   List<double> phaseArrows = const [],
+  Color? editAccent,
 }) {
+  final accent = editAccent;
   final bar = Paint()
-    ..color = _beatGridBar
+    ..color = accent == null
+        ? _beatGridBar
+        : accent.withValues(alpha: _beatGridEditBarAlpha)
     ..strokeWidth = 1
     ..isAntiAlias = false;
   final beat = Paint()
-    ..color = _beatGridBeat
+    ..color = accent == null
+        ? _beatGridBeat
+        : accent.withValues(alpha: _beatGridEditBeatAlpha)
     ..strokeWidth = 1
     ..isAntiAlias = false;
   for (final mark in marks) {
@@ -51,6 +61,7 @@ Picture recordBeatGridPicture({
   required List<BeatMark> marks,
   required Size size,
   List<double> phaseArrows = const [],
+  Color? editAccent,
 }) {
   final recorder = PictureRecorder();
   paintBeatGrid(
@@ -58,6 +69,7 @@ Picture recordBeatGridPicture({
     marks: marks,
     phaseArrows: phaseArrows,
     size: size,
+    editAccent: editAccent,
   );
   return recorder.endRecording();
 }
