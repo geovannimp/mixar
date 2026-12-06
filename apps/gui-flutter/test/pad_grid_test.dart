@@ -61,60 +61,63 @@ void main() {
     ];
   }
 
-  testWidgets('pads stay square with 8 px gaps and a centered grid', (
+  testWidgets('pads expand to fill the pane with 8 px gaps and no inset', (
     tester,
   ) async {
-    final rects = await pumpPads(tester, size: const Size(400, 300));
+    final rects = await pumpPads(tester, size: const Size(320, 120));
 
-    // The pane fits four 90 px columns with the roomy 8 px gaps and inset.
+    // Four columns of (320 - 3*8)/4 = 74 px and two rows of (120 - 8)/2 = 56.
     for (final rect in rects) {
-      expect(rect.width, closeTo(90, 0.5));
-      expect(rect.height, closeTo(90, 0.5));
+      expect(rect.width, closeTo(74, 0.5));
+      expect(rect.height, closeTo(56, 0.5));
     }
-    expect(rects[0].left, closeTo(8, 0.5));
     expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
     expect(rects[2].left - rects[1].right, closeTo(8, 0.5));
     expect(rects[3].left - rects[2].right, closeTo(8, 0.5));
-    expect(rects[3].right, closeTo(392, 0.5));
     expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
     expect(rects[4].left, closeTo(rects[0].left, 0.01));
-    // Two centred rows: the block stays in the middle of the pane.
-    expect((rects[0].top + rects[7].bottom) / 2, closeTo(150, 0.5));
+
+    // No outer inset: the grid is flush with the pane on every edge.
+    expect(rects[0].left, closeTo(0, 0.5));
+    expect(rects[0].top, closeTo(0, 0.5));
+    expect(rects[3].right, closeTo(320, 0.5));
+    expect(rects[7].bottom, closeTo(120, 0.5));
   });
 
-  testWidgets('a wide pane keeps the pads square instead of stretching them', (
-    tester,
-  ) async {
+  testWidgets('a wide pane gives wide pads', (tester) async {
     final rects = await pumpPads(tester, size: const Size(1000, 300));
     for (final rect in rects) {
-      expect(rect.width, closeTo(138, 0.5));
-      expect(rect.height, closeTo(138, 0.5));
+      expect(rect.width, closeTo(244, 0.5));
+      expect(rect.height, closeTo(146, 0.5));
+      expect(rect.width, greaterThan(rect.height));
     }
     expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
     expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
-    // The square block stays centred, leaving the extra width on both sides.
-    expect(rects[0].left, closeTo(212, 0.5));
-    expect(rects[3].right, closeTo(788, 0.5));
+    expect(rects[0].left, closeTo(0, 0.5));
+    expect(rects[3].right, closeTo(1000, 0.5));
+    expect(rects[0].top, closeTo(0, 0.5));
+    expect(rects[7].bottom, closeTo(300, 0.5));
   });
 
-  testWidgets('a tall narrow pane keeps the pads square and centered', (
-    tester,
-  ) async {
+  testWidgets('a tall pane gives tall pads', (tester) async {
     final rects = await pumpPads(tester, size: const Size(200, 400));
     for (final rect in rects) {
-      expect(rect.width, closeTo(40, 0.5));
-      expect(rect.height, closeTo(40, 0.5));
+      expect(rect.width, closeTo(44, 0.5));
+      expect(rect.height, closeTo(196, 0.5));
+      expect(rect.height, greaterThan(rect.width));
     }
-    expect(rects[0].left, closeTo(8, 0.5));
-    expect((rects[0].top + rects[7].bottom) / 2, closeTo(200, 0.5));
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
+    expect(rects[0].left, closeTo(0, 0.5));
+    expect(rects[3].right, closeTo(200, 0.5));
+    expect(rects[7].bottom, closeTo(400, 0.5));
   });
 
-  testWidgets('a short pane keeps 24 px pads and scrolls to the second row', (
+  testWidgets('a short pane keeps 24 px rows and scrolls to the second row', (
     tester,
   ) async {
     final rects = await pumpPads(tester, size: const Size(400, 30));
     for (final rect in rects) {
-      expect(rect.width, closeTo(24, 0.5));
+      expect(rect.width, closeTo(94, 0.5));
       expect(rect.height, closeTo(24, 0.5));
     }
 
@@ -136,43 +139,43 @@ void main() {
     );
   });
 
-  testWidgets(
-    'an ultra-narrow pane shrinks gaps and inset, never overflowing',
-    (tester) async {
-      for (final size in const [Size(80, 80), Size(120, 60), Size(28, 200)]) {
-        final rects = await pumpPads(tester, size: size);
-        expect(tester.takeException(), isNull, reason: '$size');
-        for (final rect in rects) {
-          expect(rect.width, closeTo(rect.height, 0.01), reason: '$size');
-          expect(rect.width, greaterThan(0), reason: '$size');
-          expect(
-            rect.right,
-            lessThanOrEqualTo(size.width + 0.5),
-            reason: '$size',
-          );
-        }
-        // Four columns still fit, in order, with no negative gap.
-        for (var column = 1; column < 4; column++) {
-          expect(
-            rects[column].left,
-            greaterThanOrEqualTo(rects[column - 1].right - 0.5),
-            reason: '$size',
-          );
-        }
+  testWidgets('an ultra-narrow pane shrinks gaps, never the pad count', (
+    tester,
+  ) async {
+    for (final size in const [Size(80, 80), Size(120, 60), Size(28, 200)]) {
+      final rects = await pumpPads(tester, size: size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      for (final rect in rects) {
+        expect(rect.width, greaterThan(0), reason: '$size');
+        expect(rect.height, greaterThan(0), reason: '$size');
+        expect(
+          rect.right,
+          lessThanOrEqualTo(size.width + 0.5),
+          reason: '$size',
+        );
       }
-    },
-  );
+      // Four columns still fit, in order, with no negative gap.
+      for (var column = 1; column < 4; column++) {
+        expect(
+          rects[column].left,
+          greaterThanOrEqualTo(rects[column - 1].right - 0.5),
+          reason: '$size',
+        );
+      }
+    }
+  });
 
-  testWidgets('a fractional pane lays the square grid out without overflow', (
+  testWidgets('a fractional pane expands the pads without overflow', (
     tester,
   ) async {
     final rects = await pumpPads(tester, size: const Size(290, 260));
     expect(tester.takeException(), isNull);
     for (final rect in rects) {
-      expect(rect.width, closeTo(62.5, 0.5));
-      expect(rect.height, closeTo(62.5, 0.5));
+      expect(rect.width, closeTo(66.5, 0.5));
+      expect(rect.height, closeTo(126, 0.5));
     }
     expect(rects[4].top - rects[0].bottom, closeTo(8, 0.01));
+    expect(rects[7].bottom, closeTo(260, 0.01));
   });
 
   testWidgets('a pane narrower than one device pixel paints nothing', (

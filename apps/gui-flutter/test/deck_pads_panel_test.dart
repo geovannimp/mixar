@@ -332,20 +332,17 @@ void main() {
     expect(frameBorder.bottom.color, theme.colors.border);
   });
 
-  testWidgets('pads keep their own inset under the mode header', (
-    tester,
-  ) async {
+  testWidgets('pads fill the panel under the mode header', (tester) async {
     await pumpPanel(tester, hasTrack: true);
     final panel = tester.getRect(find.byType(DeckPadsPanel));
     final header = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
 
-    // The grid breathes under the header and inside the panel's frame; there
-    // is no painted table edge to separate them.
+    // The grid runs flush to the panel; the 8 px gap lives between cells.
     expect(firstPad.top, greaterThanOrEqualTo(header.bottom));
-    expect(firstPad.left, greaterThan(panel.left));
-    expect(lastPad.right, lessThan(panel.right));
+    expect(firstPad.left, closeTo(panel.left, 0.5));
+    expect(lastPad.right, closeTo(panel.right, 0.5));
   });
 
   testWidgets('hot cue press on empty slot reports the pad', (tester) async {

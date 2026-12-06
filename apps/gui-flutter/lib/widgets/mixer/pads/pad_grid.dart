@@ -6,33 +6,23 @@ import 'package:gui_flutter/core/utils/silky_scroll_glide.dart';
 import 'package:silky_scroll/silky_scroll.dart';
 
 const _kPadGap = 8.0;
-const _kPadInset = 8.0;
-const _kPadMinSide = 24.0;
+const _kPadMinRow = 24.0;
 
-/// The horizontal inset and gap the row can afford at [width].
+/// Column width and horizontal gap for [paneWidth].
 ///
-/// Roomy panes keep the full 8 px. An ultra-narrow pane gives up the gap first
-/// and then the inset, never below zero, so four columns always fit instead of
+/// Roomy panes keep the full 8 px gap. An ultra-narrow pane shrinks only the
+/// horizontal gap — never the pad count — so four columns always fit instead of
 /// overflowing the row.
-({double gap, double inset}) _padMetrics(double width) {
-  var gap = _kPadGap;
-  var inset = _kPadInset;
-  const minColumns = 4 * _kPadMinSide;
-  if (width < minColumns + 3 * gap + 2 * inset) {
-    gap = ((width - minColumns - 2 * inset) / 3).clamp(0.0, _kPadGap);
-  }
-  if (width < minColumns + 3 * gap + 2 * inset) {
-    inset = ((width - minColumns - 3 * gap) / 2).clamp(0.0, _kPadInset);
-  }
-  return (gap: gap, inset: inset);
+({double gap, double width}) _padColumns(double paneWidth) {
+  final gap = math.min(_kPadGap, paneWidth / 3);
+  return (gap: gap, width: (paneWidth - 3 * gap) / 4);
 }
 
 /// 4-column, 8-pad grid shell (Tauri `PadGridContainer`).
 ///
-/// Two centred rows of four square pads, with an 8 px inset and 8 px between
-/// neighbours. A short pane scrolls and holds the pads at 24 px where the width
-/// allows; an ultra-narrow pane shrinks the gaps, inset and pads so four
-/// columns still fit.
+/// Pads expand to fill the pane: four columns take its width and two rows its
+/// height, with an 8 px gap only between cells and no outer inset. Short panes
+/// keep 24 px rows and scroll.
 class PadGrid extends StatefulWidget {
   new({required this.children, super.key}) {
     if (children.length != 8) {
@@ -72,7 +62,14 @@ class _PadGridState extends State<PadGrid> {
         if (pane.maxWidth * devicePixelRatio < 1) {
           return const SizedBox.shrink();
         }
-        final metrics = _padMetrics(pane.maxWidth);
+        final columns = _padColumns(pane.maxWidth);
+        // Rows fill the pane, but never crush below 24 px: the remainder
+        // scrolls instead.
+        final rowHeight = math.max(
+          _kPadMinRow,
+          (pane.maxHeight - _kPadGap) / 2,
+        );
+        final contentHeight = 2 * rowHeight + _kPadGap;
         // Pads fire on pointer-down, so only wheel/thumb scrolling is safe.
         return SilkyGlideHandoff(
           scrollKey: _silkyKey,
@@ -83,58 +80,33 @@ class _PadGridState extends State<PadGrid> {
               controller: _controller,
               thumbVisibility: true,
               interactive: true,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: metrics.inset,
-                  vertical: _kPadInset,
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final double side = math.max(
-                      0,
-                      math.min(
-                        (constraints.maxWidth - 3 * metrics.gap) / 4,
-                        math.max(
-                          _kPadMinSide,
-                          (constraints.maxHeight - metrics.gap) / 2,
-                        ),
+              child: SilkySingleChildScrollView(
+                key: _silkyKey,
+                controller: _controller,
+                physics: mixarScrollPhysics(context),
+                decayLogFactor: kMixarSilkyDecayLogFactor,
+                blockWebOverscrollBehaviorX:
+                    kMixarSilkyBlockWebOverscrollBehaviorX,
+                child: SizedBox(
+                  width: pane.maxWidth,
+                  height: contentHeight,
+                  child: Column(
+                    children: [
+                      _padRow(
+                        widget.children.sublist(0, 4),
+                        columns.width,
+                        rowHeight,
+                        columns.gap,
                       ),
-                    );
-                    return SilkySingleChildScrollView(
-                      key: _silkyKey,
-                      controller: _controller,
-                      physics: mixarScrollPhysics(context),
-                      decayLogFactor: kMixarSilkyDecayLogFactor,
-                      blockWebOverscrollBehaviorX:
-                          kMixarSilkyBlockWebOverscrollBehaviorX,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: Center(
-                          child: SizedBox(
-                            width: 4 * side + 3 * metrics.gap,
-                            height: 2 * side + metrics.gap,
-                            child: Column(
-                              children: [
-                                _padRow(
-                                  widget.children.sublist(0, 4),
-                                  side,
-                                  metrics.gap,
-                                ),
-                                SizedBox(height: metrics.gap),
-                                _padRow(
-                                  widget.children.sublist(4),
-                                  side,
-                                  metrics.gap,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                      const SizedBox(height: _kPadGap),
+                      _padRow(
+                        widget.children.sublist(4),
+                        columns.width,
+                        rowHeight,
+                        columns.gap,
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -145,14 +117,14 @@ class _PadGridState extends State<PadGrid> {
   }
 }
 
-Widget _padRow(List<Widget> pads, double side, double gap) {
+Widget _padRow(List<Widget> pads, double width, double height, double gap) {
   return SizedBox(
-    height: side,
+    height: height,
     child: Row(
       children: [
         for (var i = 0; i < pads.length; i++) ...[
           if (i > 0) SizedBox(width: gap),
-          SizedBox(width: side, height: side, child: pads[i]),
+          SizedBox(width: width, height: height, child: pads[i]),
         ],
       ],
     ),
