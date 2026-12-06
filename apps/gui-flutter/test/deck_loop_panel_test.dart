@@ -155,10 +155,26 @@ void main() {
     expect((chipDecoration.border! as Border).top.color, theme.colors.border);
 
     expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.primary);
+    expect(button(tester, 'Set loop in').variant, MixarButtonVariant.outline);
+    expect(button(tester, 'Set loop out').variant, MixarButtonVariant.outline);
   });
 
   testWidgets('no track disables all five controls', (tester) async {
     await pumpPanel(tester, hasTrack: false);
+
+    for (final label in [
+      'Halve loop length',
+      'Double loop length',
+      'Set loop in',
+      'Set loop out',
+      'Toggle loop',
+    ]) {
+      expect(button(tester, label).onPress, isNull, reason: label);
+    }
+  });
+
+  testWidgets('disabled flag disables all five controls', (tester) async {
+    await pumpPanel(tester, disabled: true);
 
     for (final label in [
       'Halve loop length',
@@ -184,6 +200,7 @@ void main() {
     tester,
   ) async {
     await pumpPanel(tester, loopBeats: 1);
+    expect(find.text('1 beat'), findsOneWidget);
     expect(button(tester, 'Halve loop length').onPress, isNull);
     expect(button(tester, 'Double loop length').onPress, isNotNull);
 
@@ -319,6 +336,16 @@ void main() {
     await tester.tap(setOut);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+
+    // The toggle sits below Set out in the ultra column; it must scroll into
+    // reach too.
+    final toggle = control('Toggle loop');
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Loop tab keeps Double tappable in a short wide 294x168 pane', (
@@ -329,10 +356,21 @@ void main() {
 
     final plus = find.bySemanticsLabel('Double loop length');
     expect(plus, findsOneWidget);
-    final panel = tester.getRect(find.byType(DeckPerformancePanel));
+
+    // The plus must sit inside the scroll viewport at rest, not just inside
+    // the panel: no scrolling is needed to reach it.
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-loop-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final position = tester.state<ScrollableState>(scroll).position;
+    expect(position.pixels, 0);
+    final viewport = tester.getRect(scroll);
     final rect = tester.getRect(plus);
-    expect(rect.top, greaterThanOrEqualTo(panel.top));
-    expect(rect.bottom, lessThanOrEqualTo(panel.bottom));
+    expect(rect.top, greaterThanOrEqualTo(viewport.top));
+    expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
 
     await tester.tap(plus);
     await tester.pumpAndSettle();

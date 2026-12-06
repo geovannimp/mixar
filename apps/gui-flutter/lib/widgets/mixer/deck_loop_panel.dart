@@ -146,7 +146,12 @@ class DeckLoopPanel extends StatelessWidget {
             border: Border.all(color: theme.colors.border),
             borderRadius: theme.style.borderRadius.md,
           ),
-          child: Center(child: Text('$loopBeats beats', style: style)),
+          child: Center(
+            child: Text(
+              '$loopBeats ${loopBeats == 1 ? 'beat' : 'beats'}',
+              style: style,
+            ),
+          ),
         ),
       );
     }
@@ -276,7 +281,7 @@ class DeckLoopPanel extends StatelessWidget {
     );
 
     if (!bordered) {
-      return ColoredBox(color: const Color(0x00000000), child: body);
+      return body;
     }
 
     return DecoratedBox(
