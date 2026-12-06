@@ -169,35 +169,12 @@ class DeckLoopPanel extends StatelessWidget {
         forceDisabled: beatIndex >= kAutoLoopBeats.length - 1,
         onPress: onDoubleBeats,
       );
-      return switch (layout) {
-        DeckToolLayout.wide => Row(
-          children: [
-            minus,
-            const SizedBox(width: 8),
-            Expanded(child: valueChip()),
-            const SizedBox(width: 8),
-            plus,
-          ],
-        ),
-        DeckToolLayout.stacked => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            valueChip(),
-            const SizedBox(height: 8),
-            Row(children: [minus, const Spacer(), plus]),
-          ],
-        ),
-        DeckToolLayout.ultra => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            valueChip(),
-            const SizedBox(height: 8),
-            Center(child: minus),
-            const SizedBox(height: 8),
-            Center(child: plus),
-          ],
-        ),
-      };
+      return deckToolIconPair(
+        layout: layout,
+        leading: minus,
+        center: valueChip(),
+        trailing: plus,
+      );
     }
 
     Widget regionGroup(DeckToolLayout layout) {
@@ -238,44 +215,24 @@ class DeckLoopPanel extends StatelessWidget {
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final groupWidth = constraints.maxWidth - 32;
-        final layout = deckToolLayoutFor(groupWidth);
-        final wide = layout == DeckToolLayout.wide;
-        final ultra = layout == DeckToolLayout.ultra;
-        final short =
-            wide &&
-            constraints.hasBoundedHeight &&
-            constraints.maxHeight < kDeckToolShortHeight;
-        final labelGap = short ? 0.0 : (wide ? 6.0 : 2.0);
-        final groupGap = short ? 2.0 : (wide ? 12.0 : 8.0);
-        final controls = ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 280),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              deckToolGroupLabel(context, 'Length', bottom: labelGap),
-              lengthGroup(layout),
-              SizedBox(height: groupGap),
-              deckToolGroupLabel(context, 'Region', bottom: labelGap),
-              regionGroup(layout),
-              SizedBox(height: groupGap),
-              loopAction,
-            ],
-          ),
+        final metrics = deckToolMetricsOf(constraints);
+        final controls = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            deckToolGroupLabel(context, 'Length', bottom: metrics.labelGap),
+            lengthGroup(metrics.layout),
+            SizedBox(height: metrics.groupGap),
+            deckToolGroupLabel(context, 'Region', bottom: metrics.labelGap),
+            regionGroup(metrics.layout),
+            SizedBox(height: metrics.groupGap),
+            loopAction,
+          ],
         );
-        return Padding(
-          padding: EdgeInsets.symmetric(
-            // A single 48 dp target must fit the four-deck pane's 49 px
-            // control area once the 48 px tab rail is taken out.
-            horizontal: ultra ? 4 : 16,
-            vertical: wide ? (short ? 4 : 16) : 8,
-          ),
-          child: DeckToolScrollArea(
-            center: wide,
-            scrollKey: const ValueKey('deck-loop-scroll'),
-            child: controls,
-          ),
+        return deckToolFrame(
+          metrics: metrics,
+          scrollKey: const ValueKey('deck-loop-scroll'),
+          child: controls,
         );
       },
     );
@@ -285,11 +242,7 @@ class DeckLoopPanel extends StatelessWidget {
     }
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.colors.border),
-        borderRadius: theme.style.borderRadius.md,
-        color: theme.colors.background.withValues(alpha: 0.8),
-      ),
+      decoration: deckToolSurfaceDecoration(context),
       child: body,
     );
   }

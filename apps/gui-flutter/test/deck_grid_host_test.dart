@@ -753,4 +753,73 @@ void main() {
       greaterThan(0),
     );
   });
+
+  testWidgets('a focused BPM wheel claims the signal from the panel', (
+    tester,
+  ) async {
+    final submitted = <double>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 81,
+                height: 168,
+                child: DeckGridPanel(
+                  bpm: 120,
+                  onSetDownbeat: () {},
+                  onNudgeBack: () {},
+                  onNudgeForward: () {},
+                  onBpmDown: () {},
+                  onBpmUp: () {},
+                  onBpmSubmit: submitted.add,
+                  hasTrack: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final editable = find.byType(EditableText);
+    await tester.tap(editable);
+    await tester.pump();
+    expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
+
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-grid-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final position = tester.state<ScrollableState>(scroll).position;
+    expect(position.pixels, 0);
+    expect(
+      position.maxScrollExtent,
+      greaterThan(0),
+      reason: 'the short panel must have somewhere to scroll',
+    );
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(editable),
+        scrollDelta: const Offset(0, 100),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(submitted, [119.99]);
+    expect(
+      position.pixels,
+      0,
+      reason: 'the focused field claims the wheel instead of the panel',
+    );
+  });
 }

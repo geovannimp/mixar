@@ -36,6 +36,155 @@ DeckToolLayout deckToolLayoutFor(double groupWidth) {
   return DeckToolLayout.wide;
 }
 
+/// Sizing rules shared by every deck tool panel.
+///
+/// The forms and gaps are derived once so the Grid and Loop tabs cannot drift
+/// apart, and a short wide pane tightens its spacing to keep its last row in
+/// the first viewport.
+class DeckToolMetrics {
+  const new({
+    required this.layout,
+    required this.wide,
+    required this.ultra,
+    required this.short,
+    required this.labelGap,
+    required this.sectionGap,
+    required this.groupGap,
+    required this.padding,
+  });
+
+  final DeckToolLayout layout;
+  final bool wide;
+  final bool ultra;
+  final bool short;
+
+  /// Gap between a group's caption and its controls.
+  final double labelGap;
+
+  /// Gap between the tool's tab caption and its first group.
+  final double sectionGap;
+
+  /// Gap between the tool's groups.
+  final double groupGap;
+
+  /// Outer padding, tight enough for a four-deck pane's control area.
+  final EdgeInsets padding;
+}
+
+/// Resolves the shared sizing rules from the panel's own constraints.
+DeckToolMetrics deckToolMetricsOf(BoxConstraints constraints) {
+  final layout = deckToolLayoutFor(constraints.maxWidth - 32);
+  final wide = layout == DeckToolLayout.wide;
+  final ultra = layout == DeckToolLayout.ultra;
+  final short =
+      wide &&
+      constraints.hasBoundedHeight &&
+      constraints.maxHeight < kDeckToolShortHeight;
+  return DeckToolMetrics(
+    layout: layout,
+    wide: wide,
+    ultra: ultra,
+    short: short,
+    labelGap: short ? 0 : (wide ? 6 : 2),
+    sectionGap: short ? 2 : (wide ? 12 : 8),
+    groupGap: short ? 2 : (wide ? 12 : 8),
+    padding: EdgeInsets.symmetric(
+      // A single 48 dp target must fit the four-deck pane's 49 px control area
+      // once the 48 px tab rail is taken out.
+      horizontal: ultra ? 4 : 16,
+      vertical: wide ? (short ? 4 : 16) : 8,
+    ),
+  );
+}
+
+/// Neutral bordered surface both deck tool tabs sit on.
+BoxDecoration deckToolSurfaceDecoration(BuildContext context) {
+  final theme = context.theme;
+  return BoxDecoration(
+    border: Border.all(color: theme.colors.border),
+    borderRadius: theme.style.borderRadius.md,
+    color: theme.colors.background.withValues(alpha: 0.8),
+  );
+}
+
+/// Pads, width-limits and scroll-wraps a tool panel's [child].
+///
+/// The width cap keeps the wide form readable in a tall pane, and the scroll
+/// area is the fallback that stops a short pane from clipping the last row.
+Widget deckToolFrame({
+  required DeckToolMetrics metrics,
+  required Key scrollKey,
+  required Widget child,
+}) {
+  return Padding(
+    padding: metrics.padding,
+    child: DeckToolScrollArea(
+      center: metrics.wide,
+      scrollKey: scrollKey,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 280),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Picks the arrangement matching [layout]'s three forms.
+Widget deckToolArrangement({
+  required DeckToolLayout layout,
+  required Widget wide,
+  required Widget stacked,
+  required Widget ultra,
+}) {
+  return switch (layout) {
+    DeckToolLayout.wide => wide,
+    DeckToolLayout.stacked => stacked,
+    DeckToolLayout.ultra => ultra,
+  };
+}
+
+/// Arrangement shared by every two-icon group.
+///
+/// The wide form flanks [center] with its icons; stacked puts the pair on a row
+/// underneath it; ultra stacks each icon on its own line.
+Widget deckToolIconPair({
+  required DeckToolLayout layout,
+  required Widget leading,
+  required Widget center,
+  required Widget trailing,
+}) {
+  return deckToolArrangement(
+    layout: layout,
+    wide: Row(
+      children: [
+        leading,
+        const SizedBox(width: 8),
+        Expanded(child: center),
+        const SizedBox(width: 8),
+        trailing,
+      ],
+    ),
+    stacked: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        center,
+        const SizedBox(height: 8),
+        Row(children: [leading, const Spacer(), trailing]),
+      ],
+    ),
+    ultra: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        center,
+        const SizedBox(height: 8),
+        Center(child: leading),
+        const SizedBox(height: 8),
+        Center(child: trailing),
+      ],
+    ),
+  );
+}
+
 /// Small, wide-tracked caption above the tool's groups (for example "Grid").
 TextStyle deckToolSectionStyle(BuildContext context) {
   final theme = context.theme;

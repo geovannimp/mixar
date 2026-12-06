@@ -48,7 +48,6 @@ class DeckGridPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     final controlsDisabled = _controlsDisabled;
 
     Widget iconAction({
@@ -80,35 +79,12 @@ class DeckGridPanel extends StatelessWidget {
         icon: LucideIcons.plus,
         onPress: onBpmUp,
       );
-      return switch (layout) {
-        DeckToolLayout.wide => Row(
-          children: [
-            minus,
-            const SizedBox(width: 8),
-            Expanded(child: field),
-            const SizedBox(width: 8),
-            plus,
-          ],
-        ),
-        DeckToolLayout.stacked => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            field,
-            const SizedBox(height: 8),
-            Row(children: [minus, const Spacer(), plus]),
-          ],
-        ),
-        DeckToolLayout.ultra => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            field,
-            const SizedBox(height: 8),
-            Center(child: minus),
-            const SizedBox(height: 8),
-            Center(child: plus),
-          ],
-        ),
-      };
+      return deckToolIconPair(
+        layout: layout,
+        leading: minus,
+        center: field,
+        trailing: plus,
+      );
     }
 
     Widget downbeatAction() {
@@ -130,35 +106,12 @@ class DeckGridPanel extends StatelessWidget {
         icon: LucideIcons.arrowRightFromLine,
         onPress: onNudgeForward,
       );
-      return switch (layout) {
-        DeckToolLayout.wide => Row(
-          children: [
-            back,
-            const SizedBox(width: 8),
-            Expanded(child: downbeatAction()),
-            const SizedBox(width: 8),
-            forward,
-          ],
-        ),
-        DeckToolLayout.stacked => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            downbeatAction(),
-            const SizedBox(height: 8),
-            Row(children: [back, const Spacer(), forward]),
-          ],
-        ),
-        DeckToolLayout.ultra => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            downbeatAction(),
-            const SizedBox(height: 8),
-            Center(child: back),
-            const SizedBox(height: 8),
-            Center(child: forward),
-          ],
-        ),
-      };
+      return deckToolIconPair(
+        layout: layout,
+        leading: back,
+        center: downbeatAction(),
+        trailing: forward,
+      );
     }
 
     // Every mode can meet a short deck pane: the stacked and ultra forms add
@@ -166,45 +119,24 @@ class DeckGridPanel extends StatelessWidget {
     // is the final fallback so the bottom nudge row is never clipped.
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final groupWidth = constraints.maxWidth - 32;
-        final layout = deckToolLayoutFor(groupWidth);
-        final wide = layout == DeckToolLayout.wide;
-        final ultra = layout == DeckToolLayout.ultra;
-        final short =
-            wide &&
-            constraints.hasBoundedHeight &&
-            constraints.maxHeight < kDeckToolShortHeight;
-        final labelGap = short ? 0.0 : (wide ? 6.0 : 2.0);
-        final sectionGap = short ? 2.0 : (wide ? 12.0 : 8.0);
-        final groupGap = short ? 2.0 : (wide ? 12.0 : 8.0);
-        final controls = ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 280),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Grid', style: deckToolSectionStyle(context)),
-              SizedBox(height: sectionGap),
-              deckToolGroupLabel(context, 'Tempo', bottom: labelGap),
-              tempoGroup(layout),
-              SizedBox(height: groupGap),
-              deckToolGroupLabel(context, 'Alignment', bottom: labelGap),
-              alignmentGroup(layout),
-            ],
-          ),
+        final metrics = deckToolMetricsOf(constraints);
+        final controls = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Grid', style: deckToolSectionStyle(context)),
+            SizedBox(height: metrics.sectionGap),
+            deckToolGroupLabel(context, 'Tempo', bottom: metrics.labelGap),
+            tempoGroup(metrics.layout),
+            SizedBox(height: metrics.groupGap),
+            deckToolGroupLabel(context, 'Alignment', bottom: metrics.labelGap),
+            alignmentGroup(metrics.layout),
+          ],
         );
-        return Padding(
-          padding: EdgeInsets.symmetric(
-            // A single 48 dp target must fit the four-deck pane's 49 px
-            // control area once the 48 px tab rail is taken out.
-            horizontal: ultra ? 4 : 16,
-            vertical: wide ? (short ? 4 : 16) : 8,
-          ),
-          child: DeckToolScrollArea(
-            center: wide,
-            scrollKey: const ValueKey('deck-grid-scroll'),
-            child: controls,
-          ),
+        return deckToolFrame(
+          metrics: metrics,
+          scrollKey: const ValueKey('deck-grid-scroll'),
+          child: controls,
         );
       },
     );
@@ -214,11 +146,7 @@ class DeckGridPanel extends StatelessWidget {
     }
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.colors.border),
-        borderRadius: theme.style.borderRadius.md,
-        color: theme.colors.background.withValues(alpha: 0.8),
-      ),
+      decoration: deckToolSurfaceDecoration(context),
       child: body,
     );
   }
@@ -299,12 +227,22 @@ class _BpmFieldState extends State<_BpmField> {
     }
   }
 
-  void _onScroll(PointerScrollEvent event) {
-    // The panel scrolls now, so an unfocused wheel over the field belongs to
-    // the panel. Tempo nudging is an editing gesture only.
-    if (!widget.enabled || !_focus.hasFocus || event.scrollDelta.dy == 0) {
+  void _onPointerSignal(PointerSignalEvent signal) {
+    if (signal is! PointerScrollEvent) {
       return;
     }
+    // The panel scrolls now, so an unfocused wheel over the field belongs to
+    // the panel. Tempo nudging is an editing gesture only, and claiming the
+    // signal while focused stops the enclosing scroll view from also moving.
+    if (!widget.enabled || !_focus.hasFocus || signal.scrollDelta.dy == 0) {
+      return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(signal, (event) {
+      _nudgeTempo(event as PointerScrollEvent);
+    });
+  }
+
+  void _nudgeTempo(PointerScrollEvent event) {
     final step = shiftKeyPressed() ? kGridBpmCoarseStep : kGridBpmStep;
     final base = parseGridBpm(_controller.text) ?? widget.bpm ?? defaultGridBpm;
     final next = stepGridBpm(base, event.scrollDelta.dy < 0 ? step : -step);
@@ -335,11 +273,7 @@ class _BpmFieldState extends State<_BpmField> {
     );
 
     return Listener(
-      onPointerSignal: (signal) {
-        if (signal is PointerScrollEvent) {
-          _onScroll(signal);
-        }
-      },
+      onPointerSignal: _onPointerSignal,
       child: MixarInput(
         enabled: widget.enabled,
         hint: 'BPM',
