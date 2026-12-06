@@ -117,6 +117,29 @@ void main() {
     expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.outline);
   });
 
+  testWidgets('active loop tints only the Loop button, not the panel', (
+    tester,
+  ) async {
+    await pumpPanel(tester, loopActive: true);
+    final theme = MixarThemeData.dark();
+
+    // The panel's outermost DecoratedBox is the tool surface, above the body.
+    final surface = tester.widget<DecoratedBox>(
+      find
+          .descendant(
+            of: find.byType(DeckLoopPanel),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final decoration = surface.decoration as BoxDecoration;
+    expect(decoration.color, theme.colors.background.withValues(alpha: 0.8));
+    expect(decoration.color, isNot(theme.colors.primaryTint));
+    expect((decoration.border! as Border).top.color, theme.colors.border);
+
+    expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.secondary);
+  });
+
   testWidgets('no track disables all five controls', (tester) async {
     await pumpPanel(tester, hasTrack: false);
 

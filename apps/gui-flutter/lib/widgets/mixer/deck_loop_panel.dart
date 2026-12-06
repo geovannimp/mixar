@@ -282,21 +282,14 @@ class DeckLoopPanel extends StatelessWidget {
     );
 
     if (!bordered) {
-      return ColoredBox(
-        color: active ? theme.colors.primaryTint : const Color(0x00000000),
-        child: body,
-      );
+      return ColoredBox(color: const Color(0x00000000), child: body);
     }
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(
-          color: active ? theme.colors.primaryDim : theme.colors.border,
-        ),
+        border: Border.all(color: theme.colors.border),
         borderRadius: theme.style.borderRadius.md,
-        color: active
-            ? theme.colors.primaryTint
-            : theme.colors.background.withValues(alpha: 0.8),
+        color: theme.colors.background.withValues(alpha: 0.8),
       ),
       child: body,
     );
