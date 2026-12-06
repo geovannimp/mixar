@@ -43,8 +43,8 @@ class PadGrid extends StatefulWidget {
   final List<Widget> children;
 
   /// Space reserved on the sides and below the grid for the pane chrome. The
-  /// deck aligns it with the mode header's inset; previews and tests default
-  /// to flush.
+  /// deck aligns it with the mode header's inset; previews and tests pass 0 to
+  /// stay flush.
   final double inset;
 
   @override
