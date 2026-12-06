@@ -210,6 +210,61 @@ void main() {
     }
   });
 
+  testWidgets('gaps shrink before pads fall below their 24 px minimum', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(88, 120));
+    expect(tester.takeException(), isNull);
+
+    // 88 px cannot hold four 24 px columns plus gaps, so the gap gives way
+    // entirely and the pads take 22 px each.
+    for (final rect in rects) {
+      expect(rect.width, closeTo(22, 0.5));
+    }
+    expect(rects[1].left - rects[0].right, closeTo(0, 0.01));
+    expect(rects[3].right, closeTo(88, 0.5));
+  });
+
+  testWidgets('an extremely narrow pane still fits four columns', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(20, 200));
+    expect(tester.takeException(), isNull);
+    for (final rect in rects) {
+      expect(rect.width, closeTo(5, 0.01));
+    }
+    expect(rects[1].left, closeTo(rects[0].right, 0.01));
+    expect(rects[3].right, closeTo(20, 0.01));
+  });
+
+  testWidgets('a narrow short pane fits the width and scrolls the rows', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(120, 30));
+    expect(tester.takeException(), isNull);
+    for (final rect in rects) {
+      expect(rect.width, closeTo(24, 0.5));
+      expect(rect.height, closeTo(24, 0.5));
+    }
+    expect(rects[3].right, closeTo(120, 0.5));
+
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(PadGrid),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const Key('pad-7'))).bottom,
+      lessThanOrEqualTo(30.5),
+    );
+  });
+
   testWidgets('a fractional pane expands the pads without overflow', (
     tester,
   ) async {

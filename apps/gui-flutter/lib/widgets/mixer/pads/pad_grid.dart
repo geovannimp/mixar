@@ -7,15 +7,19 @@ import 'package:silky_scroll/silky_scroll.dart';
 
 const _kPadGap = 8.0;
 const _kPadMinRow = 24.0;
+const _kPadMinWidth = 24.0;
 
 /// Column width and horizontal gap for a pane inset by [inset] on each side.
 ///
-/// Roomy panes keep the full 8 px gap. An ultra-narrow pane shrinks only the
-/// horizontal gap — never the pad count — so four columns always fit instead of
-/// overflowing the row.
+/// Roomy panes keep the full 8 px gap. Once four 24 px columns no longer fit,
+/// the horizontal gap shrinks first; pads only go below 24 px when the pane
+/// cannot hold them at all.
 ({double gap, double width}) _padColumns(double paneWidth, double inset) {
   final double available = math.max(0, paneWidth - 2 * inset);
-  final gap = math.min(_kPadGap, available / 3);
+  final double gap = math.min(
+    _kPadGap,
+    math.max(0, (available - 4 * _kPadMinWidth) / 3),
+  );
   return (gap: gap, width: (available - 3 * gap) / 4);
 }
 

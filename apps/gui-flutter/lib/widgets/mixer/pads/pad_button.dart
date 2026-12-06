@@ -212,7 +212,10 @@ class _PadButtonState extends State<PadButton> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: fill,
-                border: Border.all(color: border),
+                border: Border.all(
+                  color: border,
+                  width: theme.style.borderWidth,
+                ),
                 borderRadius: BorderRadius.circular(_kPadRadius),
               ),
               child: DefaultTextStyle.merge(
