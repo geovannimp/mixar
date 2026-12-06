@@ -152,6 +152,45 @@ Finder _button(String label) => find.byWidgetPredicate(
   (widget) => widget is MixerButton && widget.semanticsLabel == label,
 );
 
+/// Pumps a Grid panel at its 81 px width, the narrowest the deck gets in the
+/// 4-deck 1024x768 minimum layout.
+Future<void> pumpNarrowGrid(
+  WidgetTester tester, {
+  required ValueChanged<double> onBpmSubmit,
+  double height = 168,
+  double bpm = 120,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+      ],
+      child: mixarTestMaterialApp(
+        theme: MixarThemeData.dark(),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 81,
+              height: height,
+              child: DeckGridPanel(
+                bpm: bpm,
+                onSetDownbeat: () {},
+                onNudgeBack: () {},
+                onNudgeForward: () {},
+                onBpmDown: () {},
+                onBpmUp: () {},
+                onBpmSubmit: onBpmSubmit,
+                hasTrack: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('nudge and BPM edit preserve the tempo map without a dialog', (
     tester,
@@ -600,35 +639,7 @@ void main() {
 
     // 81 px is the Grid panel's width at the 4-deck 1024x768 minimum: 129 px
     // performance panel minus the 48 px tab rail.
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
-        ],
-        child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 81,
-                height: 250,
-                child: DeckGridPanel(
-                  bpm: 128,
-                  onSetDownbeat: () {},
-                  onNudgeBack: () {},
-                  onNudgeForward: () {},
-                  onBpmDown: () {},
-                  onBpmUp: () {},
-                  onBpmSubmit: (_) {},
-                  hasTrack: true,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpNarrowGrid(tester, bpm: 128, height: 250, onBpmSubmit: (_) {});
 
     final editableFinder = find.byType(EditableText);
     final editable = tester.widget<EditableText>(editableFinder);
@@ -692,35 +703,7 @@ void main() {
     tester,
   ) async {
     final submitted = <double>[];
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
-        ],
-        child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 81,
-                height: 168,
-                child: DeckGridPanel(
-                  bpm: 120,
-                  onSetDownbeat: () {},
-                  onNudgeBack: () {},
-                  onNudgeForward: () {},
-                  onBpmDown: () {},
-                  onBpmUp: () {},
-                  onBpmSubmit: submitted.add,
-                  hasTrack: true,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpNarrowGrid(tester, onBpmSubmit: submitted.add);
 
     final editable = find.byType(EditableText);
     expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isFalse);
@@ -751,35 +734,7 @@ void main() {
     tester,
   ) async {
     final submitted = <double>[];
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
-        ],
-        child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 81,
-                height: 168,
-                child: DeckGridPanel(
-                  bpm: 120,
-                  onSetDownbeat: () {},
-                  onNudgeBack: () {},
-                  onNudgeForward: () {},
-                  onBpmDown: () {},
-                  onBpmUp: () {},
-                  onBpmSubmit: submitted.add,
-                  hasTrack: true,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpNarrowGrid(tester, onBpmSubmit: submitted.add);
 
     final editable = find.byType(EditableText);
     await tester.tap(editable);
