@@ -102,6 +102,9 @@ class _PadGridState extends State<PadGrid> {
             ? rowGapDp + availableHeightDp - (2 * rowHeightDp + rowGapDp)
             : rowGapDp;
         final contentHeight = (2 * rowHeightDp + rowGapActualDp) / dpr;
+        final padWidth = columns.width / dpr;
+        final padHeight = rowHeightDp / dpr;
+        final gaps = [for (final gap in columns.gaps) gap / dpr];
         // Pads fire on pointer-down, so only wheel/thumb scrolling is safe.
         return SilkyGlideHandoff(
           scrollKey: _silkyKey,
@@ -131,16 +134,16 @@ class _PadGridState extends State<PadGrid> {
                       children: [
                         _padRow(
                           widget.children.sublist(0, 4),
-                          columns.width / dpr,
-                          rowHeightDp / dpr,
-                          [for (final gap in columns.gaps) gap / dpr],
+                          padWidth,
+                          padHeight,
+                          gaps,
                         ),
                         SizedBox(height: rowGapActualDp / dpr),
                         _padRow(
                           widget.children.sublist(4),
-                          columns.width / dpr,
-                          rowHeightDp / dpr,
-                          [for (final gap in columns.gaps) gap / dpr],
+                          padWidth,
+                          padHeight,
+                          gaps,
                         ),
                       ],
                     ),
