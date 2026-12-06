@@ -8,6 +8,7 @@ use bus_api::RecallSavedLoop;
 use bus_api::TriggerHotCue;
 use common::recv_updated;
 use common::source_with_bpm;
+use common::SHORT_TONE_LEN_MS;
 use engine_core::EngineConfig;
 use engine_core::EngineSession;
 
@@ -69,6 +70,12 @@ fn recall_saved_loop_activates_without_playing() {
 #[test]
 fn recall_saved_loop_while_playing_keeps_playing() {
     let session = null_session_loaded();
+    // Loop the 250 ms fixture before starting playback: an unlooped deck can
+    // reach the end and publish `playing: false` under CI load, before the
+    // recall update arrives, which flakes the assertion below.
+    session
+        .with_engine(|engine| engine.set_deck_loop_region(0, 0, SHORT_TONE_LEN_MS - 50))
+        .expect("loop");
     session.with_engine(|engine| engine.play(0)).expect("play");
     let mut evt = session.subscribe_evt_all("test").expect("sub");
 
