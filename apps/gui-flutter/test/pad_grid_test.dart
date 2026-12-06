@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   test('PadGrid rejects wrong child counts', () {
     expect(
-      () => PadGrid(children: const [SizedBox(), SizedBox()]),
+      () => PadGrid(inset: 0, children: const [SizedBox(), SizedBox()]),
       throwsArgumentError,
     );
     expect(
-      () =>
-          PadGrid(children: List<Widget>.generate(8, (_) => const SizedBox())),
+      () => PadGrid(
+        inset: 0,
+        children: List<Widget>.generate(8, (_) => const SizedBox()),
+      ),
       returnsNormally,
     );
   });
@@ -176,13 +178,13 @@ void main() {
     expect(scrollable.position.maxScrollExtent, closeTo(0, 0.01));
   });
 
-  testWidgets('an inset wider than the pane does not go negative', (
+  testWidgets('an inset that exceeds the pane width clamps the columns', (
     tester,
   ) async {
-    final rects = await pumpPads(tester, size: const Size(20, 120), inset: 8);
+    final rects = await pumpPads(tester, size: const Size(12, 120), inset: 8);
     expect(tester.takeException(), isNull);
     for (final rect in rects) {
-      expect(rect.width, greaterThanOrEqualTo(0));
+      expect(rect.width, 0);
       expect(rect.left, greaterThanOrEqualTo(0));
     }
   });
@@ -210,6 +212,27 @@ void main() {
           reason: '$size',
         );
       }
+    }
+  });
+
+  testWidgets('the gap shrinks before the pads leave 24 px', (tester) async {
+    // 24 px pads need 96 px plus three gaps. At 120 px the full 8 px fits; at
+    // 104 px the gap shrinks to 8/3; at 96 px it reaches zero.
+    for (final (width, gap) in const [
+      (120.0, 8.0),
+      (104.0, 8 / 3),
+      (96.0, 0.0),
+    ]) {
+      final rects = await pumpPads(tester, size: Size(width, 120));
+      for (final rect in rects) {
+        expect(rect.width, closeTo(24, 0.5), reason: '$width');
+      }
+      expect(
+        rects[1].left - rects[0].right,
+        closeTo(gap, 0.01),
+        reason: '$width',
+      );
+      expect(rects[3].right, closeTo(width, 0.5), reason: '$width');
     }
   });
 

@@ -123,6 +123,7 @@ void main() {
                     height: 200,
                     child: SamplerPads(
                       slots: const [],
+                      inset: 0,
                       holdLike: false,
                       onPress: (_, _) {},
                       onRelease: (_) {},

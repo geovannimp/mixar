@@ -39,9 +39,9 @@ class SamplerPads extends ConsumerWidget {
     required this.holdLike,
     required this.onPress,
     required this.onRelease,
+    required this.inset,
     this.onAssign,
     this.disabled = false,
-    this.inset = 0,
     super.key,
   });
 

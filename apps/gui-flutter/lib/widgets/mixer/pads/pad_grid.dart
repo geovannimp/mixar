@@ -30,7 +30,7 @@ const _kPadMinWidth = 24.0;
 /// panel inset while the top stays flush. Short panes keep 24 px rows and
 /// scroll.
 class PadGrid extends StatefulWidget {
-  new({required this.children, this.inset = 0, super.key}) {
+  new({required this.children, required this.inset, super.key}) {
     if (children.length != 8) {
       throw ArgumentError.value(
         children.length,

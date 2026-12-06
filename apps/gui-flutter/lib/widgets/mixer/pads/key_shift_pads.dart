@@ -15,8 +15,8 @@ class KeyShiftPads extends StatelessWidget {
     required this.page,
     required this.activeSemitones,
     required this.onPress,
+    required this.inset,
     this.disabled = false,
-    this.inset = 0,
     super.key,
   });
 

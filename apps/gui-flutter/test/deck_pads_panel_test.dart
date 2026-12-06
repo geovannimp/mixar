@@ -339,7 +339,9 @@ void main() {
 
     // The grid keeps the header's 8 px inset on a wide pane: the outer pad
     // edges line up with the select's and clear the panel's bottom edge.
-    expect(firstPad.top, greaterThanOrEqualTo(select.bottom));
+    // The grid's first row starts flush below the header row (which keeps its
+    // 4 px vertical padding), with no band in between.
+    expect(firstPad.top, closeTo(select.bottom + 4, 0.5));
     expect(firstPad.left, closeTo(select.left, 0.5));
     expect(lastPad.right, closeTo(select.right, 0.5));
     expect(firstPad.left, closeTo(panel.left + 8, 0.5));

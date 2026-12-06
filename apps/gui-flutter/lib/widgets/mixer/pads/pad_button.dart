@@ -42,8 +42,8 @@ const _kPadRadius = 4.0;
 
 /// Resting chrome for pads that own an accent colour (hot cue, sampler).
 ///
-/// The accent never paints the resting outline — every pad keeps one neutral
-/// hairline — but it does fill the pad while it is held.
+/// The accent never paints the outline — that stays neutral — but it does fill
+/// the pad while it is held.
 PadChrome accentPadChrome(
   MixarThemeData theme,
   ({Color border, Color fill, Color text}) accent,
@@ -59,8 +59,8 @@ PadChrome accentPadChrome(
 /// Explicit per-pad chrome for modes that own their palette (Stems).
 ///
 /// [fill] / [foreground] paint the resting pad; [pressedFill] fills the pad
-/// while it is held (and forces white content). The outline stays neutral.
-/// Disabled pads ignore it.
+/// while it is held (and forces white content). The outline always stays
+/// neutral. Disabled pads ignore it.
 @immutable
 class PadChrome {
   const new({
@@ -144,12 +144,11 @@ class _PadButtonState extends State<PadButton> {
     final pressedFill = !disabled && _pressed
         ? (chrome?.pressedFill ?? theme.colors.primary)
         : null;
-    // Pads own one hairline outline: neutral at rest, primary while latched
-    // or held.
+    // Pads keep one neutral hairline; only a latched pad takes the primary
+    // outline. The accent lives in the fill while held, never in the outline.
     final border = disabled
         ? theme.colors.border
-        : pressedFill ??
-              (widget.active ? theme.colors.primary : theme.colors.border);
+        : (widget.active ? theme.colors.primary : theme.colors.border);
     final restFill = chrome?.fill ?? theme.colors.card;
     // Hover only tints the plain card face. A pad that fills with its own
     // colour (a lit stem) keeps it: the pointer is still over the pad when the

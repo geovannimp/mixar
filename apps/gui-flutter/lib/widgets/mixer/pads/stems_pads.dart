@@ -31,8 +31,8 @@ class StemsPads extends StatelessWidget {
     required this.stemsReady,
     required this.stemsGenerating,
     required this.onPress,
+    required this.inset,
     this.disabled = false,
-    this.inset = 0,
     super.key,
   });
 
@@ -104,7 +104,7 @@ class StemsPads extends StatelessWidget {
       .copyWith(fontWeight: FontWeight.w600, height: 1.25, letterSpacing: -0.4);
 
   /// Rest/lit chrome for a stem pad; the stem colour lives in the dot and the
-  /// lit fill, never in the outline.
+  /// lit fill, never in the outline, which stays neutral.
   PadChrome _stemChrome(
     MixarThemeData theme,
     Color stemColor,

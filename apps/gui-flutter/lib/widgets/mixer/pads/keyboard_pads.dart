@@ -12,8 +12,8 @@ class KeyboardPads extends StatelessWidget {
     required this.page,
     required this.onPress,
     required this.onRelease,
+    required this.inset,
     this.disabled = false,
-    this.inset = 0,
     super.key,
   });
 

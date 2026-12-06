@@ -52,6 +52,7 @@ void main() {
               stemIsolate: isolate,
               stemsReady: ready,
               stemsGenerating: false,
+              inset: 0,
               disabled: disabled,
               onPress: onPress ?? (_) {},
             ),
@@ -148,6 +149,7 @@ void main() {
                 stemIsolate: null,
                 stemsReady: true,
                 stemsGenerating: false,
+                inset: 0,
                 onPress: (slot) =>
                     setState(() => mute = [...mute]..[slot] = !mute[slot]),
               ),

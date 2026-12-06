@@ -20,8 +20,8 @@ class HotCuePads extends StatelessWidget {
     required this.hotCues,
     required this.onPress,
     required this.onRelease,
+    required this.inset,
     this.disabled = false,
-    this.inset = 0,
     super.key,
   });
 
