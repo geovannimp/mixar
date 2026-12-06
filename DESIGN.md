@@ -264,7 +264,7 @@ Mostly square, instrument-like geometry — hard corners on most chrome, with so
 - **Window top** (`12px`): Undecorated desktop window clip only (`DesktopChrome`) — not a chrome-control radius.
 - **Full pill** (`9999px`): App buttons (`AppButton` / `MixerButton`, including the Cue / Play transport, onboarding actions, and segmented menu groups; the shell titlebar's back / pages / Library controls stay flat), select controls (`MixarSelect` / Shad `selectTheme`, border and focus ring), text fields (`MixarInput` / Shad `inputTheme`, border and focus ring), deck toggles (master, Q, S, ST, FX), fader tracks, slider rails (`MixarSlider`, the trail and its stadium caps), and tiny status chips / badges (e.g. “In development”, compact metadata pills). Circular LED status dots stay full as geometry, not chrome.
 - **Fader plate** (`4px`): The grip knob keeps a soft rounded-rectangle corner rather than a full stadium cap, with a 1px hairline around the grip plate (zinc-800 in dark, a lighter zinc-300 highlight in light).
-- **Performance pads** (`4px`): Each pad keeps its own 1px hairline outline with a 4px corner; the global theme scale stays square.
+- **Performance pads** (`4px`): Each pad keeps its own 1px hairline outline with a 4px corner — neutral at rest and while held, primary when latched; the global theme scale stays square.
 
 Borders are 1px hairlines; hover slightly increases border contrast rather than adding fill weight. Icons: Lucide stroke icons at 16–18px in UI chrome, 64px for section hero icons.
 

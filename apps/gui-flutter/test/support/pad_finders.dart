@@ -1,6 +1,21 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
+
+/// The pad grid's vertical scrollable, for tests that drive its rows.
+///
+/// Pass [of] to scope the lookup to a mode widget; it defaults to [PadGrid].
+ScrollableState gridScrollable(WidgetTester tester, {Finder? of}) {
+  return tester.state<ScrollableState>(
+    find
+        .descendant(
+          of: of ?? find.byType(PadGrid),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+}
 
 /// The pad's chrome decoration (the outer [DecoratedBox] inside [pad]).
 BoxDecoration padDecorationOf(WidgetTester tester, Finder pad) {

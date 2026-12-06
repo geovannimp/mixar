@@ -200,12 +200,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final scroller = tester.state<ScrollableState>(
-      find.descendant(
-        of: find.byType(HotCuePads),
-        matching: find.byType(Scrollable),
-      ),
-    );
+    final scroller = gridScrollable(tester, of: find.byType(HotCuePads));
     expect(scroller.position.pixels, greaterThan(0));
     expect(pressed, isEmpty, reason: 'scrolling must not trigger a pad');
     await tester.ensureVisible(find.text('8'));

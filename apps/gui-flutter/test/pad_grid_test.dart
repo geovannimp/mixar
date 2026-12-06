@@ -4,6 +4,8 @@ import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/pad_finders.dart';
+
 void main() {
   test('PadGrid rejects wrong child counts', () {
     expect(
@@ -131,14 +133,7 @@ void main() {
       expect(rect.height, closeTo(24, 0.5));
     }
 
-    final scrollable = tester.state<ScrollableState>(
-      find
-          .descendant(
-            of: find.byType(PadGrid),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    final scrollable = gridScrollable(tester);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
     scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
     await tester.pumpAndSettle();
@@ -167,14 +162,7 @@ void main() {
     expect(rects[7].bottom, closeTo(112, 0.5));
 
     // The bottom inset doesn't leave the roomy grid with a scroll range.
-    final scrollable = tester.state<ScrollableState>(
-      find
-          .descendant(
-            of: find.byType(PadGrid),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    final scrollable = gridScrollable(tester);
     expect(scrollable.position.maxScrollExtent, closeTo(0, 0.01));
   });
 
@@ -216,23 +204,25 @@ void main() {
   });
 
   testWidgets('the gap shrinks before the pads leave 24 px', (tester) async {
-    // 24 px pads need 96 px plus three gaps. At 120 px the full 8 px fits; at
-    // 104 px the gap shrinks to 8/3; at 96 px it reaches zero.
-    for (final (width, gap) in const [
-      (120.0, 8.0),
-      (104.0, 8 / 3),
-      (96.0, 0.0),
+    // 24 px pads need 96 px plus three gaps. 120 px keeps the full 8 px gap;
+    // 104 px splits its 8 px of slack into 3/3/2; 96 px has none left.
+    for (final (width, gaps) in const [
+      (120.0, [8.0, 8.0, 8.0]),
+      (104.0, [3.0, 3.0, 2.0]),
+      (96.0, [0.0, 0.0, 0.0]),
     ]) {
       final rects = await pumpPads(tester, size: Size(width, 120));
       for (final rect in rects) {
-        expect(rect.width, closeTo(24, 0.5), reason: '$width');
+        expect(rect.width, closeTo(24, 0.01), reason: '$width');
       }
-      expect(
-        rects[1].left - rects[0].right,
-        closeTo(gap, 0.01),
-        reason: '$width',
-      );
-      expect(rects[3].right, closeTo(width, 0.5), reason: '$width');
+      for (var column = 0; column < 3; column++) {
+        expect(
+          rects[column + 1].left - rects[column].right,
+          closeTo(gaps[column], 0.01),
+          reason: '$width',
+        );
+      }
+      expect(rects[3].right, closeTo(width, 0.01), reason: '$width');
     }
   });
 
@@ -274,14 +264,7 @@ void main() {
     }
     expect(rects[3].right, closeTo(120, 0.5));
 
-    final scrollable = tester.state<ScrollableState>(
-      find
-          .descendant(
-            of: find.byType(PadGrid),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    final scrollable = gridScrollable(tester);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
     scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
     await tester.pumpAndSettle();
@@ -291,17 +274,47 @@ void main() {
     );
   });
 
-  testWidgets('a fractional pane expands the pads without overflow', (
+  testWidgets('a fractional pane snaps the pads to whole pixels', (
     tester,
   ) async {
     final rects = await pumpPads(tester, size: const Size(290, 260));
     expect(tester.takeException(), isNull);
+    // 290 px is 4*66 + 3 gaps of 9/9/8: every edge lands on a whole pixel.
     for (final rect in rects) {
-      expect(rect.width, closeTo(66.5, 0.5));
-      expect(rect.height, closeTo(126, 0.5));
+      expect(rect.width, closeTo(66, 0.01));
+      expect(rect.height, closeTo(126, 0.01));
     }
+    expect(rects[0].left, closeTo(0, 0.01));
+    expect(rects[1].left, closeTo(75, 0.01));
+    expect(rects[2].left, closeTo(150, 0.01));
+    expect(rects[3].left, closeTo(224, 0.01));
+    expect(rects[3].right, closeTo(290, 0.01));
     expect(rects[4].top - rects[0].bottom, closeTo(8, 0.01));
     expect(rects[7].bottom, closeTo(260, 0.01));
+  });
+
+  testWidgets('pad and gap edges land on whole device pixels at 2x', (
+    tester,
+  ) async {
+    const dpr = 2.0;
+    final rects = await pumpPads(
+      tester,
+      size: const Size(290, 260),
+      devicePixelRatio: dpr,
+    );
+    bool onPixel(double value) =>
+        ((value * dpr) - (value * dpr).roundToDouble()).abs() < 1e-6;
+
+    for (final rect in rects) {
+      expect(onPixel(rect.left), isTrue, reason: 'left ${rect.left}');
+      expect(onPixel(rect.right), isTrue, reason: 'right ${rect.right}');
+      expect(onPixel(rect.top), isTrue, reason: 'top ${rect.top}');
+      expect(onPixel(rect.bottom), isTrue, reason: 'bottom ${rect.bottom}');
+    }
+    // The column and row gap boundaries are pad edges as well, so this also
+    // pins both gaps to whole device pixels.
+    expect(rects[1].left, closeTo(74.5, 0.01));
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.01));
   });
 
   testWidgets('a pane narrower than one device pixel paints nothing', (

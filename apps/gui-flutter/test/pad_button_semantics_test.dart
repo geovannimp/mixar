@@ -85,6 +85,7 @@ void main() {
     final resting = padDecorationOf(tester, find.byType(PadButton));
     expect(resting.borderRadius, radius);
     expect((resting.border! as Border).top.color, theme.colors.border);
+    expect(resting.border!.top.width, theme.style.borderWidth);
 
     await pumpPad(
       tester,
@@ -93,6 +94,7 @@ void main() {
     final active = padDecorationOf(tester, find.byType(PadButton));
     expect(active.borderRadius, radius);
     expect((active.border! as Border).top.color, theme.colors.primary);
+    expect(active.border!.top.width, theme.style.borderWidth);
   });
 
   testWidgets('a held pad keeps its neutral outline', (tester) async {

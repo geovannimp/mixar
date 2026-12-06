@@ -117,18 +117,20 @@ void main() {
 
   testWidgets('hover shifts the pad fill, not its outline', (tester) async {
     await pumpStems(tester);
+    final pad = find.byType(PadButton).at(1);
+    final rest = padDecorationOf(tester, pad);
+    expect((rest.border! as Border).top.color, theme.colors.border);
+
     final pointer = await hoverPad(tester, 1);
-    expect(
-      padDecorationOf(tester, find.byType(PadButton).at(1)).color,
-      theme.colors.secondary,
-    );
+    final hovered = padDecorationOf(tester, pad);
+    expect(hovered.color, theme.colors.secondary);
+    expect((hovered.border! as Border).top.color, theme.colors.border);
 
     await pointer.moveTo(Offset.zero);
     await tester.pumpAndSettle();
-    expect(
-      padDecorationOf(tester, find.byType(PadButton).at(1)).color,
-      theme.colors.card,
-    );
+    final restored = padDecorationOf(tester, pad);
+    expect(restored.color, theme.colors.card);
+    expect((restored.border! as Border).top.color, theme.colors.border);
   });
 
   testWidgets('a lit pad keeps its stem fill while the pointer stays on it', (
