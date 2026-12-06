@@ -137,6 +137,23 @@ void main() {
     expect(decoration.color, isNot(theme.colors.primaryTint));
     expect((decoration.border! as Border).top.color, theme.colors.border);
 
+    // The loop length chip stays neutral too; only the Loop action is active.
+    final chip = tester.widget<DecoratedBox>(
+      find
+          .ancestor(
+            of: find.text('4 beats'),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final chipDecoration = chip.decoration as BoxDecoration;
+    expect(
+      chipDecoration.color,
+      theme.colors.background.withValues(alpha: 0.8),
+    );
+    expect(chipDecoration.color, isNot(theme.colors.primaryTint));
+    expect((chipDecoration.border! as Border).top.color, theme.colors.border);
+
     expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.secondary);
   });
 

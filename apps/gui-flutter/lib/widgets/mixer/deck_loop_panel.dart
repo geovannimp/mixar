@@ -142,12 +142,8 @@ class DeckLoopPanel extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: active
-                ? theme.colors.primaryTint
-                : theme.colors.background.withValues(alpha: 0.8),
-            border: Border.all(
-              color: active ? theme.colors.primaryDim : theme.colors.border,
-            ),
+            color: theme.colors.background.withValues(alpha: 0.8),
+            border: Border.all(color: theme.colors.border),
             borderRadius: theme.style.borderRadius.md,
           ),
           child: Center(child: Text('$loopBeats beats', style: style)),
