@@ -41,6 +41,7 @@ class SamplerPads extends ConsumerWidget {
     required this.onRelease,
     this.onAssign,
     this.disabled = false,
+    this.horizontalInset = 0,
     super.key,
   });
 
@@ -51,6 +52,9 @@ class SamplerPads extends ConsumerWidget {
   final void Function(int slot, TrackDragPayload payload)? onAssign;
   final bool disabled;
 
+  /// Shared with the mode header so the pads line up with its controls.
+  final double horizontalInset;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // `desktop_drop` picks its target by geometry, so a file dropped on the
@@ -58,6 +62,7 @@ class SamplerPads extends ConsumerWidget {
     // up the pads take no OS files.
     final drawerOpen = ref.watch(libraryDrawerOpenProvider);
     return PadGrid(
+      horizontalInset: horizontalInset,
       children: [
         for (var slot = 0; slot < 8; slot++)
           _slotPad(context.theme, slot, drawerOpen),

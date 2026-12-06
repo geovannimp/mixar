@@ -8,23 +8,24 @@ import 'package:silky_scroll/silky_scroll.dart';
 const _kPadGap = 8.0;
 const _kPadMinRow = 24.0;
 
-/// Column width and horizontal gap for [paneWidth].
+/// Column width and horizontal gap for a pane inset by [inset] on each side.
 ///
 /// Roomy panes keep the full 8 px gap. An ultra-narrow pane shrinks only the
 /// horizontal gap — never the pad count — so four columns always fit instead of
 /// overflowing the row.
-({double gap, double width}) _padColumns(double paneWidth) {
-  final gap = math.min(_kPadGap, paneWidth / 3);
-  return (gap: gap, width: (paneWidth - 3 * gap) / 4);
+({double gap, double width}) _padColumns(double paneWidth, double inset) {
+  final double available = math.max(0, paneWidth - 2 * inset);
+  final gap = math.min(_kPadGap, available / 3);
+  return (gap: gap, width: (available - 3 * gap) / 4);
 }
 
 /// 4-column, 8-pad grid shell (Tauri `PadGridContainer`).
 ///
 /// Pads expand to fill the pane: four columns take its width and two rows its
-/// height, with an 8 px gap only between cells and no outer inset. Short panes
-/// keep 24 px rows and scroll.
+/// height, with an 8 px gap only between cells. Short panes keep 24 px rows and
+/// scroll.
 class PadGrid extends StatefulWidget {
-  new({required this.children, super.key}) {
+  new({required this.children, this.horizontalInset = 0, super.key}) {
     if (children.length != 8) {
       throw ArgumentError.value(
         children.length,
@@ -35,6 +36,10 @@ class PadGrid extends StatefulWidget {
   }
 
   final List<Widget> children;
+
+  /// Space reserved on each side for the pane chrome. The deck aligns it with
+  /// the mode header's inset; previews and tests default to flush.
+  final double horizontalInset;
 
   @override
   State<PadGrid> createState() => _PadGridState();
@@ -62,7 +67,7 @@ class _PadGridState extends State<PadGrid> {
         if (pane.maxWidth * devicePixelRatio < 1) {
           return const SizedBox.shrink();
         }
-        final columns = _padColumns(pane.maxWidth);
+        final columns = _padColumns(pane.maxWidth, widget.horizontalInset);
         // Rows fill the pane, but never crush below 24 px: the remainder
         // scrolls instead.
         final rowHeight = math.max(
@@ -87,25 +92,29 @@ class _PadGridState extends State<PadGrid> {
                 decayLogFactor: kMixarSilkyDecayLogFactor,
                 blockWebOverscrollBehaviorX:
                     kMixarSilkyBlockWebOverscrollBehaviorX,
-                child: SizedBox(
-                  width: pane.maxWidth,
-                  height: contentHeight,
-                  child: Column(
-                    children: [
-                      _padRow(
-                        widget.children.sublist(0, 4),
-                        columns.width,
-                        rowHeight,
-                        columns.gap,
-                      ),
-                      const SizedBox(height: _kPadGap),
-                      _padRow(
-                        widget.children.sublist(4),
-                        columns.width,
-                        rowHeight,
-                        columns.gap,
-                      ),
-                    ],
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.horizontalInset,
+                  ),
+                  child: SizedBox(
+                    height: contentHeight,
+                    child: Column(
+                      children: [
+                        _padRow(
+                          widget.children.sublist(0, 4),
+                          columns.width,
+                          rowHeight,
+                          columns.gap,
+                        ),
+                        const SizedBox(height: _kPadGap),
+                        _padRow(
+                          widget.children.sublist(4),
+                          columns.width,
+                          rowHeight,
+                          columns.gap,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

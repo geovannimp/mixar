@@ -21,6 +21,7 @@ void main() {
     WidgetTester tester, {
     required Size size,
     double devicePixelRatio = 1.0,
+    double horizontalInset = 0,
   }) async {
     // The test surface is 800 x 600 by default; a wider pane needs a wider one.
     tester.view.physicalSize = const Size(1200, 900);
@@ -36,6 +37,7 @@ void main() {
             width: size.width,
             height: size.height,
             child: PadGrid(
+              horizontalInset: horizontalInset,
               children: [
                 for (var i = 0; i < 8; i++)
                   ColoredBox(
@@ -54,8 +56,14 @@ void main() {
     WidgetTester tester, {
     required Size size,
     double devicePixelRatio = 1.0,
+    double horizontalInset = 0,
   }) async {
-    await pumpGrid(tester, size: size, devicePixelRatio: devicePixelRatio);
+    await pumpGrid(
+      tester,
+      size: size,
+      devicePixelRatio: devicePixelRatio,
+      horizontalInset: horizontalInset,
+    );
     return [
       for (var i = 0; i < 8; i++) tester.getRect(find.byKey(Key('pad-$i'))),
     ];
@@ -137,6 +145,43 @@ void main() {
       tester.getRect(find.byKey(const Key('pad-7'))).bottom,
       lessThanOrEqualTo(30.5),
     );
+  });
+
+  testWidgets('a horizontal inset lines the pads up inside the pane', (
+    tester,
+  ) async {
+    final rects = await pumpPads(
+      tester,
+      size: const Size(336, 120),
+      horizontalInset: 8,
+    );
+
+    // 336 - 2*8 = 320 usable: four 74 px columns with three 8 px gaps.
+    for (final rect in rects) {
+      expect(rect.width, closeTo(74, 0.5));
+      expect(rect.height, closeTo(56, 0.5));
+    }
+    expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
+    expect(rects[0].left, closeTo(8, 0.5));
+    expect(rects[3].right, closeTo(328, 0.5));
+    // Only the horizontal axis is inset; rows stay flush top and bottom.
+    expect(rects[0].top, closeTo(0, 0.5));
+    expect(rects[7].bottom, closeTo(120, 0.5));
+  });
+
+  testWidgets('an inset wider than the pane does not go negative', (
+    tester,
+  ) async {
+    final rects = await pumpPads(
+      tester,
+      size: const Size(20, 120),
+      horizontalInset: 8,
+    );
+    expect(tester.takeException(), isNull);
+    for (final rect in rects) {
+      expect(rect.width, greaterThanOrEqualTo(0));
+      expect(rect.left, greaterThanOrEqualTo(0));
+    }
   });
 
   testWidgets('an ultra-narrow pane shrinks gaps, never the pad count', (

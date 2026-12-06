@@ -21,9 +21,9 @@ String _titleCase(String name) => name[0].toUpperCase() + name.substring(1);
 
 /// Stems pad mode: top row mute, bottom row solo (isolate).
 ///
-/// Mirrors the website stem pads: neutral shared seam at rest (the grid paints
-/// it, not the pad), solid stem fill when lit, with a signal dot, uppercase
-/// mono action, and the stem name in the display face.
+/// Mirrors the website stem pads: each pad keeps its own neutral hairline at
+/// rest, solid stem fill when lit, with a signal dot, uppercase mono action,
+/// and the stem name in the display face.
 class StemsPads extends StatelessWidget {
   const new({
     required this.stemMute,
@@ -32,6 +32,7 @@ class StemsPads extends StatelessWidget {
     required this.stemsGenerating,
     required this.onPress,
     this.disabled = false,
+    this.horizontalInset = 0,
     super.key,
   });
 
@@ -41,6 +42,9 @@ class StemsPads extends StatelessWidget {
   final bool stemsGenerating;
   final void Function(int slot) onPress;
   final bool disabled;
+
+  /// Shared with the mode header so the pads line up with its controls.
+  final double horizontalInset;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +68,7 @@ class StemsPads extends StatelessWidget {
           ),
         Expanded(
           child: PadGrid(
+            horizontalInset: horizontalInset,
             children: [
               for (var slot = 0; slot < 8; slot++)
                 _pad(theme, slot, inert: inert, nameWidth: nameWidth),
@@ -99,7 +104,7 @@ class StemsPads extends StatelessWidget {
       .copyWith(fontWeight: FontWeight.w600, height: 1.25, letterSpacing: -0.4);
 
   /// Rest/lit chrome for a stem pad; the stem colour lives in the dot and the
-  /// lit fill, never in the seam.
+  /// lit fill, never in the outline.
   PadChrome _stemChrome(
     MixarThemeData theme,
     Color stemColor,

@@ -332,17 +332,34 @@ void main() {
     expect(frameBorder.bottom.color, theme.colors.border);
   });
 
-  testWidgets('pads fill the panel under the mode header', (tester) async {
+  testWidgets('pads share the mode header horizontal inset', (tester) async {
     await pumpPanel(tester, hasTrack: true);
     final panel = tester.getRect(find.byType(DeckPadsPanel));
-    final header = tester.getRect(find.byType(MixarSelect<PadMode>));
+    final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
 
-    // The grid runs flush to the panel; the 8 px gap lives between cells.
-    expect(firstPad.top, greaterThanOrEqualTo(header.bottom));
+    // The grid keeps the header's 8 px inset on a wide pane: the outer pad
+    // edges line up with the select's.
+    expect(firstPad.top, greaterThanOrEqualTo(select.bottom));
+    expect(firstPad.left, closeTo(select.left, 0.5));
+    expect(lastPad.right, closeTo(select.right, 0.5));
+    expect(firstPad.left, closeTo(panel.left + 8, 0.5));
+  });
+
+  testWidgets('a narrow pane keeps the pads flush with the header', (
+    tester,
+  ) async {
+    await pumpPanel(tester, hasTrack: true, size: const Size(81, 280));
+    final panel = tester.getRect(find.byType(DeckPadsPanel));
+    final select = tester.getRect(find.byType(MixarSelect<PadMode>));
+    final firstPad = tester.getRect(find.byType(PadButton).first);
+    final lastPad = tester.getRect(find.byType(PadButton).at(3));
+
+    // Below the wide-header threshold both the header and the grid go flush.
+    expect(firstPad.left, closeTo(select.left, 0.5));
+    expect(lastPad.right, closeTo(select.right, 0.5));
     expect(firstPad.left, closeTo(panel.left, 0.5));
-    expect(lastPad.right, closeTo(panel.right, 0.5));
   });
 
   testWidgets('hot cue press on empty slot reports the pad', (tester) async {

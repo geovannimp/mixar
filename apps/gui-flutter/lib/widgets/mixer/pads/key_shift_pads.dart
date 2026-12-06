@@ -16,6 +16,7 @@ class KeyShiftPads extends StatelessWidget {
     required this.activeSemitones,
     required this.onPress,
     this.disabled = false,
+    this.horizontalInset = 0,
     super.key,
   });
 
@@ -24,11 +25,15 @@ class KeyShiftPads extends StatelessWidget {
   final ValueChanged<int> onPress;
   final bool disabled;
 
+  /// Shared with the mode header so the pads line up with its controls.
+  final double horizontalInset;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final pads = keyShiftPage(page);
     return PadGrid(
+      horizontalInset: horizontalInset,
       children: [
         for (var slot = 0; slot < 8; slot++)
           () {

@@ -39,6 +39,10 @@ const _kNarrowGearSize = 24.0;
 /// usable instead of overflowing.
 const _kMinHeaderWithGear = 72.0;
 
+/// Horizontal inset shared by the mode header and the pad grid: 8 px once the
+/// pane is wide enough for the full-size header controls, otherwise flush.
+double _headerInset(double width) => width >= _kWideHeaderWidth ? 8.0 : 0.0;
+
 /// Presentational deck pads panel (mode select + per-mode grids).
 class DeckPadsPanel extends StatelessWidget {
   const new({
@@ -158,7 +162,7 @@ class DeckPadsPanel extends StatelessWidget {
         // narrow header keeps both controls by shrinking the gear and the
         // insets rather than overflowing the trigger.
         final wide = constraints.maxWidth >= _kWideHeaderWidth;
-        final inset = wide ? 8.0 : 0.0;
+        final inset = _headerInset(constraints.maxWidth);
         final gap = wide ? 8.0 : 4.0;
         final gearSize = wide ? 32.0 : _kNarrowGearSize;
         final showGear =
@@ -194,13 +198,16 @@ class DeckPadsPanel extends StatelessWidget {
     );
 
     final body = LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (constraints.maxHeight > _headerMinHeight) header,
-          Expanded(child: _modeBody()),
-        ],
-      ),
+      builder: (context, constraints) {
+        final inset = _headerInset(constraints.maxWidth);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (constraints.maxHeight > _headerMinHeight) header,
+            Expanded(child: _modeBody(inset)),
+          ],
+        );
+      },
     );
 
     if (!bordered) {
@@ -209,35 +216,47 @@ class DeckPadsPanel extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: theme.colors.border),
-        borderRadius: theme.style.borderRadius.sm,
         color: theme.colors.background.withValues(alpha: 0.8),
+        borderRadius: theme.style.borderRadius.sm,
       ),
-      child: body,
+      child: DecoratedBox(
+        // Border only, above the pads: the grid's bottom edge runs flush to
+        // the panel, so a background stroke would sit under the pad fills.
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.colors.border),
+          borderRadius: theme.style.borderRadius.sm,
+        ),
+        child: body,
+      ),
     );
   }
 
-  Widget _modeBody() {
+  Widget _modeBody(double horizontalInset) {
     return switch (padMode) {
       PadMode.hotCue => HotCuePads(
         hotCues: hotCues,
         disabled: _controlsDisabled,
+        horizontalInset: horizontalInset,
         onPress: onHotCuePress,
         onRelease: onHotCueRelease,
       ),
       PadMode.loopRoll => LoopRollPads(
         disabled: _controlsDisabled,
+        horizontalInset: horizontalInset,
         onPress: onLoopRollPress,
         onRelease: onLoopRollRelease,
       ),
       PadMode.beatJump => BeatJumpPads(
         disabled: _controlsDisabled,
+        horizontalInset: horizontalInset,
         onPress: onBeatJumpPress,
         onRelease: onBeatJumpRelease,
       ),
       PadMode.sampler => SamplerPads(
         slots: samplerSlots,
         disabled: _controlsDisabled,
+        horizontalInset: horizontalInset,
         holdLike: _holdLike,
         onPress: onSamplerPress,
         onRelease: onSamplerRelease,
@@ -249,11 +268,13 @@ class DeckPadsPanel extends StatelessWidget {
         stemsReady: stemsReady,
         stemsGenerating: stemsGenerating,
         disabled: _controlsDisabled,
+        horizontalInset: horizontalInset,
         onPress: onStemsPress ?? (_) {},
       ),
       PadMode.keyboard => KeyboardPads(
         page: keyboardPage,
         disabled: _controlsDisabled,
+        horizontalInset: horizontalInset,
         onPress: onKeyboardPress,
         onRelease: onKeyboardRelease,
       ),
@@ -261,6 +282,7 @@ class DeckPadsPanel extends StatelessWidget {
         page: keyShiftPage,
         activeSemitones: keyShiftSemitones,
         disabled: _controlsDisabled,
+        horizontalInset: horizontalInset,
         onPress: onKeyShiftPress,
       ),
     };
