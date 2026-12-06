@@ -120,13 +120,16 @@ MixarButtonLook resolveMixarButtonLook({
       colors.disable(colors.secondaryForeground),
     ),
     MixarButtonVariant.tonal => (
+      // The fill stays constant across idle/hover/press/selected: `hover()`
+      // lightens the dark-theme tint until primary text falls to 3.26:1, so
+      // the accent ring and text carry the active/hover state instead.
       _fill(
         colors.primaryTint,
-        colors.hover(colors.primaryTint),
+        colors.primaryTint,
         colors.disable(colors.primaryTint),
         state,
       ),
-      colors.primary,
+      state.disabled ? colors.disable(colors.primary) : colors.primary,
       state.disabled ? colors.disable(colors.primary) : colors.primary,
       colors.disable(colors.primary),
     ),
