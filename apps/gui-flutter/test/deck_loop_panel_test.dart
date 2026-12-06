@@ -96,6 +96,14 @@ void main() {
     (w) => w is MixerButton && w.semanticsLabel == semanticsLabel,
   );
 
+  /// The Loop panel's own scrollable, inside the tab rail.
+  Finder loopScrollable() => find
+      .descendant(
+        of: find.byKey(const ValueKey('deck-loop-scroll')),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+
   testWidgets('renders the Loop controls with the new labels', (tester) async {
     await pumpPanel(tester);
 
@@ -275,12 +283,7 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(panel.bottom), reason: label);
     }
 
-    final scroll = find
-        .descendant(
-          of: find.byKey(const ValueKey('deck-loop-scroll')),
-          matching: find.byType(Scrollable),
-        )
-        .first;
+    final scroll = loopScrollable();
     expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
     expect(tester.takeException(), isNull);
   });
@@ -318,12 +321,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     expect(find.byKey(const ValueKey('deck-loop-scroll')), findsOneWidget);
-    final scroll = find
-        .descendant(
-          of: find.byKey(const ValueKey('deck-loop-scroll')),
-          matching: find.byType(Scrollable),
-        )
-        .first;
+    final scroll = loopScrollable();
     expect(
       tester.state<ScrollableState>(scroll).position.maxScrollExtent,
       greaterThan(0),
@@ -359,12 +357,7 @@ void main() {
 
     // The plus must sit inside the scroll viewport at rest, not just inside
     // the panel: no scrolling is needed to reach it.
-    final scroll = find
-        .descendant(
-          of: find.byKey(const ValueKey('deck-loop-scroll')),
-          matching: find.byType(Scrollable),
-        )
-        .first;
+    final scroll = loopScrollable();
     final position = tester.state<ScrollableState>(scroll).position;
     expect(position.pixels, 0);
     final viewport = tester.getRect(scroll);

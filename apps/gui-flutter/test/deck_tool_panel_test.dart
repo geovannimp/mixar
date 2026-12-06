@@ -49,8 +49,8 @@ void main() {
       expect(find.byKey(const ValueKey('x')), findsOneWidget);
       expect(
         tester.getRect(find.byKey(const ValueKey('child'))).top,
-        greaterThan(0),
-        reason: 'short content is centred instead of pinned to the top',
+        closeTo(35, 0.5),
+        reason: 'a 50 px child in a 120 px area centres with 35 px above it',
       );
     });
 

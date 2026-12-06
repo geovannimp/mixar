@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,20 +7,17 @@ import 'package:gui_flutter/core/utils/waveform_overlay_pictures.dart';
 import 'package:gui_flutter/core/utils/waveform_section_painter.dart';
 import 'package:gui_flutter/src/rust/api/library.dart' show BeatGridSegmentData;
 
+import 'support/waveform_grid_pixels.dart';
+
 void main() {
   test('paintBeatGrid paints arrows on both lane edges', () async {
-    const size = Size(120, 40);
-    final recorder = PictureRecorder();
-    paintBeatGrid(
-      Canvas(recorder),
+    const width = 120;
+    final bytes = await beatGridPixels(
       marks: const [],
       phaseArrows: const [60],
-      size: size,
+      size: const Size(120, 40),
     );
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(120, 40);
-    final bytes = await image.toByteData();
-    int alphaAt(int x, int y) => bytes!.getUint8((y * 120 + x) * 4 + 3);
+    int alphaAt(int x, int y) => bytes.getUint8((y * width + x) * 4 + 3);
 
     // Top and bottom triangles converge on the arrow column.
     expect(alphaAt(60, 1), greaterThan(0));
@@ -31,8 +27,6 @@ void main() {
     // Neighbouring columns stay clean.
     expect(alphaAt(20, 1), 0);
     expect(alphaAt(20, 39), 0);
-    picture.dispose();
-    image.dispose();
   });
 
   test('msToX maps mid-window to half width', () {
@@ -111,40 +105,25 @@ void main() {
   test(
     'paintBeatGrid keeps neutral, bar-stronger colours by default',
     () async {
-      const width = 200;
-      const height = 40;
-      final bytes = await _gridPixels(
-        marks: const [
-          BeatMark(x: 20, isBar: true),
-          BeatMark(x: 60, isBar: false),
-        ],
+      final sample = await sampleBeatGridColours();
+      expect(sample.barAlpha, greaterThan(sample.beatAlpha));
+      expect(sample.barRgb.$1, lessThan(sample.barRgb.$2));
+      expect(
+        sample.barRgb.$2,
+        lessThan(sample.barRgb.$3),
+        reason: 'neutral grey is cool',
       );
-      final bar = _strongestColumn(bytes, width, x: 20, y: height ~/ 2);
-      final beat = _strongestColumn(bytes, width, x: 60, y: height ~/ 2);
-      expect(bar.alpha, greaterThan(beat.alpha));
-      final barRgb = _rgbAt(bytes, width, bar.column, height ~/ 2);
-      expect(barRgb.$1, lessThan(barRgb.$2));
-      expect(barRgb.$2, lessThan(barRgb.$3), reason: 'neutral grey is cool');
     },
   );
 
   test('paintBeatGrid uses the edit accent and keeps bars heavier', () async {
-    const width = 200;
-    const height = 40;
-    final bytes = await _gridPixels(
-      marks: const [
-        BeatMark(x: 20, isBar: true),
-        BeatMark(x: 60, isBar: false),
-      ],
+    final sample = await sampleBeatGridColours(
       editAccent: const Color(0xFF00FF00),
     );
-    final bar = _strongestColumn(bytes, width, x: 20, y: height ~/ 2);
-    final beat = _strongestColumn(bytes, width, x: 60, y: height ~/ 2);
-    expect(bar.alpha, greaterThan(beat.alpha));
-    expect(beat.alpha, greaterThan(0));
-    final barRgb = _rgbAt(bytes, width, bar.column, height ~/ 2);
-    expect(barRgb.$2, greaterThan(barRgb.$1));
-    expect(barRgb.$2, greaterThan(barRgb.$3));
+    expect(sample.barAlpha, greaterThan(sample.beatAlpha));
+    expect(sample.beatAlpha, greaterThan(0));
+    expect(sample.barRgb.$2, greaterThan(sample.barRgb.$1));
+    expect(sample.barRgb.$2, greaterThan(sample.barRgb.$3));
   });
 
   test('edit accent never moves the marks of a segmented grid', () async {
@@ -174,31 +153,42 @@ void main() {
       width: width.toDouble(),
     );
     expect(marks, isNotEmpty);
-    final neutral = await _gridPixels(marks: marks);
-    final accented = await _gridPixels(
+    final neutral = await beatGridPixels(marks: marks);
+    final accented = await beatGridPixels(
       marks: marks,
       editAccent: const Color(0xFFFF0000),
     );
     expect(
-      _paintedColumns(neutral, width, height),
-      _paintedColumns(accented, width, height),
+      paintedColumns(neutral, width, height),
+      paintedColumns(accented, width, height),
     );
   });
 
   test('recordBeatGridPicture forwards the edit accent', () async {
-    final picture = recordBeatGridPicture(
-      marks: const [BeatMark(x: 20, isBar: true)],
-      size: const Size(40, 20),
-      editAccent: const Color(0xFF0000FF),
-    );
-    final image = await picture.toImage(40, 20);
-    final bytes = (await image.toByteData())!;
-    final column = _strongestColumn(bytes, 40, x: 20, y: 10);
-    final rgb = _rgbAt(bytes, 40, column.column, 10);
+    const size = Size(40, 20);
+    const marks = [BeatMark(x: 20, isBar: true)];
+
+    Future<(int, int, int)> sampleBar(Color? editAccent) async {
+      final bytes = await rasterizePicture(
+        recordBeatGridPicture(marks: marks, size: size, editAccent: editAccent),
+        size,
+      );
+      final column = strongestColumn(bytes, 40, x: 20, y: 10);
+      return rgbAt(bytes, 40, column.column, 10);
+    }
+
+    final neutral = await sampleBar(null);
+    final rgb = await sampleBar(const Color(0xFF0000FF));
+    // The neutral grid is a cool grey, so it already has blue as its largest
+    // channel. Comparing against the neutral raster proves the accent replaced
+    // that grey instead of leaving it in place.
     expect(rgb.$3, greaterThan(rgb.$1));
     expect(rgb.$3, greaterThan(rgb.$2));
-    picture.dispose();
-    image.dispose();
+    expect(
+      rgb.$1,
+      lessThan(neutral.$1),
+      reason: 'pure blue must clear the neutral grey red channel',
+    );
   });
 
   test('WaveformSectionPainter paints cue and loop sections', () {
@@ -227,68 +217,3 @@ void main() {
     recorder.endRecording().dispose();
   });
 }
-
-/// Rasterises one beat-grid picture so a test can read its painted pixels.
-Future<ByteData> _gridPixels({
-  required List<BeatMark> marks,
-  Color? editAccent,
-  Size size = const Size(200, 40),
-}) async {
-  final recorder = PictureRecorder();
-  paintBeatGrid(
-    Canvas(recorder),
-    marks: marks,
-    size: size,
-    editAccent: editAccent,
-  );
-  final picture = recorder.endRecording();
-  final image = await picture.toImage(size.width.toInt(), size.height.toInt());
-  final bytes = (await image.toByteData())!;
-  picture.dispose();
-  image.dispose();
-  return bytes;
-}
-
-int _alphaAt(ByteData bytes, int width, int x, int y) =>
-    bytes.getUint8((y * width + x) * 4 + 3);
-
-/// The strongest alpha in a one-pixel neighbourhood and the column it is on.
-///
-/// `drawLine` at a snapped x may land on either neighbouring device pixel, so a
-/// sample must tolerate that without letting a neighbour's mark win.
-({int alpha, int column}) _strongestColumn(
-  ByteData bytes,
-  int width, {
-  required int x,
-  required int y,
-}) {
-  var best = (alpha: 0, column: x);
-  for (var column = x - 1; column <= x + 1; column++) {
-    final alpha = _alphaAt(bytes, width, column, y);
-    if (alpha > best.alpha) {
-      best = (alpha: alpha, column: column);
-    }
-  }
-  return best;
-}
-
-(int, int, int) _rgbAt(ByteData bytes, int width, int x, int y) {
-  final i = (y * width + x) * 4;
-  return (bytes.getUint8(i), bytes.getUint8(i + 1), bytes.getUint8(i + 2));
-}
-
-bool _columnPainted(ByteData bytes, int width, int height, int x) {
-  for (var y = 0; y < height; y++) {
-    if (_alphaAt(bytes, width, x, y) > 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/// Every column carrying any mark. The grid has no phase arrows here, so the
-/// set is exactly the rounded mark positions.
-List<int> _paintedColumns(ByteData bytes, int width, int height) => [
-  for (var x = 0; x < width; x++)
-    if (_columnPainted(bytes, width, height, x)) x,
-];

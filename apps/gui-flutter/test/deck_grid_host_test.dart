@@ -13,6 +13,7 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_host.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
@@ -626,6 +627,21 @@ void main() {
       matching: find.byType(MixerButton),
     );
     expect(tester.widget<MixerButton>(action).onPress, isNull);
+
+    final bpmField = find.byType(EditableText);
+    expect(bpmField, findsOneWidget);
+    expect(
+      tester.widget<MixarInput>(find.byType(MixarInput)).enabled,
+      isFalse,
+      reason: 'the BPM field must be built disabled without a track',
+    );
+    await tester.tap(bpmField, warnIfMissed: false);
+    await tester.pump();
+    expect(
+      tester.widget<EditableText>(bpmField).focusNode.hasFocus,
+      isFalse,
+      reason: 'the BPM field must not take focus without a track',
+    );
     expect(tester.takeException(), isNull);
   });
 

@@ -49,6 +49,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Opens the Grid tab on the panel [pumpPanel] just built.
+  Future<void> openGridTab(WidgetTester tester) async {
+    await tester.tap(find.byIcon(LucideIcons.audioLines));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('Pads / Loop / Grid / Jog tabs switch exclusive content', (
     tester,
   ) async {
@@ -86,8 +92,7 @@ void main() {
     expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
-    await tester.tap(find.byIcon(LucideIcons.audioLines));
-    await tester.pumpAndSettle();
+    await openGridTab(tester);
     expect(find.text('Grid'), findsOneWidget);
     expect(find.text('Tempo'), findsOneWidget);
     expect(find.text('Alignment'), findsOneWidget);
@@ -170,8 +175,7 @@ void main() {
     // A 300 px deck gives its performance panel 216 px after the 84 px tempo
     // rail; the 48 px tab rail and 16 px padding leave 136 px of content.
     await pumpPanel(tester, size: const Size(216, 250));
-    await tester.tap(find.byIcon(LucideIcons.audioLines));
-    await tester.pumpAndSettle();
+    await openGridTab(tester);
 
     expect(find.text('Grid'), findsOneWidget);
     expect(find.text('Tempo'), findsOneWidget);
@@ -203,8 +207,7 @@ void main() {
       // 294 px wide / 168 px tall is the measured short four-deck pane where
       // the old wide form clipped 118 px.
       await pumpPanel(tester, size: const Size(294, 168));
-      await tester.tap(find.byIcon(LucideIcons.audioLines));
-      await tester.pumpAndSettle();
+      await openGridTab(tester);
 
       expect(find.text(_gridAction), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -226,8 +229,7 @@ void main() {
     tester,
   ) async {
     await pumpPanel(tester, size: const Size(129, 168));
-    await tester.tap(find.byIcon(LucideIcons.audioLines));
-    await tester.pumpAndSettle();
+    await openGridTab(tester);
 
     final scroll = find
         .descendant(
@@ -262,8 +264,7 @@ void main() {
     // leaves 129 px for the performance panel after its tempo rail. The
     // 48 px tab rail leaves 81 px, so the panel must stack its icon pairs.
     await pumpPanel(tester, size: const Size(129, 250));
-    await tester.tap(find.byIcon(LucideIcons.audioLines));
-    await tester.pumpAndSettle();
+    await openGridTab(tester);
 
     expect(find.text(_gridAction), findsOneWidget);
     expect(tester.takeException(), isNull);
