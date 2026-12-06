@@ -67,6 +67,18 @@ Finder gridPaintFinder({Finder? within}) {
 int gridColumnFor(int sourceMs, int width) =>
     ((sourceMs - gridWindowOriginMs) / gridWindowSpanMs * width).round();
 
+/// Copies [image]'s raw RGBA bytes and disposes it.
+///
+/// The image is disposed even when the pixel copy throws; callers decide what
+/// a null result means.
+Future<ByteData?> _imageBytes(ui.Image image) async {
+  try {
+    return await image.toByteData();
+  } finally {
+    image.dispose();
+  }
+}
+
 /// Rasterises [picture] at [size] and returns its raw RGBA bytes.
 ///
 /// Both the picture and the intermediate image are disposed even when the
@@ -77,15 +89,11 @@ Future<ByteData> rasterizePicture(ui.Picture picture, ui.Size size) async {
       size.width.toInt(),
       size.height.toInt(),
     );
-    try {
-      final bytes = await image.toByteData();
-      if (bytes == null) {
-        throw StateError('toByteData returned no pixels for $size');
-      }
-      return bytes;
-    } finally {
-      image.dispose();
+    final bytes = await _imageBytes(image);
+    if (bytes == null) {
+      throw StateError('toByteData returned no pixels for $size');
     }
+    return bytes;
   } finally {
     picture.dispose();
   }
@@ -152,11 +160,7 @@ Future<GridSample?> sampleGrid(
   final width = tester.getSize(finder).width.round();
   final bytes = await tester.runAsync(() async {
     final image = await picture.toImage(width, gridPictureHeight);
-    try {
-      return await image.toByteData();
-    } finally {
-      image.dispose();
-    }
+    return await _imageBytes(image);
   });
   if (bytes == null) {
     return null;

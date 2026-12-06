@@ -84,6 +84,11 @@ MixarButtonLook resolveMixarButtonLook({
   // Every labelled button wears the full pill; `size` only changes its
   // height. Icon buttons paint a circle instead and ignore this.
   final radius = borderRadius ?? style.borderRadius.pill;
+  // Tonal active/hover is carried by the accent ring and text, so both (and
+  // the disabled text, which lands on the same colour) share one value.
+  final tonalAccent = state.disabled
+      ? colors.disable(colors.primary)
+      : colors.primary;
 
   final (
     Color fill,
@@ -129,9 +134,9 @@ MixarButtonLook resolveMixarButtonLook({
         colors.disable(colors.primaryTint),
         state,
       ),
-      state.disabled ? colors.disable(colors.primary) : colors.primary,
-      state.disabled ? colors.disable(colors.primary) : colors.primary,
-      colors.disable(colors.primary),
+      tonalAccent,
+      tonalAccent,
+      tonalAccent,
     ),
     MixarButtonVariant.destructive => (
       _fill(
