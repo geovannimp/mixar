@@ -21,7 +21,7 @@ void main() {
     WidgetTester tester, {
     required Size size,
     double devicePixelRatio = 1.0,
-    double horizontalInset = 0,
+    double inset = 0,
   }) async {
     // The test surface is 800 x 600 by default; a wider pane needs a wider one.
     tester.view.physicalSize = const Size(1200, 900);
@@ -37,7 +37,7 @@ void main() {
             width: size.width,
             height: size.height,
             child: PadGrid(
-              horizontalInset: horizontalInset,
+              inset: inset,
               children: [
                 for (var i = 0; i < 8; i++)
                   ColoredBox(
@@ -56,13 +56,13 @@ void main() {
     WidgetTester tester, {
     required Size size,
     double devicePixelRatio = 1.0,
-    double horizontalInset = 0,
+    double inset = 0,
   }) async {
     await pumpGrid(
       tester,
       size: size,
       devicePixelRatio: devicePixelRatio,
-      horizontalInset: horizontalInset,
+      inset: inset,
     );
     return [
       for (var i = 0; i < 8; i++) tester.getRect(find.byKey(Key('pad-$i'))),
@@ -147,36 +147,39 @@ void main() {
     );
   });
 
-  testWidgets('a horizontal inset lines the pads up inside the pane', (
-    tester,
-  ) async {
-    final rects = await pumpPads(
-      tester,
-      size: const Size(336, 120),
-      horizontalInset: 8,
-    );
+  testWidgets('a shared inset clears the sides and the bottom', (tester) async {
+    final rects = await pumpPads(tester, size: const Size(336, 120), inset: 8);
 
-    // 336 - 2*8 = 320 usable: four 74 px columns with three 8 px gaps.
+    // 336 - 2*8 = 320 usable across: four 74 px columns with 8 px gaps.
+    // 120 - 8 bottom - 8 row gap = 104 for two rows, 52 px each.
     for (final rect in rects) {
       expect(rect.width, closeTo(74, 0.5));
-      expect(rect.height, closeTo(56, 0.5));
+      expect(rect.height, closeTo(52, 0.5));
     }
     expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
     expect(rects[0].left, closeTo(8, 0.5));
     expect(rects[3].right, closeTo(328, 0.5));
-    // Only the horizontal axis is inset; rows stay flush top and bottom.
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
+    // Flush at the top, 8 px clear below the last row.
     expect(rects[0].top, closeTo(0, 0.5));
-    expect(rects[7].bottom, closeTo(120, 0.5));
+    expect(rects[7].bottom, closeTo(112, 0.5));
+
+    // The bottom inset doesn't leave the roomy grid with a scroll range.
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(PadGrid),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(scrollable.position.maxScrollExtent, closeTo(0, 0.01));
   });
 
   testWidgets('an inset wider than the pane does not go negative', (
     tester,
   ) async {
-    final rects = await pumpPads(
-      tester,
-      size: const Size(20, 120),
-      horizontalInset: 8,
-    );
+    final rects = await pumpPads(tester, size: const Size(20, 120), inset: 8);
     expect(tester.takeException(), isNull);
     for (final rect in rects) {
       expect(rect.width, greaterThanOrEqualTo(0));

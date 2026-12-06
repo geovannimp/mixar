@@ -157,10 +157,10 @@ void main() {
     // The panel reaches the deck pane's bottom: no foot clearance.
     expect(panel.bottom, closeTo(290, _kEpsilon));
 
-    // The pads fill the panel down to its bottom edge, with the gap only
-    // between rows, so no closing hairline is needed.
+    // The pads clear the panel's bottom edge by its shared inset; the gap
+    // only lives between rows, so no closing hairline is needed.
     final padBottom = tester.getRect(find.byType(PadButton).at(7)).bottom;
-    expect(padBottom, closeTo(panel.bottom, _kEpsilon));
+    expect(padBottom, closeTo(panel.bottom - 8, _kEpsilon));
   });
 
   testWidgets('right-hand deck puts the compact transport left of the panel', (

@@ -232,31 +232,31 @@ class DeckPadsPanel extends StatelessWidget {
     );
   }
 
-  Widget _modeBody(double horizontalInset) {
+  Widget _modeBody(double inset) {
     return switch (padMode) {
       PadMode.hotCue => HotCuePads(
         hotCues: hotCues,
         disabled: _controlsDisabled,
-        horizontalInset: horizontalInset,
+        inset: inset,
         onPress: onHotCuePress,
         onRelease: onHotCueRelease,
       ),
       PadMode.loopRoll => LoopRollPads(
         disabled: _controlsDisabled,
-        horizontalInset: horizontalInset,
+        inset: inset,
         onPress: onLoopRollPress,
         onRelease: onLoopRollRelease,
       ),
       PadMode.beatJump => BeatJumpPads(
         disabled: _controlsDisabled,
-        horizontalInset: horizontalInset,
+        inset: inset,
         onPress: onBeatJumpPress,
         onRelease: onBeatJumpRelease,
       ),
       PadMode.sampler => SamplerPads(
         slots: samplerSlots,
         disabled: _controlsDisabled,
-        horizontalInset: horizontalInset,
+        inset: inset,
         holdLike: _holdLike,
         onPress: onSamplerPress,
         onRelease: onSamplerRelease,
@@ -268,13 +268,13 @@ class DeckPadsPanel extends StatelessWidget {
         stemsReady: stemsReady,
         stemsGenerating: stemsGenerating,
         disabled: _controlsDisabled,
-        horizontalInset: horizontalInset,
+        inset: inset,
         onPress: onStemsPress ?? (_) {},
       ),
       PadMode.keyboard => KeyboardPads(
         page: keyboardPage,
         disabled: _controlsDisabled,
-        horizontalInset: horizontalInset,
+        inset: inset,
         onPress: onKeyboardPress,
         onRelease: onKeyboardRelease,
       ),
@@ -282,7 +282,7 @@ class DeckPadsPanel extends StatelessWidget {
         page: keyShiftPage,
         activeSemitones: keyShiftSemitones,
         disabled: _controlsDisabled,
-        horizontalInset: horizontalInset,
+        inset: inset,
         onPress: onKeyShiftPress,
       ),
     };

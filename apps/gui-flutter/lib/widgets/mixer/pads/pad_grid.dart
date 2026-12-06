@@ -26,10 +26,11 @@ const _kPadMinWidth = 24.0;
 /// 4-column, 8-pad grid shell (Tauri `PadGridContainer`).
 ///
 /// Pads expand to fill the pane: four columns take its width and two rows its
-/// height, with an 8 px gap only between cells. Short panes keep 24 px rows and
+/// height, with an 8 px gap only between cells. The sides and bottom keep the
+/// panel inset while the top stays flush. Short panes keep 24 px rows and
 /// scroll.
 class PadGrid extends StatefulWidget {
-  new({required this.children, this.horizontalInset = 0, super.key}) {
+  new({required this.children, this.inset = 0, super.key}) {
     if (children.length != 8) {
       throw ArgumentError.value(
         children.length,
@@ -41,9 +42,10 @@ class PadGrid extends StatefulWidget {
 
   final List<Widget> children;
 
-  /// Space reserved on each side for the pane chrome. The deck aligns it with
-  /// the mode header's inset; previews and tests default to flush.
-  final double horizontalInset;
+  /// Space reserved on the sides and below the grid for the pane chrome. The
+  /// deck aligns it with the mode header's inset; previews and tests default
+  /// to flush.
+  final double inset;
 
   @override
   State<PadGrid> createState() => _PadGridState();
@@ -71,12 +73,12 @@ class _PadGridState extends State<PadGrid> {
         if (pane.maxWidth * devicePixelRatio < 1) {
           return const SizedBox.shrink();
         }
-        final columns = _padColumns(pane.maxWidth, widget.horizontalInset);
-        // Rows fill the pane, but never crush below 24 px: the remainder
-        // scrolls instead.
+        final columns = _padColumns(pane.maxWidth, widget.inset);
+        // Rows fill the space above the bottom inset, but never crush below
+        // 24 px: the remainder scrolls instead.
         final rowHeight = math.max(
           _kPadMinRow,
-          (pane.maxHeight - _kPadGap) / 2,
+          (pane.maxHeight - widget.inset - _kPadGap) / 2,
         );
         final contentHeight = 2 * rowHeight + _kPadGap;
         // Pads fire on pointer-down, so only wheel/thumb scrolling is safe.
@@ -97,8 +99,10 @@ class _PadGridState extends State<PadGrid> {
                 blockWebOverscrollBehaviorX:
                     kMixarSilkyBlockWebOverscrollBehaviorX,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.horizontalInset,
+                  padding: EdgeInsets.only(
+                    left: widget.inset,
+                    right: widget.inset,
+                    bottom: widget.inset,
                   ),
                   child: SizedBox(
                     height: contentHeight,

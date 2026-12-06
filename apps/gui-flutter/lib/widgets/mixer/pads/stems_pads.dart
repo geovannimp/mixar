@@ -32,7 +32,7 @@ class StemsPads extends StatelessWidget {
     required this.stemsGenerating,
     required this.onPress,
     this.disabled = false,
-    this.horizontalInset = 0,
+    this.inset = 0,
     super.key,
   });
 
@@ -44,7 +44,7 @@ class StemsPads extends StatelessWidget {
   final bool disabled;
 
   /// Shared with the mode header so the pads line up with its controls.
-  final double horizontalInset;
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +68,7 @@ class StemsPads extends StatelessWidget {
           ),
         Expanded(
           child: PadGrid(
-            horizontalInset: horizontalInset,
+            inset: inset,
             children: [
               for (var slot = 0; slot < 8; slot++)
                 _pad(theme, slot, inert: inert, nameWidth: nameWidth),

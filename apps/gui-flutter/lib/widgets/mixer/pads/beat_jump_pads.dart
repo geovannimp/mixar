@@ -10,7 +10,7 @@ class BeatJumpPads extends StatelessWidget {
     required this.onPress,
     required this.onRelease,
     this.disabled = false,
-    this.horizontalInset = 0,
+    this.inset = 0,
     super.key,
   });
 
@@ -19,13 +19,13 @@ class BeatJumpPads extends StatelessWidget {
   final bool disabled;
 
   /// Shared with the mode header so the pads line up with its controls.
-  final double horizontalInset;
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     return PadGrid(
-      horizontalInset: horizontalInset,
+      inset: inset,
       children: [
         for (var slot = 0; slot < 8; slot++)
           () {
