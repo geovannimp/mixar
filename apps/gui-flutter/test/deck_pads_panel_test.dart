@@ -327,7 +327,9 @@ void main() {
     expect(frameBorder.bottom.color, theme.colors.border);
   });
 
-  testWidgets('pads share the mode header horizontal inset', (tester) async {
+  testWidgets('pads share the mode header inset on the sides and bottom', (
+    tester,
+  ) async {
     await pumpPanel(tester, hasTrack: true);
     final panel = tester.getRect(find.byType(DeckPadsPanel));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));

@@ -39,8 +39,9 @@ const _kNarrowGearSize = 24.0;
 /// usable instead of overflowing.
 const _kMinHeaderWithGear = 72.0;
 
-/// Horizontal inset shared by the mode header and the pad grid: 8 px once the
-/// pane is wide enough for the full-size header controls, otherwise flush.
+/// Inset shared by the mode header and the pad grid: 8 px once the pane is wide
+/// enough for the full-size header controls, otherwise flush. The grid applies
+/// it to its sides and bottom.
 double _headerInset(double width) => width >= _kWideHeaderWidth ? 8.0 : 0.0;
 
 /// Presentational deck pads panel (mode select + per-mode grids).
@@ -220,8 +221,8 @@ class DeckPadsPanel extends StatelessWidget {
         borderRadius: theme.style.borderRadius.sm,
       ),
       child: DecoratedBox(
-        // Border only, above the pads: the grid's bottom edge runs flush to
-        // the panel, so a background stroke would sit under the pad fills.
+        // Border only, above the pads: on a narrow pane the grid's bottom edge
+        // is flush, so a background stroke would sit under the pad fills.
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           border: Border.all(color: theme.colors.border),
