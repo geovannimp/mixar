@@ -2,7 +2,18 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
-enum MixarButtonVariant { primary, secondary, outline, ghost, destructive }
+enum MixarButtonVariant {
+  primary,
+  secondary,
+
+  /// Soft primary tint + primary border/text — the active-toggle look
+  /// (mirrors the transport play button).
+  tonal,
+
+  outline,
+  ghost,
+  destructive,
+}
 
 enum MixarButtonSize { xs, sm, md }
 
@@ -107,6 +118,17 @@ MixarButtonLook resolveMixarButtonLook({
           ? colors.disable(colors.secondaryForeground)
           : colors.secondaryForeground,
       colors.disable(colors.secondaryForeground),
+    ),
+    MixarButtonVariant.tonal => (
+      _fill(
+        colors.primaryTint,
+        colors.hover(colors.primaryTint),
+        colors.disable(colors.primaryTint),
+        state,
+      ),
+      colors.primary,
+      state.disabled ? colors.disable(colors.primary) : colors.primary,
+      colors.disable(colors.primary),
     ),
     MixarButtonVariant.destructive => (
       _fill(

@@ -159,6 +159,24 @@ void main() {
     expect(look.decoration.color, isNot(theme.colors.selection));
   });
 
+  testWidgets('tonal MixerButton paints primary tint, border and text', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    await pumpApp(
+      tester,
+      MixerButton(variant: .tonal, onPress: () {}, child: const Text('Tonal')),
+    );
+
+    final surface = surfaceDecorations(tester, find.byType(MixerButton)).last;
+    expect(surface.color, theme.colors.primaryTint);
+    expect((surface.border! as Border).top.color, theme.colors.primary);
+    expect(
+      DefaultTextStyle.of(tester.element(find.text('Tonal'))).style.color,
+      theme.colors.primary,
+    );
+  });
+
   testWidgets('AppButton.icon paints a circle and keeps its hit box', (
     tester,
   ) async {

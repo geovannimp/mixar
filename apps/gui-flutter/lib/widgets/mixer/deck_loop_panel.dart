@@ -232,7 +232,7 @@ class DeckLoopPanel extends StatelessWidget {
     final loopAction = deckToolLabelledAction(
       label: 'Loop',
       semanticsLabel: 'Toggle loop',
-      variant: active ? MixarButtonVariant.primary : MixarButtonVariant.outline,
+      variant: active ? MixarButtonVariant.tonal : MixarButtonVariant.outline,
       onPress: disabled ? null : onToggleLoop,
     );
 
