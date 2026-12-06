@@ -107,11 +107,11 @@ void main() {
     expect(find.text('4 beats'), findsOneWidget);
   });
 
-  testWidgets('Loop is secondary when active and outline otherwise', (
+  testWidgets('Loop is primary when active and outline otherwise', (
     tester,
   ) async {
     await pumpPanel(tester, loopActive: true);
-    expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.secondary);
+    expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.primary);
 
     await pumpPanel(tester);
     expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.outline);
@@ -154,7 +154,7 @@ void main() {
     expect(chipDecoration.color, isNot(theme.colors.primaryTint));
     expect((chipDecoration.border! as Border).top.color, theme.colors.border);
 
-    expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.secondary);
+    expect(button(tester, 'Toggle loop').variant, MixarButtonVariant.primary);
   });
 
   testWidgets('no track disables all five controls', (tester) async {
