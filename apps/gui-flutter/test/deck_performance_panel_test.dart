@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
 
-const _gridAction = 'Set downbeat at playhead';
+const _gridAction = 'Set downbeat';
 
 void main() {
   Future<void> pumpPanel(

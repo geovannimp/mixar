@@ -144,7 +144,7 @@ class DeckLoopPanel extends StatelessWidget {
           decoration: BoxDecoration(
             color: theme.colors.background.withValues(alpha: 0.8),
             border: Border.all(color: theme.colors.border),
-            borderRadius: theme.style.borderRadius.md,
+            borderRadius: theme.style.borderRadius.pill,
           ),
           child: Center(
             child: Text(

@@ -306,7 +306,7 @@ void main() {
     }
 
     final setDownbeat = find.ancestor(
-      of: find.text('Set downbeat at playhead'),
+      of: find.text('Set downbeat'),
       matching: find.byType(MixerButton),
     );
     final setDownbeatSurface = surfaceDecorations(tester, setDownbeat).last;

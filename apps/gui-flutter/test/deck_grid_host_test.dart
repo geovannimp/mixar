@@ -361,7 +361,7 @@ void main() {
         downbeatOffset: 3,
       );
       final now = find.ancestor(
-        of: find.text('Set downbeat at playhead'),
+        of: find.text('Set downbeat'),
         matching: find.byType(MixerButton),
       );
       expect(tester.widget<MixerButton>(now).onPress, isNull);
@@ -380,7 +380,7 @@ void main() {
       downbeatOffset: 1,
       playheadMs: 5000,
     );
-    await tester.tap(find.text('Set downbeat at playhead'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves, [
       (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 4.5, replace: false),
@@ -419,7 +419,7 @@ void main() {
       secondDownbeatOffset: 2,
       playheadMs: 5000,
     );
-    await tester.tap(find.text('Set downbeat at playhead'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves, [
       (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 3.3, replace: false),
@@ -429,7 +429,7 @@ void main() {
     await tester.enterText(editable, '150');
     tester.widget<EditableText>(editable).focusNode.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Set downbeat at playhead'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves.last, (
       trackId: 'tempo-map',
@@ -474,7 +474,7 @@ void main() {
           ),
         );
     await tester.pump();
-    await tester.tap(find.text('Set downbeat at playhead'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves.map((save) => save.bpm), [150.0, 120.0, 120.0]);
     expect(library.saves.last.firstBeatSecs, 0.0);
@@ -489,7 +489,7 @@ void main() {
       downbeatOffset: 1,
       playheadMs: 200,
     );
-    await tester.tap(find.text('Set downbeat at playhead'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pump();
     expect(library.saves, isEmpty);
     expect(
@@ -504,7 +504,7 @@ void main() {
     expect(find.text('Grid'), findsOneWidget);
     expect(find.text('Tempo'), findsOneWidget);
     expect(find.text('Alignment'), findsOneWidget);
-    expect(find.text('Set downbeat at playhead'), findsOneWidget);
+    expect(find.text('Set downbeat'), findsOneWidget);
     expect(find.text('Downbeat'), findsNothing);
     expect(find.text('Now'), findsNothing);
 
@@ -590,7 +590,7 @@ void main() {
       expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
     }
     final action = find.ancestor(
-      of: find.text('Set downbeat at playhead'),
+      of: find.text('Set downbeat'),
       matching: find.byType(MixerButton),
     );
     expect(tester.widget<MixerButton>(action).onPress, isNull);
@@ -652,7 +652,7 @@ void main() {
       reason: 'the full two-decimal value must fit without clipping',
     );
 
-    final actionFinder = find.text('Set downbeat at playhead');
+    final actionFinder = find.text('Set downbeat');
     final actionText = tester.widget<Text>(actionFinder);
     final word = TextPainter(
       text: TextSpan(text: 'downbeat', style: actionText.style),

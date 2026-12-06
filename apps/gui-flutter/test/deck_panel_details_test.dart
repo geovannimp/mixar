@@ -255,7 +255,7 @@ void main() {
     await tester.tap(find.byIcon(LucideIcons.audioLines));
     await tester.pumpAndSettle();
 
-    expect(find.text('Set downbeat at playhead'), findsOneWidget);
+    expect(find.text('Set downbeat'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // The narrow deck actually takes the stacked branch.

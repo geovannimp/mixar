@@ -16,7 +16,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// Tempo
 /// −  [128.00]  +
 /// Alignment
-/// ←  Set downbeat at playhead  →
+/// ←  Set downbeat  →
 /// ```
 class DeckGridPanel extends StatelessWidget {
   const new({
@@ -113,7 +113,7 @@ class DeckGridPanel extends StatelessWidget {
 
     Widget downbeatAction() {
       return deckToolLabelledAction(
-        label: 'Set downbeat at playhead',
+        label: 'Set downbeat',
         semanticsLabel: 'Set downbeat at playhead',
         onPress: controlsDisabled ? null : onSetDownbeat,
       );
