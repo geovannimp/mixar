@@ -248,9 +248,9 @@ impl Engine {
         self.play(deck_id)
     }
 
-    /// Recall a saved loop region: activate it, keeping the playhead when it
-    /// is before the loop out; seek to the in point only when the playhead is
-    /// already past the region.
+    /// Recall a saved loop region: activate it without changing transport
+    /// state, keeping the playhead when it is before the loop out; seek to the
+    /// in point only when the playhead is already past the region.
     pub fn recall_deck_saved_loop(
         &mut self,
         deck_id: usize,
@@ -277,7 +277,7 @@ impl Engine {
         if let Some(control) = self.deck_control.get_mut(deck_id) {
             control.pending_loop_in_ms = None;
         }
-        self.play(deck_id)
+        Ok(())
     }
 
     /// Begin a temporary loop roll; stashes the prior active loop for restore.
