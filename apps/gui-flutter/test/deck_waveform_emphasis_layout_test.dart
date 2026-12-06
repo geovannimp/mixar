@@ -11,14 +11,13 @@ import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_strip.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
-import 'package:gui_flutter/src/rust/api/library.dart'
-    show BeatGridData, BeatGridSegmentData;
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/scrolling_lane.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/beat_grid_fixtures.dart';
 import 'support/bus_events.dart';
 import 'support/fake_engine_transport.dart';
 import 'support/fake_library_transport.dart';
@@ -70,34 +69,6 @@ class _SameTrackEngineUi extends EngineUi {
   }
 }
 
-BeatGridData _grid() => const BeatGridData(
-  bpm: 120,
-  firstBeatMs: 0,
-  beatsPerBar: 4,
-  beatUnit: 4,
-  firstDownbeatMs: 0,
-  segmentCount: 2,
-  segments: [
-    BeatGridSegmentData(
-      startTimeMs: 0,
-      bpm: 120,
-      beatsPerBar: 4,
-      beatUnit: 4,
-      startBeatIndex: 0,
-      beatsToNext: 16,
-      downbeatOffsetBeats: 0,
-    ),
-    BeatGridSegmentData(
-      startTimeMs: 8000,
-      bpm: 100,
-      beatsPerBar: 4,
-      beatUnit: 4,
-      startBeatIndex: 16,
-      downbeatOffsetBeats: 1,
-    ),
-  ],
-);
-
 /// Mounts both lanes and both performance panels over one provider container.
 ///
 /// Returns a callback that removes the editors (panels) while keeping the
@@ -127,7 +98,7 @@ Future<void Function()> _pumpLanes(WidgetTester tester) async {
     controllerTransportProvider.overrideWith((ref) async => null),
     waveformStripProvider.overrideWith2(_FixedStrip.new),
     beatGridFetchProvider.overrideWith(
-      (ref, id) async => id == 't1' ? _grid() : null,
+      (ref, id) async => id == 't1' ? segmentedBeatGrid() : null,
     ),
   ];
   await tester.pumpWidget(

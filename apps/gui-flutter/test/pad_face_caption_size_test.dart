@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
@@ -14,17 +11,10 @@ import 'package:gui_flutter/widgets/mixer/pads/stems_pads.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/load_font.dart';
 import 'support/mixar_material_app.dart';
 
 void main() {
-  Future<void> loadFont(String family, String path) async {
-    final loader = FontLoader(family)
-      ..addFont(
-        Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
-      );
-    await loader.load();
-  }
-
   testWidgets('every caption renders at one size', (tester) async {
     await loadFont('Outfit', 'fonts/Outfit-Variable.ttf');
     await loadFont('Space Grotesk', 'fonts/SpaceGrotesk-Variable.ttf');

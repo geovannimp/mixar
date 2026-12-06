@@ -27,6 +27,7 @@ import 'package:gui_flutter/widgets/mixer/waveform/waveform_scroll_viewport.dart
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/beat_grid_fixtures.dart';
 import 'support/bus_events.dart';
 import 'support/fake_engine_transport.dart';
 import 'support/mixar_material_app.dart';
@@ -2247,7 +2248,7 @@ void main() {
         tester,
         playing: false,
         strip: _strip,
-        beatGrid: _segmentedGrid(),
+        beatGrid: segmentedBeatGrid(),
       );
       await tester.pump();
 
@@ -2290,7 +2291,7 @@ void main() {
       tester,
       playing: false,
       strip: _strip,
-      beatGrid: _segmentedGrid(),
+      beatGrid: segmentedBeatGrid(),
     );
     await tester.pump();
 
@@ -2344,7 +2345,7 @@ void main() {
       tester,
       playing: false,
       strip: _strip,
-      beatGridFor: (trackId) => trackId == 't1' ? _segmentedGrid() : null,
+      beatGridFor: (trackId) => trackId == 't1' ? segmentedBeatGrid() : null,
     );
     await tester.pump();
     expect(gridPaintFinder(), findsOneWidget);
@@ -2357,34 +2358,6 @@ void main() {
   });
 }
 
-/// A two-segment 120/100 BPM grid whose first downbeat is source 0.
-BeatGridData _segmentedGrid() => const BeatGridData(
-  bpm: 120,
-  firstBeatMs: 0,
-  beatsPerBar: 4,
-  beatUnit: 4,
-  firstDownbeatMs: 0,
-  segmentCount: 2,
-  segments: [
-    BeatGridSegmentData(
-      startTimeMs: 0,
-      bpm: 120,
-      beatsPerBar: 4,
-      beatUnit: 4,
-      startBeatIndex: 0,
-      beatsToNext: 16,
-      downbeatOffsetBeats: 0,
-    ),
-    BeatGridSegmentData(
-      startTimeMs: 8000,
-      bpm: 100,
-      beatsPerBar: 4,
-      beatUnit: 4,
-      startBeatIndex: 16,
-      downbeatOffsetBeats: 1,
-    ),
-  ],
-);
 List<WaveformSection> _sections(WidgetTester tester) {
   for (final paint in tester.widgetList<CustomPaint>(
     find.byType(CustomPaint),

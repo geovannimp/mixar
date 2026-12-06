@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +17,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
 import 'support/fake_library_transport.dart';
+import 'support/load_font.dart';
 import 'support/mixar_material_app.dart';
 
 typedef _GridSave = ({
@@ -152,12 +151,6 @@ ProviderContainer _providerContainer(WidgetTester tester) =>
 Finder _button(String label) => find.byWidgetPredicate(
   (widget) => widget is MixerButton && widget.semanticsLabel == label,
 );
-
-Future<void> _loadFont(String family, String path) async {
-  final loader = FontLoader(family)
-    ..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
-  await loader.load();
-}
 
 void main() {
   testWidgets('nudge and BPM edit preserve the tempo map without a dialog', (
@@ -602,8 +595,8 @@ void main() {
   ) async {
     // The test font has one-em advances; load the real faces so the width
     // assertions match the rendered app.
-    await _loadFont('Noto Sans Mono', 'fonts/NotoSansMono-Variable.ttf');
-    await _loadFont('Outfit', 'fonts/Outfit-Variable.ttf');
+    await loadFont('Noto Sans Mono', 'fonts/NotoSansMono-Variable.ttf');
+    await loadFont('Outfit', 'fonts/Outfit-Variable.ttf');
 
     // 81 px is the Grid panel's width at the 4-deck 1024x768 minimum: 129 px
     // performance panel minus the 48 px tab rail.

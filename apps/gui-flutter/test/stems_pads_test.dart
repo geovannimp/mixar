@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
@@ -8,6 +5,7 @@ import 'package:gui_flutter/widgets/mixer/pads/stems_pads.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/load_font.dart';
 import 'support/mixar_material_app.dart';
 import 'support/pad_finders.dart';
 
@@ -15,17 +13,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    Future<void> load(String family, String path) async {
-      final loader = FontLoader(family)
-        ..addFont(
-          Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
-        );
-      await loader.load();
-    }
-
-    await load('Outfit', 'fonts/Outfit-Variable.ttf');
-    await load('Space Grotesk', 'fonts/SpaceGrotesk-Variable.ttf');
-    await load('Noto Sans Mono', 'fonts/NotoSansMono-Variable.ttf');
+    await loadFont('Outfit', 'fonts/Outfit-Variable.ttf');
+    await loadFont('Space Grotesk', 'fonts/SpaceGrotesk-Variable.ttf');
+    await loadFont('Noto Sans Mono', 'fonts/NotoSansMono-Variable.ttf');
   });
 
   final theme = MixarThemeData.dark();
