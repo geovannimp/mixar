@@ -34,10 +34,16 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 /// be unreadable on them.
 const kPadOnAccentColor = Color(0xFFFFFFFF);
 
+/// Corner radius of a performance pad's own outline.
+///
+/// Local to the pads: the global theme scale stays square, so this soft corner
+/// is deliberate and documented rather than a theme step.
+const _kPadRadius = 4.0;
+
 /// Resting chrome for pads that own an accent colour (hot cue, sampler).
 ///
-/// The accent never paints the seam — pads draw one neutral hairline — but it
-/// does fill the pad while it is held.
+/// The accent never paints the outline — that stays neutral — but it does fill
+/// the pad while it is held.
 PadChrome accentPadChrome(
   MixarThemeData theme,
   ({Color border, Color fill, Color text}) accent,
@@ -53,8 +59,8 @@ PadChrome accentPadChrome(
 /// Explicit per-pad chrome for modes that own their palette (Stems).
 ///
 /// [fill] / [foreground] paint the resting pad; [pressedFill] fills the pad
-/// while it is held (and forces white content). The seam is never tinted.
-/// Disabled pads ignore it.
+/// while it is held (and forces white content). The outline always stays
+/// neutral. Disabled pads ignore it.
 @immutable
 class PadChrome {
   const new({
@@ -103,8 +109,8 @@ class PadButton extends StatefulWidget {
   final bool disabled;
 
   /// Latched single-select state (e.g. the active semitone): the pad fills
-  /// with the primary colour and its content switches to on-primary ink. Pads
-  /// paint no border; the grid owns every seam.
+  /// with the primary colour, its content switches to on-primary ink, and its
+  /// outline takes the primary colour.
   final bool active;
   final PadChrome? chrome;
   final String? tooltip;
@@ -138,7 +144,11 @@ class _PadButtonState extends State<PadButton> {
     final pressedFill = !disabled && _pressed
         ? (chrome?.pressedFill ?? theme.colors.primary)
         : null;
-    // Pads never own a border colour: the seam is painted by the grid.
+    // Pads keep one neutral hairline; only a latched pad takes the primary
+    // outline. The accent lives in the fill while held, never in the outline.
+    final border = disabled
+        ? theme.colors.border
+        : (widget.active ? theme.colors.primary : theme.colors.border);
     final restFill = chrome?.fill ?? theme.colors.card;
     // Hover only tints the plain card face. A pad that fills with its own
     // colour (a lit stem) keeps it: the pointer is still over the pad when the
@@ -146,7 +156,7 @@ class _PadButtonState extends State<PadButton> {
     final fill = disabled
         ? theme.colors.secondary.withValues(alpha: 0.35)
         : pressedFill ??
-              (!disabled && widget.active
+              (widget.active
                   ? theme.colors.primary
                   : (!disabled && _hovered && restFill == theme.colors.card
                         ? theme.colors.secondary
@@ -157,7 +167,7 @@ class _PadButtonState extends State<PadButton> {
         ? (chrome?.pressedForeground ??
               chrome?.foreground ??
               theme.colors.primaryForeground)
-        : (!disabled && widget.active
+        : (widget.active
               ? theme.colors.primaryForeground
               : (chrome?.foreground ?? theme.colors.foreground));
 
@@ -199,11 +209,13 @@ class _PadButtonState extends State<PadButton> {
           onTap: disabled ? null : widget.onPress,
           child: SizedBox.expand(
             child: DecoratedBox(
-              // The grid paints the table seams above the pads, so a pad is
-              // fill only: no border to double, tint, or blur on a half pixel.
               decoration: BoxDecoration(
                 color: fill,
-                borderRadius: theme.style.borderRadius.md,
+                border: Border.all(
+                  color: border,
+                  width: theme.style.borderWidth,
+                ),
+                borderRadius: BorderRadius.circular(_kPadRadius),
               ),
               child: DefaultTextStyle.merge(
                 style: TextStyle(color: fg),

@@ -39,6 +39,11 @@ const _kNarrowGearSize = 24.0;
 /// usable instead of overflowing.
 const _kMinHeaderWithGear = 72.0;
 
+/// Inset shared by the mode header and the pad grid: 8 px once the pane is wide
+/// enough for the full-size header controls, otherwise flush. The grid applies
+/// it to its sides and bottom.
+double _headerInset(double width) => width >= _kWideHeaderWidth ? 8.0 : 0.0;
+
 /// Presentational deck pads panel (mode select + per-mode grids).
 class DeckPadsPanel extends StatelessWidget {
   const new({
@@ -158,7 +163,7 @@ class DeckPadsPanel extends StatelessWidget {
         // narrow header keeps both controls by shrinking the gear and the
         // insets rather than overflowing the trigger.
         final wide = constraints.maxWidth >= _kWideHeaderWidth;
-        final inset = wide ? 8.0 : 0.0;
+        final inset = _headerInset(constraints.maxWidth);
         final gap = wide ? 8.0 : 4.0;
         final gearSize = wide ? 32.0 : _kNarrowGearSize;
         final showGear =
@@ -195,14 +200,12 @@ class DeckPadsPanel extends StatelessWidget {
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final showsHeader = constraints.maxHeight > _headerMinHeight;
+        final inset = _headerInset(constraints.maxWidth);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The grid paints the table's top edge itself, snapped to the
-            // screen's pixels; a header rule here would double it.
-            if (showsHeader) header,
-            Expanded(child: _modeBody()),
+            if (constraints.maxHeight > _headerMinHeight) header,
+            Expanded(child: _modeBody(inset)),
           ],
         );
       },
@@ -218,9 +221,8 @@ class DeckPadsPanel extends StatelessWidget {
         borderRadius: theme.style.borderRadius.sm,
       ),
       child: DecoratedBox(
-        // Border only, and above the pads: the tiled grid fills the body's
-        // edges, so a background stroke would sit under the pad fills — but a
-        // foreground *fill* would wash the pads out.
+        // Border only, above the pads: on a narrow pane the grid's bottom edge
+        // is flush, so a background stroke would sit under the pad fills.
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           border: Border.all(color: theme.colors.border),
@@ -231,27 +233,31 @@ class DeckPadsPanel extends StatelessWidget {
     );
   }
 
-  Widget _modeBody() {
+  Widget _modeBody(double inset) {
     return switch (padMode) {
       PadMode.hotCue => HotCuePads(
         hotCues: hotCues,
         disabled: _controlsDisabled,
+        inset: inset,
         onPress: onHotCuePress,
         onRelease: onHotCueRelease,
       ),
       PadMode.loopRoll => LoopRollPads(
         disabled: _controlsDisabled,
+        inset: inset,
         onPress: onLoopRollPress,
         onRelease: onLoopRollRelease,
       ),
       PadMode.beatJump => BeatJumpPads(
         disabled: _controlsDisabled,
+        inset: inset,
         onPress: onBeatJumpPress,
         onRelease: onBeatJumpRelease,
       ),
       PadMode.sampler => SamplerPads(
         slots: samplerSlots,
         disabled: _controlsDisabled,
+        inset: inset,
         holdLike: _holdLike,
         onPress: onSamplerPress,
         onRelease: onSamplerRelease,
@@ -263,11 +269,13 @@ class DeckPadsPanel extends StatelessWidget {
         stemsReady: stemsReady,
         stemsGenerating: stemsGenerating,
         disabled: _controlsDisabled,
+        inset: inset,
         onPress: onStemsPress ?? (_) {},
       ),
       PadMode.keyboard => KeyboardPads(
         page: keyboardPage,
         disabled: _controlsDisabled,
+        inset: inset,
         onPress: onKeyboardPress,
         onRelease: onKeyboardRelease,
       ),
@@ -275,6 +283,7 @@ class DeckPadsPanel extends StatelessWidget {
         page: keyShiftPage,
         activeSemitones: keyShiftSemitones,
         disabled: _controlsDisabled,
+        inset: inset,
         onPress: onKeyShiftPress,
       ),
     };

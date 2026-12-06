@@ -41,6 +41,7 @@ void main() {
         builder: (context, setState) => KeyShiftPads(
           page: kDefaultPitchPage,
           activeSemitones: active,
+          inset: 0,
           onPress: (slot) {
             pressed.add(slot);
             final semis = keyShiftPage(kDefaultPitchPage)[slot].semitones;
@@ -64,9 +65,12 @@ void main() {
       tester,
       find.byKey(const ValueKey('key-shift-pad-2-active')),
     );
-    // Latched pads fill with primary; the grid owns the seam.
+    // Latched pads fill with primary and wear the primary outline.
     expect(activeDecoration.color, MixarThemeData.dark().colors.primary);
-    expect(activeDecoration.border, isNull);
+    expect(
+      (activeDecoration.border! as Border).top.color,
+      MixarThemeData.dark().colors.primary,
+    );
     // The caption must switch to on-primary ink, or it falls to ~1.4:1.
     final caption = tester.widget<Text>(
       find.descendant(
@@ -91,6 +95,7 @@ void main() {
       KeyShiftPads(
         page: kDefaultPitchPage,
         activeSemitones: 2,
+        inset: 0,
         onPress: (_) {},
         disabled: true,
       ),
@@ -112,7 +117,7 @@ void main() {
   ) async {
     await pumpPad(
       tester,
-      KeyShiftPads(page: 5, activeSemitones: -5, onPress: (_) {}),
+      KeyShiftPads(page: 5, activeSemitones: -5, inset: 0, onPress: (_) {}),
     );
 
     for (final label in [
@@ -146,6 +151,7 @@ void main() {
       tester,
       KeyboardPads(
         page: kDefaultPitchPage,
+        inset: 0,
         onPress: presses.add,
         onRelease: releases.add,
       ),
@@ -169,7 +175,7 @@ void main() {
   testWidgets('KeyboardPads renders the requested page', (tester) async {
     await pumpPad(
       tester,
-      KeyboardPads(page: 3, onPress: (_) {}, onRelease: (_) {}),
+      KeyboardPads(page: 3, inset: 0, onPress: (_) {}, onRelease: (_) {}),
     );
 
     for (final label in ['-8', '-7', '-6', '-5', '-4', '-3', '-2', '-1']) {

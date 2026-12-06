@@ -10,6 +10,7 @@ class LoopRollPads extends StatelessWidget {
   const new({
     required this.onPress,
     required this.onRelease,
+    required this.inset,
     this.disabled = false,
     super.key,
   });
@@ -18,10 +19,14 @@ class LoopRollPads extends StatelessWidget {
   final ValueChanged<int> onRelease;
   final bool disabled;
 
+  /// Shared with the mode header so the pads line up with its controls.
+  final double inset;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     return PadGrid(
+      inset: inset,
       children: [
         for (var slot = 0; slot < 8; slot++)
           () {

@@ -74,6 +74,47 @@ void main() {
     );
   });
 
+  testWidgets('every pad paints its own 4 px rounded hairline', (tester) async {
+    final theme = MixarThemeData.dark();
+    const radius = BorderRadius.all(Radius.circular(4));
+
+    await pumpPad(
+      tester,
+      pad: PadButton(onPress: () {}, child: const Text('X')),
+    );
+    final resting = padDecorationOf(tester, find.byType(PadButton));
+    expect(resting.borderRadius, radius);
+    expect((resting.border! as Border).top.color, theme.colors.border);
+    expect(resting.border!.top.width, theme.style.borderWidth);
+
+    await pumpPad(
+      tester,
+      pad: PadButton(active: true, onPress: () {}, child: const Text('X')),
+    );
+    final active = padDecorationOf(tester, find.byType(PadButton));
+    expect(active.borderRadius, radius);
+    expect((active.border! as Border).top.color, theme.colors.primary);
+    expect(active.border!.top.width, theme.style.borderWidth);
+  });
+
+  testWidgets('a held pad keeps its neutral outline', (tester) async {
+    final theme = MixarThemeData.dark();
+    await pumpPad(
+      tester,
+      pad: PadButton(onPress: () {}, child: const Text('X')),
+    );
+    final pad = find.byType(PadButton);
+    final gesture = await tester.startGesture(tester.getCenter(pad));
+    await tester.pump();
+
+    final held = padDecorationOf(tester, pad);
+    // The fill carries the press; only a latched pad turns the outline primary.
+    expect(held.color, theme.colors.primary);
+    expect((held.border! as Border).top.color, theme.colors.border);
+
+    await gesture.up();
+  });
+
   testWidgets('a disabled pad paints the muted face', (tester) async {
     final theme = MixarThemeData.dark();
     await pumpPad(

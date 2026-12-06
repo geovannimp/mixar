@@ -15,7 +15,6 @@ import 'package:gui_flutter/widgets/mixer/pads/hot_cue_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/key_shift_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/keyboard_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
-import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/mixer/pads/sampler_pads.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -24,7 +23,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'support/mixar_material_app.dart';
 import 'support/pad_finders.dart';
-import 'support/render_capture.dart';
 
 Finder padLabel(String text) => find.text(text, findRichText: true);
 
@@ -49,8 +47,6 @@ void expectMutedPadSuffix(
 }
 
 void main() {
-  final panelKey = GlobalKey();
-
   Future<void> pumpPanel(
     WidgetTester tester, {
     required bool hasTrack,
@@ -94,58 +90,55 @@ void main() {
           home: Scaffold(
             body: StatefulBuilder(
               builder: (context, setState) {
-                return RepaintBoundary(
-                  key: panelKey,
-                  child: SizedBox(
-                    width: size.width,
-                    height: size.height,
-                    child: DeckPadsPanel(
-                      padMode: mode,
-                      onPadMode: (next) {
-                        onPadMode?.call(next);
-                        setState(() => mode = next);
-                      },
-                      hotCues: cues,
-                      onHotCuePress: (slot, shift) {
-                        onHotCuePress?.call(slot, shift);
-                        if (!hasTrack || disabled) {
-                          return;
-                        }
-                        setState(() {
-                          cues.removeWhere((c) => c.slot == slot);
-                          cues.add(
-                            DeckHotCue(slot: slot, positionMs: slot * 1000),
-                          );
-                        });
-                      },
-                      onHotCueRelease: (_) {},
-                      onLoopRollPress: (_) {},
-                      onLoopRollRelease: (_) {},
-                      onBeatJumpPress: (_) {},
-                      onBeatJumpRelease: (_) {},
-                      samplerSlots: [
-                        ...samplerSlots,
-                        for (var i = samplerSlots.length; i < 8; i++)
-                          const SamplerSlot(),
-                      ],
-                      samplerBanks: samplerBanks,
-                      activeBankId: bankId,
-                      onSamplerPress: (_, _) {},
-                      onSamplerRelease: (_) {},
-                      onSelectBank: (id) => setState(() => bankId = id),
-                      onSaveBank: (_, _, _) {},
-                      onCreateBank: (_, _) {},
-                      onSelectPage: (_) {},
-                      onKeyShiftPress: onKeyShiftPress ?? (_) {},
-                      onKeyboardPress: onKeyboardPress ?? (_) {},
-                      onKeyboardRelease: (_) {},
-                      stemsReady: stemsReady,
-                      stemsLive: stemsLive,
-                      realtimeStemsEnabled: realtimeStemsEnabled,
-                      hasTrack: hasTrack,
-                      disabled: disabled,
-                      bordered: bordered,
-                    ),
+                return SizedBox(
+                  width: size.width,
+                  height: size.height,
+                  child: DeckPadsPanel(
+                    padMode: mode,
+                    onPadMode: (next) {
+                      onPadMode?.call(next);
+                      setState(() => mode = next);
+                    },
+                    hotCues: cues,
+                    onHotCuePress: (slot, shift) {
+                      onHotCuePress?.call(slot, shift);
+                      if (!hasTrack || disabled) {
+                        return;
+                      }
+                      setState(() {
+                        cues.removeWhere((c) => c.slot == slot);
+                        cues.add(
+                          DeckHotCue(slot: slot, positionMs: slot * 1000),
+                        );
+                      });
+                    },
+                    onHotCueRelease: (_) {},
+                    onLoopRollPress: (_) {},
+                    onLoopRollRelease: (_) {},
+                    onBeatJumpPress: (_) {},
+                    onBeatJumpRelease: (_) {},
+                    samplerSlots: [
+                      ...samplerSlots,
+                      for (var i = samplerSlots.length; i < 8; i++)
+                        const SamplerSlot(),
+                    ],
+                    samplerBanks: samplerBanks,
+                    activeBankId: bankId,
+                    onSamplerPress: (_, _) {},
+                    onSamplerRelease: (_) {},
+                    onSelectBank: (id) => setState(() => bankId = id),
+                    onSaveBank: (_, _, _) {},
+                    onCreateBank: (_, _) {},
+                    onSelectPage: (_) {},
+                    onKeyShiftPress: onKeyShiftPress ?? (_) {},
+                    onKeyboardPress: onKeyboardPress ?? (_) {},
+                    onKeyboardRelease: (_) {},
+                    stemsReady: stemsReady,
+                    stemsLive: stemsLive,
+                    realtimeStemsEnabled: realtimeStemsEnabled,
+                    hasTrack: hasTrack,
+                    disabled: disabled,
+                    bordered: bordered,
                   ),
                 );
               },
@@ -207,12 +200,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final scroller = tester.state<ScrollableState>(
-      find.descendant(
-        of: find.byType(HotCuePads),
-        matching: find.byType(Scrollable),
-      ),
-    );
+    final scroller = gridScrollable(tester, of: find.byType(HotCuePads));
     expect(scroller.position.pixels, greaterThan(0));
     expect(pressed, isEmpty, reason: 'scrolling must not trigger a pad');
     await tester.ensureVisible(find.text('8'));
@@ -334,57 +322,42 @@ void main() {
     expect(frameBorder.bottom.color, theme.colors.border);
   });
 
-  testWidgets("the pad table's top edge sits under the mode header", (
+  testWidgets('pads share the mode header inset on the sides and bottom', (
     tester,
   ) async {
     await pumpPanel(tester, hasTrack: true);
-    final header = tester.getRect(find.byType(MixarSelect<PadMode>));
+    final panel = tester.getRect(find.byType(DeckPadsPanel));
+    final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
+    final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // The grid paints that edge itself, snapped to the screen's pixels, so a
-    // header rule beside it would double the line.
-    final seam = find.byWidgetPredicate(
-      (widget) => widget is CustomPaint && widget.painter is PadTablePainter,
-      description: 'table seams',
-    );
-    final layer = tester.getRect(seam);
-    expect(layer.top, closeTo(firstPad.top, 0.5));
-    expect(layer.top, greaterThanOrEqualTo(header.bottom));
-    expect(layer.left, closeTo(firstPad.left, 0.5));
-    expect(layer.right, closeTo(lastPad.right, 0.5));
-
-    // Painted, not just computed: the grid's first pixel row is the seam.
-    final bytes = await captureRgba(tester, panelKey);
-    final imageWidth = tester.getRect(find.byKey(panelKey)).width.round();
-    final i = (layer.top.round() * imageWidth + firstPad.center.dx.round()) * 4;
-    final border = MixarThemeData.dark().colors.border;
-    expect(
-      (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2],
-      (border.r * 255).round() << 16 |
-          (border.g * 255).round() << 8 |
-          (border.b * 255).round(),
-    );
+    // The grid keeps the header's 8 px inset on a wide pane: the outer pad
+    // edges line up with the select's and clear the panel's bottom edge.
+    // The grid's first row starts flush below the header row (which keeps its
+    // 4 px vertical padding), with no band in between.
+    expect(firstPad.top, closeTo(select.bottom + 4, 0.5));
+    expect(firstPad.left, closeTo(select.left, 0.5));
+    expect(lastPad.right, closeTo(select.right, 0.5));
+    expect(firstPad.left, closeTo(panel.left + 8, 0.5));
+    expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
   });
 
-  testWidgets('the grid paints three column seams and one row seam', (
+  testWidgets('a narrow pane keeps the pads flush with the header', (
     tester,
   ) async {
-    await pumpPanel(tester, hasTrack: true);
-    final line = tester.getRect(
-      find.byWidgetPredicate(
-        (widget) => widget is CustomPaint && widget.painter is PadTablePainter,
-        description: 'table seams',
-      ),
-    );
+    await pumpPanel(tester, hasTrack: true, size: const Size(81, 280));
+    final panel = tester.getRect(find.byType(DeckPadsPanel));
+    final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
-    final lastPad = tester.getRect(find.byType(PadButton).at(7));
+    final lastPad = tester.getRect(find.byType(PadButton).at(3));
+    final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // The seam layer covers exactly the tiled block.
-    expect(line.left, closeTo(firstPad.left, 0.5));
-    expect(line.top, closeTo(firstPad.top, 0.5));
-    expect(line.right, closeTo(lastPad.right, 0.5));
-    expect(line.bottom, closeTo(lastPad.bottom, 0.5));
+    // Below the wide-header threshold both the header and the grid go flush.
+    expect(firstPad.left, closeTo(select.left, 0.5));
+    expect(lastPad.right, closeTo(select.right, 0.5));
+    expect(firstPad.left, closeTo(panel.left, 0.5));
+    expect(bottomPad.bottom, closeTo(panel.bottom, 0.5));
   });
 
   testWidgets('hot cue press on empty slot reports the pad', (tester) async {
@@ -528,7 +501,7 @@ void main() {
     expect(padDecorationOf(tester, pad).color, theme.colors.card);
     final gesture = await tester.startGesture(tester.getCenter(pad));
     await tester.pump();
-    // The fill carries the state; the grid owns the seam.
+    // The fill carries the state; the pad keeps its own outline.
     expect(padDecorationOf(tester, pad).color, theme.colors.primary);
 
     await gesture.up();
@@ -773,8 +746,9 @@ void main() {
             as BoxDecoration;
 
     expect(decoration().color, theme.colors.card);
-    // Pads are fill only: the accent dot and the held fill carry the state.
-    expect(decoration().border, isNull);
+    // Each pad owns a hairline outline; the accent dot and the held fill carry
+    // the state.
+    expect(decoration().border, isNotNull);
 
     final gesture = await tester.startGesture(tester.getCenter(pad));
     await tester.pump();

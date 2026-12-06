@@ -4,17 +4,19 @@ import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/render_capture.dart';
+import 'support/pad_finders.dart';
 
 void main() {
   test('PadGrid rejects wrong child counts', () {
     expect(
-      () => PadGrid(children: const [SizedBox(), SizedBox()]),
+      () => PadGrid(inset: 0, children: const [SizedBox(), SizedBox()]),
       throwsArgumentError,
     );
     expect(
-      () =>
-          PadGrid(children: List<Widget>.generate(8, (_) => const SizedBox())),
+      () => PadGrid(
+        inset: 0,
+        children: List<Widget>.generate(8, (_) => const SizedBox()),
+      ),
       returnsNormally,
     );
   });
@@ -23,6 +25,7 @@ void main() {
     WidgetTester tester, {
     required Size size,
     double devicePixelRatio = 1.0,
+    double inset = 0,
   }) async {
     // The test surface is 800 x 600 by default; a wider pane needs a wider one.
     tester.view.physicalSize = const Size(1200, 900);
@@ -38,6 +41,7 @@ void main() {
             width: size.width,
             height: size.height,
             child: PadGrid(
+              inset: inset,
               children: [
                 for (var i = 0; i < 8; i++)
                   ColoredBox(
@@ -56,72 +60,261 @@ void main() {
     WidgetTester tester, {
     required Size size,
     double devicePixelRatio = 1.0,
+    double inset = 0,
   }) async {
-    await pumpGrid(tester, size: size, devicePixelRatio: devicePixelRatio);
+    await pumpGrid(
+      tester,
+      size: size,
+      devicePixelRatio: devicePixelRatio,
+      inset: inset,
+    );
     return [
       for (var i = 0; i < 8; i++) tester.getRect(find.byKey(Key('pad-$i'))),
     ];
   }
 
-  testWidgets('pads tile the pane edge to edge', (tester) async {
-    final rects = await pumpPads(tester, size: const Size(400, 300));
-    // Four columns and two rows with no gaps: 100 wide, 150 tall.
+  testWidgets('pads expand to fill the pane with 8 px gaps and no inset', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(320, 120));
+
+    // Four columns of (320 - 3*8)/4 = 74 px and two rows of (120 - 8)/2 = 56.
     for (final rect in rects) {
-      expect(rect.width, closeTo(100, 0.5));
-      expect(rect.height, closeTo(150, 0.5));
+      expect(rect.width, closeTo(74, 0.5));
+      expect(rect.height, closeTo(56, 0.5));
     }
+    expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
+    expect(rects[2].left - rects[1].right, closeTo(8, 0.5));
+    expect(rects[3].left - rects[2].right, closeTo(8, 0.5));
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
+    expect(rects[4].left, closeTo(rects[0].left, 0.01));
+
+    // No outer inset: the grid is flush with the pane on every edge.
     expect(rects[0].left, closeTo(0, 0.5));
     expect(rects[0].top, closeTo(0, 0.5));
-    expect(rects[3].right, closeTo(400, 0.5));
-    expect(rects[7].bottom, closeTo(300, 0.5));
-    expect(rects[4].top, closeTo(150, 0.5));
+    expect(rects[3].right, closeTo(320, 0.5));
+    expect(rects[7].bottom, closeTo(120, 0.5));
   });
 
-  testWidgets('pads fill a very wide pane', (tester) async {
+  testWidgets('a wide pane gives wide pads', (tester) async {
     final rects = await pumpPads(tester, size: const Size(1000, 300));
-    // No aspect cap: a quarter of the width, half the height.
     for (final rect in rects) {
-      expect(rect.width, closeTo(250, 0.5));
-      expect(rect.height, closeTo(150, 0.5));
+      expect(rect.width, closeTo(244, 0.5));
+      expect(rect.height, closeTo(146, 0.5));
+      expect(rect.width, greaterThan(rect.height));
     }
+    expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
     expect(rects[0].left, closeTo(0, 0.5));
     expect(rects[3].right, closeTo(1000, 0.5));
+    expect(rects[0].top, closeTo(0, 0.5));
+    expect(rects[7].bottom, closeTo(300, 0.5));
   });
 
-  testWidgets('pads stretch tall in a narrow pane', (tester) async {
+  testWidgets('a tall pane gives tall pads', (tester) async {
     final rects = await pumpPads(tester, size: const Size(200, 400));
     for (final rect in rects) {
-      expect(rect.width, closeTo(50, 0.5));
-      expect(rect.height, closeTo(200, 0.5));
+      expect(rect.width, closeTo(44, 0.5));
+      expect(rect.height, closeTo(196, 0.5));
+      expect(rect.height, greaterThan(rect.width));
     }
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
+    expect(rects[0].left, closeTo(0, 0.5));
+    expect(rects[3].right, closeTo(200, 0.5));
+    expect(rects[7].bottom, closeTo(400, 0.5));
   });
 
-  testWidgets('a short pane keeps a 24 px row and scrolls', (tester) async {
+  testWidgets('a short pane keeps 24 px rows and scrolls to the second row', (
+    tester,
+  ) async {
     final rects = await pumpPads(tester, size: const Size(400, 30));
-    expect(rects[0].height, closeTo(24, 0.5));
-    expect(rects[0].width, closeTo(100, 0.5));
-    expect(find.byType(Scrollable), findsWidgets);
+    for (final rect in rects) {
+      expect(rect.width, closeTo(94, 0.5));
+      expect(rect.height, closeTo(24, 0.5));
+    }
+
+    final scrollable = gridScrollable(tester);
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getRect(find.byKey(const Key('pad-7'))).bottom,
+      lessThanOrEqualTo(30.5),
+    );
   });
 
-  testWidgets('a pane narrower than four pads still tiles it', (tester) async {
-    final rects = await pumpPads(tester, size: const Size(28, 200));
+  testWidgets('a shared inset clears the sides and the bottom', (tester) async {
+    final rects = await pumpPads(tester, size: const Size(336, 120), inset: 8);
+
+    // 336 - 2*8 = 320 usable across: four 74 px columns with 8 px gaps.
+    // 120 - 8 bottom - 8 row gap = 104 for two rows, 52 px each.
+    for (final rect in rects) {
+      expect(rect.width, closeTo(74, 0.5));
+      expect(rect.height, closeTo(52, 0.5));
+    }
+    expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
+    expect(rects[0].left, closeTo(8, 0.5));
+    expect(rects[3].right, closeTo(328, 0.5));
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
+    // Flush at the top, 8 px clear below the last row.
+    expect(rects[0].top, closeTo(0, 0.5));
+    expect(rects[7].bottom, closeTo(112, 0.5));
+
+    // The bottom inset doesn't leave the roomy grid with a scroll range.
+    final scrollable = gridScrollable(tester);
+    expect(scrollable.position.maxScrollExtent, closeTo(0, 0.01));
+  });
+
+  testWidgets('an inset that exceeds the pane width clamps the columns', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(12, 120), inset: 8);
     expect(tester.takeException(), isNull);
     for (final rect in rects) {
-      expect(rect.width, closeTo(7, 0.5));
-      expect(rect.height, closeTo(100, 0.5));
+      expect(rect.width, 0);
+      expect(rect.left, greaterThanOrEqualTo(0));
     }
   });
 
-  testWidgets('pads tile a fractional pane without gaps', (tester) async {
-    final rects = await pumpPads(tester, size: const Size(290, 260));
-    for (var column = 1; column < 4; column++) {
-      expect(rects[column].left, closeTo(rects[column - 1].right, 0.01));
-      expect(rects[column].width, anyOf(72.0, 73.0));
+  testWidgets('an ultra-narrow pane shrinks gaps, never the pad count', (
+    tester,
+  ) async {
+    for (final size in const [Size(80, 80), Size(120, 60), Size(28, 200)]) {
+      final rects = await pumpPads(tester, size: size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      for (final rect in rects) {
+        expect(rect.width, greaterThan(0), reason: '$size');
+        expect(rect.height, greaterThan(0), reason: '$size');
+        expect(
+          rect.right,
+          lessThanOrEqualTo(size.width + 0.5),
+          reason: '$size',
+        );
+      }
+      // Four columns still fit, in order, with no negative gap.
+      for (var column = 1; column < 4; column++) {
+        expect(
+          rects[column].left,
+          greaterThanOrEqualTo(rects[column - 1].right - 0.5),
+          reason: '$size',
+        );
+      }
     }
-    expect(rects[4].left, closeTo(rects[0].left, 0.01));
-    expect(rects[4].top, closeTo(rects[0].bottom, 0.01));
-    expect(rects[7].right, closeTo(290, 0.01));
+  });
+
+  testWidgets('the gap shrinks before the pads leave 24 px', (tester) async {
+    // 24 px pads need 96 px plus three gaps. 120 px keeps the full 8 px gap;
+    // 104 px splits its 8 px of slack into 3/3/2; 96 px has none left.
+    for (final (width, gaps) in const [
+      (120.0, [8.0, 8.0, 8.0]),
+      (104.0, [3.0, 3.0, 2.0]),
+      (96.0, [0.0, 0.0, 0.0]),
+    ]) {
+      final rects = await pumpPads(tester, size: Size(width, 120));
+      for (final rect in rects) {
+        expect(rect.width, closeTo(24, 0.01), reason: '$width');
+      }
+      for (var column = 0; column < 3; column++) {
+        expect(
+          rects[column + 1].left - rects[column].right,
+          closeTo(gaps[column], 0.01),
+          reason: '$width',
+        );
+      }
+      expect(rects[3].right, closeTo(width, 0.01), reason: '$width');
+    }
+  });
+
+  testWidgets('gaps shrink before pads fall below their 24 px minimum', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(88, 120));
+    expect(tester.takeException(), isNull);
+
+    // 88 px cannot hold four 24 px columns plus gaps, so the gap gives way
+    // entirely and the pads take 22 px each.
+    for (final rect in rects) {
+      expect(rect.width, closeTo(22, 0.5));
+    }
+    expect(rects[1].left - rects[0].right, closeTo(0, 0.01));
+    expect(rects[3].right, closeTo(88, 0.5));
+  });
+
+  testWidgets('an extremely narrow pane still fits four columns', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(20, 200));
+    expect(tester.takeException(), isNull);
+    for (final rect in rects) {
+      expect(rect.width, closeTo(5, 0.01));
+    }
+    expect(rects[1].left, closeTo(rects[0].right, 0.01));
+    expect(rects[3].right, closeTo(20, 0.01));
+  });
+
+  testWidgets('a narrow short pane fits the width and scrolls the rows', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(120, 30));
+    expect(tester.takeException(), isNull);
+    for (final rect in rects) {
+      expect(rect.width, closeTo(24, 0.5));
+      expect(rect.height, closeTo(24, 0.5));
+    }
+    expect(rects[3].right, closeTo(120, 0.5));
+
+    final scrollable = gridScrollable(tester);
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const Key('pad-7'))).bottom,
+      lessThanOrEqualTo(30.5),
+    );
+  });
+
+  testWidgets('a fractional pane snaps the pads to whole pixels', (
+    tester,
+  ) async {
+    final rects = await pumpPads(tester, size: const Size(290, 260));
+    expect(tester.takeException(), isNull);
+    // 290 px is 4*66 + 3 gaps of 9/9/8: every edge lands on a whole pixel.
+    for (final rect in rects) {
+      expect(rect.width, closeTo(66, 0.01));
+      expect(rect.height, closeTo(126, 0.01));
+    }
+    expect(rects[0].left, closeTo(0, 0.01));
+    expect(rects[1].left, closeTo(75, 0.01));
+    expect(rects[2].left, closeTo(150, 0.01));
+    expect(rects[3].left, closeTo(224, 0.01));
+    expect(rects[3].right, closeTo(290, 0.01));
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.01));
     expect(rects[7].bottom, closeTo(260, 0.01));
+  });
+
+  testWidgets('pad and gap edges land on whole device pixels at 2x', (
+    tester,
+  ) async {
+    const dpr = 2.0;
+    final rects = await pumpPads(
+      tester,
+      size: const Size(290, 260),
+      devicePixelRatio: dpr,
+    );
+    bool onPixel(double value) =>
+        ((value * dpr) - (value * dpr).roundToDouble()).abs() < 1e-6;
+
+    for (final rect in rects) {
+      expect(onPixel(rect.left), isTrue, reason: 'left ${rect.left}');
+      expect(onPixel(rect.right), isTrue, reason: 'right ${rect.right}');
+      expect(onPixel(rect.top), isTrue, reason: 'top ${rect.top}');
+      expect(onPixel(rect.bottom), isTrue, reason: 'bottom ${rect.bottom}');
+    }
+    // The column and row gap boundaries are pad edges as well, so this also
+    // pins both gaps to whole device pixels.
+    expect(rects[1].left, closeTo(74.5, 0.01));
+    expect(rects[4].top - rects[0].bottom, closeTo(8, 0.01));
   });
 
   testWidgets('a pane narrower than one device pixel paints nothing', (
@@ -131,181 +324,6 @@ void main() {
       await pumpGrid(tester, size: Size(width, 200));
       expect(tester.takeException(), isNull, reason: 'width $width');
       expect(find.byKey(const Key('pad-0')), findsNothing);
-    }
-  });
-
-  testWidgets('a half-pixel origin does not blur the seams', (tester) async {
-    tester.view.physicalSize = const Size(400, 300);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    final theme = MixarThemeData.dark();
-    final boundaryKey = GlobalKey();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: materialUiThemeFromMixar(theme),
-        builder: (context, child) => MixarTheme(data: theme, child: child!),
-        home: Scaffold(
-          body: RepaintBoundary(
-            key: boundaryKey,
-            child: Padding(
-              // The compact transport column can put the grid on a half pixel.
-              padding: const EdgeInsets.only(left: 0.5, top: 0.5),
-              child: SizedBox(
-                width: 290,
-                height: 260,
-                child: PadGrid(
-                  children: [
-                    for (var i = 0; i < 8; i++)
-                      const ColoredBox(color: Color(0xFF111111)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final bytes = await captureRgba(tester, boundaryKey);
-    final colors = <int>{
-      for (var x = 1; x < 290; x++)
-        () {
-          final i = (200 * 291 + x) * 4;
-          return (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
-        }(),
-    };
-    // Only the pad fill and the hairline: an antialiased seam would add a
-    // blended colour and read as a two-pixel border.
-    expect(colors, hasLength(2));
-  });
-
-  test('seams split the block into pixel-aligned cells', () {
-    expect(padTableSeams(290, 4, 1), [0.0, 73.0, 145.0, 218.0, 290.0]);
-    expect(padTableSeams(100, 4, 1), [0.0, 25.0, 50.0, 75.0, 100.0]);
-
-    // Interior seams land on a device pixel; the outer boundary stays exact so
-    // no strip of pane shows at the right edge.
-    final seams = padTableSeams(123, 4, 1.25);
-    expect(seams.first, 0);
-    expect(seams.last, 123);
-    for (final seam in seams.take(seams.length - 1)) {
-      final device = seam * 1.25;
-      expect(device, closeTo(device.roundToDouble(), 1e-9));
-    }
-  });
-
-  testWidgets('a fractional pane leaves no strip at the edge', (tester) async {
-    final rects = await pumpPads(tester, size: const Size(290.5, 260));
-    expect(rects[3].right, closeTo(290.5, 0.01));
-    expect(rects[7].bottom, closeTo(260, 0.01));
-  });
-
-  testWidgets('rows keep the 24 px floor at a fractional ratio', (
-    tester,
-  ) async {
-    // 48 px of pane at 1.3 dpr snaps to 62 device pixels = 47.7 logical, so
-    // the split has to be clamped rather than trusting the snap.
-    final rects = await pumpPads(
-      tester,
-      size: const Size(200, 40),
-      devicePixelRatio: 1.3,
-    );
-    for (final rect in rects) {
-      expect(rect.height, greaterThanOrEqualTo(24 - 1e-9));
-    }
-    // The painted seam has to follow the clamped layout split, not re-snap it.
-    final painter = tester
-        .widgetList<CustomPaint>(
-          find.descendant(
-            of: find.byType(PadGrid),
-            matching: find.byType(CustomPaint),
-          ),
-        )
-        .map((paint) => paint.painter)
-        .whereType<PadTablePainter>()
-        .single;
-    expect(painter.rows[1], closeTo(24, 1e-9));
-  });
-
-  testWidgets('the painted seam sits on the clamped split', (tester) async {
-    tester.view.physicalSize = const Size(400, 300);
-    tester.view.devicePixelRatio = 1.3;
-    addTearDown(tester.view.reset);
-    final theme = MixarThemeData.dark();
-    final boundaryKey = GlobalKey();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: materialUiThemeFromMixar(theme),
-        builder: (context, child) => MixarTheme(data: theme, child: child!),
-        home: Scaffold(
-          body: RepaintBoundary(
-            key: boundaryKey,
-            child: SizedBox(
-              width: 200,
-              height: 40,
-              child: PadGrid(
-                children: [
-                  for (var i = 0; i < 8; i++)
-                    const ColoredBox(color: Color(0xFF111111)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final bytes = await captureRgba(tester, boundaryKey, pixelRatio: 1.3);
-    final imageWidth = (200 * 1.3).round();
-    int pixel(int x, int y) {
-      final i = (y * imageWidth + x) * 4;
-      return (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
-    }
-
-    // The clamped 24 px split is device row 31 (24 x 1.3 = 31.2), one pixel
-    // thick, with pad fill either side.
-    expect(pixel(10, 31), 0x27272A);
-    expect(pixel(10, 30), 0x111111);
-    expect(pixel(10, 32), 0x111111);
-  });
-
-  test('the table paints its top edge and interior seams', () {
-    final lines = padTableLines(
-      const Size(400, 300),
-      1,
-      padTableSeams(400, 4, 1),
-      padTableSeams(300, 2, 1),
-    );
-    // Top edge, three column seams, one row seam. No bottom (the transport
-    // divider or the compact panel foot) and no side frame (the deck chrome's
-    // hairline draws those), so no edge is ever doubled.
-    expect(lines, hasLength(5));
-    expect(lines.first, const Rect.fromLTWH(0, 0, 400, 1));
-    expect(
-      [for (final line in lines.skip(1).take(3)) line.left],
-      [100.0, 200.0, 300.0],
-    );
-    expect(lines.last, const Rect.fromLTWH(0, 150, 400, 1));
-  });
-
-  test('fractional pad widths snap their seams to device pixels', () {
-    // A 290 px pane gives 72.5 px pads; an unsnapped seam would blur across
-    // two pixels and read as a double line.
-    final lines = padTableLines(
-      const Size(290, 260),
-      1,
-      padTableSeams(290, 4, 1),
-      padTableSeams(260, 2, 1),
-    );
-    final verticals = [
-      for (final line in lines)
-        if (line.width == 1 && line.height == 260) line.left,
-    ]..sort();
-    expect(verticals, [73.0, 145.0, 218.0]);
-    for (final x in verticals) {
-      expect(x, x.roundToDouble());
     }
   });
 }

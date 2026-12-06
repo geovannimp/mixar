@@ -36,17 +36,27 @@ void main() {
         'hotcue',
         HotCuePads(
           hotCues: const [DeckHotCue(slot: 0, positionMs: 1500)],
+          inset: 0,
           onPress: (_, _) {},
           onRelease: (_) {},
         ),
         'CUE',
       ),
-      ('roll', LoopRollPads(onPress: (_) {}, onRelease: (_) {}), 'ROLL'),
-      ('beat', BeatJumpPads(onPress: (_) {}, onRelease: (_) {}), 'BEAT'),
+      (
+        'roll',
+        LoopRollPads(inset: 0, onPress: (_) {}, onRelease: (_) {}),
+        'ROLL',
+      ),
+      (
+        'beat',
+        BeatJumpPads(inset: 0, onPress: (_) {}, onRelease: (_) {}),
+        'BEAT',
+      ),
       (
         'sampler',
         SamplerPads(
           slots: const [SamplerSlot(label: 'Kick', durationMs: 1200)],
+          inset: 0,
           holdLike: true,
           onPress: (_, _) {},
           onRelease: (_) {},
@@ -55,12 +65,12 @@ void main() {
       ),
       (
         'keyshift',
-        KeyShiftPads(page: 0, activeSemitones: 3, onPress: (_) {}),
+        KeyShiftPads(page: 0, activeSemitones: 3, inset: 0, onPress: (_) {}),
         'SHIFT',
       ),
       (
         'keyboard',
-        KeyboardPads(page: 0, onPress: (_) {}, onRelease: (_) {}),
+        KeyboardPads(page: 0, inset: 0, onPress: (_) {}, onRelease: (_) {}),
         'NOTE',
       ),
       (
@@ -70,6 +80,7 @@ void main() {
           stemIsolate: 2,
           stemsReady: true,
           stemsGenerating: false,
+          inset: 0,
           onPress: (_) {},
         ),
         'MUTE',
