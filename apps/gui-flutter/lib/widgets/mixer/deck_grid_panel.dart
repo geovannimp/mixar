@@ -2,24 +2,21 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
-import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
-import 'package:gui_flutter/widgets/shell/m_divider.dart';
+import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Beat-grid edit panel for the performance surface.
 ///
-/// ```
+/// ```text
 /// Grid
 /// Tempo
 /// −  [128.00]  +
-/// Downbeat
-/// ⇤  Beat 1  ⇥
+/// Alignment
+/// ←  Set downbeat  →
 /// ```
 class DeckGridPanel extends StatelessWidget {
   const new({
@@ -51,141 +48,97 @@ class DeckGridPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     final controlsDisabled = _controlsDisabled;
-    final chipStyle = theme.typography.body.sm.copyWith(
-      fontWeight: FontWeight.w700,
-    );
 
-    Widget sideCell({
-      required Widget child,
-      required VoidCallback? onPress,
+    Widget iconAction({
       required String tip,
+      required IconData icon,
+      required VoidCallback? onPress,
     }) {
-      return AspectRatio(
-        aspectRatio: 1,
-        child: AppTooltip(
-          tip: tip,
-          child: MixerButton.icon(
-            variant: .outline,
-            size: .xs,
-            semanticsLabel: tip,
-            // Same content insets the regular `xs` mixer constructor uses.
-            padding: mixarMixerXsContentPadding,
-            onPress: controlsDisabled ? null : onPress,
-            child: child,
-          ),
-        ),
+      return deckToolIconAction(
+        tip: tip,
+        icon: icon,
+        onPress: controlsDisabled ? null : onPress,
       );
     }
 
-    Widget centerCell({
-      required Widget child,
-      required VoidCallback? onPress,
-      int flex = 2,
-    }) {
-      return Expanded(
-        flex: flex,
-        child: MixerButton(
-          variant: .outline,
-          size: .xs,
-          onPress: controlsDisabled ? null : onPress,
-          child: child,
-        ),
+    Widget tempoGroup(DeckToolLayout layout) {
+      final field = _BpmField(
+        bpm: bpm,
+        enabled: !controlsDisabled,
+        onSubmit: onBpmSubmit,
+        compact: layout == DeckToolLayout.ultra,
+      );
+      final minus = iconAction(
+        tip: 'Decrease BPM',
+        icon: LucideIcons.minus,
+        onPress: onBpmDown,
+      );
+      final plus = iconAction(
+        tip: 'Increase BPM',
+        icon: LucideIcons.plus,
+        onPress: onBpmUp,
+      );
+      return deckToolIconPair(
+        layout: layout,
+        leading: minus,
+        center: field,
+        trailing: plus,
       );
     }
 
-    Widget textCell({
-      required String label,
-      required VoidCallback? onPress,
-      int flex = 2,
-    }) => centerCell(
-      onPress: onPress,
-      flex: flex,
-      child: Text(label, style: chipStyle, textAlign: TextAlign.center),
-    );
+    Widget downbeatAction() {
+      return deckToolLabelledAction(
+        label: 'Set downbeat',
+        semanticsLabel: 'Set downbeat at playhead',
+        onPress: controlsDisabled ? null : onSetDownbeat,
+      );
+    }
 
-    final controls = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 280),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Grid',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Tempo',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.xs,
-          ),
-          const SizedBox(height: 4),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sideCell(
-                  tip: 'Decrease BPM',
-                  child: const Icon(LucideIcons.minus, size: 16),
-                  onPress: onBpmDown,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: _BpmField(
-                    bpm: bpm,
-                    enabled: !controlsDisabled,
-                    onSubmit: onBpmSubmit,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                sideCell(
-                  tip: 'Increase BPM',
-                  child: const Icon(LucideIcons.plus, size: 16),
-                  onPress: onBpmUp,
-                ),
-              ],
-            ),
-          ),
-          const MDivider(),
-          Text(
-            'Downbeat',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.xs,
-          ),
-          const SizedBox(height: 4),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sideCell(
-                  tip: 'Nudge grid back',
-                  onPress: onNudgeBack,
-                  child: const Icon(LucideIcons.arrowLeftFromLine, size: 16),
-                ),
-                const SizedBox(width: 8),
-                textCell(label: 'Now', onPress: onSetDownbeat),
-                const SizedBox(width: 8),
-                sideCell(
-                  tip: 'Nudge grid forward',
-                  onPress: onNudgeForward,
-                  child: const Icon(LucideIcons.arrowRightFromLine, size: 16),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    Widget alignmentGroup(DeckToolLayout layout) {
+      final back = iconAction(
+        tip: 'Nudge grid back',
+        icon: LucideIcons.arrowLeftFromLine,
+        onPress: onNudgeBack,
+      );
+      final forward = iconAction(
+        tip: 'Nudge grid forward',
+        icon: LucideIcons.arrowRightFromLine,
+        onPress: onNudgeForward,
+      );
+      return deckToolIconPair(
+        layout: layout,
+        leading: back,
+        center: downbeatAction(),
+        trailing: forward,
+      );
+    }
 
-    final body = Padding(
-      padding: const EdgeInsets.all(16),
-      child: Center(child: controls),
+    // Every mode can meet a short deck pane: the stacked and ultra forms add
+    // 48 dp rows, and a short wide pane tightens its spacing. The scroll area
+    // is the final fallback so the bottom nudge row is never clipped.
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        final metrics = deckToolMetricsOf(constraints);
+        final controls = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Grid', style: deckToolSectionStyle(context)),
+            SizedBox(height: metrics.sectionGap),
+            deckToolGroupLabel(context, 'Tempo', bottom: metrics.labelGap),
+            tempoGroup(metrics.layout),
+            SizedBox(height: metrics.groupGap),
+            deckToolGroupLabel(context, 'Alignment', bottom: metrics.labelGap),
+            alignmentGroup(metrics.layout),
+          ],
+        );
+        return deckToolFrame(
+          metrics: metrics,
+          scrollKey: const ValueKey('deck-grid-scroll'),
+          child: controls,
+        );
+      },
     );
 
     if (!bordered) {
@@ -193,22 +146,27 @@ class DeckGridPanel extends StatelessWidget {
     }
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.colors.border),
-        borderRadius: theme.style.borderRadius.md,
-        color: theme.colors.background.withValues(alpha: 0.8),
-      ),
+      decoration: deckToolSurfaceDecoration(context),
       child: body,
     );
   }
 }
 
 class _BpmField extends StatefulWidget {
-  const new({required this.bpm, required this.enabled, required this.onSubmit});
+  const new({
+    required this.bpm,
+    required this.enabled,
+    required this.onSubmit,
+    this.compact = false,
+  });
 
   final double? bpm;
   final bool enabled;
   final ValueChanged<double> onSubmit;
+
+  /// Ultra-narrow decks drop the field's horizontal insets so the full
+  /// two-decimal value fits beside the 48 dp icon pairs.
+  final bool compact;
 
   @override
   State<_BpmField> createState() => _BpmFieldState();
@@ -269,10 +227,22 @@ class _BpmFieldState extends State<_BpmField> {
     }
   }
 
-  void _onScroll(PointerScrollEvent event) {
-    if (!widget.enabled || event.scrollDelta.dy == 0) {
+  void _onPointerSignal(PointerSignalEvent signal) {
+    if (signal is! PointerScrollEvent) {
       return;
     }
+    // The panel scrolls now, so an unfocused wheel over the field belongs to
+    // the panel. Tempo nudging is an editing gesture only, and claiming the
+    // signal while focused stops the enclosing scroll view from also moving.
+    if (!widget.enabled || !_focus.hasFocus || signal.scrollDelta.dy == 0) {
+      return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(signal, (event) {
+      _nudgeTempo(event as PointerScrollEvent);
+    });
+  }
+
+  void _nudgeTempo(PointerScrollEvent event) {
     final step = shiftKeyPressed() ? kGridBpmCoarseStep : kGridBpmStep;
     final base = parseGridBpm(_controller.text) ?? widget.bpm ?? defaultGridBpm;
     final next = stepGridBpm(base, event.scrollDelta.dy < 0 ? step : -step);
@@ -294,17 +264,16 @@ class _BpmFieldState extends State<_BpmField> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final bpmTextStyle = theme.typography.body.sm.copyWith(
+    final bpmTextStyle = theme.typography.mono.md.copyWith(
       fontWeight: FontWeight.w700,
-      fontFeatures: const [FontFeature.tabularFigures()],
+      fontFeatures: const [
+        FontFeature.tabularFigures(),
+        FontFeature.slashedZero(),
+      ],
     );
 
     return Listener(
-      onPointerSignal: (signal) {
-        if (signal is PointerScrollEvent) {
-          _onScroll(signal);
-        }
-      },
+      onPointerSignal: _onPointerSignal,
       child: MixarInput(
         enabled: widget.enabled,
         hint: 'BPM',
@@ -313,6 +282,10 @@ class _BpmFieldState extends State<_BpmField> {
         textInputAction: TextInputAction.done,
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))],
         style: bpmTextStyle,
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.compact ? 4 : 12,
+          vertical: 12,
+        ),
         controller: _controller,
         focusNode: _focus,
         onChanged: (_) => _hasUserEdit = true,

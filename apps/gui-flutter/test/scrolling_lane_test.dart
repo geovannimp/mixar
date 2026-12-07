@@ -7,13 +7,17 @@ import 'package:gui_flutter/core/models/engine_ui.dart';
 import 'package:gui_flutter/core/models/waveform_peaks.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
+import 'package:gui_flutter/core/utils/performance_modes.dart';
 import 'package:gui_flutter/core/utils/waveform_layout.dart';
 import 'package:gui_flutter/core/utils/waveform_section_painter.dart';
 import 'package:gui_flutter/core/utils/waveform_shader.dart';
+import 'package:gui_flutter/providers/library/providers.dart'
+    show libraryEvtDispatchProvider;
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_strip.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_zoom.dart';
+import 'package:gui_flutter/src/rust/api/event_mirrors.dart' as bus;
 import 'package:gui_flutter/src/rust/api/library.dart'
     show BeatGridData, BeatGridSegmentData;
 import 'package:gui_flutter/widgets/mixer/waveform/loop_band_delete.dart';
@@ -23,9 +27,11 @@ import 'package:gui_flutter/widgets/mixer/waveform/waveform_scroll_viewport.dart
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/beat_grid_fixtures.dart';
 import 'support/bus_events.dart';
 import 'support/fake_engine_transport.dart';
 import 'support/mixar_material_app.dart';
+import 'support/waveform_grid_pixels.dart';
 
 const _durationMs = 100000;
 const _viewportWidth = 400.0;
@@ -264,6 +270,7 @@ Future<ProviderContainer> _pumpLane(
   bool slip = false,
   FakeEngineTransport? engine,
   BeatGridData? beatGrid,
+  BeatGridData? Function(String trackId)? beatGridFor,
 }) async {
   debugOverrideDesktopWindow = false;
   addTearDown(() => debugOverrideDesktopWindow = null);
@@ -291,7 +298,9 @@ Future<ProviderContainer> _pumpLane(
           () => _FixedPlayheads({0: positionMs}),
         ),
         waveformStripProvider.overrideWith2(_FixedStrip.new),
-        beatGridFetchProvider.overrideWith((ref, id) async => beatGrid),
+        beatGridFetchProvider.overrideWith(
+          (ref, id) async => beatGridFor != null ? beatGridFor(id) : beatGrid,
+        ),
       ],
       child: MaterialApp(
         theme: materialUiThemeFromMixar(theme),
@@ -352,6 +361,7 @@ void _applyDeckUpdate(
   bool? jogTouching,
   double? playbackRatio,
   int? durationMs,
+  String trackId = 't1',
 }) {
   final state = container.read(engineUiProvider);
   container
@@ -362,7 +372,7 @@ void _applyDeckUpdate(
           update: deckUpdated(
             deck: deck,
             trackPath: '/t.flac',
-            trackId: 't1',
+            trackId: trackId,
             durationMs: durationMs ?? _durationMs,
             tempoRange: 0.08,
             playing: playing ?? state.isPlaying(deck),
@@ -2230,9 +2240,124 @@ void main() {
       reason: 'the main cue carries an icon, not a hot-cue slot number',
     );
   });
+
+  testWidgets(
+    'Grid mode accents the deck grid and leaving it restores neutral paint',
+    (tester) async {
+      final container = await _pumpLane(
+        tester,
+        playing: false,
+        strip: _strip,
+        beatGrid: segmentedBeatGrid(),
+      );
+      await tester.pump();
+
+      final neutral = await sampleGrid(tester);
+      expect(neutral, isNotNull);
+      expect(neutral!.barAlpha, greaterThan(neutral.beatAlpha));
+      expect(neutral.barRgb.$1, lessThan(neutral.barRgb.$2));
+
+      container
+          .read(deckPerformanceModeProvider(0).notifier)
+          .show(DeckPerformanceMode.grid);
+      await tester.pump();
+
+      final accented = await sampleGrid(tester);
+      expect(accented, isNotNull);
+      expect(accented!.barAlpha, greaterThan(accented.beatAlpha));
+      expect(accented.barAlpha, greaterThan(neutral.barAlpha + 40));
+      expect(
+        accented.paintedColumns,
+        neutral.paintedColumns,
+        reason: 'only the styling changed, not the mark positions',
+      );
+
+      container
+          .read(deckPerformanceModeProvider(0).notifier)
+          .show(DeckPerformanceMode.pads);
+      await tester.pump();
+
+      final restored = await sampleGrid(tester);
+      expect(restored, isNotNull);
+      expect(restored!.barAlpha, closeTo(neutral.barAlpha, 2));
+      expect(restored.barAlpha, greaterThan(restored.beatAlpha));
+    },
+  );
+
+  testWidgets('an accepted grid edit repaints marks at their new positions', (
+    tester,
+  ) async {
+    final container = await _pumpLane(
+      tester,
+      playing: false,
+      strip: _strip,
+      beatGrid: segmentedBeatGrid(),
+    );
+    await tester.pump();
+
+    final before = await sampleGrid(tester);
+    expect(before, isNotNull);
+    final width = before!.width;
+    final oldBarColumn = gridColumnFor(0, width);
+    expect(before.paintedColumns, contains(oldBarColumn));
+
+    // A save publishes Event_BeatGridChanged; the same cache the beat grid
+    // provider reads feeds the recorded picture.
+    container.read(libraryEvtDispatchProvider)(
+      const bus.Event.beatGridChanged(
+        bus.BeatGridChanged(
+          trackId: 't1',
+          beatGrid: bus.BeatGrid(
+            source: 'serato',
+            segments: [
+              bus.BeatSegment(
+                segmentIndex: 0,
+                startTimeMs: 1250,
+                bpm: 120,
+                beatsPerBar: 4,
+                beatUnit: 4,
+                startBeatIndex: 0,
+                downbeatOffsetBeats: 0,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final after = await sampleGrid(tester);
+    expect(after, isNotNull);
+    final newBarColumn = gridColumnFor(1250, width);
+    expect(after!.paintedColumns, contains(newBarColumn));
+    expect(
+      after.paintedColumns,
+      isNot(contains(oldBarColumn)),
+      reason: 'the old bar must not linger after the edit moved it',
+    );
+  });
+
+  testWidgets('changing the deck track drops the old grid marks', (
+    tester,
+  ) async {
+    final container = await _pumpLane(
+      tester,
+      playing: false,
+      strip: _strip,
+      beatGridFor: (trackId) => trackId == 't1' ? segmentedBeatGrid() : null,
+    );
+    await tester.pump();
+    expect(gridPaintFinder(), findsOneWidget);
+
+    _applyDeckUpdate(container, trackId: 't2');
+    await tester.pump();
+    await tester.pump();
+
+    expect(gridPaintFinder(), findsNothing);
+  });
 }
 
-/// Cue/loop sections the lane hands to its painter.
 List<WaveformSection> _sections(WidgetTester tester) {
   for (final paint in tester.widgetList<CustomPaint>(
     find.byType(CustomPaint),

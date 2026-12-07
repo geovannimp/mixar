@@ -14,6 +14,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
 
+const _gridAction = 'Set downbeat';
+
 void main() {
   Future<void> pumpPanel(
     WidgetTester tester, {
@@ -47,6 +49,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Opens the Grid tab on the panel [pumpPanel] just built.
+  Future<void> openGridTab(WidgetTester tester) async {
+    await tester.tap(find.byIcon(LucideIcons.audioLines));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('Pads / Loop / Grid / Jog tabs switch exclusive content', (
     tester,
   ) async {
@@ -72,37 +80,39 @@ void main() {
       isTrue,
     );
     expect(find.text('Cue'), findsOneWidget);
-    expect(find.text('IN'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.repeat2));
     await tester.pumpAndSettle();
-    expect(find.text('IN'), findsOneWidget);
-    expect(find.text('OUT'), findsOneWidget);
+    expect(find.text('Set in'), findsOneWidget);
+    expect(find.text('Set out'), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
-    await tester.tap(find.byIcon(LucideIcons.audioLines));
-    await tester.pumpAndSettle();
-    expect(find.text('Now'), findsOneWidget);
+    await openGridTab(tester);
+    expect(find.text('Grid'), findsOneWidget);
+    expect(find.text('Tempo'), findsOneWidget);
+    expect(find.text('Alignment'), findsOneWidget);
+    expect(find.text(_gridAction), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
-    expect(find.text('IN'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.disc3));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Jog wheel'), findsOneWidget);
     expect(find.text('Cue'), findsNothing);
-    expect(find.text('IN'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
 
     await tester.tap(find.byIcon(LucideIcons.layoutGrid));
     await tester.pumpAndSettle();
     expect(find.text('Cue'), findsOneWidget);
-    expect(find.text('IN'), findsNothing);
-    expect(find.text('Now'), findsNothing);
+    expect(find.text('Set in'), findsNothing);
+    expect(find.text(_gridAction), findsNothing);
     expect(find.bySemanticsLabel('Jog wheel'), findsNothing);
   });
 
@@ -145,7 +155,7 @@ void main() {
       await tester.tap(find.byIcon(LucideIcons.repeat2));
       await tester.pumpAndSettle();
       expect(find.byType(MixarSelect<PadMode>), findsNothing);
-      expect(find.text('IN'), findsOneWidget);
+      expect(find.text('Set in'), findsOneWidget);
     });
   }
 
@@ -157,6 +167,131 @@ void main() {
     final rail = tester.getRect(find.byKey(kMTabBarKey));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     expect(rail.center.dx, greaterThan(select.center.dx));
+  });
+
+  testWidgets('Grid tab stacks and stays reachable in the narrow deck slot', (
+    tester,
+  ) async {
+    // A 300 px deck gives its performance panel 216 px after the 84 px tempo
+    // rail; the 48 px tab rail and 16 px padding leave 136 px of content.
+    await pumpPanel(tester, size: const Size(216, 250));
+    await openGridTab(tester);
+
+    expect(find.text('Grid'), findsOneWidget);
+    expect(find.text('Tempo'), findsOneWidget);
+    expect(find.text('Alignment'), findsOneWidget);
+    expect(find.text(_gridAction), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Stacked branch: the arrows sit under their wide control.
+    final field = tester.getRect(find.byType(EditableText));
+    final decrease = tester.getRect(find.bySemanticsLabel('Decrease BPM'));
+    expect(decrease.top, greaterThan(field.bottom));
+    final action = tester.getRect(find.text(_gridAction));
+    final back = tester.getRect(find.bySemanticsLabel('Nudge grid back'));
+    expect(back.top, greaterThan(action.bottom));
+
+    // The bottom nudge row must be reachable inside the panel.
+    final forward = find.bySemanticsLabel('Nudge grid forward');
+    await tester.ensureVisible(forward);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(forward);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Grid tab scrolls a short wide panel and keeps the nudge tappable',
+    (tester) async {
+      // 294 px wide / 168 px tall is the measured short four-deck pane where
+      // the old wide form clipped 118 px.
+      await pumpPanel(tester, size: const Size(294, 168));
+      await openGridTab(tester);
+
+      expect(find.text(_gridAction), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final forward = find.bySemanticsLabel('Nudge grid forward');
+      expect(forward, findsOneWidget);
+      final panel = tester.getRect(find.byType(DeckPerformancePanel));
+      final button = tester.getRect(forward);
+      expect(button.top, greaterThanOrEqualTo(panel.top));
+      expect(button.bottom, lessThanOrEqualTo(panel.bottom));
+
+      await tester.tap(forward);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Grid tab shows a scroll affordance at the four-deck minimum', (
+    tester,
+  ) async {
+    await pumpPanel(tester, size: const Size(129, 168));
+    await openGridTab(tester);
+
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-grid-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(
+      tester.state<ScrollableState>(scroll).position.maxScrollExtent,
+      greaterThan(0),
+    );
+
+    final bar = tester.widget<RawScrollbar>(
+      find.ancestor(
+        of: find.byKey(const ValueKey('deck-grid-scroll')),
+        matching: find.byType(RawScrollbar),
+      ),
+    );
+    expect(bar.thumbVisibility, isTrue);
+
+    final action = find.text(_gridAction);
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Grid tab fits the four-deck minimum panel', (tester) async {
+    // At the 1024x768 minimum window with four decks, a 300 px deck card
+    // leaves 129 px for the performance panel after its tempo rail. The
+    // 48 px tab rail leaves 81 px, so the panel must stack its icon pairs.
+    await pumpPanel(tester, size: const Size(129, 250));
+    await openGridTab(tester);
+
+    expect(find.text(_gridAction), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final back = find.bySemanticsLabel('Nudge grid back');
+    final forward = find.bySemanticsLabel('Nudge grid forward');
+    expect(back, findsOneWidget);
+    expect(forward, findsOneWidget);
+    expect(tester.getSize(back).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(back).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(forward).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(forward).height, greaterThanOrEqualTo(48));
+    expect(
+      tester.getRect(back).bottom,
+      lessThanOrEqualTo(tester.getRect(forward).top),
+      reason: 'ultra-narrow icon pairs stack one per line',
+    );
+
+    await tester.ensureVisible(back);
+    await tester.pumpAndSettle();
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(forward);
+    await tester.pumpAndSettle();
+    await tester.tap(forward);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the shell paints no outer frame', (tester) async {

@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show SavedLoop;
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
-import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
+import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Tauri `AUTO_LOOP_BEATS`.
 const kAutoLoopBeats = [1, 2, 4, 8, 16, 32];
@@ -69,12 +69,14 @@ int beatsFromLoopMs({
   return best;
 }
 
-/// Tauri-shaped deck loop controls.
+/// Deck loop controls on the shared deck-tool scaffold.
 ///
-/// ```
-/// Loop
-/// ‹ beats ›
-/// IN  OUT
+/// ```text
+/// Length
+/// −   4 beats   +
+/// Region
+/// [ Set in ]  [ Set out ]
+/// [        Loop        ]
 /// ```
 class DeckLoopPanel extends StatelessWidget {
   const new({
@@ -117,117 +119,130 @@ class DeckLoopPanel extends StatelessWidget {
     final active = loopActive;
     final disabled = _controlsDisabled;
     final beatIndex = autoLoopBeatIndex(loopBeats);
-    final chipStyle = theme.typography.body.sm.copyWith(
-      fontWeight: FontWeight.w700,
-    );
-    const buttonPad = EdgeInsets.symmetric(horizontal: 12, vertical: 14);
-    final borderColor = active ? theme.colors.primaryDim : theme.colors.border;
-    // Active: solid teal tint. Idle: translucent scrim so the deck shows
-    // through — one of the few intentional alpha fills.
-    final fillColor = active
-        ? theme.colors.primaryTint
-        : theme.colors.background.withValues(alpha: 0.8);
 
-    MixarButtonVariant activeVariant(bool lit) =>
-        lit ? MixarButtonVariant.secondary : MixarButtonVariant.outline;
-
-    Widget cellButton({
-      required String label,
+    Widget iconAction({
+      required String tip,
+      required IconData icon,
       required VoidCallback? onPress,
-      bool lit = false,
       bool forceDisabled = false,
-      TextStyle? style,
-      String? tip,
     }) {
-      final button = MixerButton(
-        variant: activeVariant(lit),
-        size: .sm,
-        padding: buttonPad,
+      return deckToolIconAction(
+        tip: tip,
+        icon: icon,
         onPress: (disabled || forceDisabled) ? null : onPress,
-        semanticsLabel: tip,
-        child: Text(label, style: style ?? chipStyle),
-      );
-      return Expanded(
-        child: tip == null ? button : AppTooltip(tip: tip, child: button),
       );
     }
 
-    final controls = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 280),
-      child: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    Widget valueChip() {
+      final style = theme.typography.mono.sm.copyWith(
+        fontWeight: FontWeight.w700,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colors.background.withValues(alpha: 0.8),
+            border: Border.all(color: theme.colors.border),
+            borderRadius: theme.style.borderRadius.pill,
+          ),
+          child: Center(
+            child: Text(
+              '$loopBeats ${loopBeats == 1 ? 'beat' : 'beats'}',
+              style: style,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget lengthGroup(DeckToolLayout layout) {
+      final minus = iconAction(
+        tip: 'Halve loop length',
+        icon: LucideIcons.minus,
+        forceDisabled: beatIndex <= 0,
+        onPress: onHalveBeats,
+      );
+      final plus = iconAction(
+        tip: 'Double loop length',
+        icon: LucideIcons.plus,
+        forceDisabled: beatIndex >= kAutoLoopBeats.length - 1,
+        onPress: onDoubleBeats,
+      );
+      return deckToolIconPair(
+        layout: layout,
+        leading: minus,
+        center: valueChip(),
+        trailing: plus,
+      );
+    }
+
+    Widget regionGroup(DeckToolLayout layout) {
+      final setIn = deckToolLabelledAction(
+        label: 'Set in',
+        semanticsLabel: 'Set loop in',
+        variant: loopPending
+            ? MixarButtonVariant.secondary
+            : MixarButtonVariant.outline,
+        onPress: disabled ? null : onLoopIn,
+      );
+      final setOut = deckToolLabelledAction(
+        label: 'Set out',
+        semanticsLabel: 'Set loop out',
+        onPress: disabled ? null : onLoopOut,
+      );
+      if (layout == DeckToolLayout.ultra) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [setIn, const SizedBox(height: 8), setOut],
+        );
+      }
+      return Row(
         children: [
-          MixerButton(
-            variant: activeVariant(active),
-            size: .sm,
-            padding: buttonPad,
-            onPress: disabled ? null : onToggleLoop,
-            child: Text('Loop', style: chipStyle),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              cellButton(
-                label: '‹',
-                tip: 'Halve loop length',
-                lit: active,
-                forceDisabled: beatIndex <= 0,
-                onPress: onHalveBeats,
-              ),
-              const SizedBox(width: 8),
-              cellButton(
-                label: '$loopBeats',
-                lit: active,
-                onPress: null,
-                style: chipStyle.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 8),
-              cellButton(
-                label: '›',
-                tip: 'Double loop length',
-                lit: active,
-                forceDisabled: beatIndex >= kAutoLoopBeats.length - 1,
-                onPress: onDoubleBeats,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              cellButton(
-                label: 'IN',
-                lit: active || loopPending,
-                onPress: onLoopIn,
-              ),
-              const SizedBox(width: 8),
-              cellButton(label: 'OUT', lit: active, onPress: onLoopOut),
-            ],
-          ),
+          Expanded(child: setIn),
+          const SizedBox(width: 8),
+          Expanded(child: setOut),
         ],
-      ),
+      );
+    }
+
+    final loopAction = deckToolLabelledAction(
+      label: 'Loop',
+      semanticsLabel: 'Toggle loop',
+      variant: active ? MixarButtonVariant.tonal : MixarButtonVariant.outline,
+      onPress: disabled ? null : onToggleLoop,
     );
 
-    final body = Padding(
-      padding: const EdgeInsets.all(16),
-      child: Center(child: controls),
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        final metrics = deckToolMetricsOf(constraints);
+        final controls = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            deckToolGroupLabel(context, 'Length', bottom: metrics.labelGap),
+            lengthGroup(metrics.layout),
+            SizedBox(height: metrics.groupGap),
+            deckToolGroupLabel(context, 'Region', bottom: metrics.labelGap),
+            regionGroup(metrics.layout),
+            SizedBox(height: metrics.groupGap),
+            loopAction,
+          ],
+        );
+        return deckToolFrame(
+          metrics: metrics,
+          scrollKey: const ValueKey('deck-loop-scroll'),
+          child: controls,
+        );
+      },
     );
 
     if (!bordered) {
-      return ColoredBox(
-        color: active ? fillColor : const Color(0x00000000),
-        child: body,
-      );
+      return body;
     }
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: borderColor),
-        borderRadius: theme.style.borderRadius.md,
-        color: fillColor,
-      ),
+      decoration: deckToolSurfaceDecoration(context),
       child: body,
     );
   }

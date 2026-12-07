@@ -159,6 +159,104 @@ void main() {
     expect(look.decoration.color, isNot(theme.colors.selection));
   });
 
+  testWidgets('tonal MixerButton paints primary tint, border and text', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    await pumpApp(
+      tester,
+      MixerButton(variant: .tonal, onPress: () {}, child: const Text('Tonal')),
+    );
+
+    final surface = surfaceDecorations(tester, find.byType(MixerButton)).last;
+    expect(surface.color, theme.colors.primaryTint);
+    expect((surface.border! as Border).top.color, theme.colors.primary);
+    expect(
+      DefaultTextStyle.of(tester.element(find.text('Tonal'))).style.color,
+      theme.colors.primary,
+    );
+  });
+
+  test('tonal keeps WCAG AA text contrast in every interactive state', () {
+    // WCAG 2.1 relative-luminance contrast.
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      final hi = la > lb ? la : lb;
+      final lo = la > lb ? lb : la;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    const states = <String, MTappableState>{
+      'idle': MTappableState(
+        hovered: false,
+        pressed: false,
+        focused: false,
+        disabled: false,
+        selected: false,
+      ),
+      'hovered': MTappableState(
+        hovered: true,
+        pressed: false,
+        focused: false,
+        disabled: false,
+        selected: false,
+      ),
+      'pressed': MTappableState(
+        hovered: false,
+        pressed: true,
+        focused: false,
+        disabled: false,
+        selected: false,
+      ),
+      'selected': MTappableState(
+        hovered: false,
+        pressed: false,
+        focused: false,
+        disabled: false,
+        selected: true,
+      ),
+    };
+
+    for (final theme in [MixarThemeData.dark(), MixarThemeData.light()]) {
+      final name = theme.colors.brightness.name;
+      for (final MapEntry(key: label, value: state) in states.entries) {
+        final look = resolveMixarButtonLook(
+          theme: theme,
+          variant: MixarButtonVariant.tonal,
+          size: MixarButtonSize.sm,
+          density: MixarButtonDensity.app,
+          state: state,
+          icon: false,
+        );
+        final ratio = contrast(look.foreground, look.decoration.color!);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason: 'tonal $name $label is ${ratio.toStringAsFixed(2)}:1',
+        );
+      }
+
+      final disabled = resolveMixarButtonLook(
+        theme: theme,
+        variant: MixarButtonVariant.tonal,
+        size: MixarButtonSize.sm,
+        density: MixarButtonDensity.app,
+        state: const MTappableState(
+          hovered: false,
+          pressed: false,
+          focused: false,
+          disabled: true,
+          selected: false,
+        ),
+        icon: false,
+      );
+      final border = (disabled.decoration.border! as Border).top.color;
+      expect(border, theme.colors.disable(theme.colors.primary));
+      expect(border, isNot(theme.colors.primary));
+    }
+  });
+
   testWidgets('AppButton.icon paints a circle and keeps its hit box', (
     tester,
   ) async {
@@ -287,13 +385,13 @@ void main() {
       expectCircularSurface(tester, side, reason: label);
     }
 
-    final now = find.ancestor(
-      of: find.text('Now'),
+    final setDownbeat = find.ancestor(
+      of: find.text('Set downbeat'),
       matching: find.byType(MixerButton),
     );
-    final nowSurface = surfaceDecorations(tester, now).last;
-    expect(nowSurface.shape, BoxShape.rectangle);
-    expect(nowSurface.borderRadius, theme.style.borderRadius.pill);
+    final setDownbeatSurface = surfaceDecorations(tester, setDownbeat).last;
+    expect(setDownbeatSurface.shape, BoxShape.rectangle);
+    expect(setDownbeatSurface.borderRadius, theme.style.borderRadius.pill);
 
     await tester.tap(mixerButton('Increase BPM'));
     await tester.pump();

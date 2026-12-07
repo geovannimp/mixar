@@ -51,8 +51,11 @@ mixin _OverlayPicture on Notifier<Picture?> {
   }
 }
 
-/// (track, window origin, window span, picture width)
-typedef StripWindowKey = (String, int, int, int);
+/// (track, window origin, window span, picture width, edit accent)
+///
+/// The accent is part of the identity so a deck entering Grid mode gets its
+/// own picture instead of reusing another deck's (or its own neutral) marks.
+typedef StripWindowKey = (String, int, int, int, Color?);
 
 /// (deck, window origin, window span, picture width)
 typedef DeckStripWindowKey = (int, int, int, int);
@@ -65,7 +68,7 @@ class StripBeatGridPictureNotifier extends Notifier<Picture?>
 
   @override
   Picture? build() {
-    final (trackId, originMs, spanMs, widthPx) = arg;
+    final (trackId, originMs, spanMs, widthPx, editAccent) = arg;
     ref.onDispose(dropPicture);
     final grid = ref.watch(beatGridProvider(trackId));
     if (grid == null || grid.segments.isEmpty) {
@@ -89,7 +92,12 @@ class StripBeatGridPictureNotifier extends Notifier<Picture?>
       width: size.width,
     );
     return publishPicture(
-      recordBeatGridPicture(marks: marks, phaseArrows: arrows, size: size),
+      recordBeatGridPicture(
+        marks: marks,
+        phaseArrows: arrows,
+        size: size,
+        editAccent: editAccent,
+      ),
     );
   }
 }

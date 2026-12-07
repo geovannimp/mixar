@@ -1,24 +1,23 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/core/utils/waveform_overlay_geometry.dart';
 import 'package:gui_flutter/core/utils/waveform_overlay_pictures.dart';
 import 'package:gui_flutter/core/utils/waveform_section_painter.dart';
+import 'package:gui_flutter/src/rust/api/library.dart' show BeatGridSegmentData;
+
+import 'support/waveform_grid_pixels.dart';
 
 void main() {
   test('paintBeatGrid paints arrows on both lane edges', () async {
-    const size = Size(120, 40);
-    final recorder = PictureRecorder();
-    paintBeatGrid(
-      Canvas(recorder),
+    const width = 120;
+    final bytes = await beatGridPixels(
       marks: const [],
       phaseArrows: const [60],
-      size: size,
+      size: const Size(120, 40),
     );
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(120, 40);
-    final bytes = await image.toByteData();
-    int alphaAt(int x, int y) => bytes!.getUint8((y * 120 + x) * 4 + 3);
+    int alphaAt(int x, int y) => bytes.getUint8((y * width + x) * 4 + 3);
 
     // Top and bottom triangles converge on the arrow column.
     expect(alphaAt(60, 1), greaterThan(0));
@@ -28,8 +27,6 @@ void main() {
     // Neighbouring columns stay clean.
     expect(alphaAt(20, 1), 0);
     expect(alphaAt(20, 39), 0);
-    picture.dispose();
-    image.dispose();
   });
 
   test('msToX maps mid-window to half width', () {
@@ -103,6 +100,95 @@ void main() {
     )!;
     expect(r.left, closeTo(50, 1e-6));
     expect(r.width, closeTo(50, 1e-6));
+  });
+
+  test(
+    'paintBeatGrid keeps neutral, bar-stronger colours by default',
+    () async {
+      final sample = await sampleBeatGridColours();
+      expect(sample.barAlpha, greaterThan(sample.beatAlpha));
+      expect(sample.barRgb.$1, lessThan(sample.barRgb.$2));
+      expect(
+        sample.barRgb.$2,
+        lessThan(sample.barRgb.$3),
+        reason: 'neutral grey is cool',
+      );
+    },
+  );
+
+  test('paintBeatGrid uses the edit accent and keeps bars heavier', () async {
+    final sample = await sampleBeatGridColours(
+      editAccent: const Color(0xFF00FF00),
+    );
+    expect(sample.barAlpha, greaterThan(sample.beatAlpha));
+    expect(sample.beatAlpha, greaterThan(0));
+    expect(sample.barRgb.$2, greaterThan(sample.barRgb.$1));
+    expect(sample.barRgb.$2, greaterThan(sample.barRgb.$3));
+  });
+
+  test('edit accent never moves the marks of a segmented grid', () async {
+    const width = 200;
+    const height = 40;
+    final marks = beatGridXs(
+      segments: const [
+        BeatGridSegmentData(
+          startTimeMs: 0,
+          bpm: 120,
+          beatsPerBar: 4,
+          beatUnit: 4,
+          startBeatIndex: 0,
+          downbeatOffsetBeats: 0,
+        ),
+        BeatGridSegmentData(
+          startTimeMs: 30000,
+          bpm: 100,
+          beatsPerBar: 4,
+          beatUnit: 4,
+          startBeatIndex: 60,
+          downbeatOffsetBeats: 1,
+        ),
+      ],
+      originMs: 0,
+      spanMs: 60000,
+      width: width.toDouble(),
+    );
+    expect(marks, isNotEmpty);
+    final neutral = await beatGridPixels(marks: marks);
+    final accented = await beatGridPixels(
+      marks: marks,
+      editAccent: const Color(0xFFFF0000),
+    );
+    expect(
+      paintedColumns(neutral, width, height),
+      paintedColumns(accented, width, height),
+    );
+  });
+
+  test('recordBeatGridPicture forwards the edit accent', () async {
+    const size = Size(40, 20);
+    const marks = [BeatMark(x: 20, isBar: true)];
+
+    Future<(int, int, int)> sampleBar(Color? editAccent) async {
+      final bytes = await rasterizePicture(
+        recordBeatGridPicture(marks: marks, size: size, editAccent: editAccent),
+        size,
+      );
+      final column = strongestColumn(bytes, 40, x: 20, y: 10);
+      return rgbAt(bytes, 40, column.column, 10);
+    }
+
+    final neutral = await sampleBar(null);
+    final rgb = await sampleBar(const Color(0xFF0000FF));
+    // The neutral grid is a cool grey, so it already has blue as its largest
+    // channel. Comparing against the neutral raster proves the accent replaced
+    // that grey instead of leaving it in place.
+    expect(rgb.$3, greaterThan(rgb.$1));
+    expect(rgb.$3, greaterThan(rgb.$2));
+    expect(
+      rgb.$1,
+      lessThan(neutral.$1),
+      reason: 'pure blue must clear the neutral grey red channel',
+    );
   });
 
   test('WaveformSectionPainter paints cue and loop sections', () {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,10 +13,12 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_host.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
 import 'support/fake_library_transport.dart';
+import 'support/load_font.dart';
 import 'support/mixar_material_app.dart';
 
 typedef _GridSave = ({
@@ -149,6 +152,45 @@ ProviderContainer _providerContainer(WidgetTester tester) =>
 Finder _button(String label) => find.byWidgetPredicate(
   (widget) => widget is MixerButton && widget.semanticsLabel == label,
 );
+
+/// Pumps a Grid panel at its 81 px width, the narrowest the deck gets in the
+/// 4-deck 1024x768 minimum layout.
+Future<void> pumpNarrowGrid(
+  WidgetTester tester, {
+  required ValueChanged<double> onBpmSubmit,
+  double height = 168,
+  double bpm = 120,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+      ],
+      child: mixarTestMaterialApp(
+        theme: MixarThemeData.dark(),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 81,
+              height: height,
+              child: DeckGridPanel(
+                bpm: bpm,
+                onSetDownbeat: () {},
+                onNudgeBack: () {},
+                onNudgeForward: () {},
+                onBpmDown: () {},
+                onBpmUp: () {},
+                onBpmSubmit: onBpmSubmit,
+                hasTrack: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('nudge and BPM edit preserve the tempo map without a dialog', (
@@ -341,27 +383,28 @@ void main() {
     ]);
   });
 
-  testWidgets('only Now is disabled when a bounded grid has no downbeat', (
-    tester,
-  ) async {
-    final library = await _pumpGrid(
-      tester,
-      1000,
-      singleSegment: true,
-      firstSegmentBeats: 1,
-      downbeatOffset: 3,
-    );
-    final now = find.ancestor(
-      of: find.text('Now'),
-      matching: find.byType(MixerButton),
-    );
-    expect(tester.widget<MixerButton>(now).onPress, isNull);
-    await tester.tap(_button('Nudge grid forward'));
-    await tester.pumpAndSettle();
-    expect(library.saves.single.firstBeatSecs, 1.01);
-  });
+  testWidgets(
+    'only the downbeat action is disabled when a bounded grid has no downbeat',
+    (tester) async {
+      final library = await _pumpGrid(
+        tester,
+        1000,
+        singleSegment: true,
+        firstSegmentBeats: 1,
+        downbeatOffset: 3,
+      );
+      final now = find.ancestor(
+        of: find.text('Set downbeat'),
+        matching: find.byType(MixerButton),
+      );
+      expect(tester.widget<MixerButton>(now).onPress, isNull);
+      await tester.tap(_button('Nudge grid forward'));
+      await tester.pumpAndSettle();
+      expect(library.saves.single.firstBeatSecs, 1.01);
+    },
+  );
 
-  testWidgets('Now aligns the downbeat rather than the first marker', (
+  testWidgets('Set downbeat aligns the downbeat rather than the first marker', (
     tester,
   ) async {
     final library = await _pumpGrid(
@@ -370,14 +413,16 @@ void main() {
       downbeatOffset: 1,
       playheadMs: 5000,
     );
-    await tester.tap(find.text('Now'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves, [
       (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 4.5, replace: false),
     ]);
   });
 
-  testWidgets('Now uses a BPM submitted since the last build', (tester) async {
+  testWidgets('Set downbeat uses a BPM submitted since the last build', (
+    tester,
+  ) async {
     final library = await _pumpGrid(
       tester,
       1000,
@@ -396,7 +441,7 @@ void main() {
     ));
   });
 
-  testWidgets('Now finds a downbeat after a short first segment', (
+  testWidgets('Set downbeat finds a downbeat after a short first segment', (
     tester,
   ) async {
     final library = await _pumpGrid(
@@ -407,7 +452,7 @@ void main() {
       secondDownbeatOffset: 2,
       playheadMs: 5000,
     );
-    await tester.tap(find.text('Now'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves, [
       (trackId: 'tempo-map', bpm: 120.0, firstBeatSecs: 3.3, replace: false),
@@ -417,7 +462,7 @@ void main() {
     await tester.enterText(editable, '150');
     tester.widget<EditableText>(editable).focusNode.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Now'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves.last, (
       trackId: 'tempo-map',
@@ -427,7 +472,7 @@ void main() {
     ));
   });
 
-  testWidgets('Now uses the queued span after changing BPM back', (
+  testWidgets('Set downbeat uses the queued span after changing BPM back', (
     tester,
   ) async {
     final library = await _pumpGrid(
@@ -462,28 +507,283 @@ void main() {
           ),
         );
     await tester.pump();
-    await tester.tap(find.text('Now'));
+    await tester.tap(find.text('Set downbeat'));
     await tester.pumpAndSettle();
     expect(library.saves.map((save) => save.bpm), [150.0, 120.0, 120.0]);
     expect(library.saves.last.firstBeatSecs, 0.0);
   });
 
-  testWidgets(
-    'Now refuses an alignment that would put the first beat before zero',
-    (tester) async {
-      final library = await _pumpGrid(
-        tester,
-        1000,
-        downbeatOffset: 1,
-        playheadMs: 200,
-      );
-      await tester.tap(find.text('Now'));
-      await tester.pump();
-      expect(library.saves, isEmpty);
+  testWidgets('the downbeat action refuses an alignment before zero', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(
+      tester,
+      1000,
+      downbeatOffset: 1,
+      playheadMs: 200,
+    );
+    await tester.tap(find.text('Set downbeat'));
+    await tester.pump();
+    expect(library.saves, isEmpty);
+    expect(
+      find.text('Move the playhead forward to set the downbeat.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the grid panel groups Tempo and Alignment', (tester) async {
+    await _pumpGrid(tester, 500, bpm: 128);
+
+    expect(find.text('Grid'), findsOneWidget);
+    expect(find.text('Tempo'), findsOneWidget);
+    expect(find.text('Alignment'), findsOneWidget);
+    expect(find.text('Set downbeat'), findsOneWidget);
+    expect(find.text('Downbeat'), findsNothing);
+    expect(find.text('Now'), findsNothing);
+
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.controller.text, '128.00');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('grid icon buttons meet the 48 dp target and carry names', (
+    tester,
+  ) async {
+    await _pumpGrid(tester, 500);
+
+    for (final label in [
+      'Decrease BPM',
+      'Increase BPM',
+      'Nudge grid back',
+      'Nudge grid forward',
+    ]) {
+      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+      final size = tester.getSize(_button(label));
+      expect(size.width, greaterThanOrEqualTo(48), reason: label);
+      expect(size.height, greaterThanOrEqualTo(48), reason: label);
+    }
+  });
+
+  testWidgets('a typed BPM commits from the keyboard', (tester) async {
+    final library = await _pumpGrid(tester, 500);
+    final editable = find.byType(EditableText);
+    await tester.tap(editable);
+    await tester.pump();
+    await tester.enterText(editable, '124.75');
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(library.saves, [
+      (trackId: 'tempo-map', bpm: 124.75, firstBeatSecs: 0.5, replace: false),
+    ]);
+    expect(tester.widget<EditableText>(editable).controller.text, '124.75');
+  });
+
+  testWidgets('every grid control disables without a track', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                child: DeckGridPanel(
+                  bpm: 128,
+                  onSetDownbeat: () {},
+                  onNudgeBack: () {},
+                  onNudgeForward: () {},
+                  onBpmDown: () {},
+                  onBpmUp: () {},
+                  onBpmSubmit: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final label in [
+      'Decrease BPM',
+      'Increase BPM',
+      'Nudge grid back',
+      'Nudge grid forward',
+    ]) {
       expect(
-        find.text('Move the playhead forward to set the downbeat.'),
-        findsOneWidget,
+        tester.widget<MixerButton>(_button(label)).onPress,
+        isNull,
+        reason: label,
       );
-    },
-  );
+      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+    }
+    final action = find.ancestor(
+      of: find.text('Set downbeat'),
+      matching: find.byType(MixerButton),
+    );
+    expect(tester.widget<MixerButton>(action).onPress, isNull);
+
+    final bpmField = find.byType(EditableText);
+    expect(bpmField, findsOneWidget);
+    expect(
+      tester.widget<MixarInput>(find.byType(MixarInput)).enabled,
+      isFalse,
+      reason: 'the BPM field must be built disabled without a track',
+    );
+    await tester.tap(bpmField, warnIfMissed: false);
+    await tester.pump();
+    expect(
+      tester.widget<EditableText>(bpmField).focusNode.hasFocus,
+      isFalse,
+      reason: 'the BPM field must not take focus without a track',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ultra-narrow panel keeps decimals and whole action words', (
+    tester,
+  ) async {
+    // The test font has one-em advances; load the real faces so the width
+    // assertions match the rendered app.
+    await loadFont('Noto Sans Mono', 'fonts/NotoSansMono-Variable.ttf');
+    await loadFont('Outfit', 'fonts/Outfit-Variable.ttf');
+
+    // 81 px is the Grid panel's width at the 4-deck 1024x768 minimum: 129 px
+    // performance panel minus the 48 px tab rail.
+    await pumpNarrowGrid(tester, bpm: 128, height: 250, onBpmSubmit: (_) {});
+
+    final editableFinder = find.byType(EditableText);
+    final editable = tester.widget<EditableText>(editableFinder);
+    expect(editable.controller.text, '128.00');
+
+    final painter = TextPainter(
+      text: TextSpan(text: editable.controller.text, style: editable.style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    expect(
+      painter.width,
+      lessThanOrEqualTo(tester.getSize(editableFinder).width),
+      reason: 'the full two-decimal value must fit without clipping',
+    );
+
+    final actionFinder = find.text('Set downbeat');
+    final actionText = tester.widget<Text>(actionFinder);
+    final word = TextPainter(
+      text: TextSpan(text: 'downbeat', style: actionText.style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    expect(
+      word.width,
+      lessThanOrEqualTo(tester.getSize(actionFinder).width),
+      reason: 'the word downbeat must not be split across lines',
+    );
+    expect(tester.takeException(), isNull);
+
+    // FontLoader schedules a system-font relayout after the face registers;
+    // drain it so the harness does not report a pending frame at teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pump();
+    await tester.pump();
+  });
+
+  testWidgets('the focused BPM field nudges tempo with the wheel', (
+    tester,
+  ) async {
+    final library = await _pumpGrid(tester, 500);
+    final editable = find.byType(EditableText);
+    await tester.tap(editable);
+    await tester.pump();
+    expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(editable),
+        scrollDelta: const Offset(0, -100),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(library.saves.map((save) => save.bpm), [120.01]);
+  });
+
+  testWidgets('an unfocused wheel over the BPM field scrolls, not tempo', (
+    tester,
+  ) async {
+    final submitted = <double>[];
+    await pumpNarrowGrid(tester, onBpmSubmit: submitted.add);
+
+    final editable = find.byType(EditableText);
+    expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isFalse);
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-grid-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(tester.state<ScrollableState>(scroll).position.pixels, 0);
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(editable),
+        scrollDelta: const Offset(0, 100),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(submitted, isEmpty, reason: 'the wheel belongs to the panel');
+    expect(
+      tester.state<ScrollableState>(scroll).position.pixels,
+      greaterThan(0),
+    );
+  });
+
+  testWidgets('a focused BPM wheel claims the signal from the panel', (
+    tester,
+  ) async {
+    final submitted = <double>[];
+    await pumpNarrowGrid(tester, onBpmSubmit: submitted.add);
+
+    final editable = find.byType(EditableText);
+    await tester.tap(editable);
+    await tester.pump();
+    expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
+
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('deck-grid-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final position = tester.state<ScrollableState>(scroll).position;
+    expect(position.pixels, 0);
+    expect(
+      position.maxScrollExtent,
+      greaterThan(0),
+      reason: 'the short panel must have somewhere to scroll',
+    );
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(editable),
+        scrollDelta: const Offset(0, 100),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(submitted, [119.99]);
+    expect(
+      position.pixels,
+      0,
+      reason: 'the focused field claims the wheel instead of the panel',
+    );
+  });
 }

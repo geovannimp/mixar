@@ -7,6 +7,7 @@ import 'package:gui_flutter/core/models/pad_modes.dart';
 import 'package:gui_flutter/core/theme/app_typography.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/jog_ticks.dart';
+import 'package:gui_flutter/core/utils/performance_modes.dart';
 import 'package:gui_flutter/core/utils/waveform_gain.dart';
 import 'package:gui_flutter/core/utils/waveform_layout.dart';
 import 'package:gui_flutter/core/utils/waveform_picture.dart';
@@ -1109,8 +1110,25 @@ class _LaneStrip extends ConsumerWidget {
     final gridOrigin = stripOrigin - 2 * visibleSpanMs;
     final gridSpan = stripSpan + 4 * visibleSpanMs;
     final gridWidth = (gridSpan * pxPerMs).round();
+    // Only the deck whose own panel is visibly editing Grid accents its marks.
+    final emphasizeGrid = ref.watch(
+      deckPerformanceModeProvider(deckId)
+          .select((mode) => mode == DeckPerformanceMode.grid),
+    );
+    final editAccent = emphasizeGrid
+        ? deckInk(
+            deckAccentFor(deckId) ?? DeckAccent.neutral,
+            context.theme.colors.brightness,
+          )
+        : null;
     final beatGrid = ref.watch(
-      stripBeatGridPictureProvider((trackId, gridOrigin, gridSpan, gridWidth)),
+      stripBeatGridPictureProvider((
+        trackId,
+        gridOrigin,
+        gridSpan,
+        gridWidth,
+        editAccent,
+      )),
     );
     final beatGridLeft = (gridOrigin - stripOrigin) * pxPerMs;
 

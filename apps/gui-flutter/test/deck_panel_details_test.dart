@@ -5,6 +5,7 @@ import 'package:gui_flutter/core/models/engine_ui.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
@@ -19,6 +20,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
 import 'support/fake_engine_transport.dart';
+import 'support/fake_library_transport.dart';
 import 'support/mixar_material_app.dart';
 
 class _RunningEngineUi extends EngineUi {
@@ -46,6 +48,9 @@ void main() {
           engineUiProvider.overrideWith(_RunningEngineUi.new),
           engineTransportProvider.overrideWith(
             (ref) async => transport ?? FakeEngineTransport(),
+          ),
+          libraryTransportProvider.overrideWith(
+            (ref) async => FakeLibraryTransport(),
           ),
           appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
           audioDevicesProvider.overrideWith((ref) async => const []),
@@ -238,5 +243,32 @@ void main() {
       56,
       reason: 'the cluster may shrink below 72px before the title gives way',
     );
+  });
+
+  testWidgets('the grid tab stacks without clipping in a real narrow deck', (
+    tester,
+  ) async {
+    // The minimum deck width leaves 216px for the performance panel after the
+    // 84px tempo rail. This height is a short four-deck pane's performance
+    // area, which is where the stacked grid used to clip its nudge row.
+    await pumpDeck(tester, size: const Size(300, 400));
+    await tester.tap(find.byIcon(LucideIcons.audioLines));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Set downbeat'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // The narrow deck actually takes the stacked branch.
+    final field = tester.getRect(find.byType(EditableText));
+    final decrease = tester.getRect(find.bySemanticsLabel('Decrease BPM'));
+    expect(decrease.top, greaterThan(field.bottom));
+
+    final forward = find.bySemanticsLabel('Nudge grid forward');
+    await tester.ensureVisible(forward);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(forward);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }

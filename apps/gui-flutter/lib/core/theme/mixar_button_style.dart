@@ -2,7 +2,18 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
-enum MixarButtonVariant { primary, secondary, outline, ghost, destructive }
+enum MixarButtonVariant {
+  primary,
+  secondary,
+
+  /// Soft primary tint + primary border/text — the active-toggle look
+  /// (mirrors the transport play button).
+  tonal,
+
+  outline,
+  ghost,
+  destructive,
+}
 
 enum MixarButtonSize { xs, sm, md }
 
@@ -73,6 +84,11 @@ MixarButtonLook resolveMixarButtonLook({
   // Every labelled button wears the full pill; `size` only changes its
   // height. Icon buttons paint a circle instead and ignore this.
   final radius = borderRadius ?? style.borderRadius.pill;
+  // Tonal active/hover is carried by the accent ring and text, so both (and
+  // the disabled text, which lands on the same colour) share one value.
+  final tonalAccent = state.disabled
+      ? colors.disable(colors.primary)
+      : colors.primary;
 
   final (
     Color fill,
@@ -107,6 +123,20 @@ MixarButtonLook resolveMixarButtonLook({
           ? colors.disable(colors.secondaryForeground)
           : colors.secondaryForeground,
       colors.disable(colors.secondaryForeground),
+    ),
+    MixarButtonVariant.tonal => (
+      // The fill stays constant across idle/hover/press/selected: `hover()`
+      // lightens the dark-theme tint until primary text falls to 3.26:1, so
+      // the accent ring and text carry the active/hover state instead.
+      _fill(
+        colors.primaryTint,
+        colors.primaryTint,
+        colors.disable(colors.primaryTint),
+        state,
+      ),
+      tonalAccent,
+      tonalAccent,
+      tonalAccent,
     ),
     MixarButtonVariant.destructive => (
       _fill(
