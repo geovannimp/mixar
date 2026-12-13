@@ -1,0 +1,110 @@
+"""Frequency band edges and band-domain resampling for mask payloads.
+
+Edges are integer bin indices in ``0..n_bins``.  ``"log"`` spacing follows the
+geometric midpoint density while enforcing a minimum width of one bin, so the
+edges stay strictly increasing for every supported band count.
+"""
+
+import numpy as np
+
+
+def band_edges(n_bins: int, bands: int, mode: str = "log") -> np.ndarray:
+    """Return ``bands + 1`` strictly increasing edges spanning ``0..n_bins``."""
+    n_bins = int(n_bins)
+    bands = int(bands)
+    if n_bins <= 0 or bands <= 0:
+        raise ValueError("n_bins and bands must be positive")
+    if bands > n_bins:
+        raise ValueError(f"{bands} bands cannot cover {n_bins} bins")
+    if bands == n_bins:
+        return np.arange(n_bins + 1, dtype=np.int64)
+
+    if mode == "log":
+        weights = np.diff(np.geomspace(1.0, n_bins + 1.0, bands + 1))
+    elif mode == "linear":
+        weights = np.ones(bands, dtype=np.float64)
+    else:
+        raise ValueError(f"unknown band edge mode {mode!r}")
+
+    share = weights * ((n_bins - bands) / weights.sum())
+    floors = np.floor(share).astype(np.int64)
+    widths = 1 + floors
+    leftover = n_bins - int(widths.sum())
+    order = np.argsort(-(share - floors), kind="stable")
+    widths[order[:leftover]] += 1
+
+    edges = np.empty(bands + 1, dtype=np.int64)
+    edges[0] = 0
+    np.cumsum(widths, out=edges[1:])
+    return edges
+
+
+def to_band_powers(source_power: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    """Sum per-stem power inside each band.
+
+    ``source_power`` is ``(stems, bins, frames, channels)``; the result is
+    ``(stems, bands, frames, channels)`` and preserves the total power.
+    """
+    power = np.asarray(source_power)
+    edges = np.asarray(edges, dtype=np.int64)
+    if power.ndim < 2:
+        raise ValueError("power must have at least a stem and a bin axis")
+    if edges.ndim != 1 or edges.size < 2:
+        raise ValueError("edges must be a 1-D array of at least two values")
+    if edges[0] != 0 or edges[-1] != power.shape[1]:
+        raise ValueError("edges must span 0..bins")
+    if (np.diff(edges) <= 0).any():
+        raise ValueError("edges must be strictly increasing")
+    return np.add.reduceat(power, edges[:-1], axis=1)
+
+
+def interpolate_bands(
+    values: np.ndarray,
+    edges: np.ndarray,
+    n_bins: int,
+    mode: str = "linear",
+) -> np.ndarray:
+    """Expand band values on axis 1 back to ``n_bins`` frequency bins.
+
+    ``"linear"`` interpolates between band centers (clamped outside the outer
+    centers), ``"constant"`` repeats each band across its own bins.
+    """
+    values = np.asarray(values)
+    edges = np.asarray(edges, dtype=np.int64)
+    n_bins = int(n_bins)
+    if edges.ndim != 1 or edges.size < 2:
+        raise ValueError("edges must be a 1-D array of at least two values")
+    bands = edges.size - 1
+    if values.ndim < 2 or values.shape[1] != bands:
+        raise ValueError(f"values must have {bands} bands on axis 1")
+    if edges[0] != 0 or edges[-1] != n_bins:
+        raise ValueError("edges must span 0..n_bins")
+    if (np.diff(edges) <= 0).any():
+        raise ValueError("edges must be strictly increasing")
+
+    if mode == "constant":
+        return np.repeat(values, np.diff(edges), axis=1)
+    if mode != "linear":
+        raise ValueError(f"unknown interpolation mode {mode!r}")
+    if bands == 1:
+        return np.repeat(values, n_bins, axis=1)
+
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    positions = np.arange(n_bins, dtype=np.float64)
+    upper_index = np.clip(
+        np.searchsorted(centers, positions, side="right") - 1, 0, bands - 1
+    )
+    lower_index = np.clip(upper_index, 0, bands - 2)
+    upper_index = lower_index + 1
+    span = centers[upper_index] - centers[lower_index]
+    weight = np.clip((positions - centers[lower_index]) / span, 0.0, 1.0)
+
+    matrix = np.zeros((bands, n_bins), dtype=np.float64)
+    columns = np.arange(n_bins)
+    matrix[lower_index, columns] = 1.0 - weight
+    matrix[upper_index, columns] += weight
+
+    moved = np.moveaxis(values, 1, -1)
+    flat = moved.reshape(-1, bands)
+    expanded = (flat @ matrix).reshape(moved.shape[:-1] + (n_bins,))
+    return np.moveaxis(expanded, -1, 1).astype(values.dtype, copy=False)

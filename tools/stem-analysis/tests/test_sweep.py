@@ -34,11 +34,7 @@ def _write_dump(dump_dir: Path) -> np.ndarray:
     return mix
 
 
-def test_sweep_writes_one_row_per_exponent(tmp_path):
-    dump_dir = tmp_path / "dump"
-    mix = _write_dump(dump_dir)
-    out = tmp_path / "out.jsonl"
-
+def _run_sweep(dump_dir: Path, out: Path, *extra: str) -> list[dict]:
     subprocess.run(
         [
             sys.executable,
@@ -48,12 +44,19 @@ def test_sweep_writes_one_row_per_exponent(tmp_path):
             str(dump_dir),
             "--out",
             str(out),
+            *extra,
         ],
         check=True,
         cwd=PROJECT_ROOT,
     )
+    return [json.loads(line) for line in out.read_text().splitlines()]
 
-    rows = [json.loads(line) for line in out.read_text().splitlines()]
+
+def test_sweep_writes_one_row_per_exponent(tmp_path):
+    dump_dir = tmp_path / "dump"
+    mix = _write_dump(dump_dir)
+    rows = _run_sweep(dump_dir, tmp_path / "out.jsonl", "--mask-mode", "stereo")
+
     assert len(rows) == 2
     assert {row["exponent"] for row in rows} == {1.0, 2.0}
 
@@ -64,11 +67,53 @@ def test_sweep_writes_one_row_per_exponent(tmp_path):
         assert row["dump"] == str(dump_dir)
         assert row["fft"] == 4096
         assert row["hop"] == 1024
+        assert row["bands"] == bins
+        assert row["bits"] == 0
+        assert row["mask_rate"] is None
+        assert row["compress"] == "raw"
         assert row["mask_mode"] == "stereo"
         assert row["payload_bytes"] == frames * bins * 2 * 4 * 3
+        assert row["compressed_bytes"] == row["payload_bytes"]
+        assert row["mb_per_5min"] > 0.0
+        assert row["decode_ms"] > 0.0
+        assert row["decode_rtf"] is not None
         assert row["audio_seconds"] > 0.0
         assert row["mixture_sdr_db"] > 40.0
         assert row["mixture_si_snr_db"] is not None
         assert set(row["sdr_db_by_stem"]) == {"drums", "bass", "other", "vocals"}
         assert all(value is not None for value in row["sdr_db_by_stem"].values())
         assert set(row["si_snr_db_by_stem"]) == {"drums", "bass", "other", "vocals"}
+
+
+def test_sweep_packed_banded_payload_uses_three_bits_coefficients(tmp_path):
+    dump_dir = tmp_path / "dump"
+    mix = _write_dump(dump_dir)
+    rows = _run_sweep(
+        dump_dir,
+        tmp_path / "packed.jsonl",
+        "--exponent",
+        "2",
+        "--bands",
+        "64",
+        "--bits",
+        "4",
+        "--compress",
+        "zstd3",
+    )
+
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["bands"] == 64
+    assert row["bits"] == 4
+    assert row["mask_mode"] == "shared"
+    assert row["compress"] == "zstd3"
+
+    frames = 1 + math.ceil(len(mix) / 1024)
+    assert row["payload_bytes"] == math.ceil(3 * 4 * 64 * frames / 8)
+    assert row["payload_bytes"] < 3 * 64 * frames
+    assert row["compressed_bytes"] > 0
+    assert row["mb_per_5min"] is not None
+    assert row["decode_ms"] > 0.0
+    assert row["decode_rtf"] is not None
+    assert row["mixture_sdr_db"] > 0.0
+    assert all(value is not None for value in row["sdr_db_by_stem"].values())
