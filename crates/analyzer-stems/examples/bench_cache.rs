@@ -40,6 +40,10 @@ const CACHE_RATE: u32 = 48_000;
 const STEMS: usize = 4;
 const FRAME_BYTES: usize = 2 * std::mem::size_of::<f32>();
 const DEFAULT_BITRATES: &str = "32000,48000,64000,96000,160000";
+/// Opus supports 6 kb/s to 510 kb/s (RFC 6716 §2); the CELT encoder narrows
+/// the target to `i32`, so anything outside this range would be mislabeled.
+const MIN_BITRATE: u32 = 6_000;
+const MAX_BITRATE: u32 = 510_000;
 /// 100 ms at 48 kHz, dropped from both ends before comparing.
 const TRIM_FRAMES: usize = 4_800;
 /// Maximum decoded frame loss permitted for Opus pre-skip and padding.
@@ -94,6 +98,7 @@ fn parse_args() -> Result<Args> {
     if bitrates.is_empty() {
         bail!("--bitrates needs at least one rate");
     }
+    validate_bitrates(&bitrates)?;
 
     Ok(Args {
         dump: dump.ok_or_else(|| anyhow!("--dump <dir> is required"))?,
@@ -103,6 +108,20 @@ fn parse_args() -> Result<Args> {
         label,
         mix_frames,
     })
+}
+
+/// Reject bitrates the Opus encoder cannot represent faithfully, naming the
+/// offending value before any output directory is created.
+fn validate_bitrates(bitrates: &[u32]) -> Result<()> {
+    for &bitrate in bitrates {
+        if !(MIN_BITRATE..=MAX_BITRATE).contains(&bitrate) {
+            bail!(
+                "bitrate {bitrate} bps is outside the Opus range \
+                 {MIN_BITRATE}..={MAX_BITRATE} bps"
+            );
+        }
+    }
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -516,7 +535,7 @@ fn metric(value: Option<f64>) -> Value {
 mod tests {
     use super::{
         encode_celt_ogg_opus, read_dump, run_bitrate, score_interval, sdr_db, si_snr_db,
-        trim_celt_decode, trim_pcm, Args, MAX_OPUS_LENGTH_DELTA, STEMS,
+        trim_celt_decode, trim_pcm, validate_bitrates, Args, MAX_OPUS_LENGTH_DELTA, STEMS,
     };
     use ruopus::decode_ogg_opus;
     use sha2::{Digest, Sha256};
@@ -660,6 +679,19 @@ mod tests {
                 "{bitrate} bps impulse moved from {impulse_frame} to {peak} (pad {pad})"
             );
         }
+    }
+
+    #[test]
+    fn bitrates_must_stay_inside_the_opus_range() {
+        for bitrate in [0, 5_999, 510_001] {
+            let error = validate_bitrates(&[bitrate]).expect_err("out-of-range bitrate");
+            assert!(
+                error.to_string().contains(&bitrate.to_string()),
+                "{error} does not name {bitrate}"
+            );
+        }
+        validate_bitrates(&[32_000, 160_000]).expect("supported bitrates");
+        validate_bitrates(&[6_000, 510_000]).expect("range bounds are supported");
     }
 
     #[test]
