@@ -51,14 +51,15 @@ Each row is one point of the matrix `bands × bits × mask rate × compression`
 
 Every flag is repeatable and the sweep takes the Cartesian product. `--bands
 full` keeps one value per STFT bin; a smaller band count sums the powered stems
-inside geometric bands and re-normalizes there. `--bits 0` transmits full
-float32 coefficients (the E06.1/E06.2 reference); a positive bit depth
-quantizes the four simplex weights with a largest-remainder allocation,
-stores three coefficients and derives the fourth. `--mask-rate` keeps every
-`round(frame_rate / mask_rate)`-th frame and linearly interpolates back
-before packing, so it changes mask entropy rather than payload size.
-`--mask-mode shared` pools channels into a single mask, `stereo` keeps a mask
-per channel.
+inside geometric bands and re-normalizes there. `--bits 0` is the uncompressed
+float32 ceiling (the E06.1/E06.2 reference row, not a packed mode); a positive
+bit depth quantizes the four simplex weights with a largest-remainder
+allocation, stores three coefficients and derives the fourth. `--mask-rate`
+decimates the frame axis with `keep_every = max(1, round(frame_rate /
+mask_rate))`, stores `ceil(frames / keep_every)` frames and linearly
+interpolates back to the full frame count at decode, so it reduces the
+transmitted payload. `--mask-mode shared` pools channels into a single mask,
+`stereo` keeps a mask per channel.
 
 ```bash
 # E06.1/E06.2 float reference, stereo, both exponents
@@ -75,12 +76,16 @@ uv run python -m stem_analysis.sweep --dump /path/to/dump --out packed.jsonl \
   --mask-mode shared --mask-mode stereo
 ```
 
-Payload format: each mask cell is a tile of three `bits`-wide coefficients
-written most-significant bit first, so a packed payload is
-`ceil(3 * bits * bands * frames * channels / 8)` bytes. `delta` applies a
-byte-wise delta filter before writing; `zstdN` wraps the payload in zstd at
-level `N`. Decoding unpacks the tiles, dequantizes, interpolates bands back to
-bins and applies the masks.
+Payload format: each stored mask cell is a tile of three `bits`-wide
+coefficients written most-significant bit first, so a packed payload is
+`ceil(3 * bits * bands * stored_frames * channels / 8)` bytes, where
+`stored_frames = ceil(frames / keep_every)`. The `--bits 0` row stores three
+float32 coefficients per cell instead (`12 * bands * stored_frames * channels`
+bytes) and is the uncompressed ceiling. `delta` applies a byte-wise delta
+filter before writing; `zstdN` wraps the payload in zstd at level `N`.
+Decoding unpacks the tiles, interpolates the stored frames back to the full
+frame count, dequantizes, interpolates bands back to bins and applies the
+masks.
 
 Each row of the JSONL output has:
 
@@ -91,8 +96,9 @@ Each row of the JSONL output has:
 | `fft`, `hop` | STFT configuration |
 | `exponent` | mask power exponent |
 | `bands` | frequency bands (STFT bins for `full`) |
-| `bits` | coefficient bits (`0` = float32 reference) |
-| `mask_rate` | mask rate in Hz, `null` for `full` |
+| `bits` | coefficient bits (`0` = uncompressed float32 ceiling) |
+| `mask_rate_hz` | mask rate in Hz, `null` for `full` |
+| `stored_frames` | frames actually packed, `ceil(frames / keep_every)` |
 | `compress` | `raw`, `delta` or `zstd1`/`zstd3`/`zstd6` |
 | `mask_mode` | `shared` or `stereo` |
 | `audio_seconds` | mixture duration |

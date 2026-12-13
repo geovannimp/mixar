@@ -51,43 +51,72 @@ def unpack_masks(payload: bytes, count: int, bits: int) -> np.ndarray:
     return np.moveaxis(values, -1, 0)
 
 
-def apply_temporal_rate(
-    coeffs: np.ndarray,
-    mask_rate_hz: float,
-    frame_rate_hz: float,
-    axis: int = -1,
-) -> np.ndarray:
-    """Resample the frame axis to ``mask_rate_hz`` and interpolate it back.
+def decimate_frames(coeffs: np.ndarray, keep_every: int, axis: int = -1) -> np.ndarray:
+    """Keep frame 0 and every ``keep_every``-th frame along ``axis``.
 
-    Every ``round(frame_rate_hz / mask_rate_hz)``-th frame is kept (plus the
-    last frame, so the tail is not clamped) and the removed frames are linearly
-    interpolated.  Integer inputs are rounded to the nearest integer.
+    The stored frame count is ``ceil(frames / keep_every)``.
     """
     coeffs = np.asarray(coeffs)
-    if mask_rate_hz <= 0.0 or frame_rate_hz <= 0.0:
-        raise ValueError("rates must be positive")
+    keep_every = int(keep_every)
+    if keep_every < 1:
+        raise ValueError("keep_every must be positive")
     frames = coeffs.shape[axis]
-    step = max(1, int(round(frame_rate_hz / mask_rate_hz)))
-    if frames == 0 or step <= 1 or frames <= 2:
+    if frames == 0:
         return coeffs.copy()
+    return np.take(coeffs, np.arange(0, frames, keep_every), axis=axis)
 
-    kept = np.arange(0, frames, step)
-    if kept[-1] != frames - 1:
-        kept = np.append(kept, frames - 1)
 
-    moved = np.moveaxis(coeffs, axis, -1)
-    flat = moved.reshape(-1, frames).astype(np.float64)
-    positions = np.arange(frames, dtype=np.float64)
-    interpolated = np.empty_like(flat)
+def interpolate_frames(
+    decimated: np.ndarray,
+    frame_count: int,
+    keep_every: int | None = None,
+    axis: int = -1,
+) -> np.ndarray:
+    """Linearly interpolate decimated frames back to ``frame_count`` frames.
+
+    ``keep_every`` is the stride used by :func:`decimate_frames`; when omitted
+    the stored frames are spread evenly across the full interval.  Integer
+    inputs are rounded to the nearest integer.
+    """
+    decimated = np.asarray(decimated)
+    frame_count = int(frame_count)
+    stored = decimated.shape[axis]
+    if frame_count < 0:
+        raise ValueError("frame_count must be non-negative")
+    if stored == 0:
+        if frame_count == 0:
+            return decimated.copy()
+        raise ValueError("cannot interpolate an empty frame axis")
+    if stored == frame_count:
+        return decimated.copy()
+
+    if keep_every is None:
+        positions = (
+            np.linspace(0.0, frame_count - 1.0, stored)
+            if stored > 1
+            else np.zeros(1, dtype=np.float64)
+        )
+    else:
+        keep_every = int(keep_every)
+        if keep_every < 1:
+            raise ValueError("keep_every must be positive")
+        positions = np.arange(stored, dtype=np.float64) * keep_every
+
+    moved = np.moveaxis(decimated, axis, -1)
+    flat = moved.reshape(-1, stored).astype(np.float64)
+    targets = np.arange(frame_count, dtype=np.float64)
+    expanded = np.empty((flat.shape[0], frame_count), dtype=np.float64)
     for row in range(flat.shape[0]):
-        interpolated[row] = np.interp(positions, kept, flat[row, kept])
+        expanded[row] = np.interp(targets, positions, flat[row])
 
-    if np.issubdtype(coeffs.dtype, np.integer):
-        info = np.iinfo(coeffs.dtype)
-        interpolated = np.clip(np.rint(interpolated), info.min, info.max)
+    if np.issubdtype(decimated.dtype, np.integer):
+        info = np.iinfo(decimated.dtype)
+        expanded = np.clip(np.rint(expanded), info.min, info.max)
 
-    expanded = np.moveaxis(interpolated.reshape(moved.shape), -1, axis)
-    return expanded.astype(coeffs.dtype, copy=False)
+    result = np.moveaxis(
+        expanded.reshape(moved.shape[:-1] + (frame_count,)), -1, axis
+    )
+    return result.astype(decimated.dtype, copy=False)
 
 
 def _delta_encode(payload: bytes) -> bytes:

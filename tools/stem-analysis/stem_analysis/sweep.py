@@ -23,7 +23,14 @@ import numpy as np
 from .bands import band_edges, interpolate_bands, to_band_powers
 from .masks import NI_ORDER, OTHER_INDEX, reconstruct
 from .metrics import si_snr_db, sdr_db
-from .pack import apply_temporal_rate, compress, decompress, pack_masks, unpack_masks
+from .pack import (
+    compress,
+    decimate_frames,
+    decompress,
+    interpolate_frames,
+    pack_masks,
+    unpack_masks,
+)
 from .quantize import dequantize_simplex, quantize_simplex
 from .stft import stft
 
@@ -158,31 +165,33 @@ def _repair_simplex(coeffs: np.ndarray, limit: int) -> np.ndarray:
     return flat.reshape(coeffs.shape).astype(np.uint16)
 
 
+def _keep_every(mask_rate_hz: float | None, frame_rate_hz: float) -> int:
+    if mask_rate_hz is None:
+        return 1
+    return max(1, int(round(frame_rate_hz / mask_rate_hz)))
+
+
 def _encode_masks(
     masks: np.ndarray,
     bits: int,
-    mask_rate_hz: float | None,
-    frame_rate_hz: float,
+    keep_every: int,
     compression: str,
 ):
     level, delta = COMPRESS_SETTINGS[compression]
     if bits > 0:
         encoded = quantize_simplex(masks, bits)
-        if mask_rate_hz is not None:
-            encoded = apply_temporal_rate(encoded, mask_rate_hz, frame_rate_hz, axis=2)
-            encoded = _repair_simplex(encoded, (1 << bits) - 1)
-        payload = pack_masks(encoded, bits)
     else:
         encoded = np.ascontiguousarray(masks[:3], dtype=np.float32)
-        if mask_rate_hz is not None:
-            encoded = apply_temporal_rate(encoded, mask_rate_hz, frame_rate_hz, axis=2)
-        payload = encoded.tobytes()
+    stored = decimate_frames(encoded, keep_every, axis=2)
+    payload = pack_masks(stored, bits) if bits > 0 else stored.tobytes()
     return payload, compress(payload, level, delta), level, delta
 
 
 def _decode_masks(
     blob: bytes,
-    shape: tuple[int, int, int],
+    stored_shape: tuple[int, int, int],
+    frames: int,
+    keep_every: int,
     edges: np.ndarray,
     n_bins: int,
     bits: int,
@@ -190,12 +199,15 @@ def _decode_masks(
     delta: bool,
 ) -> np.ndarray:
     raw = decompress(blob, level, delta)
+    count = stored_shape[0] * stored_shape[1] * stored_shape[2]
     if bits > 0:
-        encoded = unpack_masks(raw, shape[0] * shape[1] * shape[2], bits)
-        masks = dequantize_simplex(encoded.reshape(3, *shape), bits)
+        stored = unpack_masks(raw, count, bits).reshape(3, *stored_shape)
+        encoded = interpolate_frames(stored, frames, keep_every, axis=2)
+        masks = dequantize_simplex(_repair_simplex(encoded, (1 << bits) - 1), bits)
     else:
-        encoded = np.frombuffer(raw, dtype=np.float32).reshape(3, *shape)
-        masks = np.empty((4, *shape), dtype=np.float64)
+        stored = np.frombuffer(raw, dtype=np.float32).reshape(3, *stored_shape)
+        encoded = interpolate_frames(stored, frames, keep_every, axis=2)
+        masks = np.empty((4,) + encoded.shape[1:], dtype=np.float64)
         masks[:3] = encoded
         masks[3] = 1.0 - encoded.sum(axis=0)
     return interpolate_bands(masks, edges, n_bins).astype(np.float32)
@@ -216,7 +228,8 @@ def build_row(
     exponent: float,
     bands: int,
     bits: int,
-    mask_rate,
+    mask_rate_hz,
+    stored_frames: int,
     compression: str,
     mask_mode: str,
     audio_seconds: float,
@@ -241,7 +254,8 @@ def build_row(
         "exponent": exponent,
         "bands": bands,
         "bits": bits,
-        "mask_rate": mask_rate,
+        "mask_rate_hz": mask_rate_hz,
+        "stored_frames": stored_frames,
         "compress": compression,
         "mask_mode": mask_mode,
         "audio_seconds": audio_seconds,
@@ -307,18 +321,29 @@ def main(argv=None) -> int:
                 for bits in bits_list:
                     for rate_label in rate_labels:
                         mask_rate_hz = None if rate_label == "full" else float(rate_label)
+                        keep_every = _keep_every(mask_rate_hz, frame_rate_hz)
+                        frames = shape[1]
+                        stored_frames = math.ceil(frames / keep_every)
+                        stored_shape = (shape[0], stored_frames, shape[2])
                         for compression in compressions:
                             started = time.perf_counter()
                             payload, blob, level, delta = _encode_masks(
                                 band_masks,
                                 bits,
-                                mask_rate_hz,
-                                frame_rate_hz,
+                                keep_every,
                                 compression,
                             )
                             decode_started = time.perf_counter()
                             decoded = _decode_masks(
-                                blob, shape, edges, n_bins, bits, level, delta
+                                blob,
+                                stored_shape,
+                                frames,
+                                keep_every,
+                                edges,
+                                n_bins,
+                                bits,
+                                level,
+                                delta,
                             )
                             decode_seconds = time.perf_counter() - decode_started
                             estimates = reconstruct(
@@ -347,7 +372,8 @@ def main(argv=None) -> int:
                                     exponent=exponent,
                                     bands=bands,
                                     bits=bits,
-                                    mask_rate=mask_rate_hz,
+                                    mask_rate_hz=mask_rate_hz,
+                                    stored_frames=stored_frames,
                                     compression=compression,
                                     mask_mode=mask_mode,
                                     audio_seconds=audio_seconds,

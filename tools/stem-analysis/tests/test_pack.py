@@ -3,9 +3,10 @@ import math
 import numpy as np
 
 from stem_analysis.pack import (
-    apply_temporal_rate,
     compress,
+    decimate_frames,
     decompress,
+    interpolate_frames,
     pack_masks,
     unpack_masks,
 )
@@ -59,18 +60,32 @@ def test_repetitive_payload_compresses_smaller():
     assert decompress(blob, 3, False) == payload
 
 
-def test_apply_temporal_rate_keeps_constant_arrays():
+def test_decimate_frames_keeps_every_step():
+    values = np.arange(10, dtype=np.float32).reshape(1, 1, 10)
+    stored = decimate_frames(values, 3)
+    assert stored.shape[-1] == math.ceil(10 / 3)
+    assert np.array_equal(stored[0, 0], [0.0, 3.0, 6.0, 9.0])
+
+
+def test_interpolate_frames_restores_constant_arrays():
     constant = np.full((3, 4, 8), 5, dtype=np.uint16)
-    out = apply_temporal_rate(constant, 10.0, 40.0)
+    stored = decimate_frames(constant, 2)
+    out = interpolate_frames(stored, 8, keep_every=2)
     assert out.shape == constant.shape
     assert np.array_equal(out, constant)
 
 
-def test_apply_temporal_rate_interpolates_between_kept_frames():
+def test_interpolate_frames_linearly_fills_a_decimated_sequence():
     values = np.array([0.0, 4.0, 2.0, 8.0, 1.0, 6.0, 3.0, 9.0])
     coeffs = np.broadcast_to(values.reshape(1, 1, 8), (3, 1, 8)).copy()
-    out = apply_temporal_rate(coeffs, 2.0, 8.0)
-    expected = np.array([0.0, 0.25, 0.5, 0.75, 1.0, 11.0 / 3.0, 19.0 / 3.0, 9.0])
+    stored = decimate_frames(coeffs, 2)
+    out = interpolate_frames(stored, 8, keep_every=2)
+    expected = np.array([0.0, 1.0, 2.0, 1.5, 1.0, 2.0, 3.0, 3.0])
     assert out.shape == coeffs.shape
     assert np.allclose(out[0, 0, :], expected)
-    assert np.array_equal(apply_temporal_rate(coeffs, 20.0, 8.0), coeffs)
+
+
+def test_interpolate_frames_without_stride_spreads_samples_evenly():
+    stored = np.array([[0.0, 10.0, 20.0]])
+    out = interpolate_frames(stored, 5)
+    assert np.allclose(out[0], [0.0, 5.0, 10.0, 15.0, 20.0])

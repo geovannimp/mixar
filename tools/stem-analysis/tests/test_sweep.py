@@ -69,7 +69,8 @@ def test_sweep_writes_one_row_per_exponent(tmp_path):
         assert row["hop"] == 1024
         assert row["bands"] == bins
         assert row["bits"] == 0
-        assert row["mask_rate"] is None
+        assert row["mask_rate_hz"] is None
+        assert row["stored_frames"] == frames
         assert row["compress"] == "raw"
         assert row["mask_mode"] == "stereo"
         assert row["payload_bytes"] == frames * bins * 2 * 4 * 3
@@ -106,9 +107,11 @@ def test_sweep_packed_banded_payload_uses_three_bits_coefficients(tmp_path):
     assert row["bands"] == 64
     assert row["bits"] == 4
     assert row["mask_mode"] == "shared"
+    assert row["mask_rate_hz"] is None
     assert row["compress"] == "zstd3"
 
     frames = 1 + math.ceil(len(mix) / 1024)
+    assert row["stored_frames"] == frames
     assert row["payload_bytes"] == math.ceil(3 * 4 * 64 * frames / 8)
     assert row["payload_bytes"] < 3 * 64 * frames
     assert row["compressed_bytes"] > 0
@@ -117,3 +120,40 @@ def test_sweep_packed_banded_payload_uses_three_bits_coefficients(tmp_path):
     assert row["decode_rtf"] is not None
     assert row["mixture_sdr_db"] > 0.0
     assert all(value is not None for value in row["sdr_db_by_stem"].values())
+
+
+def test_sweep_mask_rate_decimates_stored_payload(tmp_path):
+    dump_dir = tmp_path / "dump"
+    mix = _write_dump(dump_dir)
+    rows = _run_sweep(
+        dump_dir,
+        tmp_path / "rates.jsonl",
+        "--exponent",
+        "2",
+        "--bands",
+        "64",
+        "--bits",
+        "4",
+        "--compress",
+        "raw",
+        "--mask-rate",
+        "full",
+        "--mask-rate",
+        "20",
+    )
+
+    assert len(rows) == 2
+    by_rate = {row["mask_rate_hz"]: row for row in rows}
+    full = by_rate[None]
+    decimated = by_rate[20.0]
+    frames = 1 + math.ceil(len(mix) / 1024)
+
+    keep_every = max(1, round(44100 / 1024 / 20))
+    stored_frames = math.ceil(frames / keep_every)
+    assert keep_every == 2
+    assert full["stored_frames"] == frames
+    assert decimated["stored_frames"] == stored_frames
+    assert decimated["payload_bytes"] == math.ceil(3 * 4 * 64 * stored_frames / 8)
+    assert decimated["payload_bytes"] < full["payload_bytes"]
+    assert decimated["compressed_bytes"] == decimated["payload_bytes"]
+    assert decimated["mixture_sdr_db"] > 0.0
