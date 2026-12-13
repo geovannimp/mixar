@@ -8,13 +8,182 @@
 //! The numbers feed the settings gate: live stems stay CPU-only, and a machine
 //! is only offered the feature when this probe reaches realtime with margin.
 
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::time::Duration;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::stemgen;
+
+/// Nearest-rank latency summary of a set of per-chunk timings.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LatencyStats {
+    /// Number of samples the percentiles were computed from.
+    pub count: usize,
+    /// Median.
+    pub p50_ms: f64,
+    /// 95th percentile.
+    pub p95_ms: f64,
+    /// 99th percentile.
+    pub p99_ms: f64,
+    /// Largest sample.
+    pub max_ms: f64,
+}
+
+/// Percentile by nearest rank: index `ceil(p/100 * n) - 1`, clamped.
+fn nearest_rank(sorted: &[f64], p: usize) -> f64 {
+    let index = (p * sorted.len()).div_ceil(100).saturating_sub(1);
+    sorted[index.min(sorted.len() - 1)]
+}
+
+/// Summarize `samples_ms` by nearest rank; `None` when there are no samples.
+pub fn latency_stats(samples_ms: &[f64]) -> Option<LatencyStats> {
+    if samples_ms.is_empty() {
+        return None;
+    }
+    let mut sorted = samples_ms.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    Some(LatencyStats {
+        count: sorted.len(),
+        p50_ms: nearest_rank(&sorted, 50),
+        p95_ms: nearest_rank(&sorted, 95),
+        p99_ms: nearest_rank(&sorted, 99),
+        max_ms: sorted[sorted.len() - 1],
+    })
+}
+
+/// Parse the `VmHWM:` line of `/proc/self/status` (peak resident set) into KiB.
+pub fn parse_vm_hwm_kib(proc_status: &str) -> Option<u64> {
+    proc_status.lines().find_map(|line| {
+        let value = line.strip_prefix("VmHWM:")?;
+        value.split_whitespace().next()?.parse().ok()
+    })
+}
+
+/// Peak resident set of this process in MiB, on Linux only.
+pub fn peak_rss_mib() -> Option<f64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kib = parse_vm_hwm_kib(&status)?;
+    Some(kib as f64 / 1024.0)
+}
+
+/// Git commit the benchmark ran on: `MIXAR_GIT_SHA`, else `git rev-parse HEAD`.
+pub fn detect_git_sha() -> Option<String> {
+    if let Ok(sha) = std::env::var("MIXAR_GIT_SHA") {
+        let sha = sha.trim();
+        if !sha.is_empty() {
+            return Some(sha.to_string());
+        }
+    }
+    let output = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let sha = String::from_utf8(output.stdout).ok()?;
+    let sha = sha.trim();
+    (!sha.is_empty()).then(|| sha.to_string())
+}
+
+/// SHA-256 of a file as lowercase hex, read in 64 KiB chunks.
+pub fn sha256_file_hex(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buf)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// One benchmark observation, serialized as a JSONL line.
+///
+/// Every field is optional or zero-defaulted so experiments can fill only what
+/// the host measures; `serde_json` writes non-finite floats as `null`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct BenchRecord {
+    /// Backlog experiment id (e.g. `E01`).
+    pub experiment: String,
+    /// Free-form label distinguishing configurations.
+    pub label: String,
+    /// Commit under test.
+    pub git_sha: Option<String>,
+    /// Model id or weights file name.
+    pub model: Option<String>,
+    /// SHA-256 of the model artifact.
+    pub model_sha256: Option<String>,
+    /// Hardware description.
+    pub device: Option<String>,
+    /// Execution provider label.
+    pub ep: Option<String>,
+    /// ORT intra-op threads, when overridden.
+    pub threads: Option<u32>,
+    /// Decks rendered concurrently.
+    pub decks: u32,
+    /// Playback speed multiplier the run targeted.
+    pub source_speed: f64,
+    /// Input audio duration in seconds.
+    pub audio_seconds: f64,
+    /// Wall time of the run in seconds.
+    pub wall_seconds: f64,
+    /// `audio_seconds / wall_seconds`.
+    pub speed: f64,
+    /// `wall_seconds / audio_seconds` (real-time factor).
+    pub rtf: f64,
+    /// Per-chunk latency summary.
+    pub chunk_ms: Option<LatencyStats>,
+    /// Live time to first produced window, in milliseconds.
+    pub first_ready_ms: Option<f64>,
+    /// Seek-to-audio latency, in milliseconds.
+    pub seek_ms: Option<f64>,
+    /// Dropped windows.
+    pub underruns: Option<u64>,
+    /// Peak resident set in MiB.
+    pub peak_rss_mib: Option<f64>,
+    /// Bytes persisted by the run (e.g. dump output).
+    pub storage_bytes: Option<u64>,
+    /// SDR per stem in dB, NI order (drums, bass, other, vocals).
+    pub sdr_by_stem_db: Option<[f64; 4]>,
+    /// Teacher SDR per stem in dB, NI order.
+    pub teacher_sdr_by_stem_db: Option<[f64; 4]>,
+    /// Free-form run notes.
+    pub notes: Option<String>,
+}
+
+impl BenchRecord {
+    /// Start a record with the defaults every offline/live run shares.
+    pub fn new(experiment: &str, label: &str) -> Self {
+        Self {
+            experiment: experiment.to_string(),
+            label: label.to_string(),
+            decks: 1,
+            source_speed: 1.0,
+            ..Self::default()
+        }
+    }
+}
+
+/// Append `record` as one compact JSON line, creating the file if needed.
+pub fn append_jsonl(path: &Path, record: &BenchRecord) -> std::io::Result<()> {
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    let line = serde_json::to_string(record)
+        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
+    file.write_all(line.as_bytes())?;
+    file.write_all(b"\n")
+}
 
 /// Frames per StemgenRT hop (the live ring publishes one hop at a time).
 pub const HOP_FRAMES: usize = stemgen::HOP;
@@ -103,6 +272,54 @@ mod tests {
         assert!((benchmark.avg_hop_ms - 3.0).abs() < 1e-9);
         assert!((benchmark.realtime - HOP_BUDGET_MS / 3.0).abs() < 1e-9);
         assert_eq!(benchmark.hops, 100);
+    }
+
+    #[test]
+    fn latency_stats_use_nearest_rank() {
+        let samples: Vec<f64> = (1..=100).map(f64::from).collect();
+        let stats = latency_stats(&samples).expect("stats");
+        assert_eq!(stats.count, 100);
+        assert_eq!(stats.p50_ms, 50.0);
+        assert_eq!(stats.p95_ms, 95.0);
+        assert_eq!(stats.p99_ms, 99.0);
+        assert_eq!(stats.max_ms, 100.0);
+        assert_eq!(latency_stats(&[]), None);
+    }
+
+    #[test]
+    fn vm_hwm_parses_mib() {
+        let status = "Name:\tbench\nVmHWM:\t  524288 kB\nVmRSS:\t  1 kB\n";
+        assert_eq!(parse_vm_hwm_kib(status), Some(524_288));
+        assert_eq!(parse_vm_hwm_kib("Name:\tbench\n"), None);
+    }
+
+    #[test]
+    fn bench_record_json_has_nulls_not_nan() {
+        let mut record = BenchRecord::new("E01", "unit");
+        record.rtf = 0.25;
+        record.speed = 4.0;
+        let line = serde_json::to_string(&record).expect("json");
+        assert!(line.contains(r#""rtf":0.25"#));
+        assert!(line.contains(r#""first_ready_ms":null"#));
+        let back: BenchRecord = serde_json::from_str(&line).expect("roundtrip");
+        assert_eq!(back, record);
+        record.rtf = f64::NAN;
+        let line = serde_json::to_string(&record).expect("NaN must not fail serialization");
+        assert!(
+            line.contains(r#""rtf":null"#),
+            "non-finite floats serialize as null"
+        );
+    }
+
+    #[test]
+    fn append_jsonl_appends_one_line_per_record() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("runs.jsonl");
+        append_jsonl(&path, &BenchRecord::new("E01", "a")).expect("first");
+        append_jsonl(&path, &BenchRecord::new("E01", "b")).expect("second");
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.ends_with('\n'));
     }
 
     #[test]

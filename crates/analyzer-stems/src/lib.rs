@@ -17,7 +17,9 @@ mod stemgen;
 mod window;
 
 pub use bench::{
-    benchmark_stemgen, HopBenchmark, DEFAULT_BENCH_HOPS, HOP_BUDGET_MS, HOP_FRAMES, WARMUP_HOPS,
+    append_jsonl, benchmark_stemgen, detect_git_sha, latency_stats, parse_vm_hwm_kib, peak_rss_mib,
+    sha256_file_hex, BenchRecord, HopBenchmark, LatencyStats, DEFAULT_BENCH_HOPS, HOP_BUDGET_MS,
+    HOP_FRAMES, WARMUP_HOPS,
 };
 
 pub use ep::{

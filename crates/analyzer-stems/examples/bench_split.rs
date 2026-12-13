@@ -8,6 +8,10 @@
 //!
 //! `--dump` writes the four interleaved stereo stems as raw `f32` little-endian
 //! plus a `sha256` file, so two builds can be compared for byte-identical output.
+//! It also writes `mix.f32` (the input mix at 44.1 kHz) and `rate` (`44100`), the
+//! alignment contract later benchmarks read.
+//! `--jsonl <path>` appends one benchmark record per run (`--experiment`,
+//! `--label`, `--device`, `--threads`, `--git-sha` fill its metadata).
 //! `--live [--preload]` measures the live producer (time-to-first-window and
 //! sustained throughput) instead of the offline split.
 //! Force an execution provider with `MIXAR_STEMS_ORT_EP=cpu|webgpu`.
@@ -16,8 +20,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use analyzer_stems::{
-    resolve_model, separate_interleaved, split_interleaved_stereo, start_live_separator,
-    StemSplitRequest, StemSplitResult, DEFAULT_MODEL,
+    append_jsonl, cached_model, detect_git_sha, latency_stats, peak_rss_mib,
+    resample_interleaved_stereo, resolve_model, separate_interleaved, sha256_file_hex,
+    split_interleaved_stereo, start_live_separator, BenchRecord, StemSplitRequest, DEFAULT_MODEL,
+    STEM_SAMPLE_RATE,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
@@ -33,6 +39,12 @@ struct Args {
     repeat: usize,
     live: bool,
     preload: bool,
+    jsonl: Option<PathBuf>,
+    experiment: String,
+    label: String,
+    device: Option<String>,
+    threads: Option<u32>,
+    git_sha: Option<String>,
 }
 
 fn parse_args() -> Result<Args> {
@@ -47,6 +59,12 @@ fn parse_args() -> Result<Args> {
     let mut repeat = 1usize;
     let mut live = false;
     let mut preload = false;
+    let mut jsonl = None;
+    let mut experiment = "E01".to_string();
+    let mut label = String::new();
+    let mut device = None;
+    let mut threads = None;
+    let mut git_sha = None;
 
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -61,6 +79,12 @@ fn parse_args() -> Result<Args> {
             "--repeat" => repeat = value()?.parse().context("--repeat")?,
             "--live" => live = true,
             "--preload" => preload = true,
+            "--jsonl" => jsonl = Some(PathBuf::from(value()?)),
+            "--experiment" => experiment = value()?,
+            "--label" => label = value()?,
+            "--device" => device = Some(value()?),
+            "--threads" => threads = Some(value()?.parse().context("--threads")?),
+            "--git-sha" => git_sha = Some(value()?),
             other => bail!("unknown argument '{other}'"),
         }
     }
@@ -75,6 +99,12 @@ fn parse_args() -> Result<Args> {
         repeat,
         live,
         preload,
+        jsonl,
+        experiment,
+        label,
+        device,
+        threads,
+        git_sha,
     })
 }
 
@@ -98,7 +128,8 @@ fn main() -> Result<()> {
     }
 
     let mut result = None;
-    let mut chunk_starts: Vec<Instant> = Vec::new();
+    let (model, model_sha256) = model_identity(&args);
+    let git_sha = args.git_sha.clone().or_else(detect_git_sha);
     for run in 0..args.repeat.max(1) {
         let starts = std::sync::Mutex::new(Vec::new());
         let started = Instant::now();
@@ -132,42 +163,60 @@ fn main() -> Result<()> {
             }
         };
         let elapsed = started.elapsed();
-        let starts = starts.into_inner().expect("chunk times");
-        let mut last_chunk_starts = starts.clone();
-        last_chunk_starts.sort_unstable();
-        let audio_time = Duration::from_secs_f64(frames as f64 / f64::from(sample_rate));
-        let realtime = audio_time.as_secs_f64() / elapsed.as_secs_f64();
+        let mut starts = starts.into_inner().expect("chunk times");
+        starts.sort_unstable();
+        let audio_seconds = frames as f64 / f64::from(sample_rate);
+        let wall_seconds = elapsed.as_secs_f64();
+        let speed = audio_seconds / wall_seconds;
         println!(
-            "run={run} backend={backend} chunks={} total_ms={} audio_s={:.2} realtime_x={:.3}",
+            "run={run} backend={backend} chunks={} total_ms={} audio_s={audio_seconds:.2} realtime_x={speed:.3}",
             starts.len(),
             elapsed.as_millis(),
-            audio_time.as_secs_f64(),
-            realtime
         );
+        let gaps_ms: Vec<f64> = starts
+            .windows(2)
+            .map(|pair| pair[1].duration_since(pair[0]).as_secs_f64() * 1000.0)
+            .collect();
+        let chunk_ms = latency_stats(&gaps_ms);
+        if let Some(stats) = chunk_ms {
+            println!(
+                "chunk_ms count={} min={:.1} p50={:.1} p95={:.1} p99={:.1} max={:.1}",
+                stats.count,
+                gaps_ms.iter().fold(f64::INFINITY, |m, v| m.min(*v)),
+                stats.p50_ms,
+                stats.p95_ms,
+                stats.p99_ms,
+                stats.max_ms
+            );
+        }
+
+        let storage_bytes = match &args.dump {
+            Some(dir) => Some(dump_outputs(dir, &stems, pcm, sample_rate)?),
+            None => None,
+        };
+        if let Some(jsonl) = &args.jsonl {
+            let mut record = BenchRecord::new(&args.experiment, &args.label);
+            record.git_sha = git_sha.clone();
+            record.model = model.clone();
+            record.model_sha256 = model_sha256.clone();
+            record.device = args.device.clone();
+            record.ep = backend.rsplit_once('/').map(|(_, ep)| ep.to_string());
+            record.threads = args.threads;
+            record.audio_seconds = audio_seconds;
+            record.wall_seconds = wall_seconds;
+            record.speed = speed;
+            record.rtf = wall_seconds / audio_seconds;
+            record.chunk_ms = chunk_ms;
+            record.peak_rss_mib = peak_rss_mib();
+            record.storage_bytes = storage_bytes;
+            record.notes = Some("offline".into());
+            append_jsonl(jsonl, &record).with_context(|| format!("append {}", jsonl.display()))?;
+        }
         result = Some(stems);
-        chunk_starts = last_chunk_starts;
     }
     let result = result.expect("at least one run");
-    let result = StemSplitResult {
-        stems: result,
-        sample_rate: 44_100,
-        backend: String::new(),
-    };
-    if chunk_starts.len() > 1 {
-        let mut gaps: Vec<u128> = chunk_starts
-            .windows(2)
-            .map(|w| w[1].duration_since(w[0]).as_millis())
-            .collect();
-        gaps.sort_unstable();
-        println!(
-            "chunk_ms min={} p50={} max={}",
-            gaps[0],
-            gaps[gaps.len() / 2],
-            gaps[gaps.len() - 1]
-        );
-    }
 
-    for (i, stem) in result.stems.iter().enumerate() {
+    for (i, stem) in result.iter().enumerate() {
         let mut hasher = Sha256::new();
         hasher.update(bytemuck_f32(stem));
         println!(
@@ -179,22 +228,66 @@ fn main() -> Result<()> {
         );
     }
 
-    if let Some(dir) = &args.dump {
-        std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-        let mut manifest = String::new();
-        for (i, stem) in result.stems.iter().enumerate() {
-            let path = dir.join(format!("stem{i}.f32"));
-            std::fs::write(&path, bytemuck_f32(stem))
-                .with_context(|| format!("write {}", path.display()))?;
-            let mut hasher = Sha256::new();
-            hasher.update(bytemuck_f32(stem));
-            manifest.push_str(&format!("stem{i} {:x}\n", hasher.finalize()));
-            println!("dump={}", path.display());
-        }
-        std::fs::write(dir.join("sha256"), manifest)?;
-    }
-
     Ok(())
+}
+
+/// Model name and artifact hash for the record, resolved without downloading.
+fn model_identity(args: &Args) -> (Option<String>, Option<String>) {
+    if let Some(weights) = &args.weights {
+        let name = weights
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_string);
+        return (name, sha256_file_hex(weights).ok());
+    }
+    match cached_model(&args.models_root, &args.model) {
+        Ok(Some(handle)) => {
+            let sha256 = handle
+                .manifest
+                .resolve_primary_artifact()
+                .ok()
+                .map(|artifact| artifact.sha256.clone());
+            (Some(handle.manifest.name), sha256)
+        }
+        _ => (None, None),
+    }
+}
+
+/// Write the dump directory and return the number of bytes persisted.
+fn dump_outputs(dir: &Path, stems: &[Vec<f32>; 4], pcm: &[f32], sample_rate: u32) -> Result<u64> {
+    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    let mut bytes = 0u64;
+    let mut manifest = String::new();
+    for (i, stem) in stems.iter().enumerate() {
+        let data = bytemuck_f32(stem);
+        let path = dir.join(format!("stem{i}.f32"));
+        std::fs::write(&path, &data).with_context(|| format!("write {}", path.display()))?;
+        bytes += data.len() as u64;
+        let mut hasher = Sha256::new();
+        hasher.update(&data);
+        manifest.push_str(&format!("stem{i} {:x}\n", hasher.finalize()));
+        println!("dump={}", path.display());
+    }
+    std::fs::write(dir.join("sha256"), &manifest)?;
+    bytes += manifest.len() as u64;
+
+    let mix = resample_interleaved_stereo(pcm, sample_rate, STEM_SAMPLE_RATE)
+        .context("resample dump mix")?;
+    let mix_data = bytemuck_f32(&mix);
+    let mix_path = dir.join("mix.f32");
+    std::fs::write(&mix_path, &mix_data)
+        .with_context(|| format!("write {}", mix_path.display()))?;
+    bytes += mix_data.len() as u64;
+    let rate = STEM_SAMPLE_RATE.to_string();
+    std::fs::write(dir.join("rate"), &rate)?;
+    bytes += rate.len() as u64;
+    println!(
+        "dump={} samples={} rate={}",
+        mix_path.display(),
+        mix.len(),
+        rate
+    );
+    Ok(bytes)
 }
 
 /// Measure the live producer: time-to-first-window and sustained throughput.
@@ -253,17 +346,19 @@ fn run_live(args: &Args, pcm: &[f32], sample_rate: u32, frames: usize) -> Result
 
     let audio_time =
         Duration::from_secs_f64(frames as f64 / f64::from(analyzer_stems::STEM_SAMPLE_RATE));
-    if window_times.len() > 2 {
-        let mut gaps: Vec<u128> = window_times
-            .windows(2)
-            .map(|pair| pair[1].saturating_sub(pair[0]).as_millis())
-            .collect();
-        gaps.sort_unstable();
+    let gaps_ms: Vec<f64> = window_times
+        .windows(2)
+        .map(|pair| pair[1].saturating_sub(pair[0]).as_secs_f64() * 1000.0)
+        .collect();
+    let chunk_ms = latency_stats(&gaps_ms);
+    if let Some(stats) = chunk_ms {
         println!(
-            "live window_ms min={} p50={} max={}",
-            gaps[0],
-            gaps[gaps.len() / 2],
-            gaps[gaps.len() - 1]
+            "live window_ms count={} min={:.1} p50={:.1} p95={:.1} max={:.1}",
+            stats.count,
+            gaps_ms.iter().fold(f64::INFINITY, |m, v| m.min(*v)),
+            stats.p50_ms,
+            stats.p95_ms,
+            stats.max_ms
         );
     }
     println!(
@@ -273,6 +368,27 @@ fn run_live(args: &Args, pcm: &[f32], sample_rate: u32, frames: usize) -> Result
         audio_time.as_secs_f64(),
         audio_time.as_secs_f64() / total.as_secs_f64()
     );
+    if let Some(jsonl) = &args.jsonl {
+        let mut record = BenchRecord::new(&args.experiment, &args.label);
+        record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
+        record.model = Some(handle.manifest.name.clone());
+        record.model_sha256 = handle
+            .manifest
+            .resolve_primary_artifact()
+            .ok()
+            .map(|artifact| artifact.sha256.clone());
+        record.device = args.device.clone();
+        record.threads = args.threads;
+        record.audio_seconds = audio_time.as_secs_f64();
+        record.wall_seconds = total.as_secs_f64();
+        record.speed = audio_time.as_secs_f64() / total.as_secs_f64();
+        record.rtf = total.as_secs_f64() / audio_time.as_secs_f64();
+        record.chunk_ms = chunk_ms;
+        record.first_ready_ms = first_window.map(|elapsed| elapsed.as_secs_f64() * 1000.0);
+        record.peak_rss_mib = peak_rss_mib();
+        record.notes = Some("live".into());
+        append_jsonl(jsonl, &record).with_context(|| format!("append {}", jsonl.display()))?;
+    }
     Ok(())
 }
 
