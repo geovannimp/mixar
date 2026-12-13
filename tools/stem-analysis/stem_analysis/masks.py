@@ -1,0 +1,71 @@
+"""Real-valued ideal-ratio masks over the STFT of a mixture."""
+
+import numpy as np
+
+from .stft import istft
+
+NI_ORDER = ("drums", "bass", "other", "vocals")
+OTHER_INDEX = NI_ORDER.index("other")
+_EPS = 1e-12
+
+
+def _stack(stem_specs, mix_shape) -> np.ndarray:
+    if isinstance(stem_specs, np.ndarray) and stem_specs.ndim == len(mix_shape) + 1:
+        stacked = stem_specs
+    else:
+        stacked = np.stack(list(stem_specs))
+    expected = (len(NI_ORDER),) + tuple(mix_shape)
+    if stacked.shape != expected:
+        raise ValueError(f"stems must have shape {expected}, got {stacked.shape}")
+    return stacked
+
+
+def real_masks(
+    mix_spec,
+    stem_specs,
+    exponent: float = 2.0,
+    *,
+    shared_stereo: bool = False,
+) -> np.ndarray:
+    """Ideal-ratio masks with power raised to ``exponent``.
+
+    Returns float32 masks of shape ``(4, bins, frames, channels)``.  Bins whose
+    stem energy is numerically zero put all mass on ``other``.  With
+    ``shared_stereo`` the stem power is pooled across channels and the same
+    mask is applied to both.
+    """
+    if exponent <= 0.0:
+        raise ValueError("exponent must be positive")
+    mix_spec = np.asarray(mix_spec)
+    if mix_spec.ndim != 3:
+        raise ValueError("mix_spec must have shape (bins, frames, channels)")
+    stems = _stack(stem_specs, mix_spec.shape)
+
+    power = np.abs(stems) ** 2
+    if shared_stereo:
+        power = power.mean(axis=-1, keepdims=True)
+    if exponent != 2.0:
+        power = np.power(power, exponent / 2.0)
+
+    denominator = power.sum(axis=0)
+    silent = denominator <= _EPS
+    masks = np.divide(
+        power,
+        denominator,
+        out=np.zeros_like(power),
+        where=~silent,
+    )
+    if silent.any():
+        masks[OTHER_INDEX] = np.where(silent, 1.0, masks[OTHER_INDEX])
+    if shared_stereo:
+        masks = np.broadcast_to(masks, (len(NI_ORDER),) + mix_spec.shape).copy()
+    return masks
+
+
+def reconstruct(mix_spec, masks, n_fft: int, hop: int, length: int | None):
+    """Apply masks to the mixture and return four float32 wave arrays."""
+    mix_spec = np.asarray(mix_spec)
+    estimates = []
+    for i in range(np.asarray(masks).shape[0]):
+        estimates.append(istft(mix_spec * masks[i], n_fft=n_fft, hop=hop, length=length))
+    return estimates
