@@ -10,6 +10,8 @@
 //! plus a `sha256` file, so two builds can be compared for byte-identical output.
 //! It also writes `mix.f32` (the input mix at 44.1 kHz) and `rate` (`44100`), the
 //! alignment contract later benchmarks read.
+//! `--scnet-overlap <percent>` (SCNet only) separates at that segment overlap
+//! instead of the default 75 %; the model resolves from `--models-root`.
 //! `--jsonl <path>` appends one benchmark record per run (`--experiment`,
 //! `--label`, `--device`, `--threads`, `--git-sha` fill its metadata).
 //! `--live [--preload]` measures the live producer (time-to-first-window and
@@ -21,9 +23,9 @@ use std::time::{Duration, Instant};
 
 use analyzer_stems::{
     append_jsonl, cached_model, detect_git_sha, latency_stats, peak_rss_mib,
-    resample_interleaved_stereo, resolve_model, separate_interleaved, sha256_file_hex,
-    split_interleaved_stereo, start_live_separator, BenchRecord, StemSplitRequest, DEFAULT_MODEL,
-    STEM_SAMPLE_RATE,
+    resample_interleaved_stereo, resolve_model, separate_interleaved, separate_scnet_interleaved,
+    sha256_file_hex, split_interleaved_stereo, start_live_separator, BenchRecord, ScnetConfig,
+    StemSplitRequest, DEFAULT_MODEL, SCNET_MODEL, STEM_SAMPLE_RATE,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
@@ -40,6 +42,7 @@ struct Args {
     live: bool,
     preload: bool,
     jsonl: Option<PathBuf>,
+    scnet_overlap: Option<u8>,
     experiment: String,
     label: String,
     device: Option<String>,
@@ -60,6 +63,7 @@ fn parse_args() -> Result<Args> {
     let mut live = false;
     let mut preload = false;
     let mut jsonl = None;
+    let mut scnet_overlap = None;
     let mut experiment = "E01".to_string();
     let mut label = String::new();
     let mut device = None;
@@ -80,6 +84,7 @@ fn parse_args() -> Result<Args> {
             "--live" => live = true,
             "--preload" => preload = true,
             "--jsonl" => jsonl = Some(PathBuf::from(value()?)),
+            "--scnet-overlap" => scnet_overlap = Some(value()?.parse().context("--scnet-overlap")?),
             "--experiment" => experiment = value()?,
             "--label" => label = value()?,
             "--device" => device = Some(value()?),
@@ -100,6 +105,7 @@ fn parse_args() -> Result<Args> {
         live,
         preload,
         jsonl,
+        scnet_overlap,
         experiment,
         label,
         device,
@@ -124,42 +130,70 @@ fn main() -> Result<()> {
     );
 
     if args.live {
+        if args.scnet_overlap.is_some() {
+            bail!("--scnet-overlap applies to the offline split only");
+        }
         return run_live(&args, pcm, sample_rate, frames);
+    }
+    if args.scnet_overlap.is_some() && args.model != SCNET_MODEL {
+        bail!("--scnet-overlap requires --model {SCNET_MODEL}");
     }
 
     let mut result = None;
     let (model, model_sha256) = model_identity(&args);
     let git_sha = args.git_sha.clone().or_else(detect_git_sha);
+    let overlap = match args.scnet_overlap {
+        Some(percent) => Some((
+            resolve_model(&args.models_root, &args.model, None)?,
+            ScnetConfig::from_overlap_percent(percent)?,
+        )),
+        None => None,
+    };
     for run in 0..args.repeat.max(1) {
         let starts = std::sync::Mutex::new(Vec::new());
         let started = Instant::now();
-        let (stems, backend) = match &args.weights {
-            Some(weights) => {
-                let (stems, ep) = separate_interleaved(
-                    weights,
-                    pcm,
-                    sample_rate,
-                    Some(&|done, _total| {
-                        if done > 0 {
-                            starts.lock().expect("chunk times").push(Instant::now());
-                        }
-                    }),
-                )?;
-                (stems, format!("bench/{ep}"))
-            }
-            None => {
-                let split = split_interleaved_stereo(StemSplitRequest {
-                    interleaved_stereo: pcm,
-                    sample_rate,
-                    models_root: &args.models_root,
-                    model_name: &args.model,
-                    on_window_progress: Some(Box::new(|done, _total| {
-                        if done > 0 {
-                            starts.lock().expect("chunk times").push(Instant::now());
-                        }
-                    })),
-                })?;
-                (split.stems, split.backend)
+        let (stems, backend) = if let Some((handle, config)) = &overlap {
+            let (stems, ep) = separate_scnet_interleaved(
+                &handle.local_path,
+                pcm,
+                sample_rate,
+                *config,
+                Some(&|done, _total| {
+                    if done > 0 {
+                        starts.lock().expect("chunk times").push(Instant::now());
+                    }
+                }),
+            )?;
+            (stems, format!("bench/{ep}"))
+        } else {
+            match &args.weights {
+                Some(weights) => {
+                    let (stems, ep) = separate_interleaved(
+                        weights,
+                        pcm,
+                        sample_rate,
+                        Some(&|done, _total| {
+                            if done > 0 {
+                                starts.lock().expect("chunk times").push(Instant::now());
+                            }
+                        }),
+                    )?;
+                    (stems, format!("bench/{ep}"))
+                }
+                None => {
+                    let split = split_interleaved_stereo(StemSplitRequest {
+                        interleaved_stereo: pcm,
+                        sample_rate,
+                        models_root: &args.models_root,
+                        model_name: &args.model,
+                        on_window_progress: Some(Box::new(|done, _total| {
+                            if done > 0 {
+                                starts.lock().expect("chunk times").push(Instant::now());
+                            }
+                        })),
+                    })?;
+                    (split.stems, split.backend)
+                }
             }
         };
         let elapsed = started.elapsed();

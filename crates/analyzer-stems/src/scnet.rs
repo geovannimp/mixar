@@ -1,8 +1,9 @@
-//! SCNet int8 offline separation (spectrogram I/O, 11 s segments, 75 % overlap).
+//! SCNet int8 offline separation (spectrogram I/O, 11 s segments, configurable
+//! segment overlap, 75 % by default).
 //!
 //! Mirrors Music-Source-Separation-Training's `demix()` for this model:
-//! whole-track mean/std normalization, reflect border padding, 4-way overlap
-//! with a 10 % linear fade, rectangular 4096/1024 STFT, and per-stem
+//! whole-track mean/std normalization, reflect border padding, configurable
+//! overlap with a 10 % linear fade, rectangular 4096/1024 STFT, and per-stem
 //! denormalization. The ONNX graph consumes `mix_spec [1,4,2049,476]`
 //! (L re/im, R re/im) and returns `stems_spec [1,16,2049,476]`
 //! (drums, bass, other, vocals × channel × re/im).
@@ -33,14 +34,76 @@ const N_BINS: usize = N_FFT / 2 + 1;
 const FRAMES: usize = 476;
 /// Zero pad the model applies before its STFT (`486 400 - 485 100`).
 const ZERO_PAD: usize = 1300;
-/// MSST `inference.num_overlap` for SCNet.
-const NUM_OVERLAP: usize = 4;
-/// Stride between segments.
-const STEP: usize = CHUNK / NUM_OVERLAP;
-/// MSST fade region (`chunk_size // 10`).
-const FADE: usize = CHUNK / 10;
-/// MSST whole-track reflect border (`chunk_size - step`).
-const BORDER: usize = CHUNK - STEP;
+/// Segment stride, fade and whole-track border for SCNet.
+///
+/// [`ScnetConfig::DEFAULT`] reproduces MSST's `inference.num_overlap = 4`:
+/// step 121 275 (75 % overlap), fade 48 510, border 363 825.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScnetConfig {
+    /// Stride between segments, in samples.
+    pub step: usize,
+    /// Linear fade region at each segment edge, in samples (`0` = hard cut).
+    pub fade: usize,
+    /// Whole-track reflect border on each side, in samples (`0` = none).
+    pub border: usize,
+}
+
+impl ScnetConfig {
+    /// Historical 75 % overlap configuration.
+    pub const DEFAULT: Self = Self {
+        step: CHUNK / 4,
+        fade: CHUNK / 10,
+        border: CHUNK - CHUNK / 4,
+    };
+
+    /// Build a configuration for a given segment overlap percentage.
+    ///
+    /// The fade is capped at a tenth of the chunk and at the region the next
+    /// segment does not cover, so 0 % overlap has neither fade nor border.
+    pub fn from_overlap_percent(percent: u8) -> Result<Self> {
+        if percent > 100 {
+            bail!("SCNet overlap percent {percent} exceeds 100");
+        }
+        let step = CHUNK * (100 - usize::from(percent)) / 100;
+        let fade = if step >= CHUNK {
+            0
+        } else {
+            (CHUNK / 10).min(CHUNK - step)
+        };
+        let config = Self {
+            step,
+            fade,
+            border: CHUNK - step,
+        };
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Reject configurations that cannot cover every sample.
+    pub fn validate(&self) -> Result<()> {
+        if self.step == 0 || self.step > CHUNK {
+            bail!("SCNet step {} must be in 1..={CHUNK}", self.step);
+        }
+        if self.fade > CHUNK / 2 {
+            bail!("SCNet fade {} must be <= {}", self.fade, CHUNK / 2);
+        }
+        if self.fade != 0 && self.step >= CHUNK {
+            bail!(
+                "SCNet fade {} needs a stride below the {CHUNK}-sample chunk",
+                self.fade
+            );
+        }
+        if self.border != CHUNK - self.step {
+            bail!(
+                "SCNet border {} must be {} (chunk - step)",
+                self.border,
+                CHUNK - self.step
+            );
+        }
+        Ok(())
+    }
+}
+
 /// Four sources in NI order.
 const SOURCES: usize = 4;
 /// Stereo.
@@ -50,11 +113,23 @@ const FULL: usize = (FRAMES - 1) * HOP + N_FFT;
 /// Length after centre-trim, before the model's trailing zero pad is removed.
 const OUT_LEN: usize = CHUNK + ZERO_PAD;
 
-/// Separate interleaved stereo PCM with the SCNet int8 ONNX.
-pub(crate) fn separate(
+/// Separate interleaved stereo PCM with an explicit segment overlap.
+pub fn separate_scnet_interleaved(
     weights: &Path,
     pcm: &[f32],
     sample_rate: u32,
+    config: ScnetConfig,
+    on_progress: Option<&dyn Fn(usize, usize)>,
+) -> Result<([Vec<f32>; 4], &'static str)> {
+    config.validate()?;
+    separate_with_config(weights, pcm, sample_rate, config, on_progress)
+}
+
+fn separate_with_config(
+    weights: &Path,
+    pcm: &[f32],
+    sample_rate: u32,
+    config: ScnetConfig,
     on_progress: Option<&dyn Fn(usize, usize)>,
 ) -> Result<([Vec<f32>; SOURCES], &'static str)> {
     if !pcm.len().is_multiple_of(2) {
@@ -104,10 +179,10 @@ pub(crate) fn separate(
     }
 
     // MSST pads the whole track by `border` on both sides for long inputs.
-    let (padded_left, padded_right) = if frames > 2 * BORDER {
+    let (padded_left, padded_right) = if config.border > 0 && frames > 2 * config.border {
         (
-            pad_reflect_both(&left, BORDER),
-            pad_reflect_both(&right, BORDER),
+            pad_reflect_both(&left, config.border),
+            pad_reflect_both(&right, config.border),
         )
     } else {
         (left.clone(), right.clone())
@@ -120,20 +195,20 @@ pub(crate) fn separate(
     let mut forward_scratch = vec![Complex32::ZERO; forward.get_scratch_len()];
     let mut inverse_scratch = vec![Complex32::ZERO; inverse.get_scratch_len()];
 
-    let window = chunk_window();
+    let window = chunk_window(config.fade);
     // Interleaved per source: four buffers instead of eight channel buffers
     // plus a second full output copy at the end.
     let mut result: [Vec<f32>; SOURCES] = std::array::from_fn(|_| vec![0.0f32; length * 2]);
     let mut counter = vec![0.0f32; length];
-    let total = length.div_ceil(STEP);
+    let offsets = scnet_offsets(length, &config);
+    let total = offsets.len();
     if let Some(report) = on_progress {
         report(0, total);
     }
 
     let mut ep_label = None;
     let mut done = 0usize;
-    let mut offset = 0usize;
-    while offset < length {
+    for offset in offsets {
         let chunk_len = (length - offset).min(CHUNK);
         let chunk_left = fit_chunk(&padded_left, offset, chunk_len);
         let chunk_right = fit_chunk(&padded_right, offset, chunk_len);
@@ -154,13 +229,13 @@ pub(crate) fn separate(
         })?;
 
         let first = offset == 0;
-        let last = offset + STEP >= length;
+        let last = offset + config.step >= length;
         let mut weight = window.clone();
-        if first {
-            weight[..FADE].fill(1.0);
+        if first && config.fade > 0 {
+            weight[..config.fade].fill(1.0);
         }
-        if last {
-            weight[CHUNK - FADE..].fill(1.0);
+        if last && config.fade > 0 {
+            weight[CHUNK - config.fade..].fill(1.0);
         }
         for (out, channels) in result.iter_mut().zip(stems.iter()) {
             for i in 0..chunk_len {
@@ -176,10 +251,13 @@ pub(crate) fn separate(
         if let Some(report) = on_progress {
             report(done, total);
         }
-        offset += STEP;
     }
 
-    let start = if length == frames { 0 } else { BORDER };
+    let start = if config.border > 0 && length != frames {
+        config.border
+    } else {
+        0
+    };
     let mut stems = result;
     for out in stems.iter_mut() {
         for frame in 0..frames {
@@ -198,15 +276,33 @@ pub(crate) fn separate(
     Ok((stems, ep))
 }
 
-/// One MSST chunk window: 1.0 in the middle, linear `FADE` fades at the edges.
-fn chunk_window() -> Vec<f32> {
+/// One MSST chunk window: 1.0 in the middle, linear `fade` fades at the edges.
+fn chunk_window(fade: usize) -> Vec<f32> {
     let mut window = vec![1.0f32; CHUNK];
-    let denom = (FADE - 1) as f32;
-    for i in 0..FADE {
-        window[i] = i as f32 / denom;
-        window[CHUNK - FADE + i] = (FADE - 1 - i) as f32 / denom;
+    if fade == 0 {
+        return window;
+    }
+    let denom = fade.saturating_sub(1) as f32;
+    for i in 0..fade {
+        window[i] = if denom > 0.0 { i as f32 / denom } else { 0.0 };
+        window[CHUNK - fade + i] = if denom > 0.0 {
+            (fade - 1 - i) as f32 / denom
+        } else {
+            0.0
+        };
     }
     window
+}
+
+/// Segment start offsets: `0, step, 2 * step, ...` while below `length`.
+fn scnet_offsets(length: usize, config: &ScnetConfig) -> Vec<usize> {
+    let mut offsets = Vec::with_capacity(length.div_ceil(config.step));
+    let mut offset = 0;
+    while offset < length {
+        offsets.push(offset);
+        offset += config.step;
+    }
+    offsets
 }
 
 /// PyTorch `F.pad(mode="reflect")` for a whole signal, both sides.
@@ -431,11 +527,111 @@ mod tests {
 
     #[test]
     fn chunk_window_fades_only_at_edges() {
-        let w = chunk_window();
+        let fade = ScnetConfig::DEFAULT.fade;
+        let w = chunk_window(fade);
         assert_eq!(w.len(), CHUNK);
         assert_eq!(w[0], 0.0);
-        assert_eq!(w[FADE - 1], 1.0);
+        assert_eq!(w[fade - 1], 1.0);
         assert_eq!(w[CHUNK / 2], 1.0);
         assert_eq!(w[CHUNK - 1], 0.0);
+    }
+
+    #[test]
+    fn default_config_matches_historical_constants() {
+        let c = ScnetConfig::DEFAULT;
+        assert_eq!(c.step, 121_275);
+        assert_eq!(c.fade, 48_510);
+        assert_eq!(c.border, 363_825);
+        c.validate().expect("default valid");
+    }
+
+    #[test]
+    fn overlap_percent_table() {
+        for (percent, step) in [
+            (75u8, 121_275usize),
+            (50, 242_550),
+            (25, 363_825),
+            (10, 436_590),
+            (0, 485_100),
+        ] {
+            let c = ScnetConfig::from_overlap_percent(percent).expect("config");
+            assert_eq!(c.step, step, "{percent}%");
+            assert_eq!(c.border, 485_100 - step, "{percent}%");
+            if step >= 485_100 {
+                assert_eq!(c.fade, 0, "no fade into uncovered region");
+            } else {
+                assert_eq!(c.fade, 48_510, "{percent}%");
+            }
+            c.validate().expect("valid");
+        }
+    }
+
+    #[test]
+    fn invalid_configs_are_rejected() {
+        assert!(ScnetConfig {
+            step: 0,
+            fade: 0,
+            border: 485_100
+        }
+        .validate()
+        .is_err());
+        assert!(ScnetConfig {
+            step: 485_101,
+            fade: 0,
+            border: 0
+        }
+        .validate()
+        .is_err());
+        assert!(ScnetConfig {
+            step: 485_100,
+            fade: 1,
+            border: 0
+        }
+        .validate()
+        .is_err());
+        assert!(ScnetConfig {
+            step: 485_100,
+            fade: 0,
+            border: 1
+        }
+        .validate()
+        .is_err());
+        assert!(ScnetConfig {
+            step: 1,
+            fade: 242_551,
+            border: 485_099
+        }
+        .validate()
+        .is_err());
+        assert!(ScnetConfig::from_overlap_percent(101).is_err());
+    }
+
+    #[test]
+    fn every_sample_receives_positive_weight() {
+        let length = 3 * 485_100 + 12_345;
+        for percent in [75u8, 50, 25, 10, 0] {
+            let config = ScnetConfig::from_overlap_percent(percent).expect("config");
+            let window = chunk_window(config.fade);
+            let mut counter = vec![0.0f32; length];
+            for offset in scnet_offsets(length, &config) {
+                let len = (length - offset).min(485_100);
+                let first = offset == 0;
+                let last = offset + config.step >= length;
+                for i in 0..len {
+                    let mut w = window[i];
+                    if first && config.fade > 0 {
+                        w = 1.0;
+                    }
+                    if last && config.fade > 0 {
+                        w = 1.0;
+                    }
+                    counter[offset + i] += w;
+                }
+            }
+            assert!(
+                counter.iter().all(|w| *w > 0.0),
+                "{percent}% left a zero-weight sample"
+            );
+        }
     }
 }
