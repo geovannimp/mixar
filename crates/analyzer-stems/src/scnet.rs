@@ -200,15 +200,14 @@ fn separate_with_config(
     // plus a second full output copy at the end.
     let mut result: [Vec<f32>; SOURCES] = std::array::from_fn(|_| vec![0.0f32; length * 2]);
     let mut counter = vec![0.0f32; length];
-    let offsets = scnet_offsets(length, &config);
-    let total = offsets.len();
+    let total = length.div_ceil(config.step);
     if let Some(report) = on_progress {
         report(0, total);
     }
 
     let mut ep_label = None;
     let mut done = 0usize;
-    for offset in offsets {
+    for offset in scnet_offsets(length, config.step) {
         let chunk_len = (length - offset).min(CHUNK);
         let chunk_left = fit_chunk(&padded_left, offset, chunk_len);
         let chunk_right = fit_chunk(&padded_right, offset, chunk_len);
@@ -230,13 +229,7 @@ fn separate_with_config(
 
         let first = offset == 0;
         let last = offset + config.step >= length;
-        let mut weight = window.clone();
-        if first && config.fade > 0 {
-            weight[..config.fade].fill(1.0);
-        }
-        if last && config.fade > 0 {
-            weight[CHUNK - config.fade..].fill(1.0);
-        }
+        let weight = segment_weights(&window, config.fade, first, last);
         for (out, channels) in result.iter_mut().zip(stems.iter()) {
             for i in 0..chunk_len {
                 out[(offset + i) * 2] += channels[0][i] * weight[i];
@@ -294,15 +287,27 @@ fn chunk_window(fade: usize) -> Vec<f32> {
     window
 }
 
-/// Segment start offsets: `0, step, 2 * step, ...` while below `length`.
-fn scnet_offsets(length: usize, config: &ScnetConfig) -> Vec<usize> {
-    let mut offsets = Vec::with_capacity(length.div_ceil(config.step));
-    let mut offset = 0;
-    while offset < length {
-        offsets.push(offset);
-        offset += config.step;
+/// Per-segment weights: the chunk window with first/last edge fills applied.
+///
+/// The first segment's fade-in and the last segment's fade-out cover regions
+/// no other segment reaches, so those edges are set to 1.0.
+fn segment_weights(window: &[f32], fade: usize, first: bool, last: bool) -> Vec<f32> {
+    let mut weight = window.to_vec();
+    if fade == 0 {
+        return weight;
     }
-    offsets
+    if first {
+        weight[..fade].fill(1.0);
+    }
+    if last {
+        weight[CHUNK - fade..].fill(1.0);
+    }
+    weight
+}
+
+/// Segment start offsets: `0, step, 2 * step, ...` while below `length`.
+fn scnet_offsets(length: usize, step: usize) -> impl Iterator<Item = usize> {
+    (0..length).step_by(step)
 }
 
 /// PyTorch `F.pad(mode="reflect")` for a whole signal, both sides.
@@ -613,25 +618,33 @@ mod tests {
             let config = ScnetConfig::from_overlap_percent(percent).expect("config");
             let window = chunk_window(config.fade);
             let mut counter = vec![0.0f32; length];
-            for offset in scnet_offsets(length, &config) {
+            for offset in scnet_offsets(length, config.step) {
                 let len = (length - offset).min(485_100);
                 let first = offset == 0;
                 let last = offset + config.step >= length;
+                let weight = segment_weights(&window, config.fade, first, last);
                 for i in 0..len {
-                    let mut w = window[i];
-                    if first && config.fade > 0 {
-                        w = 1.0;
-                    }
-                    if last && config.fade > 0 {
-                        w = 1.0;
-                    }
-                    counter[offset + i] += w;
+                    counter[offset + i] += weight[i];
                 }
             }
             assert!(
                 counter.iter().all(|w| *w > 0.0),
                 "{percent}% left a zero-weight sample"
             );
+        }
+    }
+
+    #[test]
+    fn adjacent_segments_cover_the_boundary() {
+        for percent in [75u8, 50] {
+            let config = ScnetConfig::from_overlap_percent(percent).expect("config");
+            let window = chunk_window(config.fade);
+            let first = segment_weights(&window, config.fade, true, false);
+            let second = segment_weights(&window, config.fade, false, false);
+            for i in config.step..CHUNK {
+                let sum = first[i] + second[i - config.step];
+                assert!(sum > 0.0, "{percent}% zero weight at boundary sample {i}");
+            }
         }
     }
 }

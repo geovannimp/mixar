@@ -138,6 +138,9 @@ fn main() -> Result<()> {
     if args.scnet_overlap.is_some() && args.model != SCNET_MODEL {
         bail!("--scnet-overlap requires --model {SCNET_MODEL}");
     }
+    if args.scnet_overlap.is_some() && args.weights.is_some() {
+        bail!("--scnet-overlap and --weights are mutually exclusive");
+    }
 
     let mut result = None;
     let (model, model_sha256) = model_identity(&args);
