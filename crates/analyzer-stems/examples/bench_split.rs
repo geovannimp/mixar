@@ -185,7 +185,7 @@ fn main() -> Result<()> {
                 sha256_file_hex(weights).with_context(|| format!("hash {}", weights.display()))?;
             record.model_sha256 = Some(sha);
         }
-        record.model_load_ms = model_load_ms;
+        record.model_load_ms = None;
         record.device = args.device.clone();
         record.threads = args.threads;
         record.notes = Some("offline".into());
@@ -260,6 +260,8 @@ fn main() -> Result<()> {
                 )?);
             }
             if let Some(jsonl) = &args.jsonl {
+                // Only the first run paid the model load; later rows reuse the handle.
+                record.model_load_ms = if run == 0 { model_load_ms } else { None };
                 record.audio_seconds = audio_seconds;
                 record.wall_seconds = wall_seconds;
                 record.speed = speed;

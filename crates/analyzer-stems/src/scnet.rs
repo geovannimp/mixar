@@ -326,8 +326,10 @@ fn pad_reflect_both(signal: &[f32], pad: usize) -> Vec<f32> {
 /// PyTorch `F.pad(..., mode="reflect")` on the right edge only.
 fn pad_reflect_right(signal: &[f32], target: usize) -> Vec<f32> {
     let n = signal.len();
-    let pad = target.saturating_sub(n);
-    debug_assert!(pad == 0 || pad < n.saturating_sub(1));
+    let wanted = target.saturating_sub(n);
+    // Reflect indices stay in range while `pad < n`; anything beyond that has
+    // no source to mirror and is left zero-padded.
+    let pad = wanted.min(n.saturating_sub(1));
     let mut out = vec![0.0f32; target];
     out[..n].copy_from_slice(signal);
     for k in 0..pad {
@@ -528,6 +530,27 @@ mod tests {
             pad_reflect_right(&input, 6),
             vec![1.0, 2.0, 3.0, 4.0, 3.0, 2.0]
         );
+    }
+
+    #[test]
+    fn reflect_padding_handles_short_tails() {
+        let input = [1.0f32, 2.0, 3.0, 4.0];
+        // `pad == n - 1` is the longest reflection that stays in range.
+        assert_eq!(
+            pad_reflect_right(&input, 2 * input.len() - 1),
+            vec![1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 1.0]
+        );
+        // A pad longer than the signal has nothing left to mirror and zero-fills.
+        let out = pad_reflect_right(&input, 5 * input.len());
+        assert_eq!(out.len(), 20);
+        assert_eq!(out[..7], [1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 1.0]);
+        assert!(out[7..].iter().all(|&sample| sample == 0.0));
+
+        let tail_len = CHUNK / 2 + 1;
+        let tail = vec![0.5f32; tail_len];
+        let chunk = fit_chunk(&tail, 0, tail_len);
+        assert_eq!(chunk.len(), CHUNK);
+        assert!(chunk.iter().all(|&sample| sample == 0.5));
     }
 
     #[test]

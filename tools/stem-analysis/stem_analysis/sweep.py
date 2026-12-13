@@ -124,9 +124,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     )
     args = parser.parse_args(argv)
     if args.exponents is not None and any(
-        not math.isfinite(p) or p <= 0.0 for p in args.exponents
+        not math.isfinite(p) or not 0.0 < p <= 16.0 for p in args.exponents
     ):
-        parser.error("--exponent must be finite and positive")
+        parser.error("--exponent must be finite and within 0 < P <= 16")
     return args
 
 
@@ -287,6 +287,7 @@ def build_row(
     payload_bytes: int,
     compressed_bytes: int,
     mb_per_5min,
+    mix_stft_ms: float,
     decode_ms: float,
     decode_rtf,
     decode_rtf_per_stem,
@@ -316,6 +317,7 @@ def build_row(
         "payload_bytes": payload_bytes,
         "compressed_bytes": compressed_bytes,
         "mb_per_5min": _finite(mb_per_5min),
+        "mix_stft_ms": _finite(mix_stft_ms),
         "decode_ms": _finite(decode_ms),
         "decode_rtf": _finite(decode_rtf),
         "decode_rtf_per_stem": _finite(decode_rtf_per_stem),
@@ -356,7 +358,9 @@ def main(argv=None) -> int:
         band_counts = [n_bins if label == "full" else int(label) for label in band_labels]
         band_configs = [(bands, band_edges(n_bins, bands)) for bands in band_counts]
         mix, stems, rate, teacher = load_dump(args.dump)
+        mix_stft_started = time.perf_counter()
         mix_spec = stft(mix, args.fft, args.hop)
+        mix_stft_ms = (time.perf_counter() - mix_stft_started) * 1000.0
         magnitude = np.abs(np.stack([stft(stem, args.fft, args.hop) for stem in stems]))
     except (OSError, ValueError) as exc:
         print(f"stem_analysis.sweep: error: {exc}", file=sys.stderr)
@@ -366,7 +370,19 @@ def main(argv=None) -> int:
 
     rows = []
     for exponent in exponents:
-        power = magnitude if exponent == 1.0 else np.power(magnitude, exponent)
+        # float64 keeps large exponents from overflowing the power before the
+        # masks (and their validation) are built.
+        power = (
+            magnitude.astype(np.float64)
+            if exponent == 1.0
+            else np.power(magnitude, exponent, dtype=np.float64)
+        )
+        if not np.isfinite(power).all():
+            print(
+                "stem_analysis.sweep: error: --exponent produced non-finite power",
+                file=sys.stderr,
+            )
+            return 2
         powers = {"stereo": power}
         if "shared" in mask_modes:
             powers["shared"] = _shared_power(power)
@@ -376,6 +392,12 @@ def main(argv=None) -> int:
             for bands, edges in band_configs:
                 band_power = source_power if bands == n_bins else to_band_powers(source_power, edges)
                 band_masks = _normalise_masks(band_power)
+                if not np.isfinite(band_masks).all():
+                    print(
+                        "stem_analysis.sweep: error: non-finite masks; lower --exponent",
+                        file=sys.stderr,
+                    )
+                    return 2
                 shape = band_masks.shape[1:]
 
                 for bits in bits_list:
@@ -437,11 +459,14 @@ def main(argv=None) -> int:
                                     payload_bytes=len(payload),
                                     compressed_bytes=compressed_bytes,
                                     mb_per_5min=compressed_bytes / audio_seconds * 300.0 / 1e6,
-                                    decode_ms=decode_seconds * 1000.0,
-                                    decode_rtf=decode_seconds / audio_seconds,
-                                    decode_rtf_per_stem=decode_seconds / (
-                                        audio_seconds * len(NI_ORDER)
-                                    ),
+                                    mix_stft_ms=mix_stft_ms,
+                                    decode_ms=(decode_seconds * 1000.0) + mix_stft_ms,
+                                    decode_rtf=((decode_seconds * 1000.0) + mix_stft_ms)
+                                    / 1000.0
+                                    / audio_seconds,
+                                    decode_rtf_per_stem=((decode_seconds * 1000.0) + mix_stft_ms)
+                                    / 1000.0
+                                    / (audio_seconds * len(NI_ORDER)),
                                     sdr_by_stem={
                                         name: sdr_db(stems[i], estimates[i])
                                         for i, name in enumerate(NI_ORDER)

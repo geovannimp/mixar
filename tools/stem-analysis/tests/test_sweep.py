@@ -160,6 +160,13 @@ def test_sweep_decode_rtf_includes_decompression_and_reconstruction(
     now = 0.0
     decompress = sweep.decompress
     reconstruct = sweep.reconstruct
+    stft = sweep.stft
+
+    def timed_stft(*args):
+        nonlocal now
+        spectrum = stft(*args)
+        now += 0.0005
+        return spectrum
 
     def timed_decompress(*args):
         nonlocal now
@@ -174,14 +181,17 @@ def test_sweep_decode_rtf_includes_decompression_and_reconstruction(
         return estimates
 
     monkeypatch.setattr(sweep, "time", SimpleNamespace(perf_counter=lambda: now))
+    monkeypatch.setattr(sweep, "stft", timed_stft)
     monkeypatch.setattr(sweep, "decompress", timed_decompress)
     monkeypatch.setattr(sweep, "reconstruct", timed_reconstruct)
     out = tmp_path / "out.jsonl"
     assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "1")) == 0
     row = json.loads(out.read_text())
-    assert row["decode_ms"] == pytest.approx(3.0)
-    assert row["decode_rtf"] == pytest.approx(16.5375)
-    assert row["decode_rtf_per_stem"] == pytest.approx(4.134375)
+    # The shared mixture STFT (0.5 ms) is part of every single-track decode.
+    assert row["mix_stft_ms"] == pytest.approx(0.5)
+    assert row["decode_ms"] == pytest.approx(3.5)
+    assert row["decode_rtf"] == pytest.approx(19.29375)
+    assert row["decode_rtf_per_stem"] == pytest.approx(4.8234375)
 
 
 @pytest.mark.parametrize("invalid", ["hop", "rate", "manifest.json", "bands"])
@@ -210,7 +220,7 @@ def test_sweep_reports_input_errors_without_traceback(impulse_dump, tmp_path, in
     assert not out.exists()
 
 
-@pytest.mark.parametrize("exponent", ["nan", "inf", "0", "-1"])
+@pytest.mark.parametrize("exponent", ["nan", "inf", "0", "-1", "128", "16.5"])
 def test_sweep_rejects_invalid_exponent_without_touching_output(
     impulse_dump, tmp_path, capsys, exponent
 ):
@@ -223,6 +233,21 @@ def test_sweep_rejects_invalid_exponent_without_touching_output(
     assert exc.value.code == 2
     assert "--exponent" in capsys.readouterr().err
     assert out.read_bytes() == original
+
+
+def test_sweep_exponent_two_writes_finite_masks(impulse_dump, tmp_path, monkeypatch):
+    masks = []
+    encode = sweep._encode_masks
+
+    def capture_masks(encoded_masks, *args):
+        masks.append(encoded_masks)
+        return encode(encoded_masks, *args)
+
+    monkeypatch.setattr(sweep, "_encode_masks", capture_masks)
+    out = tmp_path / "out.jsonl"
+    assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "2")) == 0
+    assert masks
+    assert all(np.isfinite(mask_array).all() for mask_array in masks)
 
 
 def test_sweep_successful_rerun_replaces_output(impulse_dump, tmp_path):

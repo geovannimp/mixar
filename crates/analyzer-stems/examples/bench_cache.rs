@@ -155,9 +155,15 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
             decode_ogg_opus(&bytes).with_context(|| format!("decode stem{i}"))?;
         decode += started.elapsed();
 
-        let (reference, estimate, lost_frames) = score_interval(&teacher48, &decoded)
-            .with_context(|| format!("align decoded stem{i}"))?;
-        let frames = (decoded.len() / 2, lost_frames, reference.len() / 2);
+        let (reference, estimate, pad_frames, lost_frames) =
+            score_interval(&teacher48, &decoded)
+                .with_context(|| format!("align decoded stem{i}"))?;
+        let frames = (
+            decoded.len() / 2,
+            pad_frames,
+            lost_frames,
+            reference.len() / 2,
+        );
         if let Some(previous) = codec_frames {
             if frames != previous {
                 bail!("Opus decoded length for stem{i} differs from stem0");
@@ -169,7 +175,8 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
         si_snr.push(metric(si_snr_db(reference, estimate)));
     }
 
-    let (decoded_frames, lost_frames, scored_frames) = codec_frames.expect("four teacher stems");
+    let (decoded_frames, pad_frames, lost_frames, scored_frames) =
+        codec_frames.expect("four teacher stems");
     let audio_seconds = (dump.stems[0].len() / 2) as f64 / f64::from(DUMP_RATE);
     let decode_seconds = decode.as_secs_f64();
     Ok(json!({
@@ -183,6 +190,7 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
         "bitrate_bps": bitrate,
         "stems": STEMS,
         "decoded_frames": decoded_frames,
+        "pad_frames": pad_frames,
         "lost_frames": lost_frames,
         "scored_frames": scored_frames,
         "audio_seconds": metric(Some(audio_seconds)),
@@ -366,25 +374,34 @@ fn capped_db(target: f64, error: f64) -> Option<f64> {
     Some(10.0 * (target / error).log10())
 }
 
-/// Compare the common trimmed interval only after bounding the decoded frame loss.
+/// Compare the common trimmed interval only after bounding the decoded frame delta.
 fn score_interval<'a>(
     reference: &'a [f32],
     estimate: &'a [f32],
-) -> Result<(&'a [f32], &'a [f32], usize)> {
+) -> Result<(&'a [f32], &'a [f32], usize, usize)> {
     let input_frames = reference.len() / 2;
     let decoded_frames = estimate.len() / 2;
-    // The pinned encoder does not flush its delay. Pre-skip and tail padding
-    // can shorten the decode, which is covered by the 100 ms end trims.
-    let lost_frames = input_frames.checked_sub(decoded_frames).ok_or_else(|| {
-        anyhow!("Opus decoded {decoded_frames} frames, more than the {input_frames} input frames")
-    })?;
-    if lost_frames > MAX_OPUS_LENGTH_DELTA {
-        bail!("Opus lost {lost_frames} frames (maximum {MAX_OPUS_LENGTH_DELTA})");
+    // The decoder can pad the final packet or lose pre-skip samples, so the
+    // length difference is signed. Both directions are covered by the 100 ms
+    // end trims as long as they stay within one 120 ms Opus packet.
+    let delta = decoded_frames as i64 - input_frames as i64;
+    let pad_frames = delta.max(0) as usize;
+    let lost_frames = (-delta).max(0) as usize;
+    if pad_frames.max(lost_frames) > MAX_OPUS_LENGTH_DELTA {
+        bail!(
+            "Opus length delta {delta} frames exceeds {MAX_OPUS_LENGTH_DELTA} \
+             (pad {pad_frames}, lost {lost_frames})"
+        );
     }
     let reference = trim_pcm(reference, TRIM_FRAMES);
     let estimate = trim_pcm(estimate, TRIM_FRAMES);
     let samples = reference.len().min(estimate.len());
-    Ok((&reference[..samples], &estimate[..samples], lost_frames))
+    Ok((
+        &reference[..samples],
+        &estimate[..samples],
+        pad_frames,
+        lost_frames,
+    ))
 }
 
 /// Drop `trim_frames` interleaved stereo frames from both ends.
@@ -650,15 +667,54 @@ mod tests {
         let plain = vec![0.0f32; 9_700 * 2];
         let padded = vec![0.0f32; 15_461 * 2];
         let at_limit = &padded[..padded.len() - 2];
-        let (reference, estimate, lost) =
+        let (reference, estimate, pad, lost) =
             score_interval(at_limit, &plain).expect("maximum frame loss");
-        assert_eq!(lost, 5_760);
+        assert_eq!((pad, lost), (0, 5_760));
         assert_eq!(reference.len(), 200);
         assert_eq!(estimate.len(), 200);
-        assert!(score_interval(&plain, at_limit).is_err(), "decoded longer");
+        let (reference, estimate, pad, lost) =
+            score_interval(&plain, at_limit).expect("maximum decoded padding");
+        assert_eq!((pad, lost), (5_760, 0));
+        assert_eq!(reference.len(), 200);
+        assert_eq!(estimate.len(), 200);
+        assert!(
+            score_interval(&plain, &padded).is_err(),
+            "decoded padding over the limit"
+        );
         assert!(
             score_interval(&padded, &plain).is_err(),
             "lost over the limit"
         );
+    }
+
+    #[test]
+    fn cache_row_allows_opus_padding_the_final_packet() {
+        let dir = tempfile::tempdir().expect("temp cache");
+        let dump = dir.path().join("dump");
+        std::fs::create_dir(&dump).expect("create dump");
+        let args = Args {
+            dump,
+            out: dir.path().join("cache"),
+            bitrates: vec![32_000],
+            jsonl: None,
+            label: None,
+            mix_frames: None,
+        };
+        // 44,541 dump frames resample to exactly 48,480 frames at 48 kHz, which
+        // is 50.5 Opus packets: the encoder zero-pads the last packet, so the
+        // decode is longer than the input instead of losing frames.
+        let pcm: Vec<f32> = (0..44_541 * 2)
+            .map(|i| (i as f32 * 0.05).sin() * 0.1)
+            .collect();
+        let bytes: Vec<u8> = pcm.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+        write_pcm_dump(&args.dump, &bytes);
+        let dump = read_dump(&args.dump, None).expect("valid Opus fixture");
+        let row = run_bitrate(32_000, &dump, &args).expect("padded Opus control row");
+        let pad = row["pad_frames"].as_u64().expect("pad_frames");
+        let decoded = row["decoded_frames"].as_u64().expect("decoded_frames");
+        assert!(pad > 0, "expected decoded padding: {row}");
+        assert_eq!(row["lost_frames"].as_u64(), Some(0));
+        assert_eq!(decoded - pad, 48_480);
+        assert!(row["scored_frames"].as_u64().expect("scored_frames") > 0);
     }
 }
