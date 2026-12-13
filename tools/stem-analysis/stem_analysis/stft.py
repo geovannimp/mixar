@@ -38,8 +38,8 @@ def stft(x, n_fft: int = 4096, hop: int = 1024) -> np.ndarray:
 
     A 1-D input is treated as a single channel.
     """
-    if n_fft <= 0 or hop <= 0:
-        raise ValueError("n_fft and hop must be positive")
+    if not 0 < hop <= n_fft // 2:
+        raise ValueError("hop must be positive and at most half n_fft")
     x = _as_channels(x, "x")
     n_samples, channels = x.shape
     bins = n_fft // 2 + 1
@@ -72,8 +72,8 @@ def istft(
     ``length`` trims the centered output to that many samples, padding with
     zeros when the reconstruction is shorter.
     """
-    if n_fft <= 0 or hop <= 0:
-        raise ValueError("n_fft and hop must be positive")
+    if not 0 < hop <= n_fft // 2:
+        raise ValueError("hop must be positive and at most half n_fft")
     spec = np.asarray(spec)
     if spec.ndim == 2:
         spec = spec[..., None]

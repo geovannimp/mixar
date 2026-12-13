@@ -44,8 +44,23 @@ def test_interpolate_bands_constant_repeats_and_linear_uses_centers():
 
     linear = interpolate_bands(values, edges, 8)
     expected_bins = np.array(
-        [10.0, 10.0, 14.0, 18.0, 65.0 / 3.0, 25.0, 85.0 / 3.0, 30.0]
+        [10.0, 12.0, 16.0, 20.0, 70.0 / 3.0, 80.0 / 3.0, 30.0, 30.0]
     )
     assert linear.shape == (4, 8, 5)
     for band in range(4):
         assert np.allclose(linear[band, :, 0], expected_bins)
+
+
+@pytest.mark.parametrize("mode", ["linear", "constant"])
+def test_full_resolution_interpolation_preserves_one_hot_masks(mode):
+    one_hot = np.eye(4, dtype=np.float32).reshape(4, 4, 1, 1)
+    expanded = interpolate_bands(one_hot, band_edges(4, 4), 4, mode=mode)
+    np.testing.assert_array_equal(expanded, one_hot)
+    assert expanded is one_hot
+
+
+def test_interpolate_two_bands_into_a_bounded_monotonic_ramp():
+    expanded = interpolate_bands(np.array([0.2, 0.8]), np.array([0, 3, 6]), 6)
+    assert (np.diff(expanded) >= 0.0).all()
+    assert ((expanded >= 0.2) & (expanded <= 0.8)).all()
+    np.testing.assert_allclose(expanded, [0.2, 0.2, 0.4, 0.6, 0.8, 0.8])

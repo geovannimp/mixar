@@ -54,3 +54,13 @@ def test_shared_stereo_pools_channels():
     assert masks.shape == (4, *shape)
     assert np.allclose(masks[..., 0], masks[..., 1])
     assert np.allclose(masks.sum(axis=0), 1.0)
+
+
+def test_shared_stereo_exponent_applies_before_channel_mean():
+    import numpy as np
+    from stem_analysis.masks import real_masks
+
+    stems = np.array([[0, 2], [1, 1], [0, 0], [0, 0]], dtype=np.complex64)
+    stems = stems.reshape(4, 1, 1, 2)
+    masks = real_masks(stems.sum(axis=0), stems, exponent=1.0, shared_stereo=True)
+    np.testing.assert_allclose(masks[:, 0, 0], [[0.5, 0.5], [0.5, 0.5], [0, 0], [0, 0]])

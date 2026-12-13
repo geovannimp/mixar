@@ -32,8 +32,8 @@ dump/
 
 All files are 44.1 kHz. Stem order is the Native Instruments order
 `drums, bass, other, vocals`; `mix.f32` is the mixture the masks are built
-from. Teacher stems must have the same frame count as `mix.f32`; the sweep
-rejects a mismatched dump instead of silently trimming it.
+from. The mixture and stems must contain the same non-zero number of
+whole stereo frames. The `rate` file must contain `44100`.
 
 ## E06 sweep matrix (E06.1–E06.6)
 
@@ -42,7 +42,7 @@ Each row is one point of the matrix `bands × bits × mask rate × compression`
 
 | axis | values | default |
 | --- | --- | --- |
-| `--exponent` | any positive float | `1`, `2` |
+| `--exponent` | any finite positive float | `1`, `2` |
 | `--bands` | `full`, `32`, `64`, `128`, `256`, `512` | `full` |
 | `--bits` | `0` (float32 reference), `2`, `4`, `6`, `8` | `0` |
 | `--mask-rate` | `full`, `10`, `20`, `43`, `86` Hz | `full` |
@@ -60,6 +60,10 @@ mask_rate))`, stores `ceil(frames / keep_every)` frames and linearly
 interpolates back to the full frame count at decode, so it reduces the
 transmitted payload. `--mask-mode shared` pools channels into a single mask,
 `stereo` keeps a mask per channel.
+
+At hop 1024, the STFT frame rate is about 43.07 Hz. Rates `86`, `43`,
+and `full` store the same frames. Rate `20` stores about 21.53 Hz.
+The hop must be positive and no larger than half the FFT size.
 
 ```bash
 # E06.1/E06.2 float reference, stereo, both exponents
@@ -97,7 +101,8 @@ Each row of the JSONL output has:
 | `exponent` | mask power exponent |
 | `bands` | frequency bands (STFT bins for `full`) |
 | `bits` | coefficient bits (`0` = uncompressed float32 ceiling) |
-| `mask_rate_hz` | mask rate in Hz, `null` for `full` |
+| `mask_rate_hz` | requested mask rate in Hz, `null` for `full` |
+| `effective_mask_rate_hz` | STFT frame rate divided by `keep_every` |
 | `stored_frames` | frames actually packed, `ceil(frames / keep_every)` |
 | `compress` | `raw`, `delta` or `zstd1`/`zstd3`/`zstd6` |
 | `mask_mode` | `shared` or `stereo` |
@@ -106,8 +111,9 @@ Each row of the JSONL output has:
 | `payload_bytes` | size of the packed (pre-compression) payload |
 | `compressed_bytes` | size after the selected compression |
 | `mb_per_5min` | `compressed_bytes` extrapolated to 5 minutes of audio |
-| `decode_ms` | payload decode + band interpolation time |
+| `decode_ms` | time from payload decompression through reconstruction of all four stems |
 | `decode_rtf` | `decode_seconds / audio_seconds` (below 1 is real-time) |
+| `decode_rtf_per_stem` | `decode_seconds / (audio_seconds * 4)` |
 | `sdr_db_by_stem` | SDR per NI stem name |
 | `si_snr_db_by_stem` | SI-SNR per NI stem name |
 | `mixture_sdr_db` | SDR of the reconstructed mixture against `mix.f32` |
@@ -115,6 +121,8 @@ Each row of the JSONL output has:
 | `notes` | free-form run note |
 
 Non-finite measurements are written as `null`, so the output is valid JSON.
+Each successful run atomically replaces `--out` with its complete set of
+rows. If a run fails, the existing output file stays unchanged.
 
 ## Tests
 

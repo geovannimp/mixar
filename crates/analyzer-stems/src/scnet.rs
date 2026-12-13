@@ -87,9 +87,9 @@ impl ScnetConfig {
         if self.fade > CHUNK / 2 {
             bail!("SCNet fade {} must be <= {}", self.fade, CHUNK / 2);
         }
-        if self.fade != 0 && self.step >= CHUNK {
+        if self.fade > 0 && CHUNK - self.step < 2 {
             bail!(
-                "SCNet fade {} needs a stride below the {CHUNK}-sample chunk",
+                "SCNet fade {} needs at least two overlapping samples",
                 self.fade
             );
         }
@@ -612,10 +612,27 @@ mod tests {
     }
 
     #[test]
+    fn faded_single_sample_overlap_is_rejected() {
+        let config = ScnetConfig {
+            step: CHUNK - 1,
+            fade: 2,
+            border: 1,
+        };
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
     fn every_sample_receives_positive_weight() {
         let length = 3 * 485_100 + 12_345;
-        for percent in [75u8, 50, 25, 10, 0] {
-            let config = ScnetConfig::from_overlap_percent(percent).expect("config");
+        let presets = [75u8, 50, 25, 10, 0]
+            .map(|percent| ScnetConfig::from_overlap_percent(percent).expect("config"));
+        let two_sample_overlap = ScnetConfig {
+            step: CHUNK - 2,
+            fade: 2,
+            border: 2,
+        };
+        for config in presets.into_iter().chain([two_sample_overlap]) {
+            config.validate().expect("valid overlap");
             let window = chunk_window(config.fade);
             let mut counter = vec![0.0f32; length];
             for offset in scnet_offsets(length, config.step) {
@@ -629,7 +646,7 @@ mod tests {
             }
             assert!(
                 counter.iter().all(|w| *w > 0.0),
-                "{percent}% left a zero-weight sample"
+                "{config:?} left a zero-weight sample"
             );
         }
     }

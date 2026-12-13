@@ -116,9 +116,9 @@ fn parse_args() -> Result<Args> {
 
 fn main() -> Result<()> {
     let args = parse_args()?;
-    let (pcm, sample_rate) = read_wav(&args.audio)?;
+    let (mut pcm, sample_rate) = read_wav(&args.audio)?;
     let frames = ((args.seconds * f64::from(sample_rate)) as usize).min(pcm.len() / 2);
-    let pcm = &pcm[..frames * 2];
+    pcm.truncate(frames * 2);
 
     println!(
         "audio={} duration_s={:.2} rate={} frames={} ep={:?}",
@@ -133,7 +133,7 @@ fn main() -> Result<()> {
         if args.scnet_overlap.is_some() {
             bail!("--scnet-overlap applies to the offline split only");
         }
-        return run_live(&args, pcm, sample_rate, frames);
+        return run_live(&args, pcm, sample_rate);
     }
     if args.scnet_overlap.is_some() && args.model != SCNET_MODEL {
         bail!("--scnet-overlap requires --model {SCNET_MODEL}");
@@ -142,8 +142,9 @@ fn main() -> Result<()> {
         bail!("--scnet-overlap and --weights are mutually exclusive");
     }
 
+    let pcm = pcm.as_slice();
     let mut result = None;
-    let (model, model_sha256) = model_identity(&args);
+    let mut identity = None;
     let git_sha = args.git_sha.clone().or_else(detect_git_sha);
     let overlap = match args.scnet_overlap {
         Some(percent) => Some((
@@ -232,6 +233,8 @@ fn main() -> Result<()> {
             None => None,
         };
         if let Some(jsonl) = &args.jsonl {
+            // A cold-cache model is only available after separation has resolved it.
+            let (model, model_sha256) = identity.get_or_insert_with(|| model_identity(&args));
             let mut record = BenchRecord::new(&args.experiment, &args.label);
             record.git_sha = git_sha.clone();
             record.model = model.clone();
@@ -239,6 +242,7 @@ fn main() -> Result<()> {
             record.device = args.device.clone();
             record.ep = backend.rsplit_once('/').map(|(_, ep)| ep.to_string());
             record.threads = args.threads;
+            record.overlap_percent = args.scnet_overlap;
             record.audio_seconds = audio_seconds;
             record.wall_seconds = wall_seconds;
             record.speed = speed;
@@ -328,18 +332,12 @@ fn dump_outputs(dir: &Path, stems: &[Vec<f32>; 4], pcm: &[f32], sample_rate: u32
 }
 
 /// Measure the live producer: time-to-first-window and sustained throughput.
-fn run_live(args: &Args, pcm: &[f32], sample_rate: u32, frames: usize) -> Result<()> {
+fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
     let handle = resolve_model(&args.models_root, &args.model, None)?;
     let ring = std::sync::Arc::new(LiveStemRing::new(
-        analyzer_stems::STEM_SAMPLE_RATE,
+        STEM_SAMPLE_RATE,
         DEFAULT_LIVE_STEM_CAPACITY,
     ));
-    let audio = std::sync::Arc::new(LoadedAudio {
-        samples: pcm.to_vec(),
-        sample_rate,
-        channels: 2,
-        source_id: "bench".into(),
-    });
     if args.preload {
         let preload_started = Instant::now();
         let ep = analyzer_stems::preload_session(&handle.local_path)?;
@@ -349,23 +347,42 @@ fn run_live(args: &Args, pcm: &[f32], sample_rate: u32, frames: usize) -> Result
         );
     }
     let started = Instant::now();
-    let separator = start_live_separator(handle.local_path, audio, std::sync::Arc::clone(&ring))?;
+    // A 48 kHz input publishes fewer frames at 44.1 kHz. Resample once for both
+    // the completion target and the producer, keeping the work in the timing.
+    let samples = if sample_rate == STEM_SAMPLE_RATE {
+        pcm
+    } else {
+        resample_interleaved_stereo(&pcm, sample_rate, STEM_SAMPLE_RATE)
+            .context("resample live benchmark audio")?
+    };
+    let model_frames = (samples.len() / 2) as u64;
+    let audio = std::sync::Arc::new(LoadedAudio {
+        samples,
+        sample_rate: STEM_SAMPLE_RATE,
+        channels: 2,
+        source_id: "bench".into(),
+    });
+    let separator = start_live_separator(
+        handle.local_path.clone(),
+        audio,
+        std::sync::Arc::clone(&ring),
+    )?;
     ring.set_playhead(0);
 
     let mut first_window = None;
     let mut last_end = 0u64;
     let mut window_times = Vec::new();
-    loop {
+    let final_end = loop {
         if let Some((start, end)) = ring.coverage() {
             if first_window.is_none() && end > start {
                 first_window = Some(started.elapsed());
             }
-            if end as usize >= frames {
-                break;
-            }
             if end > last_end {
                 last_end = end;
                 window_times.push(started.elapsed());
+                if end >= model_frames {
+                    break end;
+                }
                 // Let the producer keep going at full speed.
                 ring.set_playhead(end.saturating_sub(1));
             }
@@ -377,12 +394,11 @@ fn run_live(args: &Args, pcm: &[f32], sample_rate: u32, frames: usize) -> Result
             anyhow::bail!("live producer closed early");
         }
         std::thread::sleep(Duration::from_millis(5));
-    }
+    };
     let total = started.elapsed();
     separator.join();
 
-    let audio_time =
-        Duration::from_secs_f64(frames as f64 / f64::from(analyzer_stems::STEM_SAMPLE_RATE));
+    let audio_seconds = model_frames as f64 / f64::from(STEM_SAMPLE_RATE);
     let gaps_ms: Vec<f64> = window_times
         .windows(2)
         .map(|pair| pair[1].saturating_sub(pair[0]).as_secs_f64() * 1000.0)
@@ -399,11 +415,10 @@ fn run_live(args: &Args, pcm: &[f32], sample_rate: u32, frames: usize) -> Result
         );
     }
     println!(
-        "live first_window_ms={} total_ms={} audio_s={:.2} realtime_x={:.3}",
+        "live first_window_ms={} total_ms={} audio_s={audio_seconds:.2} realtime_x={:.3} model_end_frames={final_end}",
         first_window.unwrap_or_default().as_millis(),
         total.as_millis(),
-        audio_time.as_secs_f64(),
-        audio_time.as_secs_f64() / total.as_secs_f64()
+        audio_seconds / total.as_secs_f64()
     );
     if let Some(jsonl) = &args.jsonl {
         let mut record = BenchRecord::new(&args.experiment, &args.label);
@@ -414,12 +429,15 @@ fn run_live(args: &Args, pcm: &[f32], sample_rate: u32, frames: usize) -> Result
             .resolve_primary_artifact()
             .ok()
             .map(|artifact| artifact.sha256.clone());
+        record.ep = analyzer_stems::preload_session(&handle.local_path)
+            .ok()
+            .map(str::to_string);
         record.device = args.device.clone();
         record.threads = args.threads;
-        record.audio_seconds = audio_time.as_secs_f64();
+        record.audio_seconds = audio_seconds;
         record.wall_seconds = total.as_secs_f64();
-        record.speed = audio_time.as_secs_f64() / total.as_secs_f64();
-        record.rtf = total.as_secs_f64() / audio_time.as_secs_f64();
+        record.speed = audio_seconds / total.as_secs_f64();
+        record.rtf = total.as_secs_f64() / audio_seconds;
         record.chunk_ms = chunk_ms;
         record.first_ready_ms = first_window.map(|elapsed| elapsed.as_secs_f64() * 1000.0);
         record.peak_rss_mib = peak_rss_mib();

@@ -37,3 +37,10 @@ def test_zero_bits_is_other_only():
     assert np.allclose(q[3], 1.0)
     assert (q >= 0).all()
     assert np.allclose(q.sum(axis=0), 1.0, atol=1e-12)
+
+
+def test_dequantized_fourth_weight_is_zero_at_exact_integer_budget():
+    coeffs = np.array([66, 132, 57], dtype=np.uint16)
+    weights = dequantize_simplex(coeffs, bits=8)
+    assert weights[3] == 0.0
+    assert (weights >= 0.0).all()

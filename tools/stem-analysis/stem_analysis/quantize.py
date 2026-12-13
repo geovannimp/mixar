@@ -56,8 +56,7 @@ def dequantize_simplex(coeffs: np.ndarray, bits: int) -> np.ndarray:
         weights[3] = 1.0
         return weights
 
-    stored = coeffs.astype(np.float64) / unit
     weights = np.empty((4,) + coeffs.shape[1:], dtype=np.float64)
-    weights[:3] = stored
-    weights[3] = 1.0 - stored.sum(axis=0)
+    np.divide(coeffs, unit, out=weights[:3])
+    weights[3] = (unit - coeffs.sum(axis=0, dtype=np.int64)) / unit
     return weights

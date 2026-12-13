@@ -3,8 +3,12 @@ import math
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
+
+from stem_analysis import sweep
 
 RATE = 44100
 SECONDS = 2
@@ -24,12 +28,15 @@ def _write_dump(dump_dir: Path) -> np.ndarray:
         mono = np.fft.irfft(spectrum, n).astype(np.float32)
         stereo = np.stack([mono, mono * (0.9 - 0.1 * index)], axis=1).astype(np.float32)
         stems.append(stereo)
-    mix = np.sum(stems, axis=0, dtype=np.float32)
+    return _write_pcm_dump(dump_dir, stems)
 
+
+def _write_pcm_dump(dump_dir: Path, stems: list[np.ndarray]) -> np.ndarray:
+    mix = np.sum(stems, axis=0, dtype=np.float32)
     dump_dir.mkdir(parents=True, exist_ok=True)
     for index, stem in enumerate(stems):
-        stem.astype("<f4").tofile(dump_dir / f"stem{index}.f32")
-    mix.astype("<f4").tofile(dump_dir / "mix.f32")
+        stem.astype("<f4", copy=False).tofile(dump_dir / f"stem{index}.f32")
+    mix.astype("<f4", copy=False).tofile(dump_dir / "mix.f32")
     (dump_dir / "rate").write_text("44100\n")
     return mix
 
@@ -50,6 +57,142 @@ def _run_sweep(dump_dir: Path, out: Path, *extra: str) -> list[dict]:
         cwd=PROJECT_ROOT,
     )
     return [json.loads(line) for line in out.read_text().splitlines()]
+
+
+@pytest.fixture
+def impulse_dump(tmp_path):
+    # This impulse lands at the center of the middle FFT window, at unit weight.
+    drums = np.zeros((8, 2), dtype=np.float32)
+    drums[4] = 1.0
+    silence = np.zeros_like(drums)
+    dump_dir = tmp_path / "dump"
+    _write_pcm_dump(dump_dir, [drums, 4 * drums, silence, silence])
+    return dump_dir
+
+
+def _small_sweep_args(dump_dir, out, *extra):
+    return ["--dump", str(dump_dir), "--out", str(out), "--fft", "8", "--hop", "4", *extra]
+
+
+def test_sweep_shared_stores_exponent_one_mask_ratios(impulse_dump, tmp_path, monkeypatch):
+    payloads = []
+    encode = sweep._encode_masks
+
+    def capture_raw_payload(*args):
+        result = encode(*args)
+        payloads.append(result[1])
+        return result
+
+    monkeypatch.setattr(sweep, "_encode_masks", capture_raw_payload)
+    args = _small_sweep_args(
+        impulse_dump, tmp_path / "out.jsonl", "--mask-mode", "shared", "--exponent", "1"
+    )
+    assert sweep.main(args) == 0
+    (payload,) = payloads
+    stored = np.frombuffer(payload, dtype=np.float32).reshape(3, 5, 3, 1)
+    np.testing.assert_allclose(stored[:2, 1, 1, 0], [0.2, 0.8], atol=1e-6, rtol=0)
+
+
+@pytest.mark.parametrize(
+    ("name", "contents", "message"),
+    [
+        ("stem3.f32", bytes(56), r"stem3\.f32.*frames"),
+        ("rate", b"48000\n", "44100"),
+        ("rate", None, "rate"),
+        ("mix.f32", bytes(65), "interleaved stereo float32"),
+    ],
+    ids=["mismatched-stem", "wrong-rate", "missing-rate", "trailing-byte"],
+)
+def test_load_dump_rejects_unaligned_inputs(impulse_dump, name, contents, message):
+    path = impulse_dump / name
+    if contents is None:
+        path.unlink()
+    else:
+        path.write_bytes(contents)
+    with pytest.raises(ValueError, match=message):
+        sweep.load_dump(impulse_dump)
+
+
+def test_sweep_decode_rtf_includes_decompression_and_reconstruction(
+    impulse_dump, tmp_path, monkeypatch
+):
+    now = 0.0
+    decompress = sweep.decompress
+    reconstruct = sweep.reconstruct
+
+    def timed_decompress(*args):
+        nonlocal now
+        mask_payload = decompress(*args)
+        now += 0.001
+        return mask_payload
+
+    def timed_reconstruct(*args):
+        nonlocal now
+        estimates = reconstruct(*args)
+        now += 0.002
+        return estimates
+
+    monkeypatch.setattr(sweep, "time", SimpleNamespace(perf_counter=lambda: now))
+    monkeypatch.setattr(sweep, "decompress", timed_decompress)
+    monkeypatch.setattr(sweep, "reconstruct", timed_reconstruct)
+    out = tmp_path / "out.jsonl"
+    assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "1")) == 0
+    row = json.loads(out.read_text())
+    assert row["decode_ms"] == pytest.approx(3.0)
+    assert row["decode_rtf"] == pytest.approx(16.5375)
+    assert row["decode_rtf_per_stem"] == pytest.approx(4.134375)
+
+
+@pytest.mark.parametrize("invalid", ["hop", "rate"])
+def test_sweep_reports_input_errors_without_traceback(impulse_dump, tmp_path, invalid):
+    out = tmp_path / "out.jsonl"
+    args = _small_sweep_args(impulse_dump, out)
+    if invalid == "hop":
+        args += ["--hop", "8"]
+    else:
+        (impulse_dump / "rate").unlink()
+    result = subprocess.run(
+        [sys.executable, "-m", "stem_analysis.sweep", *args],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert invalid in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("exponent", ["nan", "inf", "0", "-1"])
+def test_sweep_rejects_invalid_exponent_without_touching_output(
+    impulse_dump, tmp_path, capsys, exponent
+):
+    out = tmp_path / "out.jsonl"
+    original = b'{"previous": true}\n'
+    out.write_bytes(original)
+    args = _small_sweep_args(impulse_dump, out, "--exponent", exponent)
+    with pytest.raises(SystemExit) as exc:
+        sweep.main(args)
+    assert exc.value.code == 2
+    assert "--exponent" in capsys.readouterr().err
+    assert out.read_bytes() == original
+
+
+def test_sweep_successful_rerun_replaces_output(impulse_dump, tmp_path):
+    out = tmp_path / "out.jsonl"
+    assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "2")) == 0
+    assert json.loads(out.read_text())["exponent"] == 2.0
+    assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "1")) == 0
+    assert json.loads(out.read_text())["exponent"] == 1.0
+
+
+def test_write_rows_preserves_output_if_later_row_cannot_serialize(tmp_path):
+    out = tmp_path / "out.jsonl"
+    original = b'{"previous": true}\n'
+    out.write_bytes(original)
+    with pytest.raises(ValueError):
+        sweep.write_rows(out, [{"valid": True}, {"invalid": math.nan}])
+    assert out.read_bytes() == original
 
 
 def test_sweep_writes_one_row_per_exponent(tmp_path):
@@ -140,9 +283,13 @@ def test_sweep_mask_rate_decimates_stored_payload(tmp_path):
         "full",
         "--mask-rate",
         "20",
+        "--mask-rate",
+        "43",
+        "--mask-rate",
+        "86",
     )
 
-    assert len(rows) == 2
+    assert len(rows) == 4
     by_rate = {row["mask_rate_hz"]: row for row in rows}
     full = by_rate[None]
     decimated = by_rate[20.0]
@@ -152,6 +299,12 @@ def test_sweep_mask_rate_decimates_stored_payload(tmp_path):
     stored_frames = math.ceil(frames / keep_every)
     assert keep_every == 2
     assert full["stored_frames"] == frames
+    assert full["effective_mask_rate_hz"] == pytest.approx(43.06640625)
+    for requested in (43.0, 86.0):
+        assert by_rate[requested]["effective_mask_rate_hz"] == full["effective_mask_rate_hz"]
+        assert by_rate[requested]["stored_frames"] == frames
+        assert by_rate[requested]["payload_bytes"] == full["payload_bytes"]
+    assert decimated["effective_mask_rate_hz"] == pytest.approx(21.533203125)
     assert decimated["stored_frames"] == stored_frames
     assert decimated["payload_bytes"] == math.ceil(3 * 4 * 64 * stored_frames / 8)
     assert decimated["payload_bytes"] < full["payload_bytes"]

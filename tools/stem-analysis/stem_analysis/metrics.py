@@ -6,6 +6,7 @@ import numpy as np
 
 CAP_DB = 200.0
 _EPS = 1e-12
+_RELATIVE_FLOOR = 1e-12
 
 
 def _pair(ref, est):
@@ -13,10 +14,14 @@ def _pair(ref, est):
     estimate = np.asarray(est, dtype=np.float64)
     if reference.shape != estimate.shape or reference.size == 0:
         return None
+    if not (np.isfinite(reference).all() and np.isfinite(estimate).all()):
+        return None
     return reference, estimate
 
 
-def _db(ratio: float) -> float:
+def _db(ratio: float) -> float | None:
+    if not math.isfinite(ratio):
+        return None
     if ratio <= 0.0:
         return float("-inf")
     return min(CAP_DB, 10.0 * math.log10(ratio))
@@ -29,11 +34,13 @@ def sdr_db(ref, est) -> float | None:
         return None
     reference, estimate = pair
     reference_energy = float(np.sum(reference * reference))
-    if reference_energy <= _EPS:
+    if not math.isfinite(reference_energy) or reference_energy <= _EPS:
         return None
     error = reference - estimate
     error_energy = float(np.sum(error * error))
-    if error_energy <= _EPS:
+    if not math.isfinite(error_energy):
+        return None
+    if error_energy <= _RELATIVE_FLOOR * reference_energy:
         return CAP_DB
     return _db(reference_energy / error_energy)
 
@@ -51,15 +58,19 @@ def si_snr_db(ref, est) -> float | None:
     reference = reference - reference.mean()
     estimate = estimate - estimate.mean()
     reference_energy = float(np.sum(reference * reference))
-    if reference_energy <= _EPS:
+    if not math.isfinite(reference_energy) or reference_energy <= _EPS:
         return None
     estimate_energy = float(np.sum(estimate * estimate))
+    if not math.isfinite(estimate_energy):
+        return None
     if estimate_energy <= _EPS:
         return float("-inf")
 
     scale = float(np.sum(reference * estimate)) / reference_energy
-    target_energy = max(0.0, scale * scale * reference_energy)
+    target_energy = scale * scale * reference_energy
     noise_energy = float(np.sum((estimate - scale * reference) ** 2))
-    if noise_energy <= _EPS * max(1.0, target_energy):
+    if not (math.isfinite(target_energy) and math.isfinite(noise_energy)):
+        return None
+    if noise_energy <= _RELATIVE_FLOOR * target_energy:
         return CAP_DB
     return _db(target_energy / noise_energy)

@@ -4,7 +4,7 @@ The dump holds ``mix.f32``, ``stem0.f32`` … ``stem3.f32`` (44.1 kHz interleave
 stereo float32, NI stem order) and a ``rate`` file.  For every combination of
 mask exponent, band resolution, bit depth, mask rate and compression passed on
 the command line the sweep builds ideal-ratio masks over the mixture STFT,
-reconstructs four stems and appends one JSONL row.
+reconstructs four stems and writes one JSONL row.
 
 ``--bits 0`` keeps full float32 coefficients (the float reference); a positive
 bit depth quantizes the simplex weights at band resolution and bit-packs three
@@ -15,14 +15,17 @@ are built and transmits one mask for both channels.
 import argparse
 import json
 import math
+import os
+import sys
+import tempfile
 import time
 from pathlib import Path
 
 import numpy as np
 
 from .bands import band_edges, interpolate_bands, to_band_powers
-from .masks import NI_ORDER, OTHER_INDEX, reconstruct
-from .metrics import si_snr_db, sdr_db
+from .masks import NI_ORDER, _normalise_masks, _shared_power, reconstruct
+from .metrics import sdr_db, si_snr_db
 from .pack import (
     compress,
     decimate_frames,
@@ -35,6 +38,7 @@ from .quantize import dequantize_simplex, quantize_simplex
 from .stft import stft
 
 EXPERIMENT = "E06.6"
+DUMP_RATE = 44_100
 DEFAULT_FFT = 4096
 DEFAULT_HOP = 1024
 DEFAULT_EXPONENTS = (1.0, 2.0)
@@ -60,7 +64,6 @@ NOTES = (
     "band masks, optional simplex quantization (three coefficients, fourth "
     "implied), bit packing and delta/zstd payload compression"
 )
-_EPS = 1e-12
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -116,40 +119,41 @@ def parse_args(argv=None) -> argparse.Namespace:
         choices=MASK_MODE_CHOICES,
         help="shared or per-channel masks (repeatable; default shared)",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.exponents is not None and any(
+        not math.isfinite(p) or p <= 0.0 for p in args.exponents
+    ):
+        parser.error("--exponent must be finite and positive")
+    return args
 
 
 def _read_f32(path: Path) -> np.ndarray:
-    raw = np.fromfile(path, dtype="<f4")
-    if raw.size % 2 != 0:
-        raise ValueError(f"{path} does not contain interleaved stereo float32")
+    with path.open("rb") as handle:
+        size = os.fstat(handle.fileno()).st_size
+        if not size or size % 8:
+            raise ValueError(f"{path} does not contain non-empty interleaved stereo float32")
+        raw = np.fromfile(handle, dtype="<f4")
     return raw.reshape(-1, 2)
 
 
 def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int]:
     """Read the mixture, the four teacher stems, and the sample rate."""
+    rate_path = dump / "rate"
+    try:
+        rate_text = rate_path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError as exc:
+        raise ValueError(f"{rate_path} is missing; expected {DUMP_RATE}") from exc
+    if rate_text != str(DUMP_RATE):
+        raise ValueError(f"{rate_path} must contain {DUMP_RATE}, got {rate_text!r}")
+
     mix = _read_f32(dump / "mix.f32")
     stems = [_read_f32(dump / f"stem{i}.f32") for i in range(len(NI_ORDER))]
-    rate_text = (dump / "rate").read_text(encoding="utf-8").split()
-    if not rate_text:
-        raise ValueError(f"{dump / 'rate'} is empty")
-    rate = int(rate_text[0])
     for i, stem in enumerate(stems):
         if stem.shape != mix.shape:
             raise ValueError(
                 f"stem{i}.f32 has {stem.shape[0]} frames but mix.f32 has {mix.shape[0]}"
             )
-    return mix, stems, rate
-
-
-def _normalise_masks(power: np.ndarray) -> np.ndarray:
-    """Normalize per-stem power along the stem axis; silent bins go to other."""
-    denominator = power.sum(axis=0)
-    silent = denominator <= _EPS
-    masks = np.divide(power, denominator, out=np.zeros_like(power), where=~silent)
-    if silent.any():
-        masks[OTHER_INDEX] = np.where(silent, 1.0, masks[OTHER_INDEX])
-    return masks
+    return mix, stems, DUMP_RATE
 
 
 def _repair_simplex(coeffs: np.ndarray, limit: int) -> np.ndarray:
@@ -207,10 +211,10 @@ def _decode_masks(
     else:
         stored = np.frombuffer(raw, dtype=np.float32).reshape(3, *stored_shape)
         encoded = interpolate_frames(stored, frames, keep_every, axis=2)
-        masks = np.empty((4,) + encoded.shape[1:], dtype=np.float64)
+        masks = np.empty((4,) + encoded.shape[1:], dtype=np.float32)
         masks[:3] = encoded
         masks[3] = 1.0 - encoded.sum(axis=0)
-    return interpolate_bands(masks, edges, n_bins).astype(np.float32)
+    return interpolate_bands(masks, edges, n_bins).astype(np.float32, copy=False)
 
 
 def _finite(value):
@@ -229,6 +233,7 @@ def build_row(
     bands: int,
     bits: int,
     mask_rate_hz,
+    effective_mask_rate_hz: float,
     stored_frames: int,
     compression: str,
     mask_mode: str,
@@ -239,6 +244,7 @@ def build_row(
     mb_per_5min,
     decode_ms: float,
     decode_rtf,
+    decode_rtf_per_stem,
     sdr_by_stem: dict,
     si_snr_by_stem: dict,
     mixture_sdr_db,
@@ -255,6 +261,7 @@ def build_row(
         "bands": bands,
         "bits": bits,
         "mask_rate_hz": mask_rate_hz,
+        "effective_mask_rate_hz": effective_mask_rate_hz,
         "stored_frames": stored_frames,
         "compress": compression,
         "mask_mode": mask_mode,
@@ -265,6 +272,7 @@ def build_row(
         "mb_per_5min": _finite(mb_per_5min),
         "decode_ms": _finite(decode_ms),
         "decode_rtf": _finite(decode_rtf),
+        "decode_rtf_per_stem": _finite(decode_rtf_per_stem),
         "sdr_db_by_stem": {name: _finite(value) for name, value in sdr_by_stem.items()},
         "si_snr_db_by_stem": {name: _finite(value) for name, value in si_snr_by_stem.items()},
         "mixture_sdr_db": _finite(mixture_sdr_db),
@@ -274,10 +282,16 @@ def build_row(
 
 
 def write_rows(path: Path, rows: list[dict]) -> None:
+    lines = [json.dumps(row, allow_nan=False) + "\n" for row in rows]
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, allow_nan=False) + "\n")
+    handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
+    try:
+        with handle:
+            handle.writelines(lines)
+        os.replace(handle.name, path)
+    except BaseException:
+        Path(handle.name).unlink(missing_ok=True)
+        raise
 
 
 def main(argv=None) -> int:
@@ -291,23 +305,23 @@ def main(argv=None) -> int:
     )
     mask_modes = args.mask_modes if args.mask_modes is not None else list(DEFAULT_MASK_MODES)
 
-    mix, stems, rate = load_dump(args.dump)
-    mix_spec = stft(mix, args.fft, args.hop)
-    stem_specs = [stft(stem, args.fft, args.hop) for stem in stems]
-    stacked = np.stack(stem_specs)
+    try:
+        mix, stems, rate = load_dump(args.dump)
+        mix_spec = stft(mix, args.fft, args.hop)
+        magnitude = np.abs(np.stack([stft(stem, args.fft, args.hop) for stem in stems]))
+    except (OSError, ValueError) as exc:
+        print(f"stem_analysis.sweep: error: {exc}", file=sys.stderr)
+        return 2
     n_bins, _, _ = mix_spec.shape
-    audio_seconds = mix.shape[0] / rate if rate > 0 else 0.0
-    frame_rate_hz = rate / args.hop if args.hop > 0 else 0.0
+    audio_seconds = mix.shape[0] / rate
+    frame_rate_hz = rate / args.hop
 
     rows = []
     for exponent in exponents:
-        power = np.abs(stacked) ** 2
-        if exponent != 2.0:
-            power = np.power(power, exponent / 2.0)
+        power = magnitude if exponent == 1.0 else np.power(magnitude, exponent)
         powers = {"stereo": power}
         if "shared" in mask_modes:
-            shared = power.mean(axis=-1, keepdims=True)
-            powers["shared"] = np.power(shared, exponent / 2.0) if exponent != 2.0 else shared
+            powers["shared"] = _shared_power(power)
 
         for mask_mode in mask_modes:
             source_power = powers[mask_mode]
@@ -322,6 +336,7 @@ def main(argv=None) -> int:
                     for rate_label in rate_labels:
                         mask_rate_hz = None if rate_label == "full" else float(rate_label)
                         keep_every = _keep_every(mask_rate_hz, frame_rate_hz)
+                        effective_mask_rate_hz = frame_rate_hz / keep_every
                         frames = shape[1]
                         stored_frames = math.ceil(frames / keep_every)
                         stored_shape = (shape[0], stored_frames, shape[2])
@@ -345,25 +360,18 @@ def main(argv=None) -> int:
                                 level,
                                 delta,
                             )
-                            decode_seconds = time.perf_counter() - decode_started
                             estimates = reconstruct(
                                 mix_spec, decoded, args.fft, args.hop, mix.shape[0]
                             )
-                            wall_seconds = time.perf_counter() - started
+                            decode_ended = time.perf_counter()
+                            decode_seconds = decode_ended - decode_started
+                            wall_seconds = decode_ended - started
 
                             mixture = np.zeros_like(mix)
                             for estimate in estimates:
                                 mixture += estimate
 
                             compressed_bytes = len(blob)
-                            mb_per_5min = (
-                                compressed_bytes / audio_seconds * 300.0 / 1e6
-                                if audio_seconds > 0
-                                else None
-                            )
-                            decode_rtf = (
-                                decode_seconds / audio_seconds if audio_seconds > 0 else None
-                            )
                             rows.append(
                                 build_row(
                                     dump=args.dump,
@@ -373,6 +381,7 @@ def main(argv=None) -> int:
                                     bands=bands,
                                     bits=bits,
                                     mask_rate_hz=mask_rate_hz,
+                                    effective_mask_rate_hz=effective_mask_rate_hz,
                                     stored_frames=stored_frames,
                                     compression=compression,
                                     mask_mode=mask_mode,
@@ -380,9 +389,12 @@ def main(argv=None) -> int:
                                     wall_seconds=wall_seconds,
                                     payload_bytes=len(payload),
                                     compressed_bytes=compressed_bytes,
-                                    mb_per_5min=mb_per_5min,
+                                    mb_per_5min=compressed_bytes / audio_seconds * 300.0 / 1e6,
                                     decode_ms=decode_seconds * 1000.0,
-                                    decode_rtf=decode_rtf,
+                                    decode_rtf=decode_seconds / audio_seconds,
+                                    decode_rtf_per_stem=decode_seconds / (
+                                        audio_seconds * len(NI_ORDER)
+                                    ),
                                     sdr_by_stem={
                                         name: sdr_db(stems[i], estimates[i])
                                         for i, name in enumerate(NI_ORDER)

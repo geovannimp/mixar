@@ -20,6 +20,20 @@ def _stack(stem_specs, mix_shape) -> np.ndarray:
     return stacked
 
 
+def _shared_power(power: np.ndarray) -> np.ndarray:
+    return power.mean(axis=-1, keepdims=True)
+
+
+def _normalise_masks(power: np.ndarray) -> np.ndarray:
+    """Normalize per-stem power along the stem axis; silent bins go to other."""
+    denominator = power.sum(axis=0)
+    silent = denominator <= _EPS
+    masks = np.divide(power, denominator, out=np.zeros_like(power), where=~silent)
+    if silent.any():
+        masks[OTHER_INDEX] = np.where(silent, 1.0, masks[OTHER_INDEX])
+    return masks
+
+
 def real_masks(
     mix_spec,
     stem_specs,
@@ -27,7 +41,7 @@ def real_masks(
     *,
     shared_stereo: bool = False,
 ) -> np.ndarray:
-    """Ideal-ratio masks with power raised to ``exponent``.
+    """Ideal-ratio masks from ``|S|**exponent`` for each stem.
 
     Returns float32 masks of shape ``(4, bins, frames, channels)``.  Bins whose
     stem energy is numerically zero put all mass on ``other``.  With
@@ -41,22 +55,12 @@ def real_masks(
         raise ValueError("mix_spec must have shape (bins, frames, channels)")
     stems = _stack(stem_specs, mix_spec.shape)
 
-    power = np.abs(stems) ** 2
+    power = np.abs(stems)
+    if exponent != 1.0:
+        np.power(power, exponent, out=power)
     if shared_stereo:
-        power = power.mean(axis=-1, keepdims=True)
-    if exponent != 2.0:
-        power = np.power(power, exponent / 2.0)
-
-    denominator = power.sum(axis=0)
-    silent = denominator <= _EPS
-    masks = np.divide(
-        power,
-        denominator,
-        out=np.zeros_like(power),
-        where=~silent,
-    )
-    if silent.any():
-        masks[OTHER_INDEX] = np.where(silent, 1.0, masks[OTHER_INDEX])
+        power = _shared_power(power)
+    masks = _normalise_masks(power)
     if shared_stereo:
         masks = np.broadcast_to(masks, (len(NI_ORDER),) + mix_spec.shape).copy()
     return masks

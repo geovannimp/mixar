@@ -64,7 +64,7 @@ def interpolate_bands(
     n_bins: int,
     mode: str = "linear",
 ) -> np.ndarray:
-    """Expand band values on axis 1 back to ``n_bins`` frequency bins.
+    """Expand band values to ``n_bins`` on axis 1 (axis 0 for a 1-D ratio).
 
     ``"linear"`` interpolates between band centers (clamped outside the outer
     centers), ``"constant"`` repeats each band across its own bins.
@@ -75,36 +75,36 @@ def interpolate_bands(
     if edges.ndim != 1 or edges.size < 2:
         raise ValueError("edges must be a 1-D array of at least two values")
     bands = edges.size - 1
-    if values.ndim < 2 or values.shape[1] != bands:
-        raise ValueError(f"values must have {bands} bands on axis 1")
+    axis = 0 if values.ndim == 1 else 1
+    if values.ndim == 0 or values.shape[axis] != bands:
+        raise ValueError(f"values must have {bands} bands on axis {axis}")
     if edges[0] != 0 or edges[-1] != n_bins:
         raise ValueError("edges must span 0..n_bins")
-    if (np.diff(edges) <= 0).any():
+    widths = np.diff(edges)
+    if (widths <= 0).any():
         raise ValueError("edges must be strictly increasing")
 
-    if mode == "constant":
-        return np.repeat(values, np.diff(edges), axis=1)
-    if mode != "linear":
+    if mode not in ("constant", "linear"):
         raise ValueError(f"unknown interpolation mode {mode!r}")
+    if bands == n_bins:
+        return values
+    if mode == "constant":
+        return np.repeat(values, widths, axis=axis)
     if bands == 1:
-        return np.repeat(values, n_bins, axis=1)
+        return np.repeat(values, n_bins, axis=axis)
 
     centers = 0.5 * (edges[:-1] + edges[1:])
-    positions = np.arange(n_bins, dtype=np.float64)
-    upper_index = np.clip(
-        np.searchsorted(centers, positions, side="right") - 1, 0, bands - 1
-    )
-    lower_index = np.clip(upper_index, 0, bands - 2)
-    upper_index = lower_index + 1
-    span = centers[upper_index] - centers[lower_index]
-    weight = np.clip((positions - centers[lower_index]) / span, 0.0, 1.0)
+    positions = np.arange(n_bins, dtype=np.float64) + 0.5
+    lower = np.clip(np.searchsorted(centers, positions, side="right") - 1, 0, bands - 2)
+    upper = lower + 1
+    span = centers[upper] - centers[lower]
+    weight = np.clip((positions - centers[lower]) / span, 0.0, 1.0)
+    weight = weight.reshape((1,) * axis + (n_bins,) + (1,) * (values.ndim - axis - 1))
 
-    matrix = np.zeros((bands, n_bins), dtype=np.float64)
-    columns = np.arange(n_bins)
-    matrix[lower_index, columns] = 1.0 - weight
-    matrix[upper_index, columns] += weight
-
-    moved = np.moveaxis(values, 1, -1)
-    flat = moved.reshape(-1, bands)
-    expanded = (flat @ matrix).reshape(moved.shape[:-1] + (n_bins,))
-    return np.moveaxis(expanded, -1, 1).astype(values.dtype, copy=False)
+    source = values.astype(np.result_type(values.dtype, weight.dtype), copy=False)
+    expanded = np.take(source, lower, axis=axis)
+    expanded *= 1.0 - weight
+    neighbor = np.take(source, upper, axis=axis)
+    neighbor *= weight
+    expanded += neighbor
+    return expanded.astype(values.dtype, copy=False)

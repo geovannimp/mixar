@@ -131,6 +131,8 @@ pub struct BenchRecord {
     pub ep: Option<String>,
     /// ORT intra-op threads, when overridden.
     pub threads: Option<u32>,
+    /// Requested SCNet overlap percentage, when overridden.
+    pub overlap_percent: Option<u8>,
     /// Decks rendered concurrently.
     pub decks: u32,
     /// Playback speed multiplier the run targeted.
@@ -179,10 +181,10 @@ impl BenchRecord {
 /// Append `record` as one compact JSON line, creating the file if needed.
 pub fn append_jsonl(path: &Path, record: &BenchRecord) -> std::io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-    let line = serde_json::to_string(record)
+    let mut line = serde_json::to_vec(record)
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-    file.write_all(line.as_bytes())?;
-    file.write_all(b"\n")
+    line.push(b'\n');
+    file.write_all(&line)
 }
 
 /// Frames per StemgenRT hop (the live ring publishes one hop at a time).
@@ -301,6 +303,7 @@ mod tests {
         let line = serde_json::to_string(&record).expect("json");
         assert!(line.contains(r#""rtf":0.25"#));
         assert!(line.contains(r#""first_ready_ms":null"#));
+        assert!(line.contains(r#""overlap_percent":null"#));
         let back: BenchRecord = serde_json::from_str(&line).expect("roundtrip");
         assert_eq!(back, record);
         record.rtf = f64::NAN;
