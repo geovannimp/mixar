@@ -65,7 +65,13 @@ pub fn separate_with_model(
     on_progress: Option<&dyn Fn(usize, usize)>,
 ) -> anyhow::Result<([Vec<f32>; 4], &'static str)> {
     match separation_model(model_name) {
-        SeparationModel::ScNet => scnet::separate(weights, pcm, sample_rate, on_progress),
+        SeparationModel::ScNet => scnet::separate_scnet_interleaved(
+            weights,
+            pcm,
+            sample_rate,
+            ScnetConfig::DEFAULT,
+            on_progress,
+        ),
         SeparationModel::HtDemucs => {
             infer::separate_interleaved(weights, pcm, sample_rate, on_progress)
         }
@@ -87,6 +93,8 @@ pub use manifest::{
     builtin_manifest, cached_model, ensure_from_manifest, ensure_model, resolve_model, Artifact,
     ModelHandle, ModelManifest, DEFAULT_MODEL, SCNET_MODEL, STEMGEN_MODEL, STEM_MODELS,
 };
+
+pub use scnet::{separate_scnet_interleaved, ScnetConfig};
 
 pub use resample_pcm::resample_interleaved_stereo;
 

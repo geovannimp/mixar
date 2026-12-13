@@ -9,7 +9,10 @@
 use std::f32::consts::TAU;
 use std::path::PathBuf;
 
-use analyzer_stems::{resolve_model, separate_with_model, SCNET_MODEL, STEM_NAMES};
+use analyzer_stems::{
+    resolve_model, separate_scnet_interleaved, separate_with_model, ScnetConfig, SCNET_MODEL,
+    STEM_NAMES,
+};
 
 #[test]
 #[ignore = "downloads SCNet int8 ONNX (~12.9MB) and runs ort inference"]
@@ -44,5 +47,19 @@ fn split_short_synthetic_pcm_with_scnet() {
             stem.iter().any(|s| s.abs() > 1e-4),
             "{name} should contain audio"
         );
+    }
+
+    let (overlap_stems, _) = separate_scnet_interleaved(
+        &handle.local_path,
+        &pcm,
+        sample_rate,
+        ScnetConfig::from_overlap_percent(50).expect("config"),
+        None,
+    )
+    .expect("overlap split");
+    for (i, name) in STEM_NAMES.iter().enumerate() {
+        let stem = &overlap_stems[i];
+        assert_eq!(stem.len(), pcm.len(), "{name} overlap length");
+        assert!(stem.iter().all(|s| s.is_finite()), "{name} overlap finite");
     }
 }
