@@ -61,7 +61,11 @@ def real_masks(
         raise ValueError("mix_spec must have shape (bins, frames, channels)")
     stems = _stack(stem_specs, mix_spec.shape)
 
-    magnitudes = np.abs(stems)
+    # A large exponent can shrink an audible complex64 magnitude below the
+    # float32 range (1e-5**16 == 1e-80), which would leave a silent-looking
+    # denominator and NaN masks. Ratios are computed in float64 and only the
+    # returned masks are narrowed.
+    magnitudes = np.abs(stems).astype(np.float64)
     silence_power = np.square(magnitudes)
     power = magnitudes if exponent == 1.0 else np.power(magnitudes, exponent)
     if shared_stereo:
@@ -70,7 +74,7 @@ def real_masks(
     masks = _normalise_masks(power, silence_power)
     if shared_stereo:
         masks = np.broadcast_to(masks, (len(NI_ORDER),) + mix_spec.shape).copy()
-    return masks
+    return masks.astype(np.float32, copy=False)
 
 
 def reconstruct(mix_spec, masks, n_fft: int, hop: int, length: int | None):

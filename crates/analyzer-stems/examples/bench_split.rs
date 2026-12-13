@@ -120,13 +120,12 @@ fn parse_args() -> Result<Args> {
 }
 
 fn main() -> Result<()> {
-    let mut args = parse_args()?;
+    let args = parse_args()?;
     // `--threads` is an experimental ORT intra-op override that only affects
     // sessions created after this call, so apply it before the first
-    // separation on both the offline and live paths. A zero request is the
-    // ORT default and is recorded as unset.
-    args.threads = args.threads.filter(|count| *count > 0);
-    set_ort_intra_threads(args.threads.map(|count| count as usize));
+    // separation on both the offline and live paths. The setter rejects counts
+    // ORT cannot represent (including zero).
+    set_ort_intra_threads(args.threads.map(|count| count as usize))?;
     let (mut pcm, sample_rate, source_sha256) =
         read_wav(&args.audio, args.dump.is_some() && !args.live)?;
     let frames = ((args.seconds * f64::from(sample_rate)) as usize).min(pcm.len() / 2);
@@ -229,6 +228,14 @@ fn main() -> Result<()> {
                 progress,
             )?,
         };
+        // A sub-model-window input can resample to zero frames: report the
+        // measurement failure instead of writing empty stems and a row.
+        if stems.iter().any(|stem| stem.is_empty()) {
+            bail!(
+                "separation returned an empty stem for {frames} source frames at {sample_rate} Hz; \
+                 the input may resample to zero model-rate frames"
+            );
+        }
         let elapsed = started.elapsed();
         let starts = starts.into_inner();
         let backend = handle

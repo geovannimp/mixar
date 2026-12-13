@@ -54,16 +54,27 @@ pub const SEGMENT_SAMPLES: usize = 343_980;
 /// call; `0` means "use the ORT default".
 static ORT_INTRA_THREADS: AtomicUsize = AtomicUsize::new(0);
 
+/// Largest intra-op thread count accepted by the setter.
+///
+/// ORT narrows the count to a signed 32-bit integer, so a larger request (for
+/// example `u32::MAX`) would silently become `-1`, i.e. the default pool.
+const MAX_ORT_INTRA_THREADS: usize = 1024;
+
 /// Override the ORT intra-op thread count for benchmark sessions.
 ///
 /// Experimental process-global hook: it only affects sessions created *after*
-/// this call, so callers must set it before the first separation. `None` (or a
-/// zero count) restores the ORT default.
-pub fn set_ort_intra_threads(threads: Option<usize>) {
-    ORT_INTRA_THREADS.store(
-        threads.filter(|count| *count > 0).unwrap_or(0),
-        Ordering::Relaxed,
-    );
+/// this call, so callers must set it before the first separation. `None`
+/// restores the ORT default; `Some(n)` must be in `1..=MAX_ORT_INTRA_THREADS`.
+pub fn set_ort_intra_threads(threads: Option<usize>) -> Result<()> {
+    let value = match threads {
+        None => 0,
+        Some(count) if (1..=MAX_ORT_INTRA_THREADS).contains(&count) => count,
+        Some(count) => {
+            bail!("ORT intra-op thread count must be in 1..={MAX_ORT_INTRA_THREADS}, got {count}")
+        }
+    };
+    ORT_INTRA_THREADS.store(value, Ordering::Relaxed);
+    Ok(())
 }
 
 /// Current intra-op override, if any.
@@ -250,14 +261,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn intra_thread_override_sets_and_clears() {
-        set_ort_intra_threads(Some(3));
-        assert_eq!(ort_intra_threads(), Some(3));
-        // A zero count means "ORT default", same as clearing.
-        set_ort_intra_threads(Some(0));
-        assert_eq!(ort_intra_threads(), None);
-        set_ort_intra_threads(Some(2));
-        set_ort_intra_threads(None);
+    fn intra_thread_override_sets_clears_and_rejects_out_of_range() {
+        // One test owns the process-global override so parallel tests cannot
+        // interleave writes to it.
+        set_ort_intra_threads(Some(4)).expect("four threads");
+        assert_eq!(ort_intra_threads(), Some(4));
+        for count in [0usize, u32::MAX as usize] {
+            let error = set_ort_intra_threads(Some(count)).expect_err("out-of-range count");
+            let message = error.to_string();
+            assert!(
+                message.contains("1..=1024") && message.contains(&count.to_string()),
+                "{message}"
+            );
+        }
+        // Rejections leave the previous override untouched.
+        assert_eq!(ort_intra_threads(), Some(4));
+        set_ort_intra_threads(None).expect("clear");
         assert_eq!(ort_intra_threads(), None);
     }
 }

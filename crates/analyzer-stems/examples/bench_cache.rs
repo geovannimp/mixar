@@ -395,6 +395,12 @@ fn score_interval<'a>(
     }
     let reference = trim_pcm(reference, TRIM_FRAMES);
     let estimate = trim_pcm(estimate, TRIM_FRAMES);
+    if reference.is_empty() || estimate.is_empty() {
+        bail!(
+            "scored interval is empty after the 100 ms trim at each end; \
+             --mix-frames must keep more than 200 ms of audio"
+        );
+    }
     let samples = reference.len().min(estimate.len());
     Ok((
         &reference[..samples],
@@ -653,6 +659,19 @@ mod tests {
         );
         assert_eq!(sdr_db(&x[..10], &x), None);
         assert_eq!(sdr_db(&[0.0; 16], &[0.0; 16]), None);
+    }
+
+    #[test]
+    fn score_interval_rejects_a_clip_fully_consumed_by_the_trim() {
+        // `--mix-frames 4410` is 100 ms at 44.1 kHz, i.e. 4800 frames after
+        // resampling to 48 kHz: the 100 ms trim at each end leaves nothing.
+        let clip = vec![0.0f32; 4_800 * 2];
+        let error = score_interval(&clip, &clip).expect_err("empty scored interval");
+        let message = error.to_string();
+        assert!(
+            message.contains("--mix-frames") && message.contains("100 ms"),
+            "{message}"
+        );
     }
 
     #[test]

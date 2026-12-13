@@ -78,3 +78,18 @@ def test_silence_is_decided_on_unexponentiated_power():
     # |S|**16 == 1e-16 would look silent, but |S|**2 is clearly audible.
     assert masks[vocals, 0, 0, 0] == 1.0
     assert masks[other, 0, 0, 0] == 0.0
+
+
+def test_complex64_ratio_power_does_not_underflow():
+    import numpy as np
+    from stem_analysis.masks import NI_ORDER, real_masks
+
+    vocals = NI_ORDER.index("vocals")
+    stems = np.zeros((4, 1, 1, 1), dtype=np.complex64)
+    stems[vocals, 0, 0, 0] = 1e-5
+    masks = real_masks(stems.sum(axis=0), stems, exponent=16.0)
+    # 1e-5**16 underflows float32 to zero, but the bin is audible and the
+    # exponentiated ratio must still be normalized in float64.
+    assert np.isfinite(masks).all()
+    assert masks[vocals, 0, 0, 0] == 1.0
+    assert masks.sum(axis=0)[0, 0, 0] == 1.0
