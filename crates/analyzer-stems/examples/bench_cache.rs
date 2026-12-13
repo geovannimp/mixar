@@ -3,8 +3,10 @@
 //! Reads a `bench_split --dump` directory (a mixture and four matching stereo
 //! `f32` stems at 44.1 kHz). For every bitrate it resamples each stem to 48 kHz,
 //! encodes and decodes Ogg Opus, then measures payload bytes, timing and
-//! SDR / SI-SNR. Frame counts are at 48 kHz and `scored_frames` excludes
-//! 100 ms from each end of the common decoded interval.
+//! SDR / SI-SNR. Encoding is CELT-only with the codec's single 120-sample
+//! delay (see [`encode_celt_ogg_opus`]). Frame counts are at 48 kHz and
+//! `scored_frames` excludes 100 ms from each end of the common decoded
+//! interval.
 //!
 //! ```text
 //! cargo run --release -p analyzer-stems --manifest-path crates/Cargo.toml \
@@ -21,7 +23,8 @@ use std::time::{Duration, Instant};
 
 use analyzer_stems::{resample_interleaved_stereo, sha256_file_hex};
 use anyhow::{anyhow, bail, Context, Result};
-use ruopus::{decode_ogg_opus, encode_ogg_opus};
+use ruopus::ogg::{OggOpusWriter, OpusHead, OpusTags};
+use ruopus::{decode_ogg_opus, Bandwidth, OpusEncoder};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -41,6 +44,8 @@ const DEFAULT_BITRATES: &str = "32000,48000,64000,96000,160000";
 const TRIM_FRAMES: usize = 4_800;
 /// Maximum decoded frame loss permitted for Opus pre-skip and padding.
 const MAX_OPUS_LENGTH_DELTA: usize = 5_760;
+/// CELT MDCT delay at 48 kHz; the only mode delay the encoder emits.
+const CELT_DELAY_FRAMES: usize = 120;
 
 struct Args {
     dump: PathBuf,
@@ -143,7 +148,8 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
             .with_context(|| format!("resample stem{i}"))?;
 
         let started = Instant::now();
-        let bytes = encode_ogg_opus(&teacher48, 2, bitrate);
+        let bytes = encode_celt_ogg_opus(&teacher48, 2, bitrate)
+            .with_context(|| format!("encode stem{i} at {bitrate} bps"))?;
         encode += started.elapsed();
         payload_bytes += bytes.len();
 
@@ -155,9 +161,10 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
             decode_ogg_opus(&bytes).with_context(|| format!("decode stem{i}"))?;
         decode += started.elapsed();
 
-        let (reference, estimate, pad_frames, lost_frames) =
-            score_interval(&teacher48, &decoded)
-                .with_context(|| format!("align decoded stem{i}"))?;
+        let (trimmed, pad_frames) = trim_celt_decode(&teacher48, &decoded)
+            .with_context(|| format!("align decoded stem{i}"))?;
+        let (reference, estimate, _, lost_frames) = score_interval(&teacher48, trimmed)
+            .with_context(|| format!("score decoded stem{i}"))?;
         let frames = (
             decoded.len() / 2,
             pad_frames,
@@ -203,6 +210,58 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
         "sdr_db_by_stem": sdr,
         "si_snr_db_by_stem": si_snr,
     }))
+}
+
+/// Encode interleaved 48 kHz PCM as an Ogg Opus stream with a fixed codec
+/// delay: CELT-only [`OpusEncoder::encode`] frames, never `encode_auto`.
+///
+/// `encode_auto` can mix SILK/hybrid (69-sample delay) and CELT (120-sample
+/// delay) frames inside one stream, but the decoder applies the single
+/// pre-skip in `OpusHead`, so mixed-mode frames drift inside the scored
+/// interval. CELT-only coding has one 120-sample MDCT delay, matching
+/// `OpusHead::family0(channels, 120, 48_000)`.
+///
+/// The input is padded with [`CELT_DELAY_FRAMES`] zero frames before framing so
+/// the last real samples' MDCT overlap is coded in a following packet instead
+/// of being truncated; the decoder then leaves the input plus whole-packet
+/// padding, which [`trim_celt_decode`] removes.
+fn encode_celt_ogg_opus(pcm: &[f32], channels: usize, bitrate: u32) -> Result<Vec<u8>> {
+    const FRAME_FRAMES: usize = 960; // 20 ms at 48 kHz
+
+    let head = OpusHead::family0(channels as u8, CELT_DELAY_FRAMES as u16, CACHE_RATE);
+    let tags = OpusTags {
+        vendor: b"analyzer-stems".to_vec(),
+        comments: Vec::new(),
+    };
+    let mut writer = OggOpusWriter::new(&head, &tags, 1);
+    let mut encoder = OpusEncoder::new(channels);
+    encoder.set_bandwidth(Bandwidth::FullBand);
+    encoder.set_bitrate(Some(bitrate));
+
+    let input_frames = pcm.len() / channels;
+    let padded_frames = (input_frames + CELT_DELAY_FRAMES).div_ceil(FRAME_FRAMES) * FRAME_FRAMES;
+    let packets = padded_frames / FRAME_FRAMES;
+    let mut partial = Vec::new();
+    for packet in 0..packets {
+        let start = packet * FRAME_FRAMES;
+        let end = start + FRAME_FRAMES;
+        let frame: &[f32] = if end <= input_frames {
+            &pcm[start * channels..end * channels]
+        } else {
+            // A tail packet holds at most the remaining input plus zeros.
+            partial.clear();
+            partial.resize(FRAME_FRAMES * channels, 0.0);
+            let available = input_frames.saturating_sub(start).min(FRAME_FRAMES);
+            partial[..available * channels]
+                .copy_from_slice(&pcm[start * channels..(start + available) * channels]);
+            &partial
+        };
+        let encoded = encoder
+            .encode(frame, 1275)
+            .with_context(|| format!("CELT Opus encode at {bitrate} bps"))?;
+        writer.push(&encoded, packet + 1 == packets);
+    }
+    Ok(writer.finish())
 }
 
 /// Validate the dump's original alignment before applying the same cap to every stem.
@@ -374,6 +433,27 @@ fn capped_db(target: f64, error: f64) -> Option<f64> {
     Some(10.0 * (target / error).log10())
 }
 
+/// Bound the fixed-delay CELT stream's length delta and trim its whole-packet
+/// padding back to the input frame count.
+///
+/// The decoder's pre-skip removes exactly the 120 warm-up samples, so the
+/// decoded stream is never shorter than the input; anything longer is the
+/// zero-padded final packet. The trimmed estimate is then safe to score.
+fn trim_celt_decode<'a>(reference: &[f32], estimate: &'a [f32]) -> Result<(&'a [f32], usize)> {
+    let input_frames = reference.len() / 2;
+    let decoded_frames = estimate.len() / 2;
+    let Some(pad_frames) = decoded_frames.checked_sub(input_frames) else {
+        bail!(
+            "CELT-only Opus decode is shorter than its input \
+             ({decoded_frames} < {input_frames} frames)"
+        );
+    };
+    if pad_frames > MAX_OPUS_LENGTH_DELTA {
+        bail!("CELT-only Opus padding {pad_frames} frames exceeds {MAX_OPUS_LENGTH_DELTA}");
+    }
+    Ok((&estimate[..input_frames * 2], pad_frames))
+}
+
 /// Compare the common trimmed interval only after bounding the decoded frame delta.
 fn score_interval<'a>(
     reference: &'a [f32],
@@ -430,7 +510,11 @@ fn metric(value: Option<f64>) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{read_dump, run_bitrate, score_interval, sdr_db, si_snr_db, trim_pcm, Args, STEMS};
+    use super::{
+        encode_celt_ogg_opus, read_dump, run_bitrate, score_interval, sdr_db, si_snr_db,
+        trim_celt_decode, trim_pcm, Args, MAX_OPUS_LENGTH_DELTA, STEMS,
+    };
+    use ruopus::decode_ogg_opus;
     use sha2::{Digest, Sha256};
 
     fn write_pcm_dump(dir: &std::path::Path, bytes: &[u8]) {
@@ -541,7 +625,41 @@ mod tests {
     }
 
     #[test]
-    fn cache_row_reports_opus_loss_and_scores_the_trimmed_interval() {
+    fn celt_opus_stream_has_fixed_delay_and_exact_trimmed_length() {
+        let input_frames = 960 * 8;
+        let impulse_frame = 960 * 2 + 240;
+        for bitrate in [32_000, 160_000] {
+            let mut pcm = vec![0.0f32; input_frames * 2];
+            pcm[impulse_frame * 2] = 0.9;
+            let bytes = encode_celt_ogg_opus(&pcm, 2, bitrate).expect("CELT Opus encode");
+            let (decoded, head) = decode_ogg_opus(&bytes).expect("decode Ogg Opus");
+            assert_eq!(head.pre_skip, 120, "fixed CELT delay at {bitrate} bps");
+            let (trimmed, pad) = trim_celt_decode(&pcm, &decoded).expect("bounded CELT decode");
+            assert_eq!(
+                trimmed.len(),
+                pcm.len(),
+                "{bitrate} bps decoded-after-trim length"
+            );
+            assert!(
+                pad > 0 && pad <= MAX_OPUS_LENGTH_DELTA,
+                "{bitrate} bps pad {pad}"
+            );
+            let peak = trimmed
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| i % 2 == 0)
+                .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).expect("finite"))
+                .map(|(i, _)| i / 2)
+                .expect("left channel");
+            assert!(
+                (peak as i64 - impulse_frame as i64).abs() <= 1,
+                "{bitrate} bps impulse moved from {impulse_frame} to {peak} (pad {pad})"
+            );
+        }
+    }
+
+    #[test]
+    fn cache_row_reports_fixed_delay_opus_padding_and_scores_the_trimmed_interval() {
         let dir = tempfile::tempdir().expect("temp cache");
         let dump = dir.path().join("dump");
         std::fs::create_dir(&dump).expect("create dump");
@@ -562,9 +680,14 @@ mod tests {
         let dump = read_dump(&args.dump, None).expect("valid Opus fixture");
         let row = run_bitrate(32_000, &dump, &args).expect("Opus control row");
         let lost = row["lost_frames"].as_u64().expect("lost_frames");
-        assert!([69, 120].contains(&lost), "{lost}");
+        assert_eq!(lost, 0, "CELT-only coding never loses pre-skip frames");
         let decoded = row["decoded_frames"].as_u64().expect("decoded_frames");
-        assert_eq!(decoded + lost, 960 * 12);
+        let pad = row["pad_frames"].as_u64().expect("pad_frames");
+        assert_eq!(decoded - pad, 960 * 12);
+        assert!(
+            pad > 0 && pad <= MAX_OPUS_LENGTH_DELTA as u64,
+            "the 120-frame warm-up flush pads in whole packets: {row}"
+        );
         let seconds = row["decode_ms"].as_f64().expect("decode_ms") / 1000.0;
         assert!(seconds > 0.0);
         assert_eq!(row["audio_seconds"].as_f64(), Some(0.24));
@@ -574,7 +697,7 @@ mod tests {
         assert!((per_stem - seconds / 0.96).abs() < 1e-12, "{per_stem}");
         let scored = row["scored_frames"].as_u64().expect("scored_frames");
         assert!(scored > 0);
-        assert_eq!(scored, decoded - 2 * 4_800);
+        assert_eq!(scored, 960 * 12 - 2 * 4_800);
         let manifest = std::fs::read(args.dump.join("manifest.json")).expect("read manifest");
         assert_eq!(
             row["dump_manifest_sha256"],

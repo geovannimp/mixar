@@ -23,10 +23,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use analyzer_stems::{
-    append_jsonl, detect_git_sha, latency_stats, peak_rss_mib, resample_interleaved_stereo,
-    resolve_model, separate_interleaved, separate_scnet_interleaved, separate_with_model,
-    set_ort_intra_threads, sha256_file_hex, start_live_separator, BenchRecord, ScnetConfig,
-    DEFAULT_MODEL, SCNET_MODEL, STEM_SAMPLE_RATE,
+    append_jsonl, detect_git_sha, latency_stats, peak_rss_mib, preload_session,
+    resample_interleaved_stereo, resolve_model, separate_interleaved, separate_scnet_interleaved,
+    separate_with_model, set_ort_intra_threads, sha256_file_hex, start_live_separator, BenchRecord,
+    ScnetConfig, DEFAULT_MODEL, SCNET_MODEL, STEM_SAMPLE_RATE,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
@@ -180,6 +180,17 @@ fn main() -> Result<()> {
     } else {
         (None, None)
     };
+    // Every offline row must be warm: create and probe the ORT session once,
+    // before the timing loop, and report that cold-start cost in
+    // `model_load_ms` on row 0 only.
+    let session_load_ms = if let Some(handle) = &handle {
+        let started = Instant::now();
+        preload_session(&handle.local_path)?;
+        Some(started.elapsed().as_secs_f64() * 1000.0)
+    } else {
+        None
+    };
+    let model_load_ms = model_load_ms.map(|load_ms| load_ms + session_load_ms.unwrap_or(0.0));
     let mut record = if args.dump.is_some() || args.jsonl.is_some() {
         let mut record = BenchRecord::new(&args.experiment, &args.label);
         record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
@@ -280,7 +291,8 @@ fn main() -> Result<()> {
                 )?);
             }
             if let Some(jsonl) = &args.jsonl {
-                // Only the first run paid the model load; later rows reuse the handle.
+                // Cold start (model resolve, ORT session creation and probe)
+                // is reported only on row 0; every row is timed warm.
                 record.model_load_ms = if run == 0 { model_load_ms } else { None };
                 record.audio_seconds = audio_seconds;
                 record.wall_seconds = wall_seconds;
