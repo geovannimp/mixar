@@ -1,10 +1,10 @@
 """E06 sweep: float, banded, quantized and compressed real-mask reference.
 
 The dump holds ``mix.f32``, ``stem0.f32`` … ``stem3.f32`` (44.1 kHz interleaved
-stereo float32, NI stem order) and a ``rate`` file.  For every combination of
-mask exponent, band resolution, bit depth, mask rate and compression passed on
-the command line the sweep builds ideal-ratio masks over the mixture STFT,
-reconstructs four stems and writes one JSONL row.
+stereo float32, NI stem order), a ``rate`` file and ``manifest.json``.
+For every combination of mask exponent, band resolution, bit depth, mask
+rate and compression passed on the command line, the sweep builds ideal-ratio
+masks over the mixture STFT, reconstructs four stems and writes one JSONL row.
 
 ``--bits 0`` keeps full float32 coefficients (the float reference); a positive
 bit depth quantizes the simplex weights at band resolution and bit-packs three
@@ -13,6 +13,7 @@ are built and transmits one mask for both channels.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -27,11 +28,13 @@ from .bands import band_edges, interpolate_bands, to_band_powers
 from .masks import NI_ORDER, _normalise_masks, _shared_power, reconstruct
 from .metrics import sdr_db, si_snr_db
 from .pack import (
+    apply_delta,
     compress,
     decimate_frames,
     decompress,
     interpolate_frames,
     pack_masks,
+    undo_delta,
     unpack_masks,
 )
 from .quantize import dequantize_simplex, quantize_simplex
@@ -55,7 +58,7 @@ COMPRESS_CHOICES = ("raw", "delta", "zstd1", "zstd3", "zstd6")
 MASK_MODE_CHOICES = ("shared", "stereo")
 COMPRESS_SETTINGS = {
     "raw": (None, False),
-    "delta": (None, True),
+    "delta": (3, True),
     "zstd1": (1, False),
     "zstd3": (3, False),
     "zstd6": (6, False),
@@ -127,17 +130,34 @@ def parse_args(argv=None) -> argparse.Namespace:
     return args
 
 
-def _read_f32(path: Path) -> np.ndarray:
-    with path.open("rb") as handle:
-        size = os.fstat(handle.fileno()).st_size
-        if not size or size % 8:
-            raise ValueError(f"{path} does not contain non-empty interleaved stereo float32")
-        raw = np.fromfile(handle, dtype="<f4")
-    return raw.reshape(-1, 2)
+def _read_f32(path: Path, frames: int, digest: str) -> np.ndarray:
+    data = path.read_bytes()
+    if not data or len(data) % 8:
+        raise ValueError(f"{path} does not contain non-empty interleaved stereo float32")
+    if len(data) // 8 != frames:
+        raise ValueError(f"{path} has {len(data) // 8} frames but manifest.json declares {frames}")
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"{path} SHA-256 does not match manifest.json (stale dump)")
+    return np.frombuffer(data, dtype="<f4").reshape(-1, 2)
 
 
-def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int]:
-    """Read the mixture, the four teacher stems, and the sample rate."""
+def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int, dict]:
+    """Read and verify one dump generation, returning its row provenance."""
+    manifest_path = dump / "manifest.json"
+    try:
+        manifest_bytes = manifest_path.read_bytes()
+        manifest = json.loads(manifest_bytes)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"read {manifest_path}: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{manifest_path} must contain a JSON object")
+    for field, expected in (("schema", 1), ("sample_rate", DUMP_RATE)):
+        if type(manifest.get(field)) is not int or manifest[field] != expected:
+            raise ValueError(f"{manifest_path} {field} must be {expected}")
+    frames = manifest.get("frames")
+    if type(frames) is not int or frames <= 0:
+        raise ValueError(f"{manifest_path} frames must be a positive integer")
+
     rate_path = dump / "rate"
     try:
         rate_text = rate_path.read_text(encoding="utf-8").strip()
@@ -145,15 +165,32 @@ def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int]:
         raise ValueError(f"{rate_path} is missing; expected {DUMP_RATE}") from exc
     if rate_text != str(DUMP_RATE):
         raise ValueError(f"{rate_path} must contain {DUMP_RATE}, got {rate_text!r}")
+    if manifest.get("rate_file") != rate_text:
+        raise ValueError(f"{manifest_path} rate_file does not match {rate_path}")
 
-    mix = _read_f32(dump / "mix.f32")
-    stems = [_read_f32(dump / f"stem{i}.f32") for i in range(len(NI_ORDER))]
-    for i, stem in enumerate(stems):
-        if stem.shape != mix.shape:
-            raise ValueError(
-                f"stem{i}.f32 has {stem.shape[0]} frames but mix.f32 has {mix.shape[0]}"
-            )
-    return mix, stems, DUMP_RATE
+    mix_hash = manifest.get("mix_sha256")
+    if not isinstance(mix_hash, str):
+        raise ValueError(f"{manifest_path} mix_sha256 must be a string")
+    stem_hashes = manifest.get("stems_sha256")
+    if (
+        not isinstance(stem_hashes, list)
+        or len(stem_hashes) != len(NI_ORDER)
+        or not all(isinstance(digest, str) for digest in stem_hashes)
+    ):
+        raise ValueError(f"{manifest_path} stems_sha256 must contain four hash strings")
+
+    teacher = {"dump_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest()}
+    for field in ("model", "model_sha256", "ep", "git_sha"):
+        value = manifest.get(field)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{manifest_path} {field} must be a string or null")
+        teacher[f"teacher_{field}"] = value
+
+    mix = _read_f32(dump / "mix.f32", frames, mix_hash)
+    stems = [
+        _read_f32(dump / f"stem{i}.f32", frames, digest) for i, digest in enumerate(stem_hashes)
+    ]
+    return mix, stems, DUMP_RATE, teacher
 
 
 def _repair_simplex(coeffs: np.ndarray, limit: int) -> np.ndarray:
@@ -187,8 +224,11 @@ def _encode_masks(
     else:
         encoded = np.ascontiguousarray(masks[:3], dtype=np.float32)
     stored = decimate_frames(encoded, keep_every, axis=2)
+    if delta:
+        # Float rows retain the exact coefficients by differencing their bit patterns.
+        stored = apply_delta(stored, bits) if bits > 0 else apply_delta(stored.view(np.uint32), 32)
     payload = pack_masks(stored, bits) if bits > 0 else stored.tobytes()
-    return payload, compress(payload, level, delta), level, delta
+    return payload, compress(payload, level), level, delta
 
 
 def _decode_masks(
@@ -202,14 +242,18 @@ def _decode_masks(
     level: int | None,
     delta: bool,
 ) -> np.ndarray:
-    raw = decompress(blob, level, delta)
-    count = stored_shape[0] * stored_shape[1] * stored_shape[2]
+    raw = decompress(blob, level)
     if bits > 0:
-        stored = unpack_masks(raw, count, bits).reshape(3, *stored_shape)
+        # Read the packed integers before reversing their delta and rebuilding masks.
+        stored = unpack_masks(raw, math.prod(stored_shape), bits).reshape(3, *stored_shape)
+        if delta:
+            stored = undo_delta(stored, bits)
         encoded = interpolate_frames(stored, frames, keep_every, axis=2)
         masks = dequantize_simplex(_repair_simplex(encoded, (1 << bits) - 1), bits)
     else:
         stored = np.frombuffer(raw, dtype=np.float32).reshape(3, *stored_shape)
+        if delta:
+            stored = undo_delta(stored.view(np.uint32), 32).view(np.float32)
         encoded = interpolate_frames(stored, frames, keep_every, axis=2)
         masks = np.empty((4,) + encoded.shape[1:], dtype=np.float32)
         masks[:3] = encoded
@@ -227,6 +271,7 @@ def _finite(value):
 def build_row(
     *,
     dump: Path,
+    teacher: dict,
     n_fft: int,
     hop: int,
     exponent: float,
@@ -255,6 +300,7 @@ def build_row(
     return {
         "experiment": EXPERIMENT,
         "dump": str(dump),
+        **teacher,
         "fft": n_fft,
         "hop": hop,
         "exponent": exponent,
@@ -305,14 +351,16 @@ def main(argv=None) -> int:
     )
     mask_modes = args.mask_modes if args.mask_modes is not None else list(DEFAULT_MASK_MODES)
 
+    n_bins = args.fft // 2 + 1
     try:
-        mix, stems, rate = load_dump(args.dump)
+        band_counts = [n_bins if label == "full" else int(label) for label in band_labels]
+        band_configs = [(bands, band_edges(n_bins, bands)) for bands in band_counts]
+        mix, stems, rate, teacher = load_dump(args.dump)
         mix_spec = stft(mix, args.fft, args.hop)
         magnitude = np.abs(np.stack([stft(stem, args.fft, args.hop) for stem in stems]))
     except (OSError, ValueError) as exc:
         print(f"stem_analysis.sweep: error: {exc}", file=sys.stderr)
         return 2
-    n_bins, _, _ = mix_spec.shape
     audio_seconds = mix.shape[0] / rate
     frame_rate_hz = rate / args.hop
 
@@ -325,9 +373,7 @@ def main(argv=None) -> int:
 
         for mask_mode in mask_modes:
             source_power = powers[mask_mode]
-            for band_label in band_labels:
-                bands = n_bins if band_label == "full" else int(band_label)
-                edges = band_edges(n_bins, bands)
+            for bands, edges in band_configs:
                 band_power = source_power if bands == n_bins else to_band_powers(source_power, edges)
                 band_masks = _normalise_masks(band_power)
                 shape = band_masks.shape[1:]
@@ -375,6 +421,7 @@ def main(argv=None) -> int:
                             rows.append(
                                 build_row(
                                     dump=args.dump,
+                                    teacher=teacher,
                                     n_fft=args.fft,
                                     hop=args.hop,
                                     exponent=exponent,

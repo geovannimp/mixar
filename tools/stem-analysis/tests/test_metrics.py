@@ -13,6 +13,21 @@ def test_sdr_and_si_snr():
     assert si_snr_db(x[:10], x) is None
 
 
+def test_si_snr_ignores_constant_offsets_but_sdr_does_not():
+    reference = np.array([3.0, 1.0, 3.0, 1.0])
+    estimate = np.array([4.5, 2.5, 3.5, 1.5])
+    shifted = estimate + 8.0
+    for candidate in (estimate, shifted):
+        assert si_snr_db(reference, candidate) == pytest.approx(6.020599913279624)
+    assert sdr_db(reference, shifted) < sdr_db(reference, estimate)
+
+
+def test_si_snr_caps_a_1e_minus_13_relative_residual():
+    reference = np.array([1.0, -1.0, 1.0, -1.0])
+    noise = np.sqrt(1e-13) * np.array([1.0, 1.0, -1.0, -1.0])
+    assert si_snr_db(reference, reference + noise) == 200.0
+
+
 @pytest.mark.parametrize("score", [sdr_db, si_snr_db])
 def test_metrics_reject_nan_estimate(score):
     ref = np.array([-1.0, 1.0])

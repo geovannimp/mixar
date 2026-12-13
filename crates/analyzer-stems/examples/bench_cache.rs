@@ -3,7 +3,8 @@
 //! Reads a `bench_split --dump` directory (a mixture and four matching stereo
 //! `f32` stems at 44.1 kHz). For every bitrate it resamples each stem to 48 kHz,
 //! encodes and decodes Ogg Opus, then measures payload bytes, timing and
-//! SDR / SI-SNR. `scored_frames` is the shortest post-trim interval at 48 kHz.
+//! SDR / SI-SNR. Frame counts are at 48 kHz and `scored_frames` excludes
+//! 100 ms from each end of the common decoded interval.
 //!
 //! ```text
 //! cargo run --release -p analyzer-stems --manifest-path crates/Cargo.toml \
@@ -18,10 +19,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use analyzer_stems::resample_interleaved_stereo;
+use analyzer_stems::{resample_interleaved_stereo, sha256_file_hex};
 use anyhow::{anyhow, bail, Context, Result};
 use ruopus::{decode_ogg_opus, encode_ogg_opus};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+#[path = "support/dump_manifest.rs"]
+mod dump_manifest;
+use dump_manifest::{DumpManifest, DUMP_MANIFEST_FILE, DUMP_SCHEMA};
 
 const EXPERIMENT: &str = "E05";
 /// `bench_split --dump` sample rate.
@@ -33,7 +39,7 @@ const FRAME_BYTES: usize = 2 * std::mem::size_of::<f32>();
 const DEFAULT_BITRATES: &str = "32000,48000,64000,96000,160000";
 /// 100 ms at 48 kHz, dropped from both ends before comparing.
 const TRIM_FRAMES: usize = 4_800;
-/// Maximum decoded length difference permitted for Opus pre-skip and padding.
+/// Maximum decoded frame loss permitted for Opus pre-skip and padding.
 const MAX_OPUS_LENGTH_DELTA: usize = 5_760;
 
 struct Args {
@@ -43,6 +49,13 @@ struct Args {
     jsonl: Option<PathBuf>,
     label: Option<String>,
     mix_frames: Option<usize>,
+}
+
+#[derive(Debug)]
+struct Dump {
+    stems: Vec<Vec<f32>>,
+    manifest: DumpManifest,
+    manifest_sha256: String,
 }
 
 fn parse_args() -> Result<Args> {
@@ -89,7 +102,7 @@ fn parse_args() -> Result<Args> {
 
 fn main() -> Result<()> {
     let args = parse_args()?;
-    let stems = read_dump(&args.dump, args.mix_frames)?;
+    let dump = read_dump(&args.dump, args.mix_frames)?;
 
     let mut jsonl = match &args.jsonl {
         Some(path) => Some(
@@ -103,7 +116,7 @@ fn main() -> Result<()> {
     };
 
     for &bitrate in &args.bitrates {
-        let line = run_bitrate(bitrate, &stems, &args)?;
+        let line = run_bitrate(bitrate, &dump, &args)?;
         let text = serde_json::to_string(&line)?;
         println!("{text}");
         if let Some(file) = jsonl.as_mut() {
@@ -114,18 +127,18 @@ fn main() -> Result<()> {
 }
 
 /// Encode, decode and score every stem at one bitrate.
-fn run_bitrate(bitrate: u32, teachers: &[Vec<f32>], args: &Args) -> Result<Value> {
+fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
     let dir = args.out.join(bitrate.to_string());
     std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
 
     let mut encode = Duration::ZERO;
     let mut decode = Duration::ZERO;
     let mut payload_bytes = 0usize;
-    let mut scored_frames = usize::MAX;
+    let mut codec_frames = None;
     let mut sdr = Vec::with_capacity(STEMS);
     let mut si_snr = Vec::with_capacity(STEMS);
 
-    for (i, teacher) in teachers.iter().enumerate() {
+    for (i, teacher) in dump.stems.iter().enumerate() {
         let teacher48 = resample_interleaved_stereo(teacher, DUMP_RATE, CACHE_RATE)
             .with_context(|| format!("resample stem{i}"))?;
 
@@ -142,20 +155,35 @@ fn run_bitrate(bitrate: u32, teachers: &[Vec<f32>], args: &Args) -> Result<Value
             decode_ogg_opus(&bytes).with_context(|| format!("decode stem{i}"))?;
         decode += started.elapsed();
 
-        let (reference, estimate) = score_interval(&teacher48, &decoded)
+        let (reference, estimate, lost_frames) = score_interval(&teacher48, &decoded)
             .with_context(|| format!("align decoded stem{i}"))?;
-        scored_frames = scored_frames.min(reference.len() / 2);
+        let frames = (decoded.len() / 2, lost_frames, reference.len() / 2);
+        if let Some(previous) = codec_frames {
+            if frames != previous {
+                bail!("Opus decoded length for stem{i} differs from stem0");
+            }
+        } else {
+            codec_frames = Some(frames);
+        }
         sdr.push(metric(sdr_db(reference, estimate)));
         si_snr.push(metric(si_snr_db(reference, estimate)));
     }
 
-    let audio_seconds = (teachers[0].len() / 2) as f64 / f64::from(DUMP_RATE);
+    let (decoded_frames, lost_frames, scored_frames) = codec_frames.expect("four teacher stems");
+    let audio_seconds = (dump.stems[0].len() / 2) as f64 / f64::from(DUMP_RATE);
     let decode_seconds = decode.as_secs_f64();
     Ok(json!({
         "experiment": EXPERIMENT,
         "label": args.label.as_deref(),
+        "dump_manifest_sha256": dump.manifest_sha256,
+        "teacher_model": dump.manifest.model,
+        "teacher_model_sha256": dump.manifest.model_sha256,
+        "teacher_ep": dump.manifest.ep,
+        "teacher_git_sha": dump.manifest.git_sha,
         "bitrate_bps": bitrate,
         "stems": STEMS,
+        "decoded_frames": decoded_frames,
+        "lost_frames": lost_frames,
         "scored_frames": scored_frames,
         "audio_seconds": metric(Some(audio_seconds)),
         "encode_ms": metric(Some(encode.as_secs_f64() * 1e3)),
@@ -170,44 +198,55 @@ fn run_bitrate(bitrate: u32, teachers: &[Vec<f32>], args: &Args) -> Result<Value
 }
 
 /// Validate the dump's original alignment before applying the same cap to every stem.
-fn read_dump(dir: &Path, mix_frames: Option<usize>) -> Result<Vec<Vec<f32>>> {
+fn read_dump(dir: &Path, mix_frames: Option<usize>) -> Result<Dump> {
+    let manifest_path = dir.join(DUMP_MANIFEST_FILE);
+    let manifest_bytes = std::fs::read(&manifest_path)
+        .with_context(|| format!("read {}", manifest_path.display()))?;
+    let manifest: DumpManifest = serde_json::from_slice(&manifest_bytes)
+        .with_context(|| format!("parse {}", manifest_path.display()))?;
+    if manifest.schema != DUMP_SCHEMA {
+        bail!("{} schema must be {DUMP_SCHEMA}", manifest_path.display());
+    }
+    if manifest.sample_rate != DUMP_RATE {
+        bail!(
+            "{} sample_rate must be {DUMP_RATE}",
+            manifest_path.display()
+        );
+    }
     let rate_path = dir.join("rate");
     let rate = std::fs::read_to_string(&rate_path)
         .with_context(|| format!("read {}", rate_path.display()))?;
     if rate.trim() != "44100" {
         bail!("{} must contain {DUMP_RATE}", rate_path.display());
     }
+    if manifest.rate_file != rate.trim() {
+        bail!(
+            "{} rate_file does not match {}",
+            manifest_path.display(),
+            rate_path.display()
+        );
+    }
     let mix_path = dir.join("mix.f32");
     let mix =
         std::fs::metadata(&mix_path).with_context(|| format!("read {}", mix_path.display()))?;
-    let mix_bytes = mix.len();
-    if !mix.is_file() || mix_bytes == 0 || !mix_bytes.is_multiple_of(FRAME_BYTES as u64) {
-        bail!(
-            "{} is not non-empty interleaved stereo f32",
-            mix_path.display()
-        );
+    if !mix.is_file() {
+        bail!("{} is not a regular file", mix_path.display());
     }
+    check_frames(&mix_path, mix.len(), manifest.frames)?;
+    let mix_sha256 =
+        sha256_file_hex(&mix_path).with_context(|| format!("hash {}", mix_path.display()))?;
+    check_hash(&mix_path, &mix_sha256, &manifest.mix_sha256)?;
     if mix_frames == Some(0) {
         bail!("no frames left after --mix-frames");
     }
+    let keep =
+        mix_frames.map_or(manifest.frames, |frames| frames.min(manifest.frames)) * FRAME_BYTES;
     let mut stems = Vec::with_capacity(STEMS);
-    for i in 0..STEMS {
+    for (i, stem_hash) in manifest.stems_sha256.iter().enumerate() {
         let path = dir.join(format!("stem{i}.f32"));
         let bytes = std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
-        if bytes.is_empty() || !bytes.len().is_multiple_of(FRAME_BYTES) {
-            bail!("{} is not non-empty interleaved stereo f32", path.display());
-        }
-        if bytes.len() as u64 != mix_bytes {
-            bail!(
-                "{} has {} frames but mix.f32 has {}",
-                path.display(),
-                bytes.len() / FRAME_BYTES,
-                mix_bytes / FRAME_BYTES as u64
-            );
-        }
-        let keep = mix_frames.map_or(bytes.len(), |frames| {
-            frames.saturating_mul(FRAME_BYTES).min(bytes.len())
-        });
+        check_frames(&path, bytes.len() as u64, manifest.frames)?;
+        check_hash(&path, &hex::encode(Sha256::digest(&bytes)), stem_hash)?;
         stems.push(
             bytes[..keep]
                 .as_chunks::<4>()
@@ -217,7 +256,35 @@ fn read_dump(dir: &Path, mix_frames: Option<usize>) -> Result<Vec<Vec<f32>>> {
                 .collect(),
         );
     }
-    Ok(stems)
+    Ok(Dump {
+        stems,
+        manifest,
+        manifest_sha256: hex::encode(Sha256::digest(&manifest_bytes)),
+    })
+}
+
+fn check_frames(path: &Path, bytes: u64, frames: usize) -> Result<()> {
+    if bytes == 0 || !bytes.is_multiple_of(FRAME_BYTES as u64) {
+        bail!("{} is not non-empty interleaved stereo f32", path.display());
+    }
+    let actual = bytes / FRAME_BYTES as u64;
+    if actual != frames as u64 {
+        bail!(
+            "{} has {actual} frames but manifest.json declares {frames}",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+fn check_hash(path: &Path, actual: &str, expected: &str) -> Result<()> {
+    if actual != expected {
+        bail!(
+            "{} SHA-256 does not match manifest.json (stale dump)",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// SDR in dB: absolute error against the reference. `None` on a length
@@ -241,30 +308,37 @@ fn sdr_db(reference: &[f32], estimate: &[f32]) -> Option<f64> {
     capped_db(target, error)
 }
 
-/// Scale-invariant SNR in dB, using the energy of the projected reference.
+/// Scale-invariant SNR in dB after removing both signals' DC offsets.
 /// Returns `None` if the estimate has no component along the reference.
 fn si_snr_db(reference: &[f32], estimate: &[f32]) -> Option<f64> {
     if reference.len() != estimate.len() || reference.is_empty() {
         return None;
     }
-    let target = energy(reference);
-    if target <= 0.0 || !target.is_finite() {
+    let mean = |samples: &[f32]| {
+        samples.iter().map(|&sample| f64::from(sample)).sum::<f64>() / samples.len() as f64
+    };
+    let reference_mean = mean(reference);
+    let estimate_mean = mean(estimate);
+    let centered = || {
+        reference
+            .iter()
+            .zip(estimate)
+            .map(|(&r, &e)| (f64::from(r) - reference_mean, f64::from(e) - estimate_mean))
+    };
+    let (target, signal, cross) = centered()
+        .fold((0.0, 0.0, 0.0), |(target, signal, cross), (r, e)| {
+            (target + r * r, signal + e * e, cross + r * e)
+        });
+    if target <= 1e-12 || !target.is_finite() || signal <= 1e-12 || !signal.is_finite() {
         return None;
     }
-    let cross: f64 = reference
-        .iter()
-        .zip(estimate)
-        .map(|(&r, &e)| f64::from(r) * f64::from(e))
-        .sum();
     let scale = cross / target;
     if scale == 0.0 {
         return None;
     }
-    let error = reference
-        .iter()
-        .zip(estimate)
-        .map(|(&r, &e)| {
-            let d = f64::from(e) - scale * f64::from(r);
+    let error = centered()
+        .map(|(r, e)| {
+            let d = e - scale * r;
             d * d
         })
         .sum();
@@ -286,22 +360,31 @@ fn capped_db(target: f64, error: f64) -> Option<f64> {
     if !error.is_finite() {
         return None;
     }
-    if error < 1e-20 * target {
+    if error <= 1e-12 * target {
         return Some(200.0);
     }
     Some(10.0 * (target / error).log10())
 }
 
-/// Compare the common trimmed interval only after bounding codec length differences.
-fn score_interval<'a>(reference: &'a [f32], estimate: &'a [f32]) -> Result<(&'a [f32], &'a [f32])> {
-    let difference = (reference.len() / 2).abs_diff(estimate.len() / 2);
-    if difference > MAX_OPUS_LENGTH_DELTA {
-        bail!("Opus length differs by {difference} frames (maximum {MAX_OPUS_LENGTH_DELTA})");
+/// Compare the common trimmed interval only after bounding the decoded frame loss.
+fn score_interval<'a>(
+    reference: &'a [f32],
+    estimate: &'a [f32],
+) -> Result<(&'a [f32], &'a [f32], usize)> {
+    let input_frames = reference.len() / 2;
+    let decoded_frames = estimate.len() / 2;
+    // The pinned encoder does not flush its delay. Pre-skip and tail padding
+    // can shorten the decode, which is covered by the 100 ms end trims.
+    let lost_frames = input_frames.checked_sub(decoded_frames).ok_or_else(|| {
+        anyhow!("Opus decoded {decoded_frames} frames, more than the {input_frames} input frames")
+    })?;
+    if lost_frames > MAX_OPUS_LENGTH_DELTA {
+        bail!("Opus lost {lost_frames} frames (maximum {MAX_OPUS_LENGTH_DELTA})");
     }
     let reference = trim_pcm(reference, TRIM_FRAMES);
     let estimate = trim_pcm(estimate, TRIM_FRAMES);
     let samples = reference.len().min(estimate.len());
-    Ok((&reference[..samples], &estimate[..samples]))
+    Ok((&reference[..samples], &estimate[..samples], lost_frames))
 }
 
 /// Drop `trim_frames` interleaved stereo frames from both ends.
@@ -325,24 +408,90 @@ fn metric(value: Option<f64>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::{read_dump, run_bitrate, score_interval, sdr_db, si_snr_db, trim_pcm, Args, STEMS};
+    use sha2::{Digest, Sha256};
+
+    fn write_pcm_dump(dir: &std::path::Path, bytes: &[u8]) {
+        use serde_json::json;
+
+        std::fs::write(dir.join("rate"), "44100\n").expect("write rate");
+        std::fs::write(dir.join("mix.f32"), bytes).expect("write mix");
+        for i in 0..STEMS {
+            std::fs::write(dir.join(format!("stem{i}.f32")), bytes).expect("write stem");
+        }
+        let digest = hex::encode(Sha256::digest(bytes));
+        let stem_hashes = [&digest; STEMS];
+        let manifest = json!({
+            "schema": 1,
+            "git_sha": null,
+            "source_audio": "fixture.wav",
+            "source_sha256": "a".repeat(64),
+            "seconds": (bytes.len() / 8) as f64 / 44_100.0,
+            "model": "fixture-model",
+            "model_sha256": "b".repeat(64),
+            "ep": "cpu",
+            "overlap_percent": 75,
+            "sample_rate": 44_100,
+            "frames": bytes.len() / 8,
+            "rate_file": "44100",
+            "mix_sha256": digest,
+            "stems_sha256": stem_hashes,
+        });
+        std::fs::write(
+            dir.join("manifest.json"),
+            serde_json::to_vec(&manifest).expect("serialize manifest"),
+        )
+        .expect("write manifest");
+    }
 
     fn dump_fixture() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("temp dump");
-        std::fs::write(dir.path().join("rate"), "44100\n").expect("write rate");
-        std::fs::write(dir.path().join("mix.f32"), [0; 16]).expect("write mix");
-        for i in 0..STEMS {
-            std::fs::write(dir.path().join(format!("stem{i}.f32")), [0; 16]).expect("write stem");
-        }
+        write_pcm_dump(dir.path(), &[0; 16]);
         dir
     }
 
     #[test]
     fn read_dump_rejects_mismatched_stems_before_truncation() {
         let dir = dump_fixture();
-        let stems = read_dump(dir.path(), Some(1)).expect("valid capped dump");
-        assert!(stems.iter().all(|stem| stem == &[0.0, 0.0]));
+        let dump = read_dump(dir.path(), Some(1)).expect("valid capped dump");
+        assert!(dump.stems.iter().all(|stem| stem == &[0.0, 0.0]));
         std::fs::write(dir.path().join("stem3.f32"), [0; 24]).expect("write mismatched stem");
         assert!(read_dump(dir.path(), Some(1)).is_err());
+    }
+
+    #[test]
+    fn read_dump_rejects_stale_mix_and_stem_hashes_before_truncation() {
+        let dir = dump_fixture();
+        let mut replacement = [0; 16];
+        replacement[15] = 1;
+        for name in ["mix.f32", "stem3.f32"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, replacement).expect("overwrite beyond frame cap");
+            let error = read_dump(dir.path(), Some(1)).expect_err("stale manifest");
+            let message = error.to_string();
+            assert!(
+                message.contains(name) && message.contains("SHA-256"),
+                "{message}"
+            );
+            std::fs::write(&path, [0; 16]).expect("restore original");
+        }
+    }
+
+    #[test]
+    fn read_dump_requires_matching_manifest_header() {
+        let dir = dump_fixture();
+        let path = dir.path().join("manifest.json");
+        let original: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).expect("manifest")).expect("JSON");
+        for (field, value) in [("schema", 2), ("sample_rate", 48_000), ("frames", 1)] {
+            let mut manifest = original.clone();
+            manifest[field] = value.into();
+            std::fs::write(&path, serde_json::to_vec(&manifest).expect("JSON")).expect("manifest");
+            let error = read_dump(dir.path(), Some(1)).expect_err("bad manifest header");
+            assert!(error.to_string().contains(field), "{error}");
+        }
+        std::fs::remove_file(&path).expect("remove manifest");
+        let error = read_dump(dir.path(), None).expect_err("missing manifest");
+        assert!(error.to_string().contains("manifest.json"), "{error}");
     }
 
     #[test]
@@ -369,27 +518,49 @@ mod tests {
     }
 
     #[test]
-    fn cache_row_scores_trimmed_frames_and_reports_decode_rtf() {
+    fn cache_row_reports_opus_loss_and_scores_the_trimmed_interval() {
         let dir = tempfile::tempdir().expect("temp cache");
+        let dump = dir.path().join("dump");
+        std::fs::create_dir(&dump).expect("create dump");
         let args = Args {
-            dump: dir.path().join("dump"),
+            dump,
             out: dir.path().join("cache"),
-            bitrates: vec![48_000],
+            bitrates: vec![32_000],
             jsonl: None,
             label: None,
             mix_frames: None,
         };
-        let pcm: Vec<f32> = (0..44_100).map(|i| (i as f32 * 0.05).sin() * 0.1).collect();
-        let row = run_bitrate(48_000, &vec![pcm; STEMS], &args).expect("Opus control row");
+        // Twelve 20 ms packets leave audio after the 100 ms trim at each end.
+        let pcm: Vec<f32> = (0..882 * 12 * 2)
+            .map(|i| (i as f32 * 0.05).sin() * 0.1)
+            .collect();
+        let bytes: Vec<u8> = pcm.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+        write_pcm_dump(&args.dump, &bytes);
+        let dump = read_dump(&args.dump, None).expect("valid Opus fixture");
+        let row = run_bitrate(32_000, &dump, &args).expect("Opus control row");
+        let lost = row["lost_frames"].as_u64().expect("lost_frames");
+        assert!([69, 120].contains(&lost), "{lost}");
+        let decoded = row["decoded_frames"].as_u64().expect("decoded_frames");
+        assert_eq!(decoded + lost, 960 * 12);
         let seconds = row["decode_ms"].as_f64().expect("decode_ms") / 1000.0;
         assert!(seconds > 0.0);
-        assert_eq!(row["audio_seconds"].as_f64(), Some(0.5));
+        assert_eq!(row["audio_seconds"].as_f64(), Some(0.24));
         let rtf = row["decode_rtf"].as_f64().expect("decode_rtf");
-        assert!((rtf - seconds / 0.5).abs() < 1e-12, "{rtf}");
+        assert!((rtf - seconds / 0.24).abs() < 1e-12, "{rtf}");
         let per_stem = row["decode_rtf_per_stem"].as_f64().expect("per-stem RTF");
-        assert!((per_stem - seconds / 2.0).abs() < 1e-12, "{per_stem}");
+        assert!((per_stem - seconds / 0.96).abs() < 1e-12, "{per_stem}");
         let scored = row["scored_frames"].as_u64().expect("scored_frames");
-        assert!((13_440..=14_400).contains(&scored), "{scored}");
+        assert!(scored > 0);
+        assert_eq!(scored, decoded - 2 * 4_800);
+        let manifest = std::fs::read(args.dump.join("manifest.json")).expect("read manifest");
+        assert_eq!(
+            row["dump_manifest_sha256"],
+            hex::encode(Sha256::digest(manifest))
+        );
+        assert_eq!(row["teacher_model"], "fixture-model");
+        assert_eq!(row["teacher_model_sha256"], "b".repeat(64));
+        assert_eq!(row["teacher_ep"], "cpu");
+        assert_eq!(row.get("teacher_git_sha"), Some(&serde_json::Value::Null));
     }
 
     #[test]
@@ -410,6 +581,26 @@ mod tests {
     #[test]
     fn si_snr_zero_estimate_has_no_projected_target() {
         assert_eq!(si_snr_db(&[1.0, -1.0], &[0.0, 0.0]), None);
+    }
+
+    #[test]
+    fn si_snr_ignores_constant_offsets_but_sdr_does_not() {
+        let reference = [3.0, 1.0, 3.0, 1.0];
+        let estimate = [4.5, 2.5, 3.5, 1.5];
+        let shifted = estimate.map(|sample| sample + 8.0);
+        let expected = 10.0 * 4.0_f64.log10();
+        for estimate in [&estimate, &shifted] {
+            assert!((si_snr_db(&reference, estimate).expect("SI-SNR") - expected).abs() < 1e-12);
+        }
+        assert!(sdr_db(&reference, &shifted) < sdr_db(&reference, &estimate));
+    }
+
+    #[test]
+    fn si_snr_caps_a_1e_minus_13_relative_residual() {
+        let reference = [1.0, -1.0, 1.0, -1.0];
+        let noise = 1e-13_f32.sqrt();
+        let estimate = [1.0 + noise, -1.0 + noise, 1.0 - noise, -1.0 - noise];
+        assert_eq!(si_snr_db(&reference, &estimate), Some(200.0));
     }
 
     #[test]
@@ -459,11 +650,15 @@ mod tests {
         let plain = vec![0.0f32; 9_700 * 2];
         let padded = vec![0.0f32; 15_461 * 2];
         let at_limit = &padded[..padded.len() - 2];
-        for (reference, estimate) in [(plain.as_slice(), at_limit), (at_limit, plain.as_slice())] {
-            let (reference, estimate) = score_interval(reference, estimate).expect("codec padding");
-            assert_eq!(reference.len(), 200);
-            assert_eq!(estimate.len(), 200);
-        }
-        assert!(score_interval(&plain, &padded).is_err());
+        let (reference, estimate, lost) =
+            score_interval(at_limit, &plain).expect("maximum frame loss");
+        assert_eq!(lost, 5_760);
+        assert_eq!(reference.len(), 200);
+        assert_eq!(estimate.len(), 200);
+        assert!(score_interval(&plain, at_limit).is_err(), "decoded longer");
+        assert!(
+            score_interval(&padded, &plain).is_err(),
+            "lost over the limit"
+        );
     }
 }

@@ -119,36 +119,29 @@ def interpolate_frames(
     return result.astype(decimated.dtype, copy=False)
 
 
-def _delta_encode(payload: bytes) -> bytes:
-    data = np.frombuffer(payload, dtype=np.uint8)
-    if data.size == 0:
-        return b""
-    encoded = np.empty_like(data)
-    encoded[0] = data[0]
-    encoded[1:] = data[1:] - data[:-1]
-    return encoded.tobytes()
+def apply_delta(coeffs: np.ndarray, bits: int) -> np.ndarray:
+    """Encode differences from the previous time frame modulo ``2**bits``."""
+    encoded = np.empty_like(coeffs)
+    encoded[:, :, :1] = coeffs[:, :, :1]
+    np.subtract(coeffs[:, :, 1:], coeffs[:, :, :-1], out=encoded[:, :, 1:])
+    encoded &= (1 << bits) - 1
+    return encoded
 
 
-def _delta_decode(payload: bytes) -> bytes:
-    data = np.frombuffer(payload, dtype=np.uint8)
-    if data.size == 0:
-        return b""
-    return np.cumsum(data, dtype=np.uint8).tobytes()
+def undo_delta(coeffs: np.ndarray, bits: int) -> np.ndarray:
+    """Recover coefficients with a modular cumulative sum over time."""
+    decoded = np.cumsum(coeffs, axis=2, dtype=coeffs.dtype)
+    decoded &= (1 << bits) - 1
+    return decoded
 
 
-def compress(payload: bytes, level: int | None, delta: bool) -> bytes:
-    """Optionally delta-filter and zstd-compress a packed payload.
-
-    ``level=None`` skips compression; without ``delta`` the payload is returned
-    byte-identical.
-    """
-    data = _delta_encode(payload) if delta else bytes(payload)
+def compress(payload: bytes, level: int | None) -> bytes:
+    """Apply zstd at the selected level, or leave the payload uncompressed."""
     if level is None:
-        return data
-    return zstandard.ZstdCompressor(level=level).compress(data)
+        return payload
+    return zstandard.ZstdCompressor(level=level).compress(payload)
 
 
-def decompress(payload: bytes, level: int | None, delta: bool = False) -> bytes:
-    """Invert :func:`compress` for the same level and delta settings."""
-    data = bytes(payload) if level is None else zstandard.ZstdDecompressor().decompress(payload)
-    return _delta_decode(data) if delta else data
+def decompress(payload: bytes, level: int | None) -> bytes:
+    """Invert :func:`compress` for the same compression setting."""
+    return payload if level is None else zstandard.ZstdDecompressor().decompress(payload)

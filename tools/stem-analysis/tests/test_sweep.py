@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import subprocess
@@ -38,6 +39,27 @@ def _write_pcm_dump(dump_dir: Path, stems: list[np.ndarray]) -> np.ndarray:
         stem.astype("<f4", copy=False).tofile(dump_dir / f"stem{index}.f32")
     mix.astype("<f4", copy=False).tofile(dump_dir / "mix.f32")
     (dump_dir / "rate").write_text("44100\n")
+
+    def digest(name):
+        return hashlib.sha256((dump_dir / name).read_bytes()).hexdigest()
+
+    manifest = {
+        "schema": 1,
+        "git_sha": "abc1234",
+        "source_audio": "fixture.wav",
+        "source_sha256": "a" * 64,
+        "seconds": len(mix) / RATE,
+        "model": "fixture-model",
+        "model_sha256": "b" * 64,
+        "ep": "cpu",
+        "overlap_percent": 75,
+        "sample_rate": RATE,
+        "frames": len(mix),
+        "rate_file": "44100",
+        "mix_sha256": digest("mix.f32"),
+        "stems_sha256": [digest(f"stem{i}.f32") for i in range(len(stems))],
+    }
+    (dump_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return mix
 
 
@@ -113,6 +135,25 @@ def test_load_dump_rejects_unaligned_inputs(impulse_dump, name, contents, messag
         sweep.load_dump(impulse_dump)
 
 
+@pytest.mark.parametrize("name", ["mix.f32", "stem3.f32"])
+def test_load_dump_rejects_stale_hashes(impulse_dump, name):
+    path = impulse_dump / name
+    data = path.read_bytes()
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    with pytest.raises(ValueError, match=rf"{name[:-4]}\.f32.*SHA-256"):
+        sweep.load_dump(impulse_dump)
+
+
+@pytest.mark.parametrize(("field", "value"), [("schema", 2), ("sample_rate", 48000), ("frames", 1)])
+def test_load_dump_rejects_mismatched_manifest_header(impulse_dump, field, value):
+    path = impulse_dump / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest[field] = value
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match=field):
+        sweep.load_dump(impulse_dump)
+
+
 def test_sweep_decode_rtf_includes_decompression_and_reconstruction(
     impulse_dump, tmp_path, monkeypatch
 ):
@@ -143,14 +184,18 @@ def test_sweep_decode_rtf_includes_decompression_and_reconstruction(
     assert row["decode_rtf_per_stem"] == pytest.approx(4.134375)
 
 
-@pytest.mark.parametrize("invalid", ["hop", "rate"])
+@pytest.mark.parametrize("invalid", ["hop", "rate", "manifest.json", "bands"])
 def test_sweep_reports_input_errors_without_traceback(impulse_dump, tmp_path, invalid):
     out = tmp_path / "out.jsonl"
     args = _small_sweep_args(impulse_dump, out)
     if invalid == "hop":
         args += ["--hop", "8"]
-    else:
+    elif invalid == "rate":
         (impulse_dump / "rate").unlink()
+    elif invalid == "manifest.json":
+        (impulse_dump / "manifest.json").unlink()
+    else:
+        args += ["--fft", "256", "--bands", "full", "--bands", "512"]
     result = subprocess.run(
         [sys.executable, "-m", "stem_analysis.sweep", *args],
         cwd=PROJECT_ROOT,
@@ -159,6 +204,8 @@ def test_sweep_reports_input_errors_without_traceback(impulse_dump, tmp_path, in
     )
     assert result.returncode == 2
     assert invalid in result.stderr
+    if invalid == "bands":
+        assert "512 bands cannot cover 129 bins" in result.stderr
     assert "Traceback" not in result.stderr
     assert not out.exists()
 
@@ -205,9 +252,15 @@ def test_sweep_writes_one_row_per_exponent(tmp_path):
 
     frames = 1 + math.ceil(len(mix) / 1024)
     bins = 4096 // 2 + 1
+    manifest_digest = hashlib.sha256((dump_dir / "manifest.json").read_bytes()).hexdigest()
     for row in rows:
         assert row["experiment"]
         assert row["dump"] == str(dump_dir)
+        assert row["dump_manifest_sha256"] == manifest_digest
+        assert row["teacher_model"] == "fixture-model"
+        assert row["teacher_model_sha256"] == "b" * 64
+        assert row["teacher_ep"] == "cpu"
+        assert row["teacher_git_sha"] == "abc1234"
         assert row["fft"] == 4096
         assert row["hop"] == 1024
         assert row["bands"] == bins
@@ -227,6 +280,44 @@ def test_sweep_writes_one_row_per_exponent(tmp_path):
         assert set(row["sdr_db_by_stem"]) == {"drums", "bass", "other", "vocals"}
         assert all(value is not None for value in row["sdr_db_by_stem"].values())
         assert set(row["si_snr_db_by_stem"]) == {"drums", "bass", "other", "vocals"}
+
+
+@pytest.mark.parametrize("bits", ["0", "4"])
+def test_sweep_delta_zstd_row_reconstructs_same_masks_as_raw(
+    impulse_dump, tmp_path, monkeypatch, bits
+):
+    payloads = []
+    masks = []
+    encode = sweep._encode_masks
+    reconstruct = sweep.reconstruct
+
+    def save_payload(*args):
+        result = encode(*args)
+        payloads.append(result[1])
+        return result
+
+    def save_masks(mix_spec, decoded, *args):
+        masks.append(decoded)
+        return reconstruct(mix_spec, decoded, *args)
+
+    monkeypatch.setattr(sweep, "_encode_masks", save_payload)
+    monkeypatch.setattr(sweep, "reconstruct", save_masks)
+    out = tmp_path / "delta.jsonl"
+    args = _small_sweep_args(
+        impulse_dump,
+        out,
+        "--bits", bits,
+        "--exponent", "1",
+        "--compress", "raw",
+        "--compress", "delta",
+    )
+    assert sweep.main(args) == 0
+    raw, delta = (json.loads(line) for line in out.read_text().splitlines())
+    assert (raw["compress"], delta["compress"]) == ("raw", "delta")
+    assert delta["payload_bytes"] == raw["payload_bytes"]
+    assert payloads[1].startswith(bytes.fromhex("28b52ffd"))  # zstd frame magic
+    assert sweep.decompress(payloads[1], 3) != payloads[0]
+    np.testing.assert_array_equal(masks[0], masks[1])
 
 
 def test_sweep_packed_banded_payload_uses_three_bits_coefficients(tmp_path):

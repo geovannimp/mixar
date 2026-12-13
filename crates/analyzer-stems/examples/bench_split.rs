@@ -8,12 +8,13 @@
 //!
 //! `--dump` writes the four interleaved stereo stems as raw `f32` little-endian
 //! plus a `sha256` file, so two builds can be compared for byte-identical output.
-//! It also writes `mix.f32` (the input mix at 44.1 kHz) and `rate` (`44100`), the
-//! alignment contract later benchmarks read.
+//! It also writes `mix.f32` (the input mix at 44.1 kHz) and `rate` (`44100`).
+//! `manifest.json` is published last and binds those files to the teacher run.
 //! `--scnet-overlap <percent>` (SCNet only) separates at that segment overlap
 //! instead of the default 75 %; the model resolves from `--models-root`.
 //! `--jsonl <path>` appends one benchmark record per run (`--experiment`,
 //! `--label`, `--device`, `--threads`, `--git-sha` fill its metadata).
+//! Only `--git-sha` or `MIXAR_GIT_SHA` pins the commit; otherwise `git_sha` is null.
 //! `--live [--preload]` measures the live producer (time-to-first-window and
 //! sustained throughput) instead of the offline split.
 //! Force an execution provider with `MIXAR_STEMS_ORT_EP=cpu|webgpu`.
@@ -22,14 +23,18 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use analyzer_stems::{
-    append_jsonl, cached_model, detect_git_sha, latency_stats, peak_rss_mib,
-    resample_interleaved_stereo, resolve_model, separate_interleaved, separate_scnet_interleaved,
-    sha256_file_hex, split_interleaved_stereo, start_live_separator, BenchRecord, ScnetConfig,
-    StemSplitRequest, DEFAULT_MODEL, SCNET_MODEL, STEM_SAMPLE_RATE,
+    append_jsonl, detect_git_sha, latency_stats, peak_rss_mib, resample_interleaved_stereo,
+    resolve_model, separate_interleaved, separate_scnet_interleaved, separate_with_model,
+    sha256_file_hex, start_live_separator, BenchRecord, ScnetConfig, DEFAULT_MODEL, SCNET_MODEL,
+    STEM_SAMPLE_RATE,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
 use sha2::{Digest, Sha256};
+
+#[path = "support/dump_manifest.rs"]
+mod dump_manifest;
+use dump_manifest::{DumpManifest, DUMP_MANIFEST_FILE, DUMP_SCHEMA};
 
 struct Args {
     audio: PathBuf,
@@ -116,7 +121,8 @@ fn parse_args() -> Result<Args> {
 
 fn main() -> Result<()> {
     let args = parse_args()?;
-    let (mut pcm, sample_rate) = read_wav(&args.audio)?;
+    let (mut pcm, sample_rate, source_sha256) =
+        read_wav(&args.audio, args.dump.is_some() && !args.live)?;
     let frames = ((args.seconds * f64::from(sample_rate)) as usize).min(pcm.len() / 2);
     pcm.truncate(frames * 2);
 
@@ -144,71 +150,83 @@ fn main() -> Result<()> {
 
     let pcm = pcm.as_slice();
     let mut result = None;
-    let mut identity = None;
-    let git_sha = args.git_sha.clone().or_else(detect_git_sha);
-    let overlap = match args.scnet_overlap {
-        Some(percent) => Some((
-            resolve_model(&args.models_root, &args.model, None)?,
-            ScnetConfig::from_overlap_percent(percent)?,
-        )),
-        None => None,
+    let overlap = args
+        .scnet_overlap
+        .map(ScnetConfig::from_overlap_percent)
+        .transpose()?;
+    let (handle, model_load_ms) = if args.weights.is_none() {
+        let started = Instant::now();
+        let handle = resolve_model(&args.models_root, &args.model, None)?;
+        let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+        if handle.manifest.sample_rate != STEM_SAMPLE_RATE {
+            bail!(
+                "stem model sample rate must be {STEM_SAMPLE_RATE} (got {})",
+                handle.manifest.sample_rate
+            );
+        }
+        (Some(handle), Some(load_ms))
+    } else {
+        (None, None)
+    };
+    let mut record = if args.dump.is_some() || args.jsonl.is_some() {
+        let mut record = BenchRecord::new(&args.experiment, &args.label);
+        record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
+        if let Some(handle) = &handle {
+            record.model = Some(handle.manifest.name.clone());
+            record.model_sha256 = Some(handle.manifest.resolve_primary_artifact()?.sha256.clone());
+            if handle.manifest.name == SCNET_MODEL {
+                record.overlap_percent = Some(args.scnet_overlap.unwrap_or(75));
+            }
+        } else if let Some(weights) = &args.weights {
+            record.model = weights
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned());
+            let sha =
+                sha256_file_hex(weights).with_context(|| format!("hash {}", weights.display()))?;
+            record.model_sha256 = Some(sha);
+        }
+        record.model_load_ms = model_load_ms;
+        record.device = args.device.clone();
+        record.threads = args.threads;
+        record.notes = Some("offline".into());
+        Some(record)
+    } else {
+        None
     };
     for run in 0..args.repeat.max(1) {
-        let starts = std::sync::Mutex::new(Vec::new());
+        let starts = std::cell::RefCell::new(Vec::new());
+        let on_progress = |_, _| starts.borrow_mut().push(Instant::now());
+        let progress = Some(&on_progress as &dyn Fn(usize, usize));
         let started = Instant::now();
-        let (stems, backend) = if let Some((handle, config)) = &overlap {
-            let (stems, ep) = separate_scnet_interleaved(
+        let (stems, ep) = match (&handle, overlap) {
+            (Some(handle), Some(config)) => {
+                separate_scnet_interleaved(&handle.local_path, pcm, sample_rate, config, progress)?
+            }
+            (Some(handle), None) => separate_with_model(
+                &handle.manifest.name,
                 &handle.local_path,
                 pcm,
                 sample_rate,
-                *config,
-                Some(&|done, _total| {
-                    if done > 0 {
-                        starts.lock().expect("chunk times").push(Instant::now());
-                    }
-                }),
-            )?;
-            (stems, format!("bench/{ep}"))
-        } else {
-            match &args.weights {
-                Some(weights) => {
-                    let (stems, ep) = separate_interleaved(
-                        weights,
-                        pcm,
-                        sample_rate,
-                        Some(&|done, _total| {
-                            if done > 0 {
-                                starts.lock().expect("chunk times").push(Instant::now());
-                            }
-                        }),
-                    )?;
-                    (stems, format!("bench/{ep}"))
-                }
-                None => {
-                    let split = split_interleaved_stereo(StemSplitRequest {
-                        interleaved_stereo: pcm,
-                        sample_rate,
-                        models_root: &args.models_root,
-                        model_name: &args.model,
-                        on_window_progress: Some(Box::new(|done, _total| {
-                            if done > 0 {
-                                starts.lock().expect("chunk times").push(Instant::now());
-                            }
-                        })),
-                    })?;
-                    (split.stems, split.backend)
-                }
-            }
+                progress,
+            )?,
+            (None, _) => separate_interleaved(
+                args.weights.as_deref().expect("explicit weights"),
+                pcm,
+                sample_rate,
+                progress,
+            )?,
         };
         let elapsed = started.elapsed();
-        let mut starts = starts.into_inner().expect("chunk times");
-        starts.sort_unstable();
+        let starts = starts.into_inner();
+        let backend = handle
+            .as_ref()
+            .map_or("bench", |handle| handle.manifest.name.as_str());
         let audio_seconds = frames as f64 / f64::from(sample_rate);
         let wall_seconds = elapsed.as_secs_f64();
         let speed = audio_seconds / wall_seconds;
         println!(
-            "run={run} backend={backend} chunks={} total_ms={} audio_s={audio_seconds:.2} realtime_x={speed:.3}",
-            starts.len(),
+            "run={run} backend={backend}/{ep} chunks={} total_ms={} audio_s={audio_seconds:.2} realtime_x={speed:.3}",
+            starts.len().saturating_sub(1),
             elapsed.as_millis(),
         );
         let gaps_ms: Vec<f64> = starts
@@ -228,30 +246,29 @@ fn main() -> Result<()> {
             );
         }
 
-        let storage_bytes = match &args.dump {
-            Some(dir) => Some(dump_outputs(dir, &stems, pcm, sample_rate)?),
-            None => None,
-        };
-        if let Some(jsonl) = &args.jsonl {
-            // A cold-cache model is only available after separation has resolved it.
-            let (model, model_sha256) = identity.get_or_insert_with(|| model_identity(&args));
-            let mut record = BenchRecord::new(&args.experiment, &args.label);
-            record.git_sha = git_sha.clone();
-            record.model = model.clone();
-            record.model_sha256 = model_sha256.clone();
-            record.device = args.device.clone();
-            record.ep = backend.rsplit_once('/').map(|(_, ep)| ep.to_string());
-            record.threads = args.threads;
-            record.overlap_percent = args.scnet_overlap;
-            record.audio_seconds = audio_seconds;
-            record.wall_seconds = wall_seconds;
-            record.speed = speed;
-            record.rtf = wall_seconds / audio_seconds;
-            record.chunk_ms = chunk_ms;
-            record.peak_rss_mib = peak_rss_mib();
-            record.storage_bytes = storage_bytes;
-            record.notes = Some("offline".into());
-            append_jsonl(jsonl, &record).with_context(|| format!("append {}", jsonl.display()))?;
+        if let Some(record) = &mut record {
+            record.ep = Some(ep.to_string());
+            if let Some(dir) = &args.dump {
+                record.storage_bytes = Some(dump_outputs(
+                    dir,
+                    &stems,
+                    pcm,
+                    sample_rate,
+                    &args.audio,
+                    source_sha256.as_deref().expect("source WAV hash for dump"),
+                    record,
+                )?);
+            }
+            if let Some(jsonl) = &args.jsonl {
+                record.audio_seconds = audio_seconds;
+                record.wall_seconds = wall_seconds;
+                record.speed = speed;
+                record.rtf = wall_seconds / audio_seconds;
+                record.chunk_ms = chunk_ms;
+                record.peak_rss_mib = peak_rss_mib();
+                append_jsonl(jsonl, record)
+                    .with_context(|| format!("append {}", jsonl.display()))?;
+            }
         }
         result = Some(stems);
     }
@@ -272,49 +289,44 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// Model name and artifact hash for the record, resolved without downloading.
-fn model_identity(args: &Args) -> (Option<String>, Option<String>) {
-    if let Some(weights) = &args.weights {
-        let name = weights
-            .file_name()
-            .and_then(|name| name.to_str())
-            .map(str::to_string);
-        return (name, sha256_file_hex(weights).ok());
-    }
-    match cached_model(&args.models_root, &args.model) {
-        Ok(Some(handle)) => {
-            let sha256 = handle
-                .manifest
-                .resolve_primary_artifact()
-                .ok()
-                .map(|artifact| artifact.sha256.clone());
-            (Some(handle.manifest.name), sha256)
-        }
-        _ => (None, None),
-    }
-}
-
 /// Write the dump directory and return the number of bytes persisted.
-fn dump_outputs(dir: &Path, stems: &[Vec<f32>; 4], pcm: &[f32], sample_rate: u32) -> Result<u64> {
+fn dump_outputs(
+    dir: &Path,
+    stems: &[Vec<f32>; 4],
+    pcm: &[f32],
+    sample_rate: u32,
+    source_audio: &Path,
+    source_sha256: &str,
+    record: &BenchRecord,
+) -> Result<u64> {
+    let resampled;
+    let mix = if sample_rate == STEM_SAMPLE_RATE {
+        pcm
+    } else {
+        resampled = resample_interleaved_stereo(pcm, sample_rate, STEM_SAMPLE_RATE)
+            .context("resample dump mix")?;
+        &resampled
+    };
+    if mix.is_empty() || stems.iter().any(|stem| stem.len() != mix.len()) {
+        bail!("dump mix and stems must contain the same nonzero number of frames");
+    }
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let mut bytes = 0u64;
-    let mut manifest = String::new();
-    for (i, stem) in stems.iter().enumerate() {
+    let mut stem_list = String::new();
+    let mut stems_sha256 = std::array::from_fn(|_| String::new());
+    for (i, (stem, hash)) in stems.iter().zip(&mut stems_sha256).enumerate() {
         let data = bytemuck_f32(stem);
         let path = dir.join(format!("stem{i}.f32"));
         std::fs::write(&path, &data).with_context(|| format!("write {}", path.display()))?;
         bytes += data.len() as u64;
-        let mut hasher = Sha256::new();
-        hasher.update(&data);
-        manifest.push_str(&format!("stem{i} {:x}\n", hasher.finalize()));
+        *hash = hex::encode(Sha256::digest(&data));
+        stem_list.push_str(&format!("stem{i} {hash}\n"));
         println!("dump={}", path.display());
     }
-    std::fs::write(dir.join("sha256"), &manifest)?;
-    bytes += manifest.len() as u64;
+    std::fs::write(dir.join("sha256"), &stem_list)?;
+    bytes += stem_list.len() as u64;
 
-    let mix = resample_interleaved_stereo(pcm, sample_rate, STEM_SAMPLE_RATE)
-        .context("resample dump mix")?;
-    let mix_data = bytemuck_f32(&mix);
+    let mix_data = bytemuck_f32(mix);
     let mix_path = dir.join("mix.f32");
     std::fs::write(&mix_path, &mix_data)
         .with_context(|| format!("write {}", mix_path.display()))?;
@@ -328,6 +340,30 @@ fn dump_outputs(dir: &Path, stems: &[Vec<f32>; 4], pcm: &[f32], sample_rate: u32
         mix.len(),
         rate
     );
+    let frames = mix.len() / 2;
+    let manifest = DumpManifest {
+        schema: DUMP_SCHEMA,
+        git_sha: record.git_sha.clone(),
+        source_audio: source_audio.display().to_string(),
+        source_sha256: source_sha256.to_string(),
+        seconds: frames as f64 / f64::from(STEM_SAMPLE_RATE),
+        model: record.model.clone(),
+        model_sha256: record.model_sha256.clone(),
+        ep: record.ep.clone(),
+        overlap_percent: record.overlap_percent,
+        sample_rate: STEM_SAMPLE_RATE,
+        frames,
+        rate_file: rate,
+        mix_sha256: hex::encode(Sha256::digest(&mix_data)),
+        stems_sha256,
+    };
+    // Commit the manifest only after all files it describes are in place.
+    let data = serde_json::to_vec(&manifest)?;
+    let path = dir.join(DUMP_MANIFEST_FILE);
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, &data).with_context(|| format!("write {}", tmp.display()))?;
+    std::fs::rename(&tmp, &path).with_context(|| format!("publish {}", path.display()))?;
+    bytes += data.len() as u64;
     Ok(bytes)
 }
 
@@ -338,14 +374,15 @@ fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
         STEM_SAMPLE_RATE,
         DEFAULT_LIVE_STEM_CAPACITY,
     ));
-    if args.preload {
+    let preload = if args.preload {
         let preload_started = Instant::now();
         let ep = analyzer_stems::preload_session(&handle.local_path)?;
-        println!(
-            "preload ep={ep} ms={}",
-            preload_started.elapsed().as_millis()
-        );
-    }
+        let elapsed = preload_started.elapsed();
+        println!("preload ep={ep} ms={}", elapsed.as_millis());
+        Some((ep, elapsed))
+    } else {
+        None
+    };
     let started = Instant::now();
     // A 48 kHz input publishes fewer frames at 44.1 kHz. Resample once for both
     // the completion target and the producer, keeping the work in the timing.
@@ -429,8 +466,9 @@ fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
             .resolve_primary_artifact()
             .ok()
             .map(|artifact| artifact.sha256.clone());
-        record.ep = analyzer_stems::preload_session(&handle.local_path)
-            .ok()
+        record.ep = preload
+            .map(|(ep, _)| ep)
+            .or_else(|| analyzer_stems::preload_session(&handle.local_path).ok())
             .map(str::to_string);
         record.device = args.device.clone();
         record.threads = args.threads;
@@ -439,6 +477,8 @@ fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
         record.speed = audio_seconds / total.as_secs_f64();
         record.rtf = total.as_secs_f64() / audio_seconds;
         record.chunk_ms = chunk_ms;
+        record.preload = args.preload;
+        record.preload_ms = preload.map(|(_, elapsed)| elapsed.as_secs_f64() * 1000.0);
         record.first_ready_ms = first_window.map(|elapsed| elapsed.as_secs_f64() * 1000.0);
         record.peak_rss_mib = peak_rss_mib();
         record.notes = Some("live".into());
@@ -452,7 +492,7 @@ fn bytemuck_f32(samples: &[f32]) -> Vec<u8> {
 }
 
 /// Minimal RIFF/WAVE reader: PCM 16/24/32-bit and IEEE float32, any channel count.
-fn read_wav(path: &Path) -> Result<(Vec<f32>, u32)> {
+fn read_wav(path: &Path, hash_source: bool) -> Result<(Vec<f32>, u32, Option<String>)> {
     let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         bail!("{} is not a RIFF/WAVE file", path.display());
@@ -531,5 +571,6 @@ fn read_wav(path: &Path) -> Result<(Vec<f32>, u32)> {
         });
     }
 
-    Ok((pcm, sample_rate))
+    let sha = hash_source.then(|| hex::encode(Sha256::digest(&bytes)));
+    Ok((pcm, sample_rate, sha))
 }

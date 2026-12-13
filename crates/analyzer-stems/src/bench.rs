@@ -74,22 +74,9 @@ pub fn peak_rss_mib() -> Option<f64> {
     Some(kib as f64 / 1024.0)
 }
 
-/// Git commit the benchmark ran on: `MIXAR_GIT_SHA`, else `git rev-parse HEAD`.
+/// Explicit commit pin from `MIXAR_GIT_SHA`, if provided.
 pub fn detect_git_sha() -> Option<String> {
-    if let Ok(sha) = std::env::var("MIXAR_GIT_SHA") {
-        let sha = sha.trim();
-        if !sha.is_empty() {
-            return Some(sha.to_string());
-        }
-    }
-    let output = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let sha = String::from_utf8(output.stdout).ok()?;
+    let sha = std::env::var("MIXAR_GIT_SHA").ok()?;
     let sha = sha.trim();
     (!sha.is_empty()).then(|| sha.to_string())
 }
@@ -125,13 +112,15 @@ pub struct BenchRecord {
     pub model: Option<String>,
     /// SHA-256 of the model artifact.
     pub model_sha256: Option<String>,
+    /// Offline model artifact resolution time in milliseconds.
+    pub model_load_ms: Option<f64>,
     /// Hardware description.
     pub device: Option<String>,
     /// Execution provider label.
     pub ep: Option<String>,
     /// ORT intra-op threads, when overridden.
     pub threads: Option<u32>,
-    /// Requested SCNet overlap percentage, when overridden.
+    /// Effective SCNet overlap percentage, if applicable.
     pub overlap_percent: Option<u8>,
     /// Decks rendered concurrently.
     pub decks: u32,
@@ -147,6 +136,11 @@ pub struct BenchRecord {
     pub rtf: f64,
     /// Per-chunk latency summary.
     pub chunk_ms: Option<LatencyStats>,
+    /// Whether the live session was loaded before the run timer started.
+    #[serde(default)]
+    pub preload: bool,
+    /// Time spent preloading the live session in milliseconds.
+    pub preload_ms: Option<f64>,
     /// Live time to first produced window, in milliseconds.
     pub first_ready_ms: Option<f64>,
     /// Seek-to-audio latency, in milliseconds.

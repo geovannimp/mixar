@@ -28,12 +28,16 @@ dump/
   stem2.f32      # other
   stem3.f32      # vocals
   rate           # text, "44100"
+  manifest.json  # schema 1, teacher identity and SHA-256 hashes
 ```
 
 All files are 44.1 kHz. Stem order is the Native Instruments order
 `drums, bass, other, vocals`; `mix.f32` is the mixture the masks are built
 from. The mixture and stems must contain the same non-zero number of
 whole stereo frames. The `rate` file must contain `44100`.
+The sweep requires a manifest with the frame count and SHA-256 of the mixture
+and each stem. A mismatch rejects the dump. Regenerate dumps that lack a
+manifest with `bench_split --dump`.
 
 ## E06 sweep matrix (E06.1–E06.6)
 
@@ -51,10 +55,10 @@ Each row is one point of the matrix `bands × bits × mask rate × compression`
 
 Every flag is repeatable and the sweep takes the Cartesian product. `--bands
 full` keeps one value per STFT bin; a smaller band count sums the powered stems
-inside geometric bands and re-normalizes there. `--bits 0` is the uncompressed
-float32 ceiling (the E06.1/E06.2 reference row, not a packed mode); a positive
-bit depth quantizes the four simplex weights with a largest-remainder
-allocation, stores three coefficients and derives the fourth. `--mask-rate`
+inside geometric bands and re-normalizes there. `--bits 0` keeps float32
+coefficients (the E06.1/E06.2 reference). A positive bit depth quantizes the
+four simplex weights with a largest-remainder allocation. It stores three
+coefficients and derives the fourth. `--mask-rate`
 decimates the frame axis with `keep_every = max(1, round(frame_rate /
 mask_rate))`, stores `ceil(frames / keep_every)` frames and linearly
 interpolates back to the full frame count at decode, so it reduces the
@@ -85,11 +89,12 @@ coefficients written most-significant bit first, so a packed payload is
 `ceil(3 * bits * bands * stored_frames * channels / 8)` bytes, where
 `stored_frames = ceil(frames / keep_every)`. The `--bits 0` row stores three
 float32 coefficients per cell instead (`12 * bands * stored_frames * channels`
-bytes) and is the uncompressed ceiling. `delta` applies a byte-wise delta
-filter before writing; `zstdN` wraps the payload in zstd at level `N`.
-Decoding unpacks the tiles, interpolates the stored frames back to the full
-frame count, dequantizes, interpolates bands back to bins and applies the
-masks.
+bytes before compression). `zstdN` compresses the payload at level `N`.
+`delta` takes temporal differences per coefficient, band and channel
+modulo `2**bits`, then packs the differences and uses zstd level 3. Float32
+rows take differences of their 32-bit patterns to preserve the exact values.
+The decoder decompresses the payload and reads the stored coefficients.
+For `delta` it reverses the differences before reconstructing the masks.
 
 Each row of the JSONL output has:
 
@@ -97,10 +102,13 @@ Each row of the JSONL output has:
 | --- | --- |
 | `experiment` | `E06.6` |
 | `dump` | dump directory |
+| `dump_manifest_sha256` | SHA-256 of the exact `manifest.json` bytes |
+| `teacher_model`, `teacher_model_sha256` | teacher model and artifact hash |
+| `teacher_ep`, `teacher_git_sha` | teacher execution provider and explicitly set commit |
 | `fft`, `hop` | STFT configuration |
 | `exponent` | mask power exponent |
 | `bands` | frequency bands (STFT bins for `full`) |
-| `bits` | coefficient bits (`0` = uncompressed float32 ceiling) |
+| `bits` | coefficient bits (`0` = float32 reference) |
 | `mask_rate_hz` | requested mask rate in Hz, `null` for `full` |
 | `effective_mask_rate_hz` | STFT frame rate divided by `keep_every` |
 | `stored_frames` | frames actually packed, `ceil(frames / keep_every)` |

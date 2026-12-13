@@ -3,11 +3,13 @@ import math
 import numpy as np
 
 from stem_analysis.pack import (
+    apply_delta,
     compress,
     decimate_frames,
     decompress,
     interpolate_frames,
     pack_masks,
+    undo_delta,
     unpack_masks,
 )
 
@@ -41,23 +43,35 @@ def test_zero_bits_is_empty():
 
 def test_compress_without_level_is_identity():
     payload = b"stem-analysis" * 10
-    assert compress(payload, None, False) == payload
+    assert compress(payload, None) == payload
 
 
-def test_delta_and_zstd_round_trip():
+def test_zstd_round_trip():
     rng = np.random.default_rng(8)
     payload = rng.integers(0, 256, 4096, dtype=np.uint8).tobytes()
-    assert compress(payload, None, True) != payload
-    for level, delta in ((None, True), (1, False), (3, False), (3, True)):
-        blob = compress(payload, level, delta)
-        assert decompress(blob, level, delta) == payload
+    for level in (1, 3, 6):
+        assert decompress(compress(payload, level), level) == payload
+
+
+def test_temporal_delta_wraps_and_round_trips_each_stream():
+    for bits in (2, 4, 8):
+        limit = (1 << bits) - 1
+        coeffs = np.zeros((3, 2, 4, 2), dtype=np.uint16)
+        coeffs[2, 1, :, 0] = [limit, 0, limit, limit]
+        coeffs[0, 0, :, 1] = [1, 1, 0, 0]
+        expected = np.zeros_like(coeffs)
+        expected[2, 1, :, 0] = [limit, 1, limit, 0]
+        expected[0, 0, :, 1] = [1, 0, limit, 0]
+        delta = apply_delta(coeffs, bits)
+        np.testing.assert_array_equal(delta, expected)
+        np.testing.assert_array_equal(undo_delta(delta, bits), coeffs)
 
 
 def test_repetitive_payload_compresses_smaller():
     payload = bytes(1024 * 1024)
-    blob = compress(payload, 3, False)
+    blob = compress(payload, 3)
     assert len(blob) < len(payload) // 100
-    assert decompress(blob, 3, False) == payload
+    assert decompress(blob, 3) == payload
 
 
 def test_decimate_frames_keeps_every_step():
