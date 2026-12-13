@@ -181,16 +181,22 @@ fn main() -> Result<()> {
         (None, None)
     };
     // Every offline row must be warm: create and probe the ORT session once,
-    // before the timing loop, and report that cold-start cost in
-    // `model_load_ms` on row 0 only.
-    let session_load_ms = if let Some(handle) = &handle {
+    // before the timing loop, from either the resolved handle or explicit
+    // `--weights`. Row 0 reports that cold-start cost in `model_load_ms`
+    // (added to the model resolve time when there is a handle); later rows
+    // are null.
+    let model_artifact = handle
+        .as_ref()
+        .map(|handle| handle.local_path.as_path())
+        .or(args.weights.as_deref());
+    let session_load_ms = if let Some(path) = model_artifact {
         let started = Instant::now();
-        preload_session(&handle.local_path)?;
+        preload_session(path)?;
         Some(started.elapsed().as_secs_f64() * 1000.0)
     } else {
         None
     };
-    let model_load_ms = model_load_ms.map(|load_ms| load_ms + session_load_ms.unwrap_or(0.0));
+    let model_load_ms = session_load_ms.map(|session_ms| model_load_ms.unwrap_or(0.0) + session_ms);
     let mut record = if args.dump.is_some() || args.jsonl.is_some() {
         let mut record = BenchRecord::new(&args.experiment, &args.label);
         record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
