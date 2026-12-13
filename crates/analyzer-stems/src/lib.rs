@@ -28,7 +28,7 @@ pub use ep::{
     CPU_EP_LABEL, FORCE_EP_ENV, NNAPI_EP_LABEL, QNN_EP_LABEL, TVM_EP_LABEL, WEBGPU_EP_LABEL,
     XNNPACK_EP_LABEL,
 };
-pub use session::{ANDROID_ORT_DYLIB, ORT_DYLIB_PATH_ENV};
+pub use session::{set_ort_intra_threads, ANDROID_ORT_DYLIB, ORT_DYLIB_PATH_ENV};
 pub use stemgen::{
     intra_threads_for, live_intra_threads, STEMGEN_AUDIO_INPUT, STEMGEN_STATE_OUTPUT_PREFIX,
 };

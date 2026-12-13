@@ -64,3 +64,17 @@ def test_shared_stereo_exponent_applies_before_channel_mean():
     stems = stems.reshape(4, 1, 1, 2)
     masks = real_masks(stems.sum(axis=0), stems, exponent=1.0, shared_stereo=True)
     np.testing.assert_allclose(masks[:, 0, 0], [[0.5, 0.5], [0.5, 0.5], [0, 0], [0, 0]])
+
+
+def test_silence_is_decided_on_unexponentiated_power():
+    import numpy as np
+    from stem_analysis.masks import NI_ORDER, real_masks
+
+    vocals = NI_ORDER.index("vocals")
+    other = NI_ORDER.index("other")
+    stems = np.zeros((4, 1, 1, 1), dtype=np.complex64)
+    stems[vocals, 0, 0, 0] = 0.1
+    masks = real_masks(stems.sum(axis=0), stems, exponent=16.0)
+    # |S|**16 == 1e-16 would look silent, but |S|**2 is clearly audible.
+    assert masks[vocals, 0, 0, 0] == 1.0
+    assert masks[other, 0, 0, 0] == 0.0

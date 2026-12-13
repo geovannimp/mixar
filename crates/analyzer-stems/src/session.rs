@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -48,6 +49,30 @@ pub(crate) fn environment() -> Result<&'static Environment> {
 
 /// Fixed HTDemucs segment length (samples per channel @ 44.1 kHz).
 pub const SEGMENT_SAMPLES: usize = 343_980;
+
+/// Requested ORT intra-op thread count for sessions created after the setter
+/// call; `0` means "use the ORT default".
+static ORT_INTRA_THREADS: AtomicUsize = AtomicUsize::new(0);
+
+/// Override the ORT intra-op thread count for benchmark sessions.
+///
+/// Experimental process-global hook: it only affects sessions created *after*
+/// this call, so callers must set it before the first separation. `None` (or a
+/// zero count) restores the ORT default.
+pub fn set_ort_intra_threads(threads: Option<usize>) {
+    ORT_INTRA_THREADS.store(
+        threads.filter(|count| *count > 0).unwrap_or(0),
+        Ordering::Relaxed,
+    );
+}
+
+/// Current intra-op override, if any.
+pub(crate) fn ort_intra_threads() -> Option<usize> {
+    match ORT_INTRA_THREADS.load(Ordering::Relaxed) {
+        0 => None,
+        count => Some(count),
+    }
+}
 
 struct LoadedSession {
     session: Session,
@@ -166,6 +191,11 @@ fn try_commit(path: &Path, label: &str, ep: ort::ep::ExecutionProviderDispatch) 
     builder = builder
         .with_optimization_level(GraphOptimizationLevel::Level3)
         .map_err(|err| anyhow!("ort optimization level: {err}"))?;
+    if let Some(threads) = ort_intra_threads() {
+        builder = builder
+            .with_intra_threads(threads)
+            .map_err(|err| anyhow!("ort intra threads {threads}: {err}"))?;
+    }
     builder = builder
         .with_execution_providers([ep])
         .map_err(|err| anyhow!("ort register EP '{label}': {err}"))?;
@@ -213,4 +243,21 @@ fn probe_session(session: &mut Session, input_name: &str) -> Result<()> {
         .run(ort::inputs![input_name => tensor])
         .context("ort probe run")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intra_thread_override_sets_and_clears() {
+        set_ort_intra_threads(Some(3));
+        assert_eq!(ort_intra_threads(), Some(3));
+        // A zero count means "ORT default", same as clearing.
+        set_ort_intra_threads(Some(0));
+        assert_eq!(ort_intra_threads(), None);
+        set_ort_intra_threads(Some(2));
+        set_ort_intra_threads(None);
+        assert_eq!(ort_intra_threads(), None);
+    }
 }

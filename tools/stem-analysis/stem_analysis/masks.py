@@ -24,10 +24,16 @@ def _shared_power(power: np.ndarray) -> np.ndarray:
     return power.mean(axis=-1, keepdims=True)
 
 
-def _normalise_masks(power: np.ndarray) -> np.ndarray:
-    """Normalize per-stem power along the stem axis; silent bins go to other."""
+def _normalise_masks(power: np.ndarray, silence_power: np.ndarray) -> np.ndarray:
+    """Normalize per-stem power along the stem axis; silent bins go to other.
+
+    ``silence_power`` is the un-exponentiated ``|S|**2`` used only to decide
+    silence: a large mask exponent can shrink an audible ratio power below
+    ``_EPS`` (vocal magnitude 0.1 at exponent 16 gives 1e-16), which must not
+    reclassify that bin as 'other'.
+    """
     denominator = power.sum(axis=0)
-    silent = denominator <= _EPS
+    silent = silence_power.sum(axis=0) <= _EPS
     masks = np.divide(power, denominator, out=np.zeros_like(power), where=~silent)
     if silent.any():
         masks[OTHER_INDEX] = np.where(silent, 1.0, masks[OTHER_INDEX])
@@ -44,8 +50,8 @@ def real_masks(
     """Ideal-ratio masks from ``|S|**exponent`` for each stem.
 
     Returns float32 masks of shape ``(4, bins, frames, channels)``.  Bins whose
-    stem energy is numerically zero put all mass on ``other``.  With
-    ``shared_stereo`` the stem power is pooled across channels and the same
+    un-exponentiated ``|S|**2`` is numerically zero put all mass on ``other``.
+    With ``shared_stereo`` the stem power is pooled across channels and the same
     mask is applied to both.
     """
     if exponent <= 0.0:
@@ -55,12 +61,13 @@ def real_masks(
         raise ValueError("mix_spec must have shape (bins, frames, channels)")
     stems = _stack(stem_specs, mix_spec.shape)
 
-    power = np.abs(stems)
-    if exponent != 1.0:
-        np.power(power, exponent, out=power)
+    magnitudes = np.abs(stems)
+    silence_power = np.square(magnitudes)
+    power = magnitudes if exponent == 1.0 else np.power(magnitudes, exponent)
     if shared_stereo:
         power = _shared_power(power)
-    masks = _normalise_masks(power)
+        silence_power = _shared_power(silence_power)
+    masks = _normalise_masks(power, silence_power)
     if shared_stereo:
         masks = np.broadcast_to(masks, (len(NI_ORDER),) + mix_spec.shape).copy()
     return masks

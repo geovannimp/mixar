@@ -25,8 +25,8 @@ use std::time::{Duration, Instant};
 use analyzer_stems::{
     append_jsonl, detect_git_sha, latency_stats, peak_rss_mib, resample_interleaved_stereo,
     resolve_model, separate_interleaved, separate_scnet_interleaved, separate_with_model,
-    sha256_file_hex, start_live_separator, BenchRecord, ScnetConfig, DEFAULT_MODEL, SCNET_MODEL,
-    STEM_SAMPLE_RATE,
+    set_ort_intra_threads, sha256_file_hex, start_live_separator, BenchRecord, ScnetConfig,
+    DEFAULT_MODEL, SCNET_MODEL, STEM_SAMPLE_RATE,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
@@ -120,11 +120,24 @@ fn parse_args() -> Result<Args> {
 }
 
 fn main() -> Result<()> {
-    let args = parse_args()?;
+    let mut args = parse_args()?;
+    // `--threads` is an experimental ORT intra-op override that only affects
+    // sessions created after this call, so apply it before the first
+    // separation on both the offline and live paths. A zero request is the
+    // ORT default and is recorded as unset.
+    args.threads = args.threads.filter(|count| *count > 0);
+    set_ort_intra_threads(args.threads.map(|count| count as usize));
     let (mut pcm, sample_rate, source_sha256) =
         read_wav(&args.audio, args.dump.is_some() && !args.live)?;
     let frames = ((args.seconds * f64::from(sample_rate)) as usize).min(pcm.len() / 2);
     pcm.truncate(frames * 2);
+    if frames == 0 {
+        bail!(
+            "--seconds {} yields 0 frames at {} Hz; refusing to benchmark an empty run",
+            args.seconds,
+            sample_rate
+        );
+    }
 
     println!(
         "audio={} duration_s={:.2} rate={} frames={} ep={:?}",
@@ -268,6 +281,8 @@ fn main() -> Result<()> {
                 record.rtf = wall_seconds / audio_seconds;
                 record.chunk_ms = chunk_ms;
                 record.peak_rss_mib = peak_rss_mib();
+                // Non-finite measurements must never be appended: serde_json
+                // writes them as `null`, which cannot deserialize back to f64.
                 append_jsonl(jsonl, record)
                     .with_context(|| format!("append {}", jsonl.display()))?;
             }
@@ -442,10 +457,13 @@ fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
         .windows(2)
         .map(|pair| pair[1].saturating_sub(pair[0]).as_secs_f64() * 1000.0)
         .collect();
-    let chunk_ms = latency_stats(&gaps_ms);
-    if let Some(stats) = chunk_ms {
+    // Publications are sampled by 5 ms coverage polls, so several chunks can
+    // collapse into one observation and a gap is a poll interval, not a chunk
+    // latency.
+    let coverage_poll_ms = latency_stats(&gaps_ms);
+    if let Some(stats) = coverage_poll_ms {
         println!(
-            "live window_ms count={} min={:.1} p50={:.1} p95={:.1} max={:.1}",
+            "live coverage_poll_ms count={} min={:.1} p50={:.1} p95={:.1} max={:.1}",
             stats.count,
             gaps_ms.iter().fold(f64::INFINITY, |m, v| m.min(*v)),
             stats.p50_ms,
@@ -478,12 +496,15 @@ fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
         record.wall_seconds = total.as_secs_f64();
         record.speed = audio_seconds / total.as_secs_f64();
         record.rtf = total.as_secs_f64() / audio_seconds;
-        record.chunk_ms = chunk_ms;
+        record.chunk_ms = None;
+        record.coverage_poll_ms = coverage_poll_ms;
         record.preload = args.preload;
         record.preload_ms = preload.map(|(_, elapsed)| elapsed.as_secs_f64() * 1000.0);
         record.first_ready_ms = first_window.map(|elapsed| elapsed.as_secs_f64() * 1000.0);
         record.peak_rss_mib = peak_rss_mib();
         record.notes = Some("live".into());
+        // Non-finite measurements must never be appended: serde_json writes
+        // them as `null`, which cannot deserialize back to f64.
         append_jsonl(jsonl, &record).with_context(|| format!("append {}", jsonl.display()))?;
     }
     Ok(())

@@ -372,11 +372,11 @@ def main(argv=None) -> int:
     for exponent in exponents:
         # float64 keeps large exponents from overflowing the power before the
         # masks (and their validation) are built.
-        power = (
-            magnitude.astype(np.float64)
-            if exponent == 1.0
-            else np.power(magnitude, exponent, dtype=np.float64)
-        )
+        magnitudes = magnitude.astype(np.float64)
+        # Silence is decided on |S|**2, never on the exponentiated power: a
+        # high exponent can shrink an audible bin below the silence threshold.
+        silence_power = magnitudes * magnitudes
+        power = magnitudes if exponent == 1.0 else np.power(magnitudes, exponent)
         if not np.isfinite(power).all():
             print(
                 "stem_analysis.sweep: error: --exponent produced non-finite power",
@@ -384,14 +384,22 @@ def main(argv=None) -> int:
             )
             return 2
         powers = {"stereo": power}
+        silences = {"stereo": silence_power}
         if "shared" in mask_modes:
             powers["shared"] = _shared_power(power)
+            silences["shared"] = _shared_power(silence_power)
 
         for mask_mode in mask_modes:
             source_power = powers[mask_mode]
+            source_silence = silences[mask_mode]
             for bands, edges in band_configs:
                 band_power = source_power if bands == n_bins else to_band_powers(source_power, edges)
-                band_masks = _normalise_masks(band_power)
+                band_silence = (
+                    source_silence
+                    if bands == n_bins
+                    else to_band_powers(source_silence, edges)
+                )
+                band_masks = _normalise_masks(band_power, band_silence)
                 if not np.isfinite(band_masks).all():
                     print(
                         "stem_analysis.sweep: error: non-finite masks; lower --exponent",

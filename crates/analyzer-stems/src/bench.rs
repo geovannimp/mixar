@@ -134,8 +134,12 @@ pub struct BenchRecord {
     pub speed: f64,
     /// `wall_seconds / audio_seconds` (real-time factor).
     pub rtf: f64,
-    /// Per-chunk latency summary.
+    /// Per-chunk latency summary (offline runs). Live runs measure coverage
+    /// polls instead and fill [`BenchRecord::coverage_poll_ms`].
     pub chunk_ms: Option<LatencyStats>,
+    /// Coverage-poll interval summary for live runs; `None` offline.
+    #[serde(default)]
+    pub coverage_poll_ms: Option<LatencyStats>,
     /// Whether the live session was loaded before the run timer started.
     #[serde(default)]
     pub preload: bool,
@@ -294,10 +298,12 @@ mod tests {
         let mut record = BenchRecord::new("E01", "unit");
         record.rtf = 0.25;
         record.speed = 4.0;
+        record.coverage_poll_ms = latency_stats(&[5.0, 7.5, 10.0]);
         let line = serde_json::to_string(&record).expect("json");
         assert!(line.contains(r#""rtf":0.25"#));
         assert!(line.contains(r#""first_ready_ms":null"#));
         assert!(line.contains(r#""overlap_percent":null"#));
+        assert!(line.contains(r#""coverage_poll_ms":{"count":3"#));
         let back: BenchRecord = serde_json::from_str(&line).expect("roundtrip");
         assert_eq!(back, record);
         record.rtf = f64::NAN;
