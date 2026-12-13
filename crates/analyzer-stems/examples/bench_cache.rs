@@ -252,8 +252,12 @@ fn encode_celt_ogg_opus(pcm: &[f32], channels: usize, bitrate: u32) -> Result<Ve
             partial.clear();
             partial.resize(FRAME_FRAMES * channels, 0.0);
             let available = input_frames.saturating_sub(start).min(FRAME_FRAMES);
-            partial[..available * channels]
-                .copy_from_slice(&pcm[start * channels..(start + available) * channels]);
+            // Once the input ends mid-packet, a whole later packet can start
+            // past `input_frames`; only copy input that actually exists.
+            if available > 0 {
+                partial[..available * channels]
+                    .copy_from_slice(&pcm[start * channels..(start + available) * channels]);
+            }
             &partial
         };
         let encoded = encoder
@@ -656,6 +660,23 @@ mod tests {
                 "{bitrate} bps impulse moved from {impulse_frame} to {peak} (pad {pad})"
             );
         }
+    }
+
+    #[test]
+    fn celt_opus_encoding_handles_a_packet_that_starts_past_the_input() {
+        // 11,518 frames plus the 120-frame warm-up flush needs 13 packets; the
+        // last starts at frame 11,520, past the input, so it is all zeros.
+        let input_frames = 11_518;
+        let pcm: Vec<f32> = (0..input_frames * 2)
+            .map(|i| (i as f32 * 0.01).sin() * 0.1)
+            .collect();
+        let bytes = encode_celt_ogg_opus(&pcm, 2, 32_000).expect("CELT Opus encode");
+        let (decoded, _) = decode_ogg_opus(&bytes).expect("decode Ogg Opus");
+        let (trimmed, pad) = trim_celt_decode(&pcm, &decoded).expect("bounded CELT decode");
+        assert_eq!(trimmed.len(), pcm.len());
+        assert!(pad > 0 && pad <= MAX_OPUS_LENGTH_DELTA, "pad {pad}");
+        let (_, _, _, lost) = score_interval(&pcm, trimmed).expect("score CELT interval");
+        assert_eq!(lost, 0);
     }
 
     #[test]
