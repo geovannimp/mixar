@@ -139,6 +139,36 @@ Non-finite measurements are written as `null`, so the output is valid JSON.
 Each successful run atomically replaces `--out` with its complete set of
 rows. If a run fails, the existing output file stays unchanged.
 
+## E02.2 overlap comparison
+
+`overlap_compare` scores a candidate SCNet dump against a reference dump with
+the same frame count, both validated by `sweep.load_dump`:
+
+```bash
+uv run python -m stem_analysis.overlap_compare \
+  --reference /tmp/e02-75 --candidate /tmp/e02-50 \
+  --out compare.json
+```
+
+Both manifests must carry an integer `overlap_percent` in `0..99`. The CLI
+reads each dump's `overlap_percent`; the candidate value defines the stride
+`chunk_frames * (100 - overlap_percent) / 100` used for boundary analysis.
+Defaults are `--head-seconds 11` and `--chunk-frames 485100`.
+
+The JSON report contains the reference and candidate manifest hashes, model,
+execution provider, overlap percentages, frame count and per-stem results in
+NI order (`drums`, `bass`, `other`, `vocals`). Each stem reports overall
+`sdr_db` and `si_snr_db`, first-window `head_sdr_db`/`head_si_snr_db`
+(`head_seconds * 44100` frames), last-window `tail_sdr_db`/`tail_si_snr_db`,
+and `boundary_max_delta: {"candidate", "reference"}`: the maximum absolute
+adjacent-sample difference inside ±32 frames of every candidate stride
+boundary, computed at the same frame timestamps for both dumps. Boundary
+windows that fall outside the track are skipped; a track shorter than one
+stride reports `0.0`. Non-finite scores are written as `null`, and output is
+serialized with `allow_nan=False`. Without `--out` the JSON goes to stdout.
+Load, manifest or shape errors (including mismatched frame counts) exit `2`
+with a message on stderr and leave any existing `--out` file untouched.
+
 ## E05 Opus control
 
 For `bench_cache`, `payload_bytes` is the total on-disk size of the four Ogg
