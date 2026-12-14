@@ -16,14 +16,13 @@ def pack_masks(coeffs: np.ndarray, bits: int) -> bytes:
         raise ValueError("coeffs must have shape (3, ...)")
     if bits < 0 or bits > 15:
         raise ValueError("bits must be in 0..15")
+    limit = (1 << bits) - 1
+    if coeffs.size and not (0 <= coeffs.min() and coeffs.max() <= limit):
+        raise ValueError(f"coefficients must be in 0..{limit}")
     if bits == 0:
         return b""
 
-    flat = np.moveaxis(coeffs, 0, -1).reshape(-1)
-    limit = (1 << bits) - 1
-    if flat.size and (flat.min() < 0 or flat.max() > limit):
-        raise ValueError(f"coefficients must be in 0..{limit}")
-    flat = flat.astype(np.uint16)
+    flat = np.moveaxis(coeffs, 0, -1).reshape(-1).astype(np.uint16, copy=False)
     shifts = np.arange(bits - 1, -1, -1, dtype=np.uint16)
     bit_matrix = (flat[:, None] >> shifts) & 1
     return np.packbits(bit_matrix.reshape(-1).astype(np.uint8)).tobytes()

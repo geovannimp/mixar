@@ -54,8 +54,8 @@ def real_masks(
     With ``shared_stereo`` the stem power is pooled across channels and the same
     mask is applied to both.
     """
-    if exponent <= 0.0:
-        raise ValueError("exponent must be positive")
+    if not 0.0 < exponent < float("inf"):
+        raise ValueError("exponent must be finite and positive")
     mix_spec = np.asarray(mix_spec)
     if mix_spec.ndim != 3:
         raise ValueError("mix_spec must have shape (bins, frames, channels)")
@@ -65,15 +65,18 @@ def real_masks(
     # float32 range (1e-5**16 == 1e-80), which would leave a silent-looking
     # denominator and NaN masks. Ratios are computed in float64 and only the
     # returned masks are narrowed.
-    magnitudes = np.abs(stems).astype(np.float64)
-    silence_power = np.square(magnitudes)
-    power = magnitudes if exponent == 1.0 else np.power(magnitudes, exponent)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        magnitudes = np.abs(stems).astype(np.float64)
+        silence_power = np.square(magnitudes)
+        power = magnitudes if exponent == 1.0 else np.power(magnitudes, exponent)
+        if shared_stereo:
+            power = _shared_power(power)
+            silence_power = _shared_power(silence_power)
+        masks = _normalise_masks(power, silence_power)
+    if not np.isfinite(masks).all():
+        raise ValueError("exponent produced non-finite masks")
     if shared_stereo:
-        power = _shared_power(power)
-        silence_power = _shared_power(silence_power)
-    masks = _normalise_masks(power, silence_power)
-    if shared_stereo:
-        masks = np.broadcast_to(masks, (len(NI_ORDER),) + mix_spec.shape).copy()
+        masks = np.broadcast_to(masks, (len(NI_ORDER),) + mix_spec.shape)
     return masks.astype(np.float32, copy=False)
 
 

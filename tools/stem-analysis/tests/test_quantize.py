@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from stem_analysis.quantize import dequantize_simplex, quantize_simplex
 
@@ -16,6 +17,33 @@ def test_simplex_quantization_is_exact_and_deterministic():
         assert np.allclose(q.sum(axis=0), 1.0, atol=1e-12)
         assert (q >= 0).all()
         assert np.array_equal(coeffs, quantize_simplex(w, bits))
+
+
+def test_quantization_ties_award_the_extra_unit_to_the_earlier_stem():
+    weights = np.array([0.5, 0.5, 0.0, 0.0])
+    np.testing.assert_array_equal(quantize_simplex(weights, bits=2), [2, 1, 0])
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_quantization_rejects_non_finite_weights(value):
+    weights = np.array([0.25, 0.25, 0.25, value])
+    with pytest.raises(ValueError, match="finite"):
+        quantize_simplex(weights, bits=2)
+
+
+@pytest.mark.parametrize("total", [1.0 - 2e-6, 1.0 + 2e-6, 4.0])
+def test_quantization_rejects_non_simplex_weights_per_bin(total):
+    weights = np.full((4, 2), 0.25)
+    weights[:, 1] *= total
+    with pytest.raises(ValueError, match="sum"):
+        quantize_simplex(weights, bits=2)
+
+
+@pytest.mark.parametrize("total", [1.0 - 1e-6, 1.0 + 1e-6])
+def test_quantization_accepts_weights_at_the_sum_tolerance(total):
+    np.testing.assert_array_equal(
+        quantize_simplex(np.array([total, 0.0, 0.0, 0.0]), bits=2), [3, 0, 0]
+    )
 
 
 def test_quantization_error_is_within_one_step():

@@ -21,13 +21,13 @@ def test_band_edges_linear_and_full_resolution():
         band_edges(8, 4, mode="mel")
 
 
-def test_band_powers_preserve_total_power():
+def test_band_powers_sum_each_bin_interval():
     rng = np.random.default_rng(3)
     power = rng.random((4, 2049, 10, 2))
     edges = band_edges(2049, 128)
     banded = to_band_powers(power, edges)
     assert banded.shape == (4, 128, 10, 2)
-    assert np.allclose(banded.sum(axis=1), power.sum(axis=1))
+    np.testing.assert_allclose(banded, np.add.reduceat(power, edges[:-1], axis=1))
 
 
 def test_interpolate_bands_constant_repeats_and_linear_uses_centers():
@@ -64,3 +64,15 @@ def test_interpolate_two_bands_into_a_bounded_monotonic_ramp():
     assert (np.diff(expanded) >= 0.0).all()
     assert ((expanded >= 0.2) & (expanded <= 0.8)).all()
     np.testing.assert_allclose(expanded, [0.2, 0.2, 0.4, 0.6, 0.8, 0.8])
+
+
+@pytest.mark.parametrize("bands", [1, 2, 4])
+def test_interpolation_rejects_unknown_modes(bands):
+    with pytest.raises(ValueError, match="interpolation mode"):
+        interpolate_bands(np.ones(bands), band_edges(4, bands), 4, mode="liner")
+
+
+@pytest.mark.parametrize("bands", [2, 4])
+def test_interpolation_rejects_non_floating_values(bands):
+    with pytest.raises(ValueError, match="floating point"):
+        interpolate_bands(np.arange(bands), band_edges(4, bands), 4)

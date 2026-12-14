@@ -11,9 +11,10 @@ def test_stft_istft_roundtrip():
 def test_stft_handles_mono_and_short_input():
     from stem_analysis.stft import istft, stft
     import numpy as np
-    x = np.ones(1000, dtype=np.float32)
+    x = np.linspace(-1.0, 1.0, 1000, dtype=np.float32)
     y = istft(stft(x), length=len(x))
     assert y.shape == (1000, 1)
+    np.testing.assert_allclose(y[:, 0], x, atol=1e-5, rtol=0.0)
 
 
 def test_stft_and_istft_require_at_least_half_overlap():

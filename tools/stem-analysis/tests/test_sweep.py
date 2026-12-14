@@ -235,19 +235,24 @@ def test_sweep_rejects_invalid_exponent_without_touching_output(
     assert out.read_bytes() == original
 
 
-def test_sweep_exponent_two_writes_finite_masks(impulse_dump, tmp_path, monkeypatch):
+@pytest.mark.parametrize("bits", ["0", "4"])
+def test_sweep_exponent_two_decodes_finite_masks(impulse_dump, tmp_path, monkeypatch, bits):
     masks = []
-    encode = sweep._encode_masks
+    decode = sweep._decode_masks
 
-    def capture_masks(encoded_masks, *args):
-        masks.append(encoded_masks)
-        return encode(encoded_masks, *args)
+    def capture_decoded_masks(*args):
+        result = decode(*args)
+        masks.append(result)
+        return result
 
-    monkeypatch.setattr(sweep, "_encode_masks", capture_masks)
+    monkeypatch.setattr(sweep, "_decode_masks", capture_decoded_masks)
     out = tmp_path / "out.jsonl"
-    assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "2")) == 0
-    assert masks
-    assert all(np.isfinite(mask_array).all() for mask_array in masks)
+    args = _small_sweep_args(
+        impulse_dump, out, "--exponent", "2", "--bits", bits, "--compress", "delta"
+    )
+    assert sweep.main(args) == 0
+    (decoded,) = masks
+    assert np.isfinite(decoded).all()
 
 
 def test_sweep_successful_rerun_replaces_output(impulse_dump, tmp_path):

@@ -70,6 +70,8 @@ def interpolate_bands(
     centers), ``"constant"`` repeats each band across its own bins.
     """
     values = np.asarray(values)
+    if not np.issubdtype(values.dtype, np.floating):
+        raise ValueError("values must be floating point")
     edges = np.asarray(edges, dtype=np.int64)
     n_bins = int(n_bins)
     if edges.ndim != 1 or edges.size < 2:

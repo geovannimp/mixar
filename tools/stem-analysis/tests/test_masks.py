@@ -62,8 +62,10 @@ def test_shared_stereo_exponent_applies_before_channel_mean():
 
     stems = np.array([[0, 2], [1, 1], [0, 0], [0, 0]], dtype=np.complex64)
     stems = stems.reshape(4, 1, 1, 2)
-    masks = real_masks(stems.sum(axis=0), stems, exponent=1.0, shared_stereo=True)
-    np.testing.assert_allclose(masks[:, 0, 0], [[0.5, 0.5], [0.5, 0.5], [0, 0], [0, 0]])
+    masks = real_masks(stems.sum(axis=0), stems, exponent=2.0, shared_stereo=True)
+    np.testing.assert_allclose(
+        masks[:, 0, 0], [[2 / 3, 2 / 3], [1 / 3, 1 / 3], [0, 0], [0, 0]]
+    )
 
 
 def test_silence_is_decided_on_unexponentiated_power():
@@ -93,3 +95,27 @@ def test_complex64_ratio_power_does_not_underflow():
     assert np.isfinite(masks).all()
     assert masks[vocals, 0, 0, 0] == 1.0
     assert masks.sum(axis=0)[0, 0, 0] == 1.0
+
+
+def test_real_masks_rejects_non_finite_exponents():
+    import numpy as np
+    import pytest
+    from stem_analysis.masks import real_masks
+
+    mix = np.zeros((1, 1, 1), dtype=np.complex64)
+    stems = np.zeros((4, *mix.shape), dtype=mix.dtype)
+    for exponent in (float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="exponent"):
+            real_masks(mix, stems, exponent=exponent)
+
+
+def test_real_masks_rejects_non_finite_results():
+    import numpy as np
+    import pytest
+    from stem_analysis.masks import real_masks
+
+    mix = np.ones((1, 1, 1), dtype=np.complex64)
+    stems = np.full((4, *mix.shape), 0.1, dtype=mix.dtype)
+    # These audible bins have zero powered energy after underflow.
+    with pytest.raises(ValueError, match="non-finite"), np.errstate(all="raise"):
+        real_masks(mix, stems, exponent=1024.0)

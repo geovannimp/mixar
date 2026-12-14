@@ -65,6 +65,8 @@ const MAX_ORT_INTRA_THREADS: usize = 1024;
 /// Experimental process-global hook: it only affects sessions created *after*
 /// this call, so callers must set it before the first separation. `None`
 /// restores the ORT default; `Some(n)` must be in `1..=MAX_ORT_INTRA_THREADS`.
+/// OpenMP builds use `OMP_NUM_THREADS` instead. Set it before ORT initializes,
+/// as `bench_split` does at startup.
 pub fn set_ort_intra_threads(threads: Option<usize>) -> Result<()> {
     let value = match threads {
         None => 0,

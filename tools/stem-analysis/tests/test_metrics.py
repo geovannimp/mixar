@@ -6,10 +6,10 @@ from stem_analysis.metrics import sdr_db, si_snr_db
 
 def test_sdr_and_si_snr():
     x = np.sin(np.arange(4800, dtype=np.float32) * 0.01)
-    assert si_snr_db(x, x) == 200.0
-    assert si_snr_db(x, x * 2.0) == 200.0
+    assert si_snr_db(x, x) == 120.0
+    assert si_snr_db(x, x * 2.0) == 120.0
     assert si_snr_db(x, np.zeros_like(x)) < 0.0
-    assert sdr_db(x, x) == 200.0
+    assert sdr_db(x, x) == 120.0
     assert si_snr_db(x[:10], x) is None
 
 
@@ -25,7 +25,7 @@ def test_si_snr_ignores_constant_offsets_but_sdr_does_not():
 def test_si_snr_caps_a_1e_minus_13_relative_residual():
     reference = np.array([1.0, -1.0, 1.0, -1.0])
     noise = np.sqrt(1e-13) * np.array([1.0, 1.0, -1.0, -1.0])
-    assert si_snr_db(reference, reference + noise) == 200.0
+    assert si_snr_db(reference, reference + noise) == 120.0
 
 
 @pytest.mark.parametrize("score", [sdr_db, si_snr_db])
@@ -35,7 +35,7 @@ def test_metrics_reject_nan_estimate(score):
 
 
 def test_sdr_for_quiet_underestimated_reference():
-    ref = np.array([-1e-3, 1e-3])
+    ref = np.array([-1e-7, 1e-7])
     assert sdr_db(ref, 0.3 * ref) == pytest.approx(3.1, abs=0.01)
 
 

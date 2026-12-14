@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::stemgen;
@@ -96,10 +96,17 @@ pub fn sha256_file_hex(path: &Path) -> std::io::Result<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
+fn deserialize_null_as_zero<'de, D>(deserializer: D) -> Result<f64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Option::<f64>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
 /// One benchmark observation, serialized as a JSONL line.
 ///
-/// Every field is optional or zero-defaulted so experiments can fill only what
-/// the host measures; `serde_json` writes non-finite floats as `null`.
+/// JSON writes non-finite floats as `null`. The duration and speed fields
+/// read `null` or missing values as `0.0`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct BenchRecord {
     /// Backlog experiment id (e.g. `E01`).
@@ -127,14 +134,19 @@ pub struct BenchRecord {
     /// Decks rendered concurrently.
     pub decks: u32,
     /// Playback speed multiplier the run targeted.
+    #[serde(default, deserialize_with = "deserialize_null_as_zero")]
     pub source_speed: f64,
     /// Input audio duration in seconds.
+    #[serde(default, deserialize_with = "deserialize_null_as_zero")]
     pub audio_seconds: f64,
     /// Wall time of the run in seconds.
+    #[serde(default, deserialize_with = "deserialize_null_as_zero")]
     pub wall_seconds: f64,
     /// `audio_seconds / wall_seconds`.
+    #[serde(default, deserialize_with = "deserialize_null_as_zero")]
     pub speed: f64,
     /// `wall_seconds / audio_seconds` (real-time factor).
+    #[serde(default, deserialize_with = "deserialize_null_as_zero")]
     pub rtf: f64,
     /// Per-chunk latency summary (offline runs). Live runs measure coverage
     /// polls instead and fill [`BenchRecord::coverage_poll_ms`].
@@ -310,12 +322,35 @@ mod tests {
         assert!(line.contains(r#""coverage_poll_ms":{"count":3"#));
         let back: BenchRecord = serde_json::from_str(&line).expect("roundtrip");
         assert_eq!(back, record);
-        record.rtf = f64::NAN;
-        let line = serde_json::to_string(&record).expect("NaN must not fail serialization");
-        assert!(
-            line.contains(r#""rtf":null"#),
-            "non-finite floats serialize as null"
-        );
+    }
+
+    #[test]
+    fn bench_record_null_and_missing_measurements_default_to_zero() {
+        let record = BenchRecord {
+            rtf: f64::NAN,
+            speed: f64::INFINITY,
+            wall_seconds: f64::NEG_INFINITY,
+            audio_seconds: f64::NAN,
+            source_speed: f64::INFINITY,
+            ..BenchRecord::default()
+        };
+        let line = serde_json::to_string(&record).expect("serialize non-finite measurements");
+        let mut row: serde_json::Value = serde_json::from_str(&line).expect("valid JSON");
+        let fields = row.as_object_mut().expect("JSON object");
+        for key in [
+            "rtf",
+            "speed",
+            "wall_seconds",
+            "audio_seconds",
+            "source_speed",
+        ] {
+            assert_eq!(fields.remove(key), Some(serde_json::Value::Null), "{key}");
+        }
+        let from_null: BenchRecord = serde_json::from_str(&line).expect("read null measurements");
+        let from_missing: BenchRecord =
+            serde_json::from_value(row).expect("read missing measurements");
+        assert_eq!(from_null, BenchRecord::default());
+        assert_eq!(from_missing, BenchRecord::default());
     }
 
     #[test]

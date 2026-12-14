@@ -46,7 +46,7 @@ Each row is one point of the matrix `bands × bits × mask rate × compression`
 
 | axis | values | default |
 | --- | --- | --- |
-| `--exponent` | any finite positive float | `1`, `2` |
+| `--exponent` | `0 < P <= 16` | `1`, `2` |
 | `--bands` | `full`, `32`, `64`, `128`, `256`, `512` | `full` |
 | `--bits` | `0` (float32 reference), `2`, `4`, `6`, `8` | `0` |
 | `--mask-rate` | `full`, `10`, `20`, `43`, `86` Hz | `full` |
@@ -125,9 +125,10 @@ Each row of the JSONL output has:
 | `payload_bytes` | size of the packed (pre-compression) payload |
 | `compressed_bytes` | size after the selected compression |
 | `mb_per_5min` | `compressed_bytes` extrapolated to 5 minutes of audio |
-| `decode_ms` | time from payload decompression through reconstruction of all four stems |
-| `decode_rtf` | `decode_seconds / audio_seconds` (below 1 is real-time) |
-| `decode_rtf_per_stem` | `decode_seconds / (audio_seconds * 4)` |
+| `mix_stft_ms` | time for the one-off mixture STFT |
+| `decode_ms` | `mix_stft_ms` plus payload decompression and reconstruction of all four stems |
+| `decode_rtf` | `decode_ms / 1000 / audio_seconds` (below 1 is real-time) |
+| `decode_rtf_per_stem` | `decode_rtf / 4` |
 | `sdr_db_by_stem` | SDR per NI stem name |
 | `si_snr_db_by_stem` | SI-SNR per NI stem name |
 | `mixture_sdr_db` | SDR of the reconstructed mixture against `mix.f32` |
@@ -137,6 +138,12 @@ Each row of the JSONL output has:
 Non-finite measurements are written as `null`, so the output is valid JSON.
 Each successful run atomically replaces `--out` with its complete set of
 rows. If a run fails, the existing output file stays unchanged.
+
+## E05 Opus control
+
+For `bench_cache`, `payload_bytes` is the total on-disk size of the four Ogg
+Opus files. This size includes the Ogg headers. `lost_frames` stays `0` for
+the fixed CELT path. The field can flag frame loss from other encoders.
 
 ## Tests
 

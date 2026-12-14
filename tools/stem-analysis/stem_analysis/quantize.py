@@ -14,8 +14,13 @@ def _validate(weights: np.ndarray, bits: int) -> None:
         raise ValueError("weights must have shape (4, ...)")
     if not np.issubdtype(weights.dtype, np.floating):
         raise ValueError("weights must be floating point")
+    if not np.isfinite(weights).all():
+        raise ValueError("weights must be finite")
     if (weights < 0.0).any():
         raise ValueError("weights must be non-negative")
+    totals = weights.sum(axis=0, dtype=np.float64)
+    if (totals < 1.0 - 1e-6).any() or (totals > 1.0 + 1e-6).any():
+        raise ValueError("weights must sum to 1 within 1e-6 along axis 0")
 
 
 def quantize_simplex(weights: np.ndarray, bits: int) -> np.ndarray:

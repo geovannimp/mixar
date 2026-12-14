@@ -122,11 +122,13 @@ fn parse_args() -> Result<Args> {
 
 fn main() -> Result<()> {
     let args = parse_args()?;
-    // `--threads` is an experimental ORT intra-op override that only affects
-    // sessions created after this call, so apply it before the first
-    // separation on both the offline and live paths. The setter rejects counts
-    // ORT cannot represent (including zero).
+    // Configure the ORT thread pool and the OpenMP limit before either benchmark
+    // path creates a session. The setter validates the count first.
     set_ort_intra_threads(args.threads.map(|count| count as usize))?;
+    if let Some(threads) = args.threads {
+        // SAFETY: Startup is still single-threaded; no ORT session or live worker has started.
+        unsafe { std::env::set_var("OMP_NUM_THREADS", threads.to_string()) };
+    }
     let (mut pcm, sample_rate, source_sha256) =
         read_wav(&args.audio, args.dump.is_some() || args.jsonl.is_some())?;
     let frames = ((args.seconds * f64::from(sample_rate)) as usize).min(pcm.len() / 2);
@@ -306,8 +308,6 @@ fn main() -> Result<()> {
                 record.rtf = wall_seconds / audio_seconds;
                 record.chunk_ms = chunk_ms;
                 record.peak_rss_mib = peak_rss_mib();
-                // Non-finite measurements must never be appended: serde_json
-                // writes them as `null`, which cannot deserialize back to f64.
                 append_jsonl(jsonl, record)
                     .with_context(|| format!("append {}", jsonl.display()))?;
             }
@@ -541,8 +541,6 @@ fn run_live(
         record.first_ready_ms = first_window.map(|elapsed| elapsed.as_secs_f64() * 1000.0);
         record.peak_rss_mib = peak_rss_mib();
         record.notes = Some("live".into());
-        // Non-finite measurements must never be appended: serde_json writes
-        // them as `null`, which cannot deserialize back to f64.
         append_jsonl(jsonl, &record).with_context(|| format!("append {}", jsonl.display()))?;
     }
     Ok(())
@@ -665,10 +663,17 @@ mod tests {
     fn offline_records_carry_the_input_wav_digest() {
         let dir = tempfile::tempdir().expect("tmp");
         let wav = dir.path().join("fixture.wav");
-        std::fs::write(&wav, b"the digest covers the file bytes").expect("write wav");
-        let digest = sha256_file_hex(&wav).expect("hash");
-        let record = new_record(&args_for(wav), Some(&digest));
-        assert_eq!(record.source_sha256.as_deref(), Some(digest.as_str()));
+        // One stereo PCM16 frame in a valid RIFF container.
+        let bytes = b"RIFF\x28\x00\x00\x00WAVE\
+                      fmt \x10\x00\x00\x00\x01\x00\x02\x00\
+                      \x44\xac\x00\x00\x10\xb1\x02\x00\x04\x00\x10\x00\
+                      data\x04\x00\x00\x00\x00\x40\x00\xc0";
+        std::fs::write(&wav, bytes).expect("write wav");
+        let expected = sha256_file_hex(&wav).expect("hash file bytes");
+        let (_, _, digest) = read_wav(&wav, true).expect("read and hash wav");
+        assert_eq!(digest.as_deref(), Some(expected.as_str()));
+        let record = new_record(&args_for(wav), digest.as_deref());
+        assert_eq!(record.source_sha256.as_deref(), Some(expected.as_str()));
     }
 
     #[test]

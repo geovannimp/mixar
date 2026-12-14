@@ -1,6 +1,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from stem_analysis.pack import (
     apply_delta,
@@ -39,6 +40,12 @@ def test_zero_bits_is_empty():
     coeffs = np.zeros((3, 5), dtype=np.uint16)
     assert pack_masks(coeffs, 0) == b""
     assert np.array_equal(unpack_masks(b"", 5, 0), coeffs)
+
+
+@pytest.mark.parametrize("value", [1, -1, np.nan])
+def test_zero_bits_rejects_nonzero_coefficients(value):
+    with pytest.raises(ValueError, match="coefficients"):
+        pack_masks(np.array([0, value, 0]), 0)
 
 
 def test_compress_without_level_is_identity():

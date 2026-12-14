@@ -1,10 +1,9 @@
-"""SDR and scale-invariant SNR, capped at 200 dB like the Rust reference."""
+"""SDR and SI-SNR, capped at 120 dB by a 1e-12 relative error floor."""
 
 import math
 
 import numpy as np
 
-CAP_DB = 200.0
 _EPS = 1e-12
 _RELATIVE_FLOOR = 1e-12
 
@@ -24,7 +23,10 @@ def _db(ratio: float) -> float | None:
         return None
     if ratio <= 0.0:
         return float("-inf")
-    return min(CAP_DB, 10.0 * math.log10(ratio))
+    return 10.0 * math.log10(ratio)
+
+
+CAP_DB = _db(1.0 / _RELATIVE_FLOOR)
 
 
 def sdr_db(ref, est) -> float | None:
@@ -34,7 +36,7 @@ def sdr_db(ref, est) -> float | None:
         return None
     reference, estimate = pair
     reference_energy = float(np.sum(reference * reference))
-    if not math.isfinite(reference_energy) or reference_energy <= _EPS:
+    if not math.isfinite(reference_energy) or reference_energy <= 0.0:
         return None
     error = reference - estimate
     error_energy = float(np.sum(error * error))

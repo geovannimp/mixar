@@ -453,13 +453,13 @@ fn energy(samples: &[f32]) -> f64 {
         .sum()
 }
 
-/// `10 log10(target / error)`, capped at 200 dB once the residual is negligible.
+/// `10 log10(target / error)`, capped at 120 dB by a `1e-12` relative error floor.
 fn capped_db(target: f64, error: f64) -> Option<f64> {
     if !error.is_finite() {
         return None;
     }
     if error <= 1e-12 * target {
-        return Some(200.0);
+        return Some(120.0);
     }
     Some(10.0 * (target / error).log10())
 }
@@ -774,14 +774,14 @@ mod tests {
     #[test]
     fn si_snr_identical_is_capped_high() {
         let x: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.01).sin()).collect();
-        assert_eq!(si_snr_db(&x, &x), Some(200.0));
+        assert_eq!(si_snr_db(&x, &x), Some(120.0));
     }
 
     #[test]
     fn si_snr_is_scale_invariant_and_rejects_bad_input() {
         let x: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.01).sin()).collect();
         let y: Vec<f32> = x.iter().map(|s| s * 2.0).collect();
-        assert_eq!(si_snr_db(&x, &y), Some(200.0));
+        assert_eq!(si_snr_db(&x, &y), Some(120.0));
         assert_eq!(si_snr_db(&x[..10], &x), None);
         assert_eq!(si_snr_db(&[0.0; 16], &[0.0; 16]), None);
     }
@@ -808,7 +808,7 @@ mod tests {
         let reference = [1.0, -1.0, 1.0, -1.0];
         let noise = 1e-13_f32.sqrt();
         let estimate = [1.0 + noise, -1.0 + noise, 1.0 - noise, -1.0 - noise];
-        assert_eq!(si_snr_db(&reference, &estimate), Some(200.0));
+        assert_eq!(si_snr_db(&reference, &estimate), Some(120.0));
     }
 
     #[test]
@@ -836,7 +836,7 @@ mod tests {
     fn sdr_is_absolute_and_rejects_bad_input() {
         let x: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.01).sin()).collect();
         let y: Vec<f32> = x.iter().map(|s| s * 2.0).collect();
-        assert_eq!(sdr_db(&x, &x), Some(200.0));
+        assert_eq!(sdr_db(&x, &x), Some(120.0));
         let doubled = sdr_db(&x, &y).expect("sdr");
         assert!(
             doubled.abs() < 1e-3,
