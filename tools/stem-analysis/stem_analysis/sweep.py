@@ -6,10 +6,12 @@ For every combination of mask exponent, band resolution, bit depth, mask
 rate and compression passed on the command line, the sweep builds ideal-ratio
 masks over the mixture STFT, reconstructs four stems and writes one JSONL row.
 
-``--bits 0`` keeps full float32 coefficients (the float reference); a positive
-bit depth quantizes the simplex weights at band resolution and bit-packs three
-coefficients per cell.  ``--mask-mode shared`` pools channels before the masks
-are built and transmits one mask for both channels.
+``--bits 0`` stores all four float32 coefficient planes (the float reference);
+a positive bit depth quantizes the simplex weights at band resolution and
+bit-packs three coefficients per cell.  ``--mask-mode shared`` pools channels
+before the masks are built and transmits one mask for both channels.
+``--git-sha`` (default ``MIXAR_GIT_SHA``) records the experiment revision as
+``experiment_git_sha``, distinct from the dump producer's ``teacher_git_sha``.
 """
 
 import argparse
@@ -64,8 +66,8 @@ COMPRESS_SETTINGS = {
     "zstd6": (6, False),
 }
 NOTES = (
-    "band masks, optional simplex quantization (three coefficients, fourth "
-    "implied), bit packing and delta/zstd payload compression"
+    "band masks: float reference stores four planes; quantized rows pack three "
+    "coefficients (fourth implied); delta/zstd payload compression"
 )
 
 
@@ -121,6 +123,11 @@ def parse_args(argv=None) -> argparse.Namespace:
         dest="mask_modes",
         choices=MASK_MODE_CHOICES,
         help="shared or per-channel masks (repeatable; default shared)",
+    )
+    parser.add_argument(
+        "--git-sha",
+        default=os.environ.get("MIXAR_GIT_SHA") or None,
+        help="experiment revision recorded as experiment_git_sha (default MIXAR_GIT_SHA)",
     )
     args = parser.parse_args(argv)
     if args.exponents is not None and any(
@@ -222,7 +229,9 @@ def _encode_masks(
     if bits > 0:
         encoded = quantize_simplex(masks, bits)
     else:
-        encoded = np.ascontiguousarray(masks[:3], dtype=np.float32)
+        # The float reference stores all four planes, so the fourth coefficient
+        # is transmitted instead of being re-derived from the unit budget.
+        encoded = np.ascontiguousarray(masks, dtype=np.float32)
     stored = decimate_frames(encoded, keep_every, axis=2)
     if delta:
         # Float rows retain the exact coefficients by differencing their bit patterns.
@@ -251,13 +260,10 @@ def _decode_masks(
         encoded = interpolate_frames(stored, frames, keep_every, axis=2)
         masks = dequantize_simplex(_repair_simplex(encoded, (1 << bits) - 1), bits)
     else:
-        stored = np.frombuffer(raw, dtype=np.float32).reshape(3, *stored_shape)
+        stored = np.frombuffer(raw, dtype=np.float32).reshape((4, *stored_shape))
         if delta:
             stored = undo_delta(stored.view(np.uint32), 32).view(np.float32)
-        encoded = interpolate_frames(stored, frames, keep_every, axis=2)
-        masks = np.empty((4,) + encoded.shape[1:], dtype=np.float32)
-        masks[:3] = encoded
-        masks[3] = 1.0 - encoded.sum(axis=0)
+        masks = interpolate_frames(stored, frames, keep_every, axis=2)
     return interpolate_bands(masks, edges, n_bins).astype(np.float32, copy=False)
 
 
@@ -272,6 +278,7 @@ def build_row(
     *,
     dump: Path,
     teacher: dict,
+    git_sha: str | None,
     n_fft: int,
     hop: int,
     exponent: float,
@@ -302,6 +309,7 @@ def build_row(
         "experiment": EXPERIMENT,
         "dump": str(dump),
         **teacher,
+        "experiment_git_sha": git_sha,
         "fft": n_fft,
         "hop": hop,
         "exponent": exponent,
@@ -452,6 +460,7 @@ def main(argv=None) -> int:
                                 build_row(
                                     dump=args.dump,
                                     teacher=teacher,
+                                    git_sha=args.git_sha,
                                     n_fft=args.fft,
                                     hop=args.hop,
                                     exponent=exponent,

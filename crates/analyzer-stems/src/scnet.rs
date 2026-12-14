@@ -37,7 +37,10 @@ const ZERO_PAD: usize = 1300;
 /// Segment stride, fade and whole-track border for SCNet.
 ///
 /// [`ScnetConfig::DEFAULT`] reproduces MSST's `inference.num_overlap = 4`:
-/// step 121 275 (75 % overlap), fade 48 510, border 363 825.
+/// step 121 275 (75 % overlap), fade 48 510, border 363 825. The three fields
+/// are independent: [`ScnetConfig::from_overlap_percent`] derives
+/// `border = chunk - step`, but a directly built configuration only needs
+/// `border <= chunk`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScnetConfig {
     /// Stride between segments, in samples.
@@ -93,12 +96,8 @@ impl ScnetConfig {
                 self.fade
             );
         }
-        if self.border != CHUNK - self.step {
-            bail!(
-                "SCNet border {} must be {} (chunk - step)",
-                self.border,
-                CHUNK - self.step
-            );
+        if self.border > CHUNK {
+            bail!("SCNet border {} must be <= {CHUNK}", self.border);
         }
         Ok(())
     }
@@ -179,6 +178,8 @@ fn separate_with_config(
     }
 
     // MSST pads the whole track by `border` on both sides for long inputs.
+    // `frames > 2 * border` implies `border < frames - 1` for any positive
+    // border, which is what `pad_reflect_both` requires.
     let (padded_left, padded_right) = if config.border > 0 && frames > 2 * config.border {
         (
             pad_reflect_both(&left, config.border),
@@ -618,9 +619,9 @@ mod tests {
         .validate()
         .is_err());
         assert!(ScnetConfig {
-            step: 485_100,
+            step: 121_275,
             fade: 0,
-            border: 1
+            border: 485_101
         }
         .validate()
         .is_err());
@@ -632,6 +633,32 @@ mod tests {
         .validate()
         .is_err());
         assert!(ScnetConfig::from_overlap_percent(101).is_err());
+    }
+
+    #[test]
+    fn border_is_independent_of_step() {
+        // E02.1: step, fade and border are settable independently.
+        ScnetConfig {
+            step: CHUNK,
+            fade: 0,
+            border: 1,
+        }
+        .validate()
+        .expect("explicit border need only fit the chunk");
+        ScnetConfig {
+            step: 121_275,
+            fade: 48_510,
+            border: 0,
+        }
+        .validate()
+        .expect("the 75 % overlap preset is valid without a border");
+        ScnetConfig {
+            step: 121_275,
+            fade: 48_510,
+            border: CHUNK,
+        }
+        .validate()
+        .expect("border may span the whole chunk");
     }
 
     #[test]
@@ -654,7 +681,17 @@ mod tests {
             fade: 2,
             border: 2,
         };
-        for config in presets.into_iter().chain([two_sample_overlap]) {
+        // An explicit zero border changes only the whole-track padding, so the
+        // 75 % preset must still give every sample a positive weight.
+        let borderless_preset = ScnetConfig {
+            step: 121_275,
+            fade: 48_510,
+            border: 0,
+        };
+        for config in presets
+            .into_iter()
+            .chain([two_sample_overlap, borderless_preset])
+        {
             config.validate().expect("valid overlap");
             let window = chunk_window(config.fade);
             let mut counter = vec![0.0f32; length];

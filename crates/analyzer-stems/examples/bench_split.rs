@@ -15,6 +15,7 @@
 //! `--jsonl <path>` appends one benchmark record per run (`--experiment`,
 //! `--label`, `--device`, `--threads`, `--git-sha` fill its metadata).
 //! Only `--git-sha` or `MIXAR_GIT_SHA` pins the commit; otherwise `git_sha` is null.
+//! Every row also carries `source_sha256`, the SHA-256 of `--audio`.
 //! `--live [--preload]` measures the live producer (time-to-first-window and
 //! sustained throughput) instead of the offline split.
 //! Force an execution provider with `MIXAR_STEMS_ORT_EP=cpu|webgpu`.
@@ -505,6 +506,10 @@ fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
     if let Some(jsonl) = &args.jsonl {
         let mut record = BenchRecord::new(&args.experiment, &args.label);
         record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
+        record.source_sha256 = Some(
+            sha256_file_hex(&args.audio)
+                .with_context(|| format!("hash {}", args.audio.display()))?,
+        );
         record.model = Some(handle.manifest.name.clone());
         record.model_sha256 = handle
             .manifest

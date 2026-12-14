@@ -15,13 +15,15 @@
 //! ```
 //!
 //! One JSON line is printed per bitrate (and appended to `--jsonl` when given).
+//! `--git-sha` (or `MIXAR_GIT_SHA`) records the experiment revision as
+//! `experiment_git_sha`, distinct from the dump's `teacher_git_sha`.
 //! Non-finite metrics become `null`.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use analyzer_stems::{resample_interleaved_stereo, sha256_file_hex};
+use analyzer_stems::{detect_git_sha, resample_interleaved_stereo, sha256_file_hex};
 use anyhow::{anyhow, bail, Context, Result};
 use ruopus::ogg::{OggOpusWriter, OpusHead, OpusTags};
 use ruopus::{decode_ogg_opus, Bandwidth, OpusEncoder};
@@ -58,6 +60,8 @@ struct Args {
     jsonl: Option<PathBuf>,
     label: Option<String>,
     mix_frames: Option<usize>,
+    /// Experiment revision; the manifest's `git_sha` is the dump producer.
+    git_sha: Option<String>,
 }
 
 #[derive(Debug)]
@@ -74,6 +78,7 @@ fn parse_args() -> Result<Args> {
     let mut jsonl = None;
     let mut label = None;
     let mut mix_frames = None;
+    let mut git_sha = None;
 
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -85,6 +90,7 @@ fn parse_args() -> Result<Args> {
             "--jsonl" => jsonl = Some(PathBuf::from(value()?)),
             "--label" => label = Some(value()?),
             "--mix-frames" => mix_frames = Some(value()?.parse().context("--mix-frames")?),
+            "--git-sha" => git_sha = Some(value()?),
             other => bail!("unknown argument '{other}'"),
         }
     }
@@ -107,6 +113,7 @@ fn parse_args() -> Result<Args> {
         jsonl,
         label,
         mix_frames,
+        git_sha: git_sha.or_else(detect_git_sha),
     })
 }
 
@@ -213,6 +220,7 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
         "teacher_model_sha256": dump.manifest.model_sha256,
         "teacher_ep": dump.manifest.ep,
         "teacher_git_sha": dump.manifest.git_sha,
+        "experiment_git_sha": args.git_sha,
         "bitrate_bps": bitrate,
         "stems": STEMS,
         "decoded_frames": decoded_frames,
@@ -723,6 +731,7 @@ mod tests {
             jsonl: None,
             label: None,
             mix_frames: None,
+            git_sha: None,
         };
         // Twelve 20 ms packets leave audio after the 100 ms trim at each end.
         let pcm: Vec<f32> = (0..882 * 12 * 2)
@@ -894,6 +903,7 @@ mod tests {
             jsonl: None,
             label: None,
             mix_frames: None,
+            git_sha: None,
         };
         // 44,541 dump frames resample to exactly 48,480 frames at 48 kHz, which
         // is 50.5 Opus packets: the encoder zero-pads the last packet, so the
@@ -911,5 +921,42 @@ mod tests {
         assert_eq!(row["lost_frames"].as_u64(), Some(0));
         assert_eq!(decoded - pad, 48_480);
         assert!(row["scored_frames"].as_u64().expect("scored_frames") > 0);
+    }
+
+    #[test]
+    fn cache_row_records_experiment_git_sha_separately_from_the_teacher() {
+        let dir = tempfile::tempdir().expect("temp cache");
+        let dump_dir = dir.path().join("dump");
+        std::fs::create_dir(&dump_dir).expect("create dump");
+        let args = Args {
+            dump: dump_dir.clone(),
+            out: dir.path().join("cache"),
+            bitrates: vec![32_000],
+            jsonl: None,
+            label: None,
+            mix_frames: None,
+            git_sha: Some("experiment123".into()),
+        };
+        let pcm: Vec<f32> = (0..882 * 12 * 2)
+            .map(|i| (i as f32 * 0.05).sin() * 0.1)
+            .collect();
+        let bytes: Vec<u8> = pcm.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+        write_pcm_dump(&dump_dir, &bytes);
+        // The dump producer and the experiment are different revisions.
+        let manifest_path = dump_dir.join("manifest.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&manifest_path).expect("read manifest"))
+                .expect("parse manifest");
+        manifest["git_sha"] = "teacher456".into();
+        std::fs::write(
+            &manifest_path,
+            serde_json::to_vec(&manifest).expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let dump = read_dump(&dump_dir, None).expect("valid fixture");
+        let row = run_bitrate(32_000, &dump, &args).expect("Opus control row");
+        assert_eq!(row["experiment_git_sha"], "experiment123");
+        assert_eq!(row["teacher_git_sha"], "teacher456");
+        assert_ne!(row["experiment_git_sha"], row["teacher_git_sha"]);
     }
 }

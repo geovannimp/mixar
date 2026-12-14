@@ -108,6 +108,8 @@ pub struct BenchRecord {
     pub label: String,
     /// Commit under test.
     pub git_sha: Option<String>,
+    /// SHA-256 of the input audio file, so a row identifies its own audio.
+    pub source_sha256: Option<String>,
     /// Model id or weights file name.
     pub model: Option<String>,
     /// SHA-256 of the model artifact.
@@ -298,9 +300,11 @@ mod tests {
         let mut record = BenchRecord::new("E01", "unit");
         record.rtf = 0.25;
         record.speed = 4.0;
+        record.source_sha256 = Some("ab".repeat(32));
         record.coverage_poll_ms = latency_stats(&[5.0, 7.5, 10.0]);
         let line = serde_json::to_string(&record).expect("json");
         assert!(line.contains(r#""rtf":0.25"#));
+        assert!(line.contains(&format!(r#""source_sha256":"{}""#, "ab".repeat(32))));
         assert!(line.contains(r#""first_ready_ms":null"#));
         assert!(line.contains(r#""overlap_percent":null"#));
         assert!(line.contains(r#""coverage_poll_ms":{"count":3"#));

@@ -111,7 +111,7 @@ def test_sweep_shared_stores_exponent_one_mask_ratios(impulse_dump, tmp_path, mo
     )
     assert sweep.main(args) == 0
     (payload,) = payloads
-    stored = np.frombuffer(payload, dtype=np.float32).reshape(3, 5, 3, 1)
+    stored = np.frombuffer(payload, dtype=np.float32).reshape(4, 5, 3, 1)
     np.testing.assert_allclose(stored[:2, 1, 1, 0], [0.2, 0.8], atol=1e-6, rtol=0)
 
 
@@ -294,7 +294,7 @@ def test_sweep_writes_one_row_per_exponent(tmp_path):
         assert row["stored_frames"] == frames
         assert row["compress"] == "raw"
         assert row["mask_mode"] == "stereo"
-        assert row["payload_bytes"] == frames * bins * 2 * 4 * 3
+        assert row["payload_bytes"] == frames * bins * 2 * 4 * 4
         assert row["compressed_bytes"] == row["payload_bytes"]
         assert row["mb_per_5min"] > 0.0
         assert row["decode_ms"] > 0.0
@@ -426,3 +426,57 @@ def test_sweep_mask_rate_decimates_stored_payload(tmp_path):
     assert decimated["payload_bytes"] < full["payload_bytes"]
     assert decimated["compressed_bytes"] == decimated["payload_bytes"]
     assert decimated["mixture_sdr_db"] > 0.0
+
+
+def test_float_reference_transmits_all_four_planes():
+    # A 1e-4 vocal ratio at exponent 2 becomes 1e-8 after normalization. The
+    # float reference must carry it as a stored plane instead of deriving
+    # vocals as 1 - sum(first three), which rounds it away in float32.
+    masks = np.zeros((4, 1, 1, 1), dtype=np.float32)
+    masks[0] = 1.0
+    masks[3] = 1e-8
+    masks /= masks.sum(axis=0, keepdims=True)
+    assert masks[3, 0, 0, 0] == np.float32(1e-8)
+    edges = np.array([0, 1])
+    stored_shape = (1, 1, 1)
+
+    for compression in ("raw", "delta"):
+        payload, blob, level, delta = sweep._encode_masks(masks, 0, 1, compression)
+        assert len(payload) == 4 * masks[0].size * 4  # four float32 planes
+        decoded = sweep._decode_masks(blob, stored_shape, 1, 1, edges, 1, 0, level, delta)
+        assert decoded.shape == (4, 1, 1, 1)
+        assert decoded[3, 0, 0, 0] == pytest.approx(1e-8, rel=1e-6)
+
+    # Quantization still packs three coefficients and implies the fourth.
+    payload, blob, level, delta = sweep._encode_masks(masks, 4, 1, "raw")
+    assert len(payload) == math.ceil(3 * 4 / 8)
+    coeffs = sweep.unpack_masks(sweep.decompress(blob, level), 1, 4)
+    np.testing.assert_array_equal(coeffs[:, 0], [15, 0, 0])
+    decoded = sweep._decode_masks(blob, stored_shape, 1, 1, edges, 1, 4, level, delta)
+    assert decoded[3, 0, 0, 0] == 0.0
+
+
+def test_sweep_records_experiment_git_sha_separately(impulse_dump, tmp_path, monkeypatch):
+    monkeypatch.setenv("MIXAR_GIT_SHA", "env777")
+    out = tmp_path / "env.jsonl"
+    assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "1")) == 0
+    row = json.loads(out.read_text())
+    assert row["teacher_git_sha"] == "abc1234"
+    assert row["experiment_git_sha"] == "env777"
+
+    out = tmp_path / "flag.jsonl"
+    args = _small_sweep_args(impulse_dump, out, "--exponent", "1", "--git-sha", "flag123")
+    assert sweep.main(args) == 0
+    row = json.loads(out.read_text())
+    assert row["teacher_git_sha"] == "abc1234"
+    assert row["experiment_git_sha"] == "flag123"
+    assert row["experiment_git_sha"] != row["teacher_git_sha"]
+
+
+def test_sweep_git_sha_is_null_when_unset(impulse_dump, tmp_path, monkeypatch):
+    monkeypatch.delenv("MIXAR_GIT_SHA", raising=False)
+    out = tmp_path / "unset.jsonl"
+    assert sweep.main(_small_sweep_args(impulse_dump, out, "--exponent", "1")) == 0
+    row = json.loads(out.read_text())
+    assert row["experiment_git_sha"] is None
+    assert row["teacher_git_sha"] == "abc1234"

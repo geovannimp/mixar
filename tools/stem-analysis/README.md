@@ -55,10 +55,10 @@ Each row is one point of the matrix `bands × bits × mask rate × compression`
 
 Every flag is repeatable and the sweep takes the Cartesian product. `--bands
 full` keeps one value per STFT bin; a smaller band count sums the powered stems
-inside geometric bands and re-normalizes there. `--bits 0` keeps float32
-coefficients (the E06.1/E06.2 reference). A positive bit depth quantizes the
-four simplex weights with a largest-remainder allocation. It stores three
-coefficients and derives the fourth. `--mask-rate`
+inside geometric bands and re-normalizes there. `--bits 0` stores all four
+float32 coefficient planes (the E06.1/E06.2 reference). A positive bit depth
+quantizes the four simplex weights with a largest-remainder allocation. It
+stores three coefficients and derives the fourth. `--mask-rate`
 decimates the frame axis with `keep_every = max(1, round(frame_rate /
 mask_rate))`, stores `ceil(frames / keep_every)` frames and linearly
 interpolates back to the full frame count at decode, so it reduces the
@@ -68,6 +68,10 @@ transmitted payload. `--mask-mode shared` pools channels into a single mask,
 At hop 1024, the STFT frame rate is about 43.07 Hz. Rates `86`, `43`,
 and `full` store the same frames. Rate `20` stores about 21.53 Hz.
 The hop must be positive and no larger than half the FFT size.
+
+`--git-sha` (or `MIXAR_GIT_SHA`) records the experiment revision in
+`experiment_git_sha`; the dump's `teacher_git_sha` stays the producer of the
+teacher audio. Both are `null` when unset.
 
 ```bash
 # E06.1/E06.2 float reference, stereo, both exponents
@@ -87,9 +91,10 @@ uv run python -m stem_analysis.sweep --dump /path/to/dump --out packed.jsonl \
 Payload format: each stored mask cell is a tile of three `bits`-wide
 coefficients written most-significant bit first, so a packed payload is
 `ceil(3 * bits * bands * stored_frames * channels / 8)` bytes, where
-`stored_frames = ceil(frames / keep_every)`. The `--bits 0` row stores three
-float32 coefficients per cell instead (`12 * bands * stored_frames * channels`
-bytes before compression). `zstdN` compresses the payload at level `N`.
+`stored_frames = ceil(frames / keep_every)`. The `--bits 0` row stores all
+four float32 coefficients per cell instead (`16 * bands * stored_frames *
+channels` bytes before compression). `zstdN` compresses the payload at level
+`N`.
 `delta` takes temporal differences per coefficient, band and channel
 modulo `2**bits`, then packs the differences and uses zstd level 3. Float32
 rows take differences of their 32-bit patterns to preserve the exact values.
@@ -105,6 +110,7 @@ Each row of the JSONL output has:
 | `dump_manifest_sha256` | SHA-256 of the exact `manifest.json` bytes |
 | `teacher_model`, `teacher_model_sha256` | teacher model and artifact hash |
 | `teacher_ep`, `teacher_git_sha` | teacher execution provider and explicitly set commit |
+| `experiment_git_sha` | sweep revision (`--git-sha` or `MIXAR_GIT_SHA`), `null` when unset |
 | `fft`, `hop` | STFT configuration |
 | `exponent` | mask power exponent |
 | `bands` | frequency bands (STFT bins for `full`) |
