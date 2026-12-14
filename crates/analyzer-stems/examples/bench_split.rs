@@ -128,7 +128,7 @@ fn main() -> Result<()> {
     // ORT cannot represent (including zero).
     set_ort_intra_threads(args.threads.map(|count| count as usize))?;
     let (mut pcm, sample_rate, source_sha256) =
-        read_wav(&args.audio, args.dump.is_some() && !args.live)?;
+        read_wav(&args.audio, args.dump.is_some() || args.jsonl.is_some())?;
     let frames = ((args.seconds * f64::from(sample_rate)) as usize).min(pcm.len() / 2);
     pcm.truncate(frames * 2);
     if frames == 0 {
@@ -152,7 +152,7 @@ fn main() -> Result<()> {
         if args.scnet_overlap.is_some() {
             bail!("--scnet-overlap applies to the offline split only");
         }
-        return run_live(&args, pcm, sample_rate);
+        return run_live(&args, pcm, sample_rate, source_sha256);
     }
     if args.scnet_overlap.is_some() && args.model != SCNET_MODEL {
         bail!("--scnet-overlap requires --model {SCNET_MODEL}");
@@ -199,8 +199,7 @@ fn main() -> Result<()> {
     };
     let model_load_ms = session_load_ms.map(|session_ms| model_load_ms.unwrap_or(0.0) + session_ms);
     let mut record = if args.dump.is_some() || args.jsonl.is_some() {
-        let mut record = BenchRecord::new(&args.experiment, &args.label);
-        record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
+        let mut record = new_record(&args, source_sha256.as_deref());
         if let Some(handle) = &handle {
             record.model = Some(handle.manifest.name.clone());
             record.model_sha256 = Some(handle.manifest.resolve_primary_artifact()?.sha256.clone());
@@ -410,8 +409,22 @@ fn dump_outputs(
     Ok(bytes)
 }
 
+/// Start a benchmark record with the provenance every offline/live run shares:
+/// the experiment revision and the already-computed input WAV digest.
+fn new_record(args: &Args, source_sha256: Option<&str>) -> BenchRecord {
+    let mut record = BenchRecord::new(&args.experiment, &args.label);
+    record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
+    record.source_sha256 = source_sha256.map(str::to_string);
+    record
+}
+
 /// Measure the live producer: time-to-first-window and sustained throughput.
-fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
+fn run_live(
+    args: &Args,
+    pcm: Vec<f32>,
+    sample_rate: u32,
+    source_sha256: Option<String>,
+) -> Result<()> {
     let handle = resolve_model(&args.models_root, &args.model, None)?;
     let ring = std::sync::Arc::new(LiveStemRing::new(
         STEM_SAMPLE_RATE,
@@ -504,12 +517,7 @@ fn run_live(args: &Args, pcm: Vec<f32>, sample_rate: u32) -> Result<()> {
         audio_seconds / total.as_secs_f64()
     );
     if let Some(jsonl) = &args.jsonl {
-        let mut record = BenchRecord::new(&args.experiment, &args.label);
-        record.git_sha = args.git_sha.clone().or_else(detect_git_sha);
-        record.source_sha256 = Some(
-            sha256_file_hex(&args.audio)
-                .with_context(|| format!("hash {}", args.audio.display()))?,
-        );
+        let mut record = new_record(args, source_sha256.as_deref());
         record.model = Some(handle.manifest.name.clone());
         record.model_sha256 = handle
             .manifest
@@ -626,4 +634,46 @@ fn read_wav(path: &Path, hash_source: bool) -> Result<(Vec<f32>, u32, Option<Str
 
     let sha = hash_source.then(|| hex::encode(Sha256::digest(&bytes)));
     Ok((pcm, sample_rate, sha))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args_for(audio: PathBuf) -> Args {
+        Args {
+            audio,
+            seconds: 1.0,
+            models_root: PathBuf::from("models"),
+            model: DEFAULT_MODEL.to_string(),
+            dump: None,
+            weights: None,
+            repeat: 1,
+            live: false,
+            preload: false,
+            jsonl: Some(PathBuf::from("runs.jsonl")),
+            scnet_overlap: None,
+            experiment: "E01".into(),
+            label: "jsonl-only".into(),
+            device: None,
+            threads: None,
+            git_sha: None,
+        }
+    }
+
+    #[test]
+    fn offline_records_carry_the_input_wav_digest() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let wav = dir.path().join("fixture.wav");
+        std::fs::write(&wav, b"the digest covers the file bytes").expect("write wav");
+        let digest = sha256_file_hex(&wav).expect("hash");
+        let record = new_record(&args_for(wav), Some(&digest));
+        assert_eq!(record.source_sha256.as_deref(), Some(digest.as_str()));
+    }
+
+    #[test]
+    fn record_digest_is_null_when_the_wav_was_not_hashed() {
+        let record = new_record(&args_for(PathBuf::from("missing.wav")), None);
+        assert_eq!(record.source_sha256, None);
+    }
 }
