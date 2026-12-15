@@ -26,6 +26,8 @@ audio-core = { path = "../audio-core" }
 flacenc = "0.5"
 hex = "0.4"
 libc = "0.2"
+onnx-protobuf = "0.2.3"
+protobuf = "=3.4.0"
 realfft = "3.5"
 # Base spec: target-specific declarations below select the runtime ABI and
 # linking strategy without leaking desktop defaults into Android or Intel macOS.
