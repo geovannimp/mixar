@@ -42,6 +42,7 @@ fn split_short_synthetic_pcm_with_scnet() {
         short_pcm,
         sample_rate,
         None,
+        None,
     )
     .expect("split");
 

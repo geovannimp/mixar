@@ -32,6 +32,20 @@ pub const DEFAULT_STEMS_MODEL: &str = "htdemucs_mixxx_v1";
 pub const SCNET_STEMS_MODEL: &str = "scnet_int8_v1";
 /// Built-in separation models selectable from Settings → Library.
 pub const STEM_MODELS: [&str; 2] = [DEFAULT_STEMS_MODEL, SCNET_STEMS_MODEL];
+/// Default SCNet segment overlap percentage (High quality).
+pub const DEFAULT_SCNET_OVERLAP: &str = "75";
+/// Accepted SCNet overlap percentages: High quality (75%) and Fast (50%).
+pub const SCNET_OVERLAPS: [&str; 2] = ["75", "50"];
+
+/// Normalize a requested SCNet overlap to an accepted value; unknown → 75.
+pub fn normalize_scnet_overlap(overlap: &str) -> &'static str {
+    let overlap = overlap.trim();
+    if overlap == SCNET_OVERLAPS[1] {
+        SCNET_OVERLAPS[1]
+    } else {
+        SCNET_OVERLAPS[0]
+    }
+}
 
 #[derive(Clone)]
 pub struct LibraryBuses {
@@ -41,6 +55,7 @@ pub struct LibraryBuses {
     cue_threshold_db: Arc<Mutex<f32>>,
     stems_format: Arc<Mutex<String>>,
     stems_model: Arc<Mutex<String>>,
+    stems_scnet_overlap: Arc<Mutex<String>>,
     stems_root: Arc<Mutex<std::path::PathBuf>>,
     models_root: Arc<Mutex<std::path::PathBuf>>,
     /// Serial stem-job queue. `GenerateStems` cmds enqueue a track id here and a
@@ -65,6 +80,9 @@ impl LibraryBuses {
             cue_threshold_db: Arc::new(Mutex::new(library_core::DEFAULT_CUE_THRESHOLD_DB)),
             stems_format: Arc::new(Mutex::new(String::from("opus"))),
             stems_model: Arc::new(Mutex::new(DEFAULT_STEMS_MODEL.to_string())),
+            stems_scnet_overlap: Arc::new(Mutex::new(
+                normalize_scnet_overlap(DEFAULT_SCNET_OVERLAP).to_string(),
+            )),
             stems_root: Arc::new(Mutex::new(std::path::PathBuf::from("stems"))),
             models_root: Arc::new(Mutex::new(std::path::PathBuf::from("models"))),
             stem_queue: Arc::new(Mutex::new(None)),
@@ -180,6 +198,16 @@ impl LibraryBuses {
         *self.stems_model.lock().unwrap_or_else(|e| e.into_inner()) = normalized;
     }
 
+    /// SCNet segment overlap (`"75"` default | `"50"` fast).
+    pub fn set_stems_scnet_overlap(&self, overlap: impl Into<String>) {
+        let overlap = overlap.into();
+        let normalized = normalize_scnet_overlap(&overlap).to_string();
+        *self
+            .stems_scnet_overlap
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = normalized;
+    }
+
     /// Root directory for stem caches (`{root}/{fnv64(track_id)}/`).
     pub fn set_stems_root(&self, root: std::path::PathBuf) {
         *self.stems_root.lock().unwrap_or_else(|e| e.into_inner()) = root;
@@ -201,6 +229,14 @@ impl LibraryBuses {
     /// Current separation model id.
     pub fn stems_model(&self) -> String {
         self.stems_model
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Current SCNet segment overlap (`"75"` | `"50"`).
+    pub fn stems_scnet_overlap(&self) -> String {
+        self.stems_scnet_overlap
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
@@ -284,6 +320,18 @@ mod tests {
             buses.cue_threshold_db(),
             library_core::DEFAULT_CUE_THRESHOLD_DB
         );
+    }
+
+    #[test]
+    fn stems_scnet_overlap_defaults_and_normalizes() {
+        let buses = LibraryBuses::new();
+        assert_eq!(buses.stems_scnet_overlap(), "75");
+        buses.set_stems_scnet_overlap("50");
+        assert_eq!(buses.stems_scnet_overlap(), "50");
+        buses.set_stems_scnet_overlap("25");
+        assert_eq!(buses.stems_scnet_overlap(), "75");
+        buses.set_stems_scnet_overlap("abc");
+        assert_eq!(buses.stems_scnet_overlap(), "75");
     }
 
     #[test]

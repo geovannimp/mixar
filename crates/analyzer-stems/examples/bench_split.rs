@@ -238,6 +238,7 @@ fn main() -> Result<()> {
                 &handle.local_path,
                 pcm,
                 sample_rate,
+                None,
                 progress,
             )?,
             (None, _) => separate_interleaved(

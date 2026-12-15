@@ -645,6 +645,7 @@ abstract class RustLibApi extends BaseApi {
     required LibraryAnalysisDurationSetting analysisDuration,
     required String stemsFormat,
     required String stemsModel,
+    required String stemsScnetOverlap,
     required bool tagWriteBack,
   });
 
@@ -4877,6 +4878,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LibraryAnalysisDurationSetting analysisDuration,
     required String stemsFormat,
     required String stemsModel,
+    required String stemsScnetOverlap,
     required bool tagWriteBack,
   }) {
     return handler.executeNormal(
@@ -4893,6 +4895,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(stemsFormat, serializer);
           sse_encode_String(stemsModel, serializer);
+          sse_encode_String(stemsScnetOverlap, serializer);
           sse_encode_bool(tagWriteBack, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -4912,6 +4915,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           analysisDuration,
           stemsFormat,
           stemsModel,
+          stemsScnetOverlap,
           tagWriteBack,
         ],
         apiImpl: this,
@@ -4928,6 +4932,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "analysisDuration",
           "stemsFormat",
           "stemsModel",
+          "stemsScnetOverlap",
           "tagWriteBack",
         ],
       );
@@ -8019,8 +8024,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppSettings dco_decode_app_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 65)
-      throw Exception('unexpected arr length: expect 65 but see ${arr.length}');
+    if (arr.length != 66)
+      throw Exception('unexpected arr length: expect 66 but see ${arr.length}');
     return AppSettings(
       bufferSize: dco_decode_u_32(arr[0]),
       resamplerQuality: dco_decode_String(arr[1]),
@@ -8075,19 +8080,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       dimPlayedTracks: dco_decode_bool(arr[49]),
       stemsFormat: dco_decode_String(arr[50]),
       stemsModel: dco_decode_String(arr[51]),
-      realtimeStems: dco_decode_bool(arr[52]),
-      uiLanguage: dco_decode_ui_language_setting(arr[53]),
-      theme: dco_decode_theme_setting(arr[54]),
-      accentPalette: dco_decode_accent_palette_setting(arr[55]),
-      libraryDrawerEnabled: dco_decode_bool(arr[56]),
-      libraryDrawerSide: dco_decode_library_drawer_side_setting(arr[57]),
-      waveformPosition: dco_decode_waveform_position_setting(arr[58]),
-      showWaveform: dco_decode_bool(arr[59]),
-      showMixer: dco_decode_bool(arr[60]),
-      showFxBar: dco_decode_bool(arr[61]),
-      showCrossfader: dco_decode_bool(arr[62]),
-      analyticsEnabled: dco_decode_bool(arr[63]),
-      onboardingCompleted: dco_decode_bool(arr[64]),
+      stemsScnetOverlap: dco_decode_String(arr[52]),
+      realtimeStems: dco_decode_bool(arr[53]),
+      uiLanguage: dco_decode_ui_language_setting(arr[54]),
+      theme: dco_decode_theme_setting(arr[55]),
+      accentPalette: dco_decode_accent_palette_setting(arr[56]),
+      libraryDrawerEnabled: dco_decode_bool(arr[57]),
+      libraryDrawerSide: dco_decode_library_drawer_side_setting(arr[58]),
+      waveformPosition: dco_decode_waveform_position_setting(arr[59]),
+      showWaveform: dco_decode_bool(arr[60]),
+      showMixer: dco_decode_bool(arr[61]),
+      showFxBar: dco_decode_bool(arr[62]),
+      showCrossfader: dco_decode_bool(arr[63]),
+      analyticsEnabled: dco_decode_bool(arr[64]),
+      onboardingCompleted: dco_decode_bool(arr[65]),
     );
   }
 
@@ -10606,6 +10612,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_dimPlayedTracks = sse_decode_bool(deserializer);
     var var_stemsFormat = sse_decode_String(deserializer);
     var var_stemsModel = sse_decode_String(deserializer);
+    var var_stemsScnetOverlap = sse_decode_String(deserializer);
     var var_realtimeStems = sse_decode_bool(deserializer);
     var var_uiLanguage = sse_decode_ui_language_setting(deserializer);
     var var_theme = sse_decode_theme_setting(deserializer);
@@ -10676,6 +10683,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       dimPlayedTracks: var_dimPlayedTracks,
       stemsFormat: var_stemsFormat,
       stemsModel: var_stemsModel,
+      stemsScnetOverlap: var_stemsScnetOverlap,
       realtimeStems: var_realtimeStems,
       uiLanguage: var_uiLanguage,
       theme: var_theme,
@@ -13861,6 +13869,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.dimPlayedTracks, serializer);
     sse_encode_String(self.stemsFormat, serializer);
     sse_encode_String(self.stemsModel, serializer);
+    sse_encode_String(self.stemsScnetOverlap, serializer);
     sse_encode_bool(self.realtimeStems, serializer);
     sse_encode_ui_language_setting(self.uiLanguage, serializer);
     sse_encode_theme_setting(self.theme, serializer);
@@ -17012,11 +17021,12 @@ class LibraryTransportImpl extends RustOpaque implements LibraryTransport {
         minDeckVolume: minDeckVolume,
       );
 
-  /// Apply library analysis duration, stem format/model, and tag write-back.
+  /// Apply library analysis duration, stem format/model/overlap, and tag write-back.
   Future<void> applyLibrarySettings({
     required LibraryAnalysisDurationSetting analysisDuration,
     required String stemsFormat,
     required String stemsModel,
+    required String stemsScnetOverlap,
     required bool tagWriteBack,
   }) =>
       RustLib.instance.api.crateApiLibraryLibraryTransportApplyLibrarySettings(
@@ -17024,6 +17034,7 @@ class LibraryTransportImpl extends RustOpaque implements LibraryTransport {
         analysisDuration: analysisDuration,
         stemsFormat: stemsFormat,
         stemsModel: stemsModel,
+        stemsScnetOverlap: stemsScnetOverlap,
         tagWriteBack: tagWriteBack,
       );
 
