@@ -37,7 +37,7 @@ When it finishes, the [Stems pads](/docs/users/performance-pads/stems) become av
 
 The first generate on a machine may download the separation **model** into Mixar's app data. The model chosen in **Settings → Library → Stem model** (HTDemucs or SCNet int8) is used for new caches. That is a one-time download until you [clear the model cache](/docs/users/stems/storage#clean-stems-and-free-space). See [Storage](/docs/users/stems/storage) for where files land.
 
-When **SCNet (int8)** is selected, **Settings → Library → SCNet overlap** also applies. **High quality (75%)** is the default. **Fast (50%)** doubles the stride between segments, runs roughly twice as fast, and uses a smaller reflect border than High. Changing the overlap does not delete existing caches; they stay playable until you press **Generate stems** again, which regenerates with the new setting. If the track is already loaded on a deck, reload it to hear the regenerated stems. HTDemucs ignores the overlap setting.
+When **SCNet (int8)** is selected, **Settings → Library → SCNet overlap** also applies. **Fast (50%)** is the default; it doubles the stride between segments, runs roughly twice as fast, and uses a smaller reflect border than **High quality (75%)**, which remains available for slightly higher quality. Changing the overlap does not delete existing caches; they stay playable until you press **Generate stems** again, which regenerates with the new setting. Fast caches use the backend id `scnet_int8_v1@50`; the legacy 75% cache id stays `scnet_int8_v1`, so existing High quality caches remain valid. If the track is already loaded on a deck, reload it to hear the regenerated stems. HTDemucs ignores the overlap setting.
 
 ## Whole collection
 

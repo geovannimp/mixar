@@ -32,18 +32,20 @@ pub const DEFAULT_STEMS_MODEL: &str = "htdemucs_mixxx_v1";
 pub const SCNET_STEMS_MODEL: &str = "scnet_int8_v1";
 /// Built-in separation models selectable from Settings → Library.
 pub const STEM_MODELS: [&str; 2] = [DEFAULT_STEMS_MODEL, SCNET_STEMS_MODEL];
-/// Default SCNet segment overlap percentage (High quality).
-pub const DEFAULT_SCNET_OVERLAP: &str = "75";
+/// Default SCNet segment overlap percentage (Fast).
+pub const DEFAULT_SCNET_OVERLAP: &str = "50";
+/// Legacy High quality SCNet overlap, kept only for cache backend identity.
+pub const LEGACY_SCNET_OVERLAP: &str = "75";
 /// Accepted SCNet overlap percentages: High quality (75%) and Fast (50%).
 pub const SCNET_OVERLAPS: [&str; 2] = ["75", "50"];
 
-/// Normalize a requested SCNet overlap to an accepted value; unknown → 75.
+/// Normalize a requested SCNet overlap to an accepted value; unknown → 50.
 pub fn normalize_scnet_overlap(overlap: &str) -> &'static str {
     let overlap = overlap.trim();
-    if overlap == SCNET_OVERLAPS[1] {
-        SCNET_OVERLAPS[1]
+    if overlap == "75" {
+        "75"
     } else {
-        SCNET_OVERLAPS[0]
+        DEFAULT_SCNET_OVERLAP
     }
 }
 
@@ -245,7 +247,7 @@ impl LibraryBuses {
             .model = normalized;
     }
 
-    /// SCNet segment overlap (`"75"` default | `"50"` fast).
+    /// SCNet segment overlap (`"50"` default | `"75"` high quality).
     pub fn set_stems_scnet_overlap(&self, overlap: impl Into<String>) {
         let overlap = overlap.into();
         let normalized = normalize_scnet_overlap(&overlap).to_string();
@@ -371,13 +373,15 @@ mod tests {
     #[test]
     fn stems_scnet_overlap_defaults_and_normalizes() {
         let buses = LibraryBuses::new();
+        assert_eq!(buses.stems_scnet_overlap(), "50");
+        buses.set_stems_scnet_overlap("75");
         assert_eq!(buses.stems_scnet_overlap(), "75");
         buses.set_stems_scnet_overlap("50");
         assert_eq!(buses.stems_scnet_overlap(), "50");
         buses.set_stems_scnet_overlap("25");
-        assert_eq!(buses.stems_scnet_overlap(), "75");
+        assert_eq!(buses.stems_scnet_overlap(), "50");
         buses.set_stems_scnet_overlap("abc");
-        assert_eq!(buses.stems_scnet_overlap(), "75");
+        assert_eq!(buses.stems_scnet_overlap(), "50");
     }
 
     #[test]
@@ -398,7 +402,7 @@ mod tests {
             StemSettings {
                 format: "opus".into(),
                 model: DEFAULT_STEMS_MODEL.into(),
-                scnet_overlap: "75".into(),
+                scnet_overlap: "50".into(),
             }
         );
         let saw_partial = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -412,10 +416,10 @@ mod tests {
                     let snapshot = buses.stems_settings();
                     let matches_old = snapshot.format == "opus"
                         && snapshot.model == DEFAULT_STEMS_MODEL
-                        && snapshot.scnet_overlap == "75";
+                        && snapshot.scnet_overlap == "50";
                     let matches_new = snapshot.format == "flac"
                         && snapshot.model == SCNET_STEMS_MODEL
-                        && snapshot.scnet_overlap == "50";
+                        && snapshot.scnet_overlap == "75";
                     if !matches_old && !matches_new {
                         saw_partial.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
@@ -423,12 +427,12 @@ mod tests {
             })
         };
         for _ in 0..500 {
-            buses.set_stems_settings("flac", SCNET_STEMS_MODEL, "50");
+            buses.set_stems_settings("flac", SCNET_STEMS_MODEL, "75");
             let snapshot = buses.stems_settings();
             assert!(snapshot.format == "flac");
             assert!(snapshot.model == SCNET_STEMS_MODEL);
-            assert!(snapshot.scnet_overlap == "50");
-            buses.set_stems_settings("opus", DEFAULT_STEMS_MODEL, "75");
+            assert!(snapshot.scnet_overlap == "75");
+            buses.set_stems_settings("opus", DEFAULT_STEMS_MODEL, "50");
         }
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
         reader.join().expect("reader thread");
