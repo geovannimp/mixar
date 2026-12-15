@@ -62,6 +62,7 @@ pub fn separate_with_model(
     weights: &std::path::Path,
     pcm: &[f32],
     sample_rate: u32,
+    scnet_config: Option<ScnetConfig>,
     on_progress: Option<&dyn Fn(usize, usize)>,
 ) -> anyhow::Result<([Vec<f32>; 4], &'static str)> {
     match separation_model(model_name) {
@@ -69,7 +70,7 @@ pub fn separate_with_model(
             weights,
             pcm,
             sample_rate,
-            ScnetConfig::DEFAULT,
+            scnet_config.unwrap_or(ScnetConfig::DEFAULT),
             on_progress,
         ),
         SeparationModel::HtDemucs => {

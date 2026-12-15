@@ -141,8 +141,12 @@ pub(crate) fn cache_matches_source_file(info: &TrackStemsInfo, source: &Path) ->
         .starts_with(&format!("v1:{}:{}:{}:", source.display(), mtime, size))
 }
 
-fn expected_backend(model_name: &str) -> &str {
-    model_name
+fn expected_backend(model_name: &str, scnet_overlap: &str) -> String {
+    if model_name == crate::SCNET_STEMS_MODEL && scnet_overlap != crate::DEFAULT_SCNET_OVERLAP {
+        format!("{model_name}@{scnet_overlap}")
+    } else {
+        model_name.to_string()
+    }
 }
 
 /// stem-splitter-core keeps a process-global ONNX session; serialize Demucs so
@@ -227,6 +231,8 @@ fn generate_stem_files(
     fingerprint: &str,
     format: &str,
     model_name: &str,
+    backend: &str,
+    scnet_overlap: &str,
     progress: Option<StemProgressFn>,
 ) -> Result<TrackStemsInfo> {
     let report = |phase: &str, fraction: Option<f32>| {
@@ -258,11 +264,25 @@ fn generate_stem_files(
 
         report("stems_separate", None);
         let progress_for_split = progress.clone();
+        let scnet_config = if model_name == crate::SCNET_STEMS_MODEL {
+            let overlap: u8 = scnet_overlap.parse().unwrap_or(75);
+            Some(
+                analyzer_stems::ScnetConfig::from_overlap_percent(overlap).map_err(|e| {
+                    LibraryError::Backend {
+                        backend: "stems",
+                        message: e.to_string(),
+                    }
+                })?,
+            )
+        } else {
+            None
+        };
         let (stems, ep) = analyzer_stems::separate_with_model(
             model_name,
             &handle.local_path,
             &audio.samples,
             audio.sample_rate,
+            scnet_config,
             Some(&|done: usize, total: usize| {
                 if total > 0 {
                     if let Some(cb) = progress_for_split.as_ref() {
@@ -345,7 +365,7 @@ fn generate_stem_files(
         report("stems_encode", Some(1.0));
 
         Ok(TrackStemsInfo {
-            backend: format!("{model_name}/{ep}"),
+            backend: format!("{backend}/{ep}"),
             source_fingerprint: fingerprint.to_string(),
             format: format.to_string(),
             sample_rate: mux_rate as i32,
@@ -364,6 +384,8 @@ fn generate_stem_files(
             fingerprint,
             format,
             model_name,
+            backend,
+            scnet_overlap,
             report,
         );
         Err(LibraryError::Unsupported(
@@ -384,6 +406,7 @@ pub fn ensure_track_stems(
     models_root: &Path,
     format: &str,
     model_name: &str,
+    scnet_overlap: &str,
 ) -> Result<()> {
     ensure_track_stems_with_progress(
         library,
@@ -392,11 +415,13 @@ pub fn ensure_track_stems(
         models_root,
         format,
         model_name,
+        scnet_overlap,
         None,
     )
 }
 
 /// Like [`ensure_track_stems`] with optional phase progress callbacks.
+#[allow(clippy::too_many_arguments)]
 pub fn ensure_track_stems_with_progress(
     library: &Mutex<LibraryManager>,
     id: &TrackId,
@@ -404,6 +429,7 @@ pub fn ensure_track_stems_with_progress(
     models_root: &Path,
     format: &str,
     model_name: &str,
+    scnet_overlap: &str,
     progress: Option<StemProgressFn>,
 ) -> Result<()> {
     let report = |phase: &str, fraction: Option<f32>| {
@@ -412,7 +438,7 @@ pub fn ensure_track_stems_with_progress(
         }
     };
 
-    let backend = expected_backend(model_name);
+    let backend = expected_backend(model_name, scnet_overlap);
     let format = normalize_stems_format(format);
     let path = {
         let lib = LibraryManager::lock_library(library)?;
@@ -476,7 +502,7 @@ pub fn ensure_track_stems_with_progress(
     let fingerprint = source_fingerprint(&path, &audio);
     {
         let lib = LibraryManager::lock_library(library)?;
-        if has_valid_track_stems(&lib.db, id, &fingerprint, backend, format)? {
+        if has_valid_track_stems(&lib.db, id, &fingerprint, &backend, format)? {
             report("stems_ready", Some(1.0));
             return Ok(());
         }
@@ -485,7 +511,7 @@ pub fn ensure_track_stems_with_progress(
     let _demucs = demucs_lock().lock().unwrap_or_else(|e| e.into_inner());
     {
         let lib = LibraryManager::lock_library(library)?;
-        if has_valid_track_stems(&lib.db, id, &fingerprint, backend, format)? {
+        if has_valid_track_stems(&lib.db, id, &fingerprint, &backend, format)? {
             report("stems_ready", Some(1.0));
             return Ok(());
         }
@@ -500,10 +526,12 @@ pub fn ensure_track_stems_with_progress(
         &fingerprint,
         format,
         model_name,
+        &backend,
+        scnet_overlap,
         progress.clone(),
     )?;
     let lib = LibraryManager::lock_library(library)?;
-    if has_valid_track_stems(&lib.db, id, &fingerprint, backend, format)? {
+    if has_valid_track_stems(&lib.db, id, &fingerprint, &backend, format)? {
         report("stems_ready", Some(1.0));
         return Ok(());
     }
@@ -671,8 +699,17 @@ impl LibraryManager {
         models_root: &Path,
         format: &str,
         model_name: &str,
+        scnet_overlap: &str,
     ) -> Result<()> {
-        ensure_track_stems(library, id, stems_root, models_root, format, model_name)
+        ensure_track_stems(
+            library,
+            id,
+            stems_root,
+            models_root,
+            format,
+            model_name,
+            scnet_overlap,
+        )
     }
 
     /// Delete all `track_stem` rows and wipe `stems_root` (recreate empty).
@@ -854,7 +891,8 @@ mod tests {
             dir.path(),
             dir.path(),
             "opus",
-            "htdemucs_mixxx_v1"
+            "htdemucs_mixxx_v1",
+            "75"
         )
         .is_err());
         let lib = library.lock().unwrap();
@@ -930,6 +968,35 @@ mod tests {
         clear_model_cache(&models).unwrap();
         assert!(models.is_dir());
         assert!(models.read_dir().unwrap().next().is_none());
+    }
+
+    #[test]
+    fn scnet_overlap_selects_cache_variant() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.stem.mp4");
+        std::fs::write(&path, b"x").unwrap();
+        let default_row = TrackStemsInfo {
+            backend: "scnet_int8_v1/cpu".into(),
+            source_fingerprint: "fp".into(),
+            format: "opus".into(),
+            sample_rate: 48_000,
+            path: path.clone(),
+            generated_at: "1".into(),
+        };
+        assert!(default_row.matches("fp", &expected_backend("scnet_int8_v1", "75"), "opus"));
+        assert!(!default_row.matches("fp", &expected_backend("scnet_int8_v1", "50"), "opus"));
+
+        let fast_row = TrackStemsInfo {
+            backend: "scnet_int8_v1@50/cpu".into(),
+            ..default_row
+        };
+        assert!(fast_row.matches("fp", &expected_backend("scnet_int8_v1", "50"), "opus"));
+        assert!(!fast_row.matches("fp", &expected_backend("scnet_int8_v1", "75"), "opus"));
+
+        assert_eq!(
+            expected_backend("htdemucs_mixxx_v1", "50"),
+            "htdemucs_mixxx_v1"
+        );
     }
 
     #[test]

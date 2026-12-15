@@ -63,6 +63,7 @@ pub fn split_interleaved_stereo(req: StemSplitRequest<'_>) -> Result<StemSplitRe
         &handle.local_path,
         req.interleaved_stereo,
         req.sample_rate,
+        None,
         progress,
     )?;
 
