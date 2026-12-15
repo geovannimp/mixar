@@ -9,9 +9,9 @@ provider (null overlaps are grouped but never paired), matched track names are
 paired and deltas are reported as
 ``lower_overlap - higher_overlap`` (for example 50 minus 75): negative values
 mean the lower overlap scored worse.  ``max_drop_db`` is the largest
-``higher_overlap - lower_overlap`` worst-stem drop across matched tracks.
-Non-finite or missing metrics are ignored in statistics and serialised as
-``null``.
+``higher_overlap - lower_overlap`` loss across matched track/stem pairs, not a
+difference of worst-stem scores.  Non-finite or missing metrics are ignored in
+statistics and serialised as ``null``.
 """
 
 import argparse
@@ -221,7 +221,11 @@ def summarize_rows(rows: list[dict]) -> dict:
                     if low_worst is None or high_worst is None:
                         continue
                     worst_deltas.append(low_worst - high_worst)
-                    drops.append(high_worst - low_worst)
+                    for name in NI_ORDER:
+                        low_value = low_rows[track]["sdr"][name]
+                        high_value = high_rows[track]["sdr"][name]
+                        if low_value is not None and high_value is not None:
+                            drops.append(high_value - low_value)
                 pairs.append(
                     {
                         "model": model,
@@ -287,7 +291,7 @@ def main(argv=None) -> int:
             sys.stdout.write(json.dumps(result, indent=2, allow_nan=False) + "\n")
         else:
             _write_json(args.out, result)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, OverflowError) as exc:
         print(f"stem_analysis.ground_truth_summary: error: {exc}", file=sys.stderr)
         return 2
     return 0

@@ -28,17 +28,18 @@ import numpy as np
 
 from .masks import NI_ORDER
 from .metrics import sdr_db, si_snr_db
-from .sweep import load_dump
+from .sweep import load_dump_with_manifest
 
 EXPERIMENT = "E02.2"
 DEFAULT_HEAD_SECONDS = 11.0
 DUMP_INPUT_FILES = (
     "manifest.json",
     "rate",
+    "sha256",
     "mix.f32",
     *(f"stem{i}.f32" for i in range(len(NI_ORDER))),
 )
-GROUND_TRUTH_FILES = tuple(f"{name}.wav" for name in NI_ORDER)
+GROUND_TRUTH_FILES = ("mixture.wav", *(f"{name}.wav" for name in NI_ORDER))
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -65,6 +66,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if not math.isfinite(args.head_seconds) or args.head_seconds <= 0.0:
         parser.error("--head-seconds must be finite and positive")
+    if args.track is not None and not args.track.strip():
+        parser.error("--track must be non-empty")
     return args
 
 
@@ -84,16 +87,20 @@ def read_wav_stereo(path: Path) -> tuple[np.ndarray, int]:
         raise ValueError(f"read {path}: {exc}") from exc
     if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
         raise ValueError(f"read {path}: not a RIFF/WAVE file")
+    riff_size = struct.unpack_from("<I", data, 4)[0]
+    riff_end = 8 + riff_size
+    if riff_end < 12 or riff_end > len(data):
+        raise ValueError(f"read {path}: truncated RIFF chunk")
 
     fmt_range = None
     data_range = None
     pos = 12
-    while pos + 8 <= len(data):
+    while pos + 8 <= riff_end:
         chunk_id = data[pos : pos + 4]
         size = struct.unpack_from("<I", data, pos + 4)[0]
         start = pos + 8
         end = start + size
-        if end > len(data):
+        if end > riff_end:
             raise ValueError(f"read {path}: truncated {chunk_id!r} chunk")
         if chunk_id == b"fmt ":
             if fmt_range is not None:
@@ -109,9 +116,24 @@ def read_wav_stereo(path: Path) -> tuple[np.ndarray, int]:
         raise ValueError(f"read {path}: missing or short fmt chunk")
     if data_range is None:
         raise ValueError(f"read {path}: missing data chunk")
+    fmt_start = fmt_range[0]
     format_tag, channels, rate, _byte_rate, block_align, bits = struct.unpack_from(
-        "<HHIIHH", data, fmt_range[0]
+        "<HHIIHH", data, fmt_start
     )
+    if format_tag == 0xFFFE:
+        if fmt_range[1] - fmt_start < 40:
+            raise ValueError(f"read {path}: extensible fmt chunk is too short")
+        cb_size = struct.unpack_from("<H", data, fmt_start + 16)[0]
+        if cb_size < 22:
+            raise ValueError(f"read {path}: extensible fmt chunk cbSize is too small")
+        subformat = struct.unpack_from("<I", data, fmt_start + 24)[0]
+        guid_tail = data[fmt_start + 28 : fmt_start + 40]
+        if guid_tail != bytes.fromhex("00001000800000aa00389b71"):
+            raise ValueError(
+                f"read {path}: unsupported WAVE_FORMAT_EXTENSIBLE subformat "
+                f"{data[fmt_start + 24 : fmt_start + 40].hex()}"
+            )
+        format_tag = subformat
     if channels not in (1, 2):
         raise ValueError(f"read {path}: unsupported channel count {channels}; expected 1 or 2")
     if rate <= 0:
@@ -172,17 +194,6 @@ def read_wav_stereo(path: Path) -> tuple[np.ndarray, int]:
     return np.ascontiguousarray(samples, dtype=np.float32), rate
 
 
-def _read_manifest(dump: Path) -> dict:
-    path = dump / "manifest.json"
-    try:
-        manifest = json.loads(path.read_bytes())
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"read {path}: {exc}") from exc
-    if not isinstance(manifest, dict):
-        raise ValueError(f"{path} must contain a JSON object")
-    return manifest
-
-
 def _track_label(track: str | None, manifest: dict, dump: Path) -> str:
     if track is not None:
         return str(track)
@@ -212,8 +223,7 @@ def compare_dump_to_ground_truth(
     if not math.isfinite(head_seconds) or head_seconds <= 0.0:
         raise ValueError("head_seconds must be finite and positive")
 
-    _mix, stems, rate, teacher = load_dump(dump)
-    manifest = _read_manifest(dump)
+    _mix, stems, rate, teacher, manifest = load_dump_with_manifest(dump)
     overlap = manifest.get("overlap_percent")
     if overlap is not None and (type(overlap) is not int or not 0 <= overlap < 100):
         raise ValueError(
@@ -299,9 +309,17 @@ def _reject_overwrite(
     ] + [
         (gt_dir / name, f"ground-truth WAV {gt_dir / name}") for name in GROUND_TRUTH_FILES
     ]
+    target_exists = target_path.exists()
     for path, label in protected:
         if target_path == path.resolve():
             raise ValueError(f"{flag} {target} would overwrite {label}")
+        if target_exists and path.exists():
+            try:
+                same_file = os.path.samefile(target_path, path)
+            except OSError:
+                same_file = False
+            if same_file:
+                raise ValueError(f"{flag} {target} would overwrite {label}")
 
 
 def _write_json(path: Path, result: dict) -> None:
@@ -318,9 +336,14 @@ def _write_json(path: Path, result: dict) -> None:
 
 
 def _append_jsonl(path: Path, result: dict) -> None:
-    line = json.dumps(result, allow_nan=False) + "\n"
+    line = (json.dumps(result, allow_nan=False) + "\n").encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
+    with path.open("a+b") as handle:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() > 0:
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) != b"\n":
+                handle.write(b"\n")
         handle.write(line)
 
 

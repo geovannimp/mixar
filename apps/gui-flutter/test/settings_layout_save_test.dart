@@ -190,6 +190,7 @@ void main() {
       final baseline = copyAppSettings(
         defaultAppSettings(),
         stemsModel: 'scnet_int8_v1',
+        stemsScnetOverlap: '75',
       );
       final settings = FakeSettingsTransport(baseline);
       final library = _RecordingLibrary();

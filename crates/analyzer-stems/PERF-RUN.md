@@ -9,7 +9,7 @@ Branch `geovannimp/rust-optimization`, base `d85d3a99`, feature commit
 `51eeb256`, docs `62c87989`. Crates: `analyzer-stems`, `audio-core`,
 `engine-dsp`, `engine-core`, `host-flutter`.
 
-Machine: 16-core x86-64, RTX 3060 Ti, Linux. Release mode. Model
+Machine: Ryzen 7 5700X (8 cores / 16 logical CPUs), x86-64, RTX 3060 Ti, Linux. Release mode. Model
 `htdemucs_mixxx_v1-db37d131.onnx` (sha256 `db37d131…752d`). Audio: first 120 s
 of `samples/Z8phyR - Nameless Elegy (Second Mix) (Mastered with Aurora at
 57pct).wav` (44.1 kHz stereo). Runs are serial; WebGPU EP unless marked CPU.
@@ -179,14 +179,38 @@ through `ort`'s `load-dynamic`. Instrument: `examples/live_ep_bench.rs`
 `stemgenrt.onnx` (sha256 `0a49388d…`), 10-hop warm-up, zeroed input. Budget per
 hop is 128 / 44 100 = 2.90 ms.
 
+### Android build prerequisites and push layout (2026-12-15)
+
+The Android examples build against Android NDK 28.2.13676358
+(`$ANDROID_HOME=/home/geovanni/Android/sdk`) with the API 29 aarch64 clang
+linker and C/AR toolchain:
+
+```bash
+export NDK_BIN=/home/geovanni/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin
+export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android29-clang"
+export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android29-clang"
+```
+
+Set these before the `cargo build --target aarch64-linux-android` commands
+below. The `bench_split_new` run also pushed the fixture audio, model, and
+ONNX Runtime library alongside the binary:
+
+```bash
+adb push crates/target/aarch64-linux-android/release/examples/bench_split /data/local/tmp/bench_split_new
+adb push /path/to/bench30.wav /data/local/tmp/bench30.wav
+adb push ~/.local/share/top.mixar.app/models/scnet_int8_v1-98228931.onnx /data/local/tmp/models/
+adb push /path/to/libonnxruntime.so /data/local/tmp/libonnxruntime.so
+```
+
 | device | NNAPI | XNNPACK | CPU |
 |---|---|---|---|
-| Galaxy Tab A7 Lite class (`SM-P619`; serial `RX2W6001FBF`) | 219.61 ms · 0.01× | 10.97 ms · 0.26× | 11.30 ms · 0.26× |
+| Samsung Galaxy Tab S6 Lite (LTE) (`SM-P619`; serial `RX2W6001FBF`) | 219.61 ms · 0.01× | 10.97 ms · 0.26× | 11.30 ms · 0.26× |
 | Galaxy S23 (`SM-S911B`) | 64.8–71.4 ms · 0.04× | 3.2–3.9 ms · 0.74–0.91× | 3.2–3.7 ms · 0.78–0.90× |
 
 The earlier "unknown Galaxy (`RX2W6001FBF`)" is identified (2026-12-15) as
-`SM-P619` (Galaxy Tab A7 Lite class): Android 14 / API 34, `arm64-v8a`, SoC
-`SM7125`, product `gta4xlvexx`, device `gta4xlve`, build
+Samsung Galaxy Tab S6 Lite (LTE) (`SM-P619`): Android 14 / API 34,
+`arm64-v8a`, SoC `SM7125`, product `gta4xlvexx`, device `gta4xlve`, build
 `UP1A.231005.007.P619XXSACYE1`.
 
 ### Current-head rerun on the SM-P619 (2026-12-15)
@@ -204,9 +228,10 @@ Release `live_ep_bench` built from the Wave 4 head and pushed as
 | CPU | 3 | 11.01 | 10.85 | 12.07 | 0.26× |
 
 This reproduces the 2026-11-06 row within noise: CPU/XNNPACK remain ~10–11 ms
-per hop (0.26–0.28× realtime), far below the 1× budget and ~4× short of the
-single-deck 1.5× target; NNAPI is ~20× slower at 212 ms (0.01×). The live
-cascade remains CPU-only.
+per hop (0.26–0.28× realtime), far below the 1× budget; reaching the
+single-deck 1.5× target would require roughly 5–6× the observed CPU/XNNPACK
+throughput. NNAPI is ~20× slower at 212 ms (0.01×). The live cascade remains
+CPU-only.
 
 Reproduce:
 
@@ -326,7 +351,8 @@ adb shell "cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp \
 
 ## E09 desktop HTDemucs live/offline CPU vs WebGPU (2026-12-15)
 
-Host: 16-core x86-64, RTX 3060 Ti 8 GB (driver 595.112.07), Linux, ONNX
+Host: Ryzen 7 5700X, 8 cores / 16 logical CPUs, x86-64, RTX 3060 Ti 8 GB
+(driver 595.112.07), Linux, ONNX
 Runtime 1.31.0 via `ort` 2.0.0-rc.14, release `bench_split` built with
 `--features webgpu`. Model `htdemucs_mixxx_v1` (sha256
 `db37d1314ac1e1051e7978d25ef45b3f1d3f43c837678752f592c0f2deca752d`); audio:
@@ -350,9 +376,9 @@ WebGPU sustains 4.60–4.73× live (about 4.6× CPU's 1.01–1.02×), preloads i
 4.36–5.07 s, and publishes its first live window in 1.01–1.17 s; CPU's first
 window is 4.96–5.15 s (preload 5.8–6.4 s). The first exploratory single rep
 measured CPU 1.58× / first 3.10 s and WebGPU 4.98× / first 0.97 s, same
-direction; the 3-rep values above are the recorded baseline. All live runs
-were finite and completed the 30 s track; WebGPU also cut peak RSS from
-~3.0 GiB to ~0.9 GiB.
+direction; the 3-rep values above are the recorded baseline. The live
+benchmark measures ring coverage and timing only, not NaN/Inf; all live runs
+completed the 30 s track. WebGPU also cut peak RSS from ~3.0 GiB to ~0.9 GiB.
 
 ### Offline baseline, single rep (`--seconds 30`)
 
@@ -364,18 +390,19 @@ were finite and completed the 30 s track; WebGPU also cut peak RSS from
 ### CPU vs WebGPU output parity and qualification decision
 
 A 10 s offline CPU/WebGPU dump comparison (`--dump`, same model/audio) gave
-finite outputs with identical peaks to 4 decimals; sample values differ only
-at float rounding (max abs difference 9.4e-6 / 1.4e-6 / 6.8e-6 / 1.7e-6 across
-the four stems), and therefore the per-stem SHA-256 hashes differ (CPU
-`stem0 cea827f1…` vs WebGPU `21fbfab1…`). Do not claim byte parity between
-CPU and WebGPU; they are numerically equivalent within float tolerance and
-qualitatively identical.
+finite outputs with identical peaks to 4 decimals; max absolute sample
+difference was 9.4e-6 / 1.4e-6 / 6.8e-6 / 1.7e-6 across the four stems, and
+the per-stem SHA-256 hashes differ (CPU `stem0 cea827f1…` vs WebGPU
+`21fbfab1…`). These finite and sample-difference observations apply only to
+those 10 s offline dumps, not the live runs; do not claim byte parity between
+CPU and WebGPU or extrapolate the offline comparison to live output.
 
 **E09 qualification: candidate optional desktop GPU live path; no app wiring
 this wave.** WebGPU meets sustained live throughput with a ~4.6× speedup over
-CPU and a plausible memory footprint. The proposed ≤1 s warm first-window
-target is borderline/missed (1.01–1.17 s across 3 reps), and CPU (~5 s, ~1×)
-does not qualify as a live path. This is desktop-only evidence: it does not
+CPU and a plausible memory footprint. All three WebGPU first-window
+measurements missed the proposed ≤1 s warm target (1.01–1.17 s across 3 reps),
+and CPU (~5 s, ~1×) does not qualify as a live path. This is desktop-only
+evidence: it does not
 change the Android CPU-only cascade, and enabling a desktop GPU path in the
 app requires a live-model/EP selector and product decision in a later wave.
 
@@ -427,8 +454,8 @@ or non-CPU EP available here). Budget per hop is 128 / 44 100 = 2.90 ms.
 Median p95 across reps: 3.53 ms (1 thread), 3.22 ms (2 threads),
 3.17 ms (4 threads). Two threads trails four by ~1.6% on median p95 (and ~1%;
 three reps overlap), well inside the ±3% host noise and far below the >5%
-threshold; four is already the `live_intra_threads()` default on this 16-core
-host (half cores clamped to 4). Four improves median p95 over one thread by
+threshold; four is already the `live_intra_threads()` default on this
+8-core/16-thread host (half cores clamped to 4). Four improves median p95 over one thread by
 ~10% (3.53 → 3.17 ms), but no count beats the four-thread default by >5%, so
 `live_intra_threads()` is left unchanged.
 
@@ -504,8 +531,8 @@ done
 
 ## E02.2 MUSDB18-HQ ground-truth evaluation (2026-12-15)
 
-Host: 16-core x86-64 (`host-5700x`), CPU EP, ONNX Runtime 1.31.0 via `ort`
-2.0.0-rc.14. Models: SCNet int8 `scnet_int8_v1` sha256
+Host: Ryzen 7 5700X (`host-5700x`), 8 cores / 16 logical CPUs, x86-64, CPU EP,
+ONNX Runtime 1.31.0 via `ort` 2.0.0-rc.14. Models: SCNet int8 `scnet_int8_v1` sha256
 `98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845`;
 HTDemucs `htdemucs_mixxx_v1` sha256
 `db37d1314ac1e1051e7978d25ef45b3f1d3f43c837678752f592c0f2deca752d`.
@@ -540,10 +567,11 @@ Per-stem median SDR (dB), 10 tracks:
 
 Paired 50-vs-75 deltas (`50 - 75`, matched 10 tracks): medians drums
 -0.06 dB, bass -0.08 dB, other -0.06 dB, vocals -0.07 dB; median worst-stem
-delta -0.06 dB (`max_drop_db` 0.36 dB). Worst single-track drops: drums
--0.36 dB (Arise), bass -0.39 dB (Carlos Gonzalez), other -0.10 dB (Carlos
-Gonzalez), vocals -0.12 dB (Arise). Zero tracks had any stem drop worse than
--1 dB.
+delta -0.06 dB. The summary's `max_drop_db` is the largest per-track/stem
+loss (~0.4 dB, bass on Carlos Gonzalez; rounded table values differ by 0.40).
+Worst single-track drops: drums -0.36 dB (Arise), bass -0.39 dB (Carlos
+Gonzalez), other -0.10 dB (Carlos Gonzalez), vocals -0.12 dB (Arise). Zero
+tracks had any stem drop worse than -1 dB.
 
 Head/tail (11 s) medians were similar between SCNet 50% and 75%: drums head
 11.20 vs 11.14, tail 9.65 vs 9.65; bass head 4.27 vs 3.71, tail 11.70 vs 11.52;
@@ -557,36 +585,97 @@ loss is documented at -0.39 dB, and no track/stem drops ≤ -1 dB. The cache
 identity rule keeps the 75% legacy backend id `scnet_int8_v1` (existing 75%
 caches stay valid) and uses `scnet_int8_v1@50` for the new 50% default.
 
-Exact commands used (run from repo root; repeated for all 10 tracks under
-`$MUSDB = ~/.cache/musdb18hq/test`, models at
-`~/.local/share/top.mixar.app/models`, outputs under `/tmp/musdb-eval`):
+Exact commands used (run from repo root; `$MUSDB` is
+`~/.cache/musdb18hq/test`, models are under
+`~/.local/share/top.mixar.app/models`, and outputs go to a fresh directory).
+The recorded rows carry `git_sha: null` because no revision was passed; the
+commands below pass `--git-sha "$(git rev-parse HEAD)"` so future runs record
+the build revision. `MIXAR_STEMS_ORT_EP=cpu` forces the CPU EP explicitly.
 
 ```bash
-cd crates
-cargo build --release -p analyzer-stems --example bench_split
+MUSDB="$HOME/.cache/musdb18hq/test"
+OUT="$(mktemp -d /tmp/musdb-eval.XXXXXX)"
+export MIXAR_STEMS_ORT_EP=cpu
+(cd crates && cargo build --release -p analyzer-stems --example bench_split)
 
-# Per track, three dumps (60 s excerpts):
-LD_LIBRARY_PATH=target/release:target/release/examples \
-  target/release/examples/bench_split \
-  --audio "$MUSDB/$track/mixture.wav" --seconds 60 \
-  --models-root "$HOME/.local/share/top.mixar.app/models" \
-  --model scnet_int8_v1 --scnet-overlap 75 \
-  --dump "/tmp/musdb-eval/dumps/scnet75/$track" \
-  --jsonl /tmp/musdb-eval/bench.jsonl --experiment E02.2 \
-  --label "scnet75-$track"
-# repeat with --scnet-overlap 50 --dump .../dumps/scnet50/...
-# repeat with --model htdemucs_mixxx_v1 (no --scnet-overlap) --dump .../dumps/htdemucs/...
+for track in $(ls "$MUSDB"); do
+  for variant in scnet75 scnet50 htdemucs; do
+    case "$variant" in
+      scnet75) model=scnet_int8_v1; overlap=(--scnet-overlap 75) ;;
+      scnet50) model=scnet_int8_v1; overlap=(--scnet-overlap 50) ;;
+      htdemucs) model=htdemucs_mixxx_v1; overlap=() ;;
+    esac
+    LD_LIBRARY_PATH=crates/target/release:crates/target/release/examples \
+      crates/target/release/examples/bench_split \
+      --audio "$MUSDB/$track/mixture.wav" --seconds 60 \
+      --models-root "$HOME/.local/share/top.mixar.app/models" \
+      --model "$model" "${overlap[@]}" \
+      --git-sha "$(git rev-parse HEAD)" \
+      --dump "$OUT/dumps/$variant/$track" \
+      --jsonl "$OUT/bench.jsonl" --experiment E02.2 \
+      --label "$variant-$track"
+  done
 
-# Ground-truth comparison (per dump/track):
-cd tools/stem-analysis
-for variant in scnet75 scnet50 htdemucs; do
-  uv run python -m stem_analysis.ground_truth \
-    --dump "/tmp/musdb-eval/dumps/$variant/$track" \
-    --gt-dir "$MUSDB/$track" --head-seconds 11 \
-    --track "$track" --jsonl /tmp/musdb-eval/gt.jsonl
+  # Ground-truth comparison (per dump/track):
+  for variant in scnet75 scnet50 htdemucs; do
+    (cd tools/stem-analysis && uv run python -m stem_analysis.ground_truth \
+      --dump "$OUT/dumps/$variant/$track" \
+      --gt-dir "$MUSDB/$track" --head-seconds 11 \
+      --track "$track" --jsonl "$OUT/gt.jsonl")
+  done
 done
 
 # Summary and paired deltas:
-uv run python -m stem_analysis.ground_truth_summary \
-  --jsonl /tmp/musdb-eval/gt.jsonl --out /tmp/musdb-eval/summary.json
+(cd tools/stem-analysis && uv run python -m stem_analysis.ground_truth_summary \
+  --jsonl "$OUT/gt.jsonl" --out "$OUT/summary.json")
+
+# Head/tail medians and worst per-track/stem drop (summary only reports
+# overall SDR/SI-SNR):
+(cd tools/stem-analysis && uv run python - "$OUT/gt.jsonl" <<'PY'
+import json
+import statistics
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+NI = ("drums", "bass", "other", "vocals")
+rows = [
+    json.loads(line)
+    for line in Path(sys.argv[1]).read_text().splitlines()
+    if line.strip()
+]
+
+
+def median(values):
+    values = [value for value in values if value is not None]
+    return None if not values else round(statistics.median(values), 3)
+
+
+groups = defaultdict(list)
+for row in rows:
+    groups[(row["model"], row["overlap_percent"])].append(row)
+for (model, overlap), group in sorted(
+    groups.items(), key=lambda item: (str(item[0][0]), item[0][1] or -1)
+):
+    for name in NI:
+        head = median([row["stems"][name].get("head_sdr_db") for row in group])
+        tail = median([row["stems"][name].get("tail_sdr_db") for row in group])
+        print(f"{model} overlap={overlap} {name} head={head} tail={tail}")
+
+by_track = defaultdict(dict)
+for row in rows:
+    if row.get("overlap_percent") is not None:
+        by_track[(row["model"], row["ep"], row["track"])][row["overlap_percent"]] = row
+losses = []
+for (model, ep, track), overlaps in by_track.items():
+    if 50 in overlaps and 75 in overlaps:
+        low, high = overlaps[50]["stems"], overlaps[75]["stems"]
+        for name in NI:
+            low_value, high_value = low[name]["sdr_db"], high[name]["sdr_db"]
+            if low_value is not None and high_value is not None:
+                losses.append((high_value - low_value, model, ep, track, name))
+if losses:
+    print("worst per-track/stem drop (75-50):", max(losses))
+PY
+)
 ```

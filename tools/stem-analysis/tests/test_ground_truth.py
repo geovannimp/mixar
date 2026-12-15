@@ -1,6 +1,7 @@
 import hashlib
 import json
 import math
+import os
 import struct
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from stem_analysis import ground_truth
+from stem_analysis import ground_truth, sweep
 
 RATE = 44100
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -36,16 +37,32 @@ def _encode_pcm(samples: np.ndarray, bits: int) -> bytes:
     raise AssertionError(f"unsupported PCM bit depth {bits}")
 
 
-def _write_wav(path: Path, samples: np.ndarray, *, rate=RATE, format_tag=3, bits=32) -> None:
+def _write_wav(
+    path: Path,
+    samples: np.ndarray,
+    *,
+    rate=RATE,
+    format_tag=3,
+    bits=32,
+    extensible=False,
+) -> None:
     array = np.asarray(samples, dtype=np.float32)
     if array.ndim == 1:
         array = array[:, None]
     channels = array.shape[1]
     bytes_per_sample = (bits + 7) // 8
     block_align = channels * bytes_per_sample
-    fmt = struct.pack(
-        "<HHIIHH", format_tag, channels, rate, rate * block_align, block_align, bits
-    )
+    if extensible:
+        fmt = struct.pack(
+            "<HHIIHHHHI", 0xFFFE, channels, rate, rate * block_align, block_align, bits,
+            22, bits, 3 if channels == 2 else 4,
+        ) + struct.pack("<I", format_tag) + bytes.fromhex(
+            "00001000800000aa00389b71"
+        )
+    else:
+        fmt = struct.pack(
+            "<HHIIHH", format_tag, channels, rate, rate * block_align, block_align, bits
+        )
     payload = (
         np.ascontiguousarray(array, dtype="<f4").tobytes()
         if format_tag == 3
@@ -58,7 +75,7 @@ def _write_wav(path: Path, samples: np.ndarray, *, rate=RATE, format_tag=3, bits
     if len(payload) % 2:
         chunks += b"\x00"
     path.write_bytes(
-        b"RIFF" + struct.pack("<I", 4 + len(chunks) + 4) + b"WAVE" + chunks
+        b"RIFF" + struct.pack("<I", 4 + len(chunks)) + b"WAVE" + chunks
     )
 
 
@@ -102,6 +119,7 @@ def _write_dump(
     if manifest_extra:
         manifest.update(manifest_extra)
     (dump_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (dump_dir / "sha256").write_text(f"{manifest['mix_sha256']}  mix.f32\n")
 
 
 def _stems(frames=1000, seed=7) -> list[np.ndarray]:
@@ -116,6 +134,8 @@ def _write_gt(gt_dir: Path, stems: list[np.ndarray], **kwargs) -> None:
     gt_dir.mkdir(parents=True, exist_ok=True)
     for name, stem in zip(NI_ORDER, stems):
         _write_wav(gt_dir / f"{name}.wav", stem, **kwargs)
+    mixture = np.sum(np.stack(stems), axis=0, dtype=np.float32)
+    _write_wav(gt_dir / "mixture.wav", mixture, **kwargs)
 
 
 @pytest.fixture
@@ -207,6 +227,82 @@ def test_read_wav_stereo_rejects_unsupported_and_malformed(tmp_path):
         ground_truth.read_wav_stereo(tmp_path / "missing.wav")
 
 
+def test_wav_fixture_declares_exact_riff_length(tmp_path):
+    path = tmp_path / "exact.wav"
+    _write_wav(path, np.zeros((8, 2), dtype=np.float32))
+    raw = path.read_bytes()
+    assert struct.unpack_from("<I", raw, 4)[0] == len(raw) - 8
+
+
+@pytest.mark.parametrize(
+    ("format_tag", "bits", "atol"),
+    [
+        (1, 16, 1.0 / 32768.0),
+        (1, 24, 1.0 / 8388608.0),
+        (3, 32, 0.0),
+    ],
+    ids=["pcm16", "pcm24", "float32"],
+)
+def test_read_wav_stereo_extensible_formats(tmp_path, format_tag, bits, atol):
+    rng = np.random.default_rng(4)
+    samples = rng.uniform(-0.75, 0.75, size=(129, 2)).astype(np.float32)
+    samples[:, 1] = -samples[:, 1]
+    path = tmp_path / f"extensible-{format_tag}-{bits}.wav"
+    _write_wav(
+        path,
+        samples,
+        format_tag=format_tag,
+        bits=bits,
+        extensible=True,
+    )
+    loaded, rate = ground_truth.read_wav_stereo(path)
+    assert rate == RATE
+    assert loaded.shape == samples.shape
+    np.testing.assert_allclose(loaded, samples, atol=atol, rtol=0.0)
+
+
+def test_read_wav_stereo_extensible_mono_duplicates(tmp_path):
+    mono = np.linspace(-0.5, 0.5, 65, dtype=np.float32)
+    path = tmp_path / "extensible-mono.wav"
+    _write_wav(
+        path,
+        mono,
+        format_tag=1,
+        bits=16,
+        extensible=True,
+    )
+    loaded, rate = ground_truth.read_wav_stereo(path)
+    assert rate == RATE
+    assert loaded.shape == (mono.size, 2)
+    np.testing.assert_allclose(loaded[:, 0], mono, atol=1.0 / 32768.0, rtol=0.0)
+    np.testing.assert_allclose(loaded[:, 1], loaded[:, 0], atol=0.0)
+
+
+def test_read_wav_stereo_bounds_chunks_by_declared_riff_length(tmp_path):
+    samples = np.linspace(-0.25, 0.25, 64 * 2, dtype=np.float32).reshape(64, 2)
+    base = tmp_path / "base.wav"
+    _write_wav(base, samples, format_tag=1, bits=16)
+    raw = base.read_bytes()
+
+    # Trailing bytes past the declared RIFF end must not be parsed as chunks.
+    trailing = tmp_path / "trailing.wav"
+    trailing.write_bytes(raw + b"JUNK" + struct.pack("<I", 100) + b"x")
+    loaded, rate = ground_truth.read_wav_stereo(trailing)
+    assert rate == RATE
+    assert loaded.shape == samples.shape
+
+    # A chunk that extends past the declared RIFF end is rejected even when
+    # the enclosing file has more bytes.
+    data_pos = raw.find(b"data")
+    size = struct.unpack_from("<I", raw, data_pos + 4)[0]
+    oversized = bytearray(raw)
+    struct.pack_into("<I", oversized, data_pos + 4, size + 8)
+    bad = tmp_path / "oversized.wav"
+    bad.write_bytes(bytes(oversized))
+    with pytest.raises(ValueError, match="truncated|RIFF"):
+        ground_truth.read_wav_stereo(bad)
+
+
 def test_identity_dump_matches_ground_truth_at_cap(fixture):
     dump_dir, gt_dir, _ = fixture
     result = ground_truth.compare_dump_to_ground_truth(
@@ -240,6 +336,37 @@ def test_identity_dump_matches_ground_truth_at_cap(fixture):
         for value in metrics.values():
             assert value == pytest.approx(120.0)
     json.dumps(result, allow_nan=False)
+
+
+def test_comparator_uses_manifest_snapshot_from_verified_load(tmp_path, monkeypatch):
+    stems = _stems()
+    dump_dir = tmp_path / "dump"
+    gt_dir = tmp_path / "gt"
+    _write_dump(
+        dump_dir,
+        stems,
+        manifest_extra={"track": "Original Track", "overlap_percent": 75},
+    )
+    _write_gt(gt_dir, stems)
+    expected_manifest_sha = hashlib.sha256(
+        (dump_dir / "manifest.json").read_bytes()
+    ).hexdigest()
+    real_load = sweep.load_dump_with_manifest
+
+    def load_then_mutate(dump):
+        result = real_load(dump)
+        manifest_path = dump / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["track"] = "Mutated Track"
+        manifest["overlap_percent"] = 5
+        manifest_path.write_text(json.dumps(manifest))
+        return result
+
+    monkeypatch.setattr(ground_truth, "load_dump_with_manifest", load_then_mutate)
+    result = ground_truth.compare_dump_to_ground_truth(dump_dir, gt_dir)
+    assert result["track"] == "Original Track"
+    assert result["overlap_percent"] == 75
+    assert result["dump_manifest_sha256"] == expected_manifest_sha
 
 
 def test_null_overlap_manifest_is_preserved(tmp_path):
@@ -596,7 +723,10 @@ def test_cli_errors_exit_2_without_traceback_and_preserve_outputs(fixture, tmp_p
     assert "not allowed with" in result.stderr or "one of the arguments" in result.stderr
 
 
-@pytest.mark.parametrize("target", ["dump_manifest", "dump_stem", "gt_wav"])
+@pytest.mark.parametrize(
+    "target",
+    ["dump_manifest", "dump_stem", "dump_sha256", "gt_wav", "gt_mixture"],
+)
 def test_cli_refuses_to_overwrite_dump_or_ground_truth(fixture, target):
     dump_dir, gt_dir, _ = fixture
     if target == "dump_manifest":
@@ -604,6 +734,12 @@ def test_cli_refuses_to_overwrite_dump_or_ground_truth(fixture, target):
         flag = "--out"
     elif target == "dump_stem":
         protected = dump_dir / "stem0.f32"
+        flag = "--out"
+    elif target == "dump_sha256":
+        protected = dump_dir / "sha256"
+        flag = "--out"
+    elif target == "gt_mixture":
+        protected = gt_dir / "mixture.wav"
         flag = "--out"
     else:
         protected = gt_dir / "drums.wav"
@@ -657,3 +793,106 @@ def test_cli_refuses_jsonl_overwrite_of_ground_truth(fixture):
     assert "overwrite" in result.stderr
     assert "Traceback" not in result.stderr
     assert protected.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("flag", "source"),
+    [
+        ("--out", "dump_stem"),
+        ("--out", "dump_sha256"),
+        ("--jsonl", "gt_wav"),
+        ("--jsonl", "gt_mixture"),
+    ],
+)
+def test_cli_refuses_hardlink_overwrite_of_protected_input(fixture, tmp_path, flag, source):
+    dump_dir, gt_dir, _ = fixture
+    protected = (
+        dump_dir / "stem0.f32"
+        if source == "dump_stem"
+        else dump_dir / "sha256"
+        if source == "dump_sha256"
+        else gt_dir / "drums.wav"
+        if source == "gt_wav"
+        else gt_dir / "mixture.wav"
+    )
+    linked = tmp_path / "linked-output"
+    os.link(protected, linked)
+    before = protected.read_bytes()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "stem_analysis.ground_truth",
+            "--dump",
+            str(dump_dir),
+            "--gt-dir",
+            str(gt_dir),
+            "--head-seconds",
+            "0.01",
+            flag,
+            str(linked),
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert "overwrite" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert protected.read_bytes() == before
+    assert linked.read_bytes() == before
+
+
+def test_cli_jsonl_append_preserves_separator_when_no_trailing_newline(fixture, tmp_path):
+    dump_dir, gt_dir, _ = fixture
+    jsonl = tmp_path / "rows.jsonl"
+    jsonl.write_text('{"existing": true}', encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "stem_analysis.ground_truth",
+            "--dump",
+            str(dump_dir),
+            "--gt-dir",
+            str(gt_dir),
+            "--head-seconds",
+            "0.01",
+            "--jsonl",
+            str(jsonl),
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = jsonl.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[0]) == {"existing": True}
+    assert json.loads(lines[1])["stems"]["drums"]["sdr_db"] == pytest.approx(120.0)
+
+
+@pytest.mark.parametrize("track", ["", "   "])
+def test_cli_rejects_empty_track(fixture, track):
+    dump_dir, gt_dir, _ = fixture
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "stem_analysis.ground_truth",
+            "--dump",
+            str(dump_dir),
+            "--gt-dir",
+            str(gt_dir),
+            "--head-seconds",
+            "0.01",
+            "--track",
+            track,
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert "Traceback" not in result.stderr
+    assert "track" in result.stderr

@@ -148,8 +148,10 @@ def _read_f32(path: Path, frames: int, digest: str) -> np.ndarray:
     return np.frombuffer(data, dtype="<f4").reshape(-1, 2)
 
 
-def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int, dict]:
-    """Read and verify one dump generation, returning its row provenance."""
+def load_dump_with_manifest(
+    dump: Path,
+) -> tuple[np.ndarray, list[np.ndarray], int, dict, dict]:
+    """Read and verify one dump generation, returning row provenance and manifest."""
     manifest_path = dump / "manifest.json"
     try:
         manifest_bytes = manifest_path.read_bytes()
@@ -197,7 +199,13 @@ def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int, dict]:
     stems = [
         _read_f32(dump / f"stem{i}.f32", frames, digest) for i, digest in enumerate(stem_hashes)
     ]
-    return mix, stems, DUMP_RATE, teacher
+    return mix, stems, DUMP_RATE, teacher, manifest
+
+
+def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int, dict]:
+    """Read and verify one dump generation, returning its row provenance."""
+    mix, stems, rate, teacher, _manifest = load_dump_with_manifest(dump)
+    return mix, stems, rate, teacher
 
 
 def _repair_simplex(coeffs: np.ndarray, limit: int) -> np.ndarray:

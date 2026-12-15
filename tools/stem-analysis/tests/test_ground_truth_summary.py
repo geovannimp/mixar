@@ -116,8 +116,21 @@ def test_summarize_paired_deltas_50_vs_75_match_tracks_only():
     assert pair["stems"]["vocals"]["median_delta_db"] == pytest.approx(-3.0)
     # Track A worst stem: 75 -> 10, 50 -> 9; worst-stem delta = -1.
     assert pair["median_worst_stem_delta_db"] == pytest.approx(-1.0)
-    assert pair["max_drop_db"] == pytest.approx(1.0)
+    # Largest per-stem drop is vocals (16 -> 13), even though the worst-stem
+    # score only moved by 1 dB.
+    assert pair["max_drop_db"] == pytest.approx(3.0)
     json.dumps(summary, allow_nan=False)
+
+
+def test_max_drop_db_is_largest_matched_stem_loss():
+    rows = [
+        _row("A", 75, {"drums": 10, "bass": 20, "other": 30, "vocals": 40}),
+        _row("A", 50, {"drums": 9, "bass": 15, "other": 29, "vocals": 39}),
+    ]
+    (pair,) = ground_truth_summary.summarize_rows(rows)["pairs"]
+    assert pair["median_worst_stem_delta_db"] == pytest.approx(-1.0)
+    assert pair["max_drop_db"] == pytest.approx(5.0)
+    json.dumps(pair, allow_nan=False)
 
 
 def test_summarize_paired_deltas_median_across_multiple_matched_tracks_and_max_drop():
@@ -324,6 +337,41 @@ def test_cli_errors_exit_2_without_traceback_and_preserve_out(tmp_path):
             "stem_analysis.ground_truth_summary",
             "--jsonl",
             str(malformed),
+            "--out",
+            str(out),
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert "Traceback" not in result.stderr
+    assert out.read_bytes() == original
+
+
+@pytest.mark.parametrize("kind", ["huge-int", "aggregate-overflow"])
+def test_cli_overflow_exits_2_and_preserves_out(tmp_path, kind):
+    if kind == "huge-int":
+        row = _row("A", 75, {"drums": 10, "bass": 12, "other": 14, "vocals": 16})
+        row["stems"]["drums"]["sdr_db"] = 10**400
+        rows = [row]
+    else:
+        rows = [
+            _row("A", 75, {"drums": 1e308, "bass": 12, "other": 14, "vocals": 16}),
+            _row("B", 75, {"drums": 1e308, "bass": 12, "other": 14, "vocals": 16}),
+        ]
+    src = tmp_path / "rows.jsonl"
+    _write_jsonl(src, rows)
+    out = tmp_path / "out.json"
+    original = b'{"previous": true}\n'
+    out.write_bytes(original)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "stem_analysis.ground_truth_summary",
+            "--jsonl",
+            str(src),
             "--out",
             str(out),
         ],

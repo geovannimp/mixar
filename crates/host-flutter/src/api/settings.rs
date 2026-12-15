@@ -2154,7 +2154,7 @@ mod tests {
     }
 
     #[test]
-    fn fast_scnet_overlap_round_trips_through_save_settings() {
+    fn high_scnet_overlap_round_trips_through_save_settings() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("settings.json");
         let transport = SettingsTransport {
@@ -2164,12 +2164,12 @@ mod tests {
             })),
         };
         let mut settings = sample_settings();
-        settings.stems_scnet_overlap = "50".into();
+        settings.stems_scnet_overlap = "75".into();
         let saved = transport.save_settings(settings).expect("save");
-        assert_eq!(saved.stems_scnet_overlap, "50");
+        assert_eq!(saved.stems_scnet_overlap, "75");
 
         let reopened = settings_from_host(&load_host(&path));
-        assert_eq!(reopened.stems_scnet_overlap, "50");
+        assert_eq!(reopened.stems_scnet_overlap, "75");
     }
 
     #[test]

@@ -68,7 +68,7 @@ Inference pipeline:
 
 The output order is drums, bass, other, vocals (NI order). The graph includes LSTM nodes, so WebGPU may partition parts of it to CPU. Measured on a 3060 Ti, one 11 s segment is ~1.0 s. The same card takes ~60 s for 120 s of audio (2.0× RT), because of the 75 % overlap.
 
-HTDemucs remains the faster offline model; SCNet is the quality option with a much smaller download. The SCNet code and weights are MIT; its MUSDB18-HQ training corpus is educational-use, the same unresolved caveat that applies to other MUSDB-trained artifacts. The adapter is covered by STFT round-trip and padding tests, an ignored real-model smoke test, and a frame-level comparison against an independent Python/MSST reference.
+On the measured MUSDB18-HQ CPU/overlap setup SCNet Fast (50%) reached a median 1.884× realtime versus 1.711× for HTDemucs; throughput is host- and overlap-dependent, so this is not an unconditional speed ranking. SCNet is the quality option with a much smaller download. The SCNet code and weights are MIT; its MUSDB18-HQ training corpus is educational-use, the same unresolved caveat that applies to other MUSDB-trained artifacts. The adapter is covered by STFT round-trip and padding tests, an ignored real-model smoke test, and a frame-level comparison against an independent Python/MSST reference.
 
 ## Live pipeline
 
