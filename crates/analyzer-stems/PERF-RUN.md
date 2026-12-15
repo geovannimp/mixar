@@ -262,14 +262,16 @@ adb shell "cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp \
 
 ## E12 desktop CPU sweep and decision (2026-12-14)
 
-Host: Linux x64, local `stemgenrt_v1-0a49388d.onnx` (`0a49388d…`), release
+Host: Linux x64, ONNX Runtime 1.31.0 via `ort` 2.0.0-rc.14, local
+`stemgenrt_v1-0a49388d.onnx` (sha256
+`0a49388dd2a47986ab9a161c8764c22853b4d601c188ac052eb530f076d513c7`), release
 build (`opt-level=3`, LTO, shared target). Run of 1000 timed hops after 10
 warm-up hops, 3 reps per thread count. The desktop live cascade on this host
 reports `["cpu"]` only, so `cpu` is the only EP label swept (no Android device
 or non-CPU EP available here). Budget per hop is 128 / 44 100 = 2.90 ms.
 `p50`/`p95` are hop latencies; `realtime` is 2.90 ms divided by latency.
 
-### Desktop baseline — `live_ep_bench <model> 1000 <threads>`
+### Desktop final sweep — `live_ep_bench <model> 1000 <threads>` (pin `e389b309`)
 
 | threads | rep | avg ms | p50 ms | p95 ms | realtime (avg) | realtime p50 | realtime p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -290,11 +292,12 @@ threshold; four is already the `live_intra_threads()` default on this 16-core
 host (half cores clamped to 4). No count wins >5% on p95 across reps, so
 `live_intra_threads()` is left unchanged.
 
-### Stage breakdown summary — `--profile`
+### Final stage breakdown summary — `--profile` (pin `e389b309`)
 
 Full production hop via shared `LiveHopSession::run_profiled` plus scratch-ring
 publish, per-hop averages in ms (3 reps; ranges shown because run-to-run host
-noise dominates the sub-0.01 ms stages):
+noise dominates the sub-0.01 ms stages). Same host, ONNX Runtime 1.31.0, model
+sha256 `0a49388d…`, release build as above; threads 1, 2, 4:
 
 | threads | construct | run (ORT) | extract | copy | publish | p50 ms | p95 ms |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -302,36 +305,59 @@ noise dominates the sub-0.01 ms stages):
 | 2 | 0.002–0.003 | 2.676–2.765 | 0.000 | 0.006 | 0.006 | 2.65–2.72 | 3.15–3.32 |
 | 4 | 0.003 | 2.674–2.700 | 0.000 | 0.006 | 0.006 | 2.64–2.69 | 3.19–3.20 |
 
+### Pre-change full-hop stage profile — `--profile` (pin `a205739d`)
+
+Comparable pre-change measurement: the then-current owned-clone/`format!` hop
+driven through a temporary mirror profiler in the example (same host, ONNX
+Runtime 1.31.0, model sha256 `0a49388d…`, 1000 timed hops after 10 warm-up,
+zeroed input, scratch-ring publish timed around the hop). Per-hop averages in
+ms, 3 reps; threads 1 and 4 only were profiled pre-change:
+
+| threads | construct | run (ORT) | extract | copy | publish | p50 ms | p95 ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.010–0.013 | 2.733–3.193 | 0.000 | 0.008–0.010 | 0.006–0.007 | 2.70–2.93 | 3.34–5.06 |
+| 4 | 0.010–0.011 | 2.637–2.845 | 0.000 | 0.008 | 0.006–0.007 | 2.59–2.79 | 3.13–3.75 |
+
 ORT `Session::run` is ~97–99% of the hop. The Task 1 borrowing/precomputed-name
-optimization reduced the non-`run` stages from ~0.024 to ~0.013 ms/hop
-(construct 0.010→0.003, copy 0.008→0.006, publish 0.006→0.006, extract 0.000),
-which does not move end-to-end latency beyond noise.
+optimization reduced the typical (median-rep) non-`run` stages from ~0.024 to
+~0.014–0.015 ms/hop; across the table ranges, construct 0.010–0.013→0.002–0.003,
+copy 0.008–0.010→0.005–0.006, publish 0.006–0.007→0.006, extract 0.000. This
+does not move end-to-end latency beyond noise.
 
 ### Final hop cost and E12 decision
 
-**Final hop cost: ~2.7 ms p50 / ~3.2 ms p95 per 128-frame hop on desktop CPU
-(~1.05–1.10× realtime at p50, ~0.9× at p95).**
+**Final hop cost: ~2.7 ms p50 / ~3.2 ms p95 per 128-frame hop on desktop CPU.
+Measured realtime (avg) is 1.02–1.08× (p50 1.04–1.10×). Workload is one session
+fed synthetic silence (zeroed input) — no deck or engine workload.**
 
-**E12 target decision: REJECTED — E12 did not meet the spec's 1.5× or 4×
-realtime targets.** Both before and after the Task 1 optimization, p50
-*realtime* sits at ~1.05–1.10× (i.e. realtime factor < 1.5×, and ~3.6–3.8×
-below the 4× target). Eliminating per-hop allocations cannot close a gap that
-is >90% inside ORT's CPU execution of the unmodified graph, and global
-constraints forbid changing the model/graph, adding dependencies, or enabling
-an EP outside the cascade (there is none on this host beyond `cpu`). The
-optimization is kept as a small, correct overhead reduction; the throughput
-goal is rejected on this host rather than claimed.
+**Single-deck 1.5× target: REJECTED on this host.** The measured 1.02–1.08×
+realtime supports rejecting the spec's 1.5× single-deck target here. Both
+before and after the Task 1 optimization, the hop remains ORT-CPU dominated
+(~97–99% in `Session::run`), and global constraints forbid changing the
+model/graph, adding dependencies, or enabling an EP outside the cascade (there
+is none on this host beyond `cpu`). The optimization is kept as a small,
+correct overhead reduction; the throughput goal is rejected on this host rather
+than claimed.
+
+**4× two-deck/engine aggregate gate: NOT MEASURED / NOT QUALIFIED here.** This
+bench runs a single session fed synthetic silence with no deck/engine workload,
+so this sweep makes no claim about the aggregate gate.
 
 Reproduce (from the repo root, release build of the example):
 
 ```bash
+# Materialize the CPAL [patch.crates-io] tree (needs cargo-patch-crate; mise install provides it).
+bash scripts/patch-crates.sh
+
 cd crates
-CARGO_TARGET_DIR=/path/to/shared/target RUSTC_WRAPPER= \
-  cargo build --release -p analyzer-stems --example live_ep_bench
+export CARGO_TARGET_DIR=/path/to/shared/target
+RUSTC_WRAPPER= cargo build --release -p analyzer-stems --example live_ep_bench
 for t in 1 2 4; do
-  "$CARGO_TARGET_DIR/release/examples/live_ep_bench" \
-    ~/.local/share/top.mixar.app/models/stemgenrt_v1-0a49388d.onnx 1000 "$t"
-  "$CARGO_TARGET_DIR/release/examples/live_ep_bench" \
-    ~/.local/share/top.mixar.app/models/stemgenrt_v1-0a49388d.onnx 1000 "$t" --profile
+  for rep in 1 2 3; do
+    "$CARGO_TARGET_DIR/release/examples/live_ep_bench" \
+      ~/.local/share/top.mixar.app/models/stemgenrt_v1-0a49388d.onnx 1000 "$t"
+    "$CARGO_TARGET_DIR/release/examples/live_ep_bench" \
+      ~/.local/share/top.mixar.app/models/stemgenrt_v1-0a49388d.onnx 1000 "$t" --profile
+  done
 done
 ```

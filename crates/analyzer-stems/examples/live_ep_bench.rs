@@ -17,10 +17,10 @@ use std::time::Instant;
 use analyzer_stems::preferred_ep_labels;
 #[cfg(not(target_os = "android"))]
 use analyzer_stems::preferred_execution_providers;
-use analyzer_stems::{latency_stats, HopProfile, LiveHopSession};
+use analyzer_stems::{latency_stats, publish_stems, HopProfile, LiveHopSession};
 #[cfg(target_os = "android")]
 use analyzer_stems::{ANDROID_ORT_DYLIB, ORT_DYLIB_PATH_ENV};
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use ort::environment::Environment;
 use ort::ep::ExecutionProviderDispatch;
 use ort::session::builder::GraphOptimizationLevel;
@@ -30,6 +30,19 @@ use ort::session::Session;
 const HOP: usize = 128;
 const SAMPLE_RATE: f64 = 44_100.0;
 const WARMUP: usize = 10;
+/// Upper bound on timed hops so the bench never reserves an unbounded buffer.
+const MAX_HOPS: usize = 1_000_000;
+
+/// Validate the hop count before any model/session work.
+fn validate_hops(hops: usize) -> Result<usize> {
+    if hops == 0 {
+        bail!("live_ep_bench needs at least one timed hop");
+    }
+    if hops > MAX_HOPS {
+        bail!("hop count {hops} exceeds maximum {MAX_HOPS}");
+    }
+    Ok(hops)
+}
 
 fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,6 +54,7 @@ fn main() -> Result<()> {
             .context("usage: live_ep_bench <model.onnx> [hops] [threads] [--profile]")?,
     );
     let hops: usize = args.next().map_or(Ok(300), |raw| raw.parse())?;
+    let hops = validate_hops(hops)?;
     // Optional override for thread-count experiments; defaults to the live path.
     let threads: Option<usize> = args.next().map(|raw| raw.parse()).transpose()?;
 
@@ -224,8 +238,7 @@ fn run_profiled(
         let out = hop.run_profiled(audio, &mut sample)?;
 
         let publish_started = Instant::now();
-        let stems: [&[f32]; 4] = [&out[0], &out[1], &out[3], &out[2]];
-        ring.publish(publish_at, HOP, &stems);
+        publish_stems(&ring, &out, publish_at, HOP);
         publish_at += HOP as u64;
         sample.publish_ms += publish_started.elapsed().as_secs_f64() * 1000.0;
 
@@ -254,4 +267,23 @@ fn run_profiled(
         );
     }
     Ok((elapsed_ms / hops as f64, intra_threads))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_hops_rejects_zero_and_unbounded_counts() {
+        assert_eq!(validate_hops(1).expect("one hop"), 1);
+        assert_eq!(validate_hops(MAX_HOPS).expect("max hops"), MAX_HOPS);
+
+        let zero = validate_hops(0).expect_err("zero hops").to_string();
+        assert!(zero.contains("at least one"), "{zero}");
+        let huge = validate_hops(MAX_HOPS + 1)
+            .expect_err("above max hops")
+            .to_string();
+        assert!(huge.contains("exceeds"), "{huge}");
+        assert!(validate_hops(usize::MAX).is_err());
+    }
 }

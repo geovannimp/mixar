@@ -16,6 +16,10 @@ description = "Offline and live stem separation for Mixar (HTDemucs via ort + Mi
 default = []
 webgpu = ["ort/webgpu"]
 
+[[example]]
+name = "live_ep_bench"
+test = true
+
 [dependencies]
 anyhow.workspace = true
 audio-core = { path = "../audio-core" }

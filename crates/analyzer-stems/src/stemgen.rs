@@ -535,14 +535,17 @@ fn publish_hop(
 ) {
     let valid = ((total - *publish_at) as usize).min(HOP);
     if valid > 0 {
-        publish(ring, separated, *publish_at, valid);
+        publish_stems(ring, separated, *publish_at, valid);
         *publish_at += HOP as u64;
     }
 }
 
-fn publish(ring: &LiveStemRing, separated: &[Vec<f32>; STEMS], start: u64, valid: usize) {
-    // Model output order is Drums, Bass, Vocals, Other; the ring is
-    // Drums, Bass, Other, Vocals (Mixar/NI order).
+/// Publish one hop's separated stems into the ring in ring stem order.
+///
+/// Model output order is Drums, Bass, Vocals, Other; the ring is Drums, Bass,
+/// Other, Vocals (Mixar/NI order). Shared by production and the benchmark so
+/// the remap cannot drift.
+pub fn publish_stems(ring: &LiveStemRing, separated: &[Vec<f32>; STEMS], start: u64, valid: usize) {
     let stems: [&[f32]; STEMS] = [&separated[0], &separated[1], &separated[3], &separated[2]];
     ring.publish(start, valid, &stems);
 }
@@ -896,7 +899,7 @@ mod tests {
             let value = (stem + 1) as f32;
             vec![value; HOP * 2]
         });
-        publish(&ring, &separated, 100, HOP);
+        publish_stems(&ring, &separated, 100, HOP);
         assert_eq!(ring.coverage(), Some((100, 100 + HOP as u64)));
         // Model order drums, bass, vocals, other -> ring drums, bass, other, vocals.
         assert_eq!(ring.frame(0, 100), (1.0, 1.0));
@@ -935,7 +938,7 @@ mod tests {
         // The precomputed-name publish path carries the same stem order into
         // the ring: drums, bass, other, vocals.
         let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
-        publish(&ring, &out, 0, HOP);
+        publish_stems(&ring, &out, 0, HOP);
         assert_eq!(ring.frame(0, 0), (0.0, 100.0));
         assert_eq!(ring.frame(1, 0), (1000.0, 1100.0));
         assert_eq!(ring.frame(2, 0), (3000.0, 3100.0));
@@ -997,7 +1000,7 @@ mod tests {
             }
             samples
         });
-        publish(&ring, &separated, 100, 64);
+        publish_stems(&ring, &separated, 100, 64);
         assert_eq!(ring.coverage(), Some((100, 164)));
         assert_eq!(ring.frame(0, 163), (1.0, 1.0));
         assert_eq!(ring.frame(1, 163), (2.0, 2.0));
@@ -1022,5 +1025,103 @@ mod tests {
         assert!(should_reepoch(10, Some(30_000), 0, Some(20_000)));
         // Staying inside the coverage is normal playback.
         assert!(!should_reepoch(25_000, Some(30_000), 0, Some(20_000)));
+    }
+
+    /// Reference hop using the pre-change construction: owned audio/state
+    /// clones via `Tensor::from_array` and a per-hop `format!` output lookup.
+    fn reference_hop(
+        session: &mut Session,
+        states: &mut [State],
+        audio: &[f32],
+    ) -> Result<[Vec<f32>; STEMS]> {
+        use ort::value::Tensor;
+
+        let mut inputs: Vec<(String, Tensor<f32>)> = Vec::with_capacity(states.len() + 1);
+        inputs.push((
+            STEMGEN_AUDIO_INPUT.into(),
+            Tensor::from_array(([1usize, 2, HOP], audio.to_vec()))
+                .context("StemgenRT audio tensor")?,
+        ));
+        for state in states.iter() {
+            inputs.push((
+                state.name.clone(),
+                Tensor::from_array((state.shape.clone(), state.data.clone()))
+                    .with_context(|| format!("StemgenRT state tensor '{}'", state.name))?,
+            ));
+        }
+        let outputs = session.run(inputs).context("StemgenRT ort run")?;
+        let separated = outputs
+            .get("separated_chunk")
+            .ok_or_else(|| anyhow::anyhow!("StemgenRT output missing 'separated_chunk'"))?;
+        let (shape, data) = separated
+            .try_extract_tensor::<f32>()
+            .context("extract StemgenRT output")?;
+        validate_separated_shape(shape)?;
+        let out = permute_stems(data);
+        for state in states.iter_mut() {
+            let name = format!("{STEMGEN_STATE_OUTPUT_PREFIX}{}", state.name);
+            let value = outputs
+                .get(&name)
+                .ok_or_else(|| anyhow::anyhow!("StemgenRT output missing '{name}'"))?;
+            let (_, next) = value
+                .try_extract_tensor::<f32>()
+                .with_context(|| format!("extract StemgenRT state '{name}'"))?;
+            apply_state_output(state, next)?;
+        }
+        Ok(out)
+    }
+
+    fn asymmetric_hop(hop: usize) -> Vec<f32> {
+        let mut audio = vec![0.0f32; 2 * HOP];
+        for frame in 0..HOP {
+            let sample = (hop * HOP + frame) as f32;
+            audio[frame] = (sample * 0.013).sin() * 0.7 + 0.05 * (hop as f32 * 0.1).tanh();
+            audio[HOP + frame] = (sample * 0.021).cos() * 0.4 - 0.03 * (hop as f32 * 0.07).cos();
+        }
+        audio
+    }
+
+    fn assert_hop_parity(
+        production: &mut LiveHopSession,
+        reference: &mut LiveHopSession,
+        hop: usize,
+        audio: &[f32],
+    ) {
+        let expected =
+            reference_hop(&mut reference.session, &mut reference.states, audio).expect("ref hop");
+        let actual = production.run(audio).expect("production hop");
+        for stem in 0..STEMS {
+            assert_eq!(actual[stem].len(), expected[stem].len());
+            for (index, (actual, expected)) in
+                actual[stem].iter().zip(expected[stem].iter()).enumerate()
+            {
+                assert!(
+                    (actual - expected).abs() <= 1e-6,
+                    "hop {hop} stem {stem} sample {index}: production {actual} vs reference {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires MIXAR_STEMGEN_MODEL pointing at stemgenrt ONNX"]
+    fn live_hop_parity_matches_prechange_construction_through_reset() {
+        let Some(model) = std::env::var_os("MIXAR_STEMGEN_MODEL").map(PathBuf::from) else {
+            return;
+        };
+        let (mut production, _) = load_session(&model).expect("production session");
+        let (mut reference, _) = load_session(&model).expect("reference session");
+
+        for hop in 0..40 {
+            assert_hop_parity(&mut production, &mut reference, hop, &asymmetric_hop(hop));
+        }
+
+        production.reset();
+        for state in reference.states.iter_mut() {
+            state.data.fill(0.0);
+        }
+        for hop in 0..5 {
+            assert_hop_parity(&mut production, &mut reference, hop, &asymmetric_hop(hop));
+        }
     }
 }
