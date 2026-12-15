@@ -72,8 +72,8 @@ Prepare resolution is summarized in the [overview](/docs/developers/stems).
 
 - Corrupt cache `.stem.mp4`: drop/invalidate row; fall back to original on prepare.
 - Corrupt **native** Stem source: fail loudly (toast / prepare error); do not Demucs.
-- Generate writes a unique `*.stem.mp4` into hidden `.staging/`; the DB row switches to it only after encode succeeds, failed or uncommitted staged files are deleted, and the old cache file is removed only after the row commit; no partial DB row on failure.
-- Sync cache skips `.staging/` entirely, so in-flight writes and crash leftovers never fail the sync.
+- Generate writes a unique `*.stem.mp4` into hidden `.staging/`; the DB row switches to it only after encode succeeds, failed encode/commit paths delete their own staged file immediately, and the old cache file is removed only after the row commit; no partial DB row on failure.
+- Crash leftovers remain in `.staging/`; Sync cache preserves in-flight generations and referenced caches, and reclaims staged files older than one hour (removing `.staging/` once empty).
 - Codec inside a user Stem that Symphonia cannot decode: error; no silent fallback to Demucs.
 - Clear cache while in use: best-effort delete (see [Storage & models](/docs/developers/stems/storage-and-models)).
 

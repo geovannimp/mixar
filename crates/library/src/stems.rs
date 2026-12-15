@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use audio_core::LoadedAudio;
 use library_core::{Library, LibraryError, LoadableAudio, Result, TrackId};
@@ -665,12 +665,32 @@ pub fn clear_all_track_stems(db: &Db, stems_root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Crash/failed-generation leftovers in `.staging/` older than this are reclaimed by sync.
+const STAGED_STEM_STALE_AFTER: Duration = Duration::from_secs(60 * 60);
+
+fn is_stale(metadata: &std::fs::Metadata, stale_after: Duration) -> bool {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|mtime| SystemTime::now().duration_since(mtime).ok())
+        .is_some_and(|age| age > stale_after)
+}
+
 /// Drop DB rows whose cache file is missing, and delete on-disk files under
-/// `stems_root` that no row references. Skips the `.staging` directory so
-/// in-flight writes and crash leftovers are never touched. Never touches
-/// library audio or files outside `stems_root`. Returns how many filesystem
-/// entries were removed.
+/// `stems_root` that no row references. In `.staging/`, referenced files and
+/// fresh generations (in-flight writes) are kept, while unreferenced files
+/// older than the stale threshold are reclaimed; the directory is removed once
+/// empty. Never touches library audio or files outside `stems_root`. Returns
+/// how many filesystem entries were removed.
 pub fn sync_stem_cache_with_db(db: &Db, stems_root: &Path) -> Result<u32> {
+    sync_stem_cache_with_db_stale_after(db, stems_root, STAGED_STEM_STALE_AFTER)
+}
+
+fn sync_stem_cache_with_db_stale_after(
+    db: &Db,
+    stems_root: &Path,
+    stale_after: Duration,
+) -> Result<u32> {
     let rows = TrackStemEntity::find()
         .all(db.conn()?.as_connection())
         .map_err(db::db_err)?;
@@ -711,6 +731,35 @@ pub fn sync_stem_cache_with_db(db: &Db, stems_root: &Path) -> Result<u32> {
             };
             if file_type.is_dir() {
                 if path.file_name() == Some(std::ffi::OsStr::new(".staging")) {
+                    if let Ok(staged_entries) = std::fs::read_dir(&path) {
+                        let mut remaining = false;
+                        for staged in staged_entries.flatten() {
+                            let staged_path = staged.path();
+                            let Ok(staged_type) = staged.file_type() else {
+                                remaining = true;
+                                continue;
+                            };
+                            let canon = staged_path
+                                .canonicalize()
+                                .unwrap_or_else(|_| staged_path.clone());
+                            let stale = staged_type.is_file()
+                                && staged
+                                    .metadata()
+                                    .ok()
+                                    .is_some_and(|meta| is_stale(&meta, stale_after));
+                            if !keep.contains(&canon)
+                                && stale
+                                && std::fs::remove_file(&staged_path).is_ok()
+                            {
+                                removed = removed.saturating_add(1);
+                                continue;
+                            }
+                            remaining = true;
+                        }
+                        if !remaining {
+                            let _ = std::fs::remove_dir(&path);
+                        }
+                    }
                     continue;
                 }
                 stack.push(path.clone());
@@ -1156,7 +1205,111 @@ mod tests {
     }
 
     #[test]
-    fn sync_stem_cache_skips_staging_directory() {
+    fn sync_stem_cache_reclaims_stale_staged_files_and_keeps_active_and_fresh() {
+        use std::io::Write;
+        use std::time::{Duration, SystemTime};
+
+        let dir = tempfile::tempdir().unwrap();
+        let stems = dir.path().join("stems");
+        let staging = stems.join(".staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        let active = staging.join("active.stem.mp4");
+        let fresh = staging.join("fresh.stem.mp4");
+        let stale = staging.join("stale.stem.mp4");
+        let orphan = stems.join("orphan.stem.mp4");
+        std::fs::write(&active, b"active").unwrap();
+        std::fs::write(&fresh, b"fresh").unwrap();
+        std::fs::write(&stale, b"stale").unwrap();
+        std::fs::write(&orphan, b"orphan").unwrap();
+
+        let old_time = SystemTime::now() - Duration::from_secs(3600);
+        for path in [&active, &stale] {
+            std::fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(old_time)
+                .unwrap();
+        }
+
+        let wav = dir.path().join("track.wav");
+        {
+            let mut file = std::fs::File::create(&wav).unwrap();
+            let data_size: u32 = 16;
+            let file_size: u32 = 36 + data_size;
+            file.write_all(b"RIFF").unwrap();
+            file.write_all(&file_size.to_le_bytes()).unwrap();
+            file.write_all(b"WAVEfmt ").unwrap();
+            file.write_all(&16u32.to_le_bytes()).unwrap();
+            file.write_all(&1u16.to_le_bytes()).unwrap();
+            file.write_all(&1u16.to_le_bytes()).unwrap();
+            file.write_all(&8000u32.to_le_bytes()).unwrap();
+            file.write_all(&8000u32.to_le_bytes()).unwrap();
+            file.write_all(&1u16.to_le_bytes()).unwrap();
+            file.write_all(&8u16.to_le_bytes()).unwrap();
+            file.write_all(b"data").unwrap();
+            file.write_all(&data_size.to_le_bytes()).unwrap();
+            file.write_all(&[0u8; 16]).unwrap();
+        }
+
+        let library = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();
+        let id = library.import_file_path(&wav).unwrap().id().clone();
+        upsert_track_stems(
+            &library.db,
+            &id,
+            &TrackStemsInfo {
+                backend: "htdemucs_mixxx_v1".into(),
+                source_fingerprint: "fp".into(),
+                format: "opus".into(),
+                sample_rate: 48_000,
+                path: active.clone(),
+                generated_at: "1".into(),
+            },
+        )
+        .unwrap();
+
+        let removed =
+            sync_stem_cache_with_db_stale_after(&library.db, &stems, Duration::from_secs(60))
+                .unwrap();
+        assert_eq!(removed, 2);
+        assert!(active.is_file());
+        assert!(fresh.is_file());
+        assert!(!stale.exists());
+        assert!(!orphan.exists());
+        assert!(staging.is_dir());
+        let row = get_track_stems(&library.db, &id).unwrap().unwrap();
+        assert_eq!(row.path, active);
+    }
+
+    #[test]
+    fn sync_stem_cache_removes_empty_staging_directory() {
+        use std::time::{Duration, SystemTime};
+
+        let dir = tempfile::tempdir().unwrap();
+        let stems = dir.path().join("stems");
+        let staging = stems.join(".staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        let stale = staging.join("stale.stem.mp4");
+        std::fs::write(&stale, b"stale").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(3600))
+            .unwrap();
+
+        let library = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();
+        let removed =
+            sync_stem_cache_with_db_stale_after(&library.db, &stems, Duration::from_secs(60))
+                .unwrap();
+        assert_eq!(removed, 1);
+        assert!(!stale.exists());
+        assert!(!staging.exists());
+        assert!(stems.is_dir());
+    }
+
+    #[test]
+    fn sync_stem_cache_keeps_fresh_staged_files() {
         use std::io::Write;
 
         let dir = tempfile::tempdir().unwrap();
