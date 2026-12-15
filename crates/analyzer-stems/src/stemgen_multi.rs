@@ -31,6 +31,8 @@ use crate::stemgen::{
 pub const DEFAULT_STEMGEN_BLOCK_HOPS: usize = 8;
 /// Largest supported block size for runtime unrolling.
 pub const MAX_STEMGEN_BLOCK_HOPS: usize = 64;
+/// Reject malformed graphs whose unrolled node count would be impractical.
+const MAX_UNROLLED_NODES: usize = 1_000_000;
 
 const SEPARATED_OUTPUT: &str = "separated_chunk";
 
@@ -150,7 +152,22 @@ pub fn unroll_stemgen_model(model_bytes: &[u8], hops_per_block: usize) -> Result
     }
 
     let block_frames = HOP * hops_per_block;
-    let capacity = graph.node.len() * hops_per_block + hops_per_block + state_inputs.len() + 1;
+    let non_constant_nodes = graph
+        .node
+        .iter()
+        .filter(|node| node.op_type != "Constant")
+        .count();
+    let constant_nodes = graph.node.len() - non_constant_nodes;
+    let capacity = non_constant_nodes
+        .checked_mul(hops_per_block)
+        .and_then(|count| count.checked_add(constant_nodes))
+        .and_then(|count| count.checked_add(hops_per_block))
+        .and_then(|count| count.checked_add(state_inputs.len()))
+        .and_then(|count| count.checked_add(1))
+        .ok_or_else(|| anyhow!("StemgenRT unrolled graph node count overflow"))?;
+    if capacity > MAX_UNROLLED_NODES {
+        bail!("StemgenRT unrolled graph would contain {capacity} nodes (max {MAX_UNROLLED_NODES})");
+    }
     let mut nodes = Vec::with_capacity(capacity);
     let mut initializers = graph.initializer.clone();
 
@@ -504,6 +521,12 @@ mod tests {
             float_value_info("separated_chunk", &[1, 4, 2, HOP as i64]),
             float_value_info("next_state_a", &[1, 1]),
         ];
+        let mut weight = TensorProto::new();
+        weight.name = "shared_weight".into();
+        weight.data_type = DataType::FLOAT as i32;
+        weight.dims = vec![1];
+        weight.float_data = vec![1.0];
+        graph.initializer.push(weight);
         let mut constant = NodeProto::new();
         constant.op_type = "Constant".into();
         constant.name = "const".into();
@@ -512,7 +535,12 @@ mod tests {
         let mut body = NodeProto::new();
         body.op_type = "Relu".into();
         body.name = "body".into();
-        body.input = vec![STEMGEN_AUDIO_INPUT.into(), "state_a".into()];
+        body.input = vec![
+            STEMGEN_AUDIO_INPUT.into(),
+            "state_a".into(),
+            "const_out".into(),
+            "shared_weight".into(),
+        ];
         body.output = vec!["separated_chunk".into(), "next_state_a".into()];
         graph.node.push(body);
         let mut model = ModelProto::new();
@@ -583,11 +611,39 @@ mod tests {
             .collect();
         assert_eq!(
             relu_inputs[0],
-            &["0/audio_chunk".to_owned(), "state_a".to_owned()]
+            &[
+                "0/audio_chunk".to_owned(),
+                "state_a".to_owned(),
+                "const_out".to_owned(),
+                "shared_weight".to_owned()
+            ]
         );
         assert_eq!(
             relu_inputs[1],
-            &["1/audio_chunk".to_owned(), "0/next_state_a".to_owned()]
+            &[
+                "1/audio_chunk".to_owned(),
+                "0/next_state_a".to_owned(),
+                "const_out".to_owned(),
+                "shared_weight".to_owned()
+            ]
+        );
+        assert_eq!(
+            graph
+                .initializer
+                .iter()
+                .filter(|tensor| tensor.name == "shared_weight")
+                .count(),
+            1,
+            "initializer must be shared, not cloned per hop"
+        );
+        assert_eq!(
+            graph
+                .node
+                .iter()
+                .filter(|node| node.op_type == "Constant")
+                .count(),
+            1,
+            "constant node must be shared, not cloned per hop"
         );
         assert_eq!(graph.input[0].name, STEMGEN_AUDIO_INPUT);
         assert_eq!(graph.output[0].name, "separated_chunk");
