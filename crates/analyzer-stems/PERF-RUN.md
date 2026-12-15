@@ -289,7 +289,8 @@ Median p95 across reps: 3.53 ms (1 thread), 3.22 ms (2 threads),
 3.17 ms (4 threads). Two threads trails four by ~1.6% on median p95 (and ~1%;
 three reps overlap), well inside the ±3% host noise and far below the >5%
 threshold; four is already the `live_intra_threads()` default on this 16-core
-host (half cores clamped to 4). No count wins >5% on p95 across reps, so
+host (half cores clamped to 4). Four improves median p95 over one thread by
+~10% (3.53 → 3.17 ms), but no count beats the four-thread default by >5%, so
 `live_intra_threads()` is left unchanged.
 
 ### Final stage breakdown summary — `--profile` (pin `e389b309`)
