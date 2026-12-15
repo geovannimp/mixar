@@ -123,8 +123,12 @@ fn parse_ep_label(name: &str) -> Option<&'static str> {
         "nnapi" | "nnapiexecutionprovider" => Some(NNAPI_EP_LABEL),
         "xnnpack" | "xnnpackexecutionprovider" => Some(XNNPACK_EP_LABEL),
         "qnn" | "qnnexecutionprovider" => Some(QNN_EP_LABEL),
-        // Recognized for cache/env docs; not compiled in (no joint ORT EP binary
-        // with webgpu — enabling these as cargo features breaks `--all-features`).
+        "acl" | "aclexecutionprovider" => Some(ACL_EP_LABEL),
+        "tvm" | "tvmexecutionprovider" => Some(TVM_EP_LABEL),
+        "azure" | "azureexecutionprovider" => Some(AZURE_EP_LABEL),
+        // The following labels are recognized for cache/env docs; not compiled
+        // in (no joint ORT EP binary with webgpu — enabling these as cargo
+        // features breaks `--all-features`).
         "cuda" | "cudaexecutionprovider" => Some("cuda"),
         "tensorrt" | "tensorrtexecutionprovider" => Some("tensorrt"),
         "tensorrt_rtx" | "nvtensorrtrtxexecutionprovider" | "nvrtx" => Some("tensorrt_rtx"),
@@ -191,6 +195,12 @@ fn ep_entry(label: &'static str) -> Option<(&'static str, ExecutionProviderDispa
         XNNPACK_EP_LABEL => ep::XNNPACK::default().build().error_on_failure(),
         #[cfg(target_os = "android")]
         QNN_EP_LABEL => qnn_ep(),
+        #[cfg(target_os = "android")]
+        ACL_EP_LABEL => ep::ACL::default().build().error_on_failure(),
+        #[cfg(target_os = "android")]
+        TVM_EP_LABEL => ep::TVM::default().build().error_on_failure(),
+        #[cfg(target_os = "android")]
+        AZURE_EP_LABEL => ep::Azure::default().build().error_on_failure(),
         _ => return None,
     };
     Some((label, ep))

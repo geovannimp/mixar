@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio};
 use ort::session::Session;
-use ort::value::{TensorRef, ValueType};
+use ort::value::{TensorElementType, TensorRef, ValueType};
 use tracing::{info, warn};
 
 use crate::bench::HopBenchmark;
@@ -56,6 +56,23 @@ fn pacing_ahead(ring: &LiveStemRing) -> u64 {
     let capacity = ring.capacity_frames() as u64;
     let window = capacity.saturating_sub(2 * HOP as u64) / 2;
     MAX_AHEAD.min(window.max(HOP as u64))
+}
+
+/// End frame of the next block publication, clamped to the track length so
+/// the final tail is paced by the bytes it actually publishes.
+fn prospective_publication_end(
+    publish_at: u64,
+    first: bool,
+    block_frames: usize,
+    total: u64,
+) -> u64 {
+    let publication = if first {
+        block_frames.saturating_sub(HOP)
+    } else {
+        block_frames
+    } as u64;
+    let end = publish_at.saturating_add(publication).min(total);
+    end.max(publish_at.min(total))
 }
 /// Analysis context before a seek epoch. Long enough to refill the model's
 /// audio histories and most of its recurrent state; exact offline parity is
@@ -232,6 +249,34 @@ fn state_output_name(name: &str) -> String {
     format!("{STEMGEN_STATE_OUTPUT_PREFIX}{name}")
 }
 
+/// Upper bound on one recurrent state's element count.
+const MAX_STATE_ELEMENTS: usize = 1 << 24;
+
+/// Convert `shape` to static positive dimensions and a checked element count,
+/// rejecting dynamic, zero, or overflowing/oversized states.
+fn state_shape_dims(shape: &[i64], name: &str) -> Result<(Vec<usize>, usize)> {
+    let mut dims = Vec::with_capacity(shape.len());
+    let mut len: usize = 1;
+    for (axis, dim) in shape.iter().enumerate() {
+        let dim = usize::try_from(*dim).map_err(|_| {
+            anyhow::anyhow!(
+                "StemgenRT state '{name}' has invalid dynamic dimension {dim} at axis {axis}"
+            )
+        })?;
+        if dim == 0 {
+            bail!("StemgenRT state '{name}' has zero dimension at axis {axis}");
+        }
+        dims.push(dim);
+        len = len
+            .checked_mul(dim)
+            .ok_or_else(|| anyhow::anyhow!("StemgenRT state '{name}' element count overflow"))?;
+        if len > MAX_STATE_ELEMENTS {
+            bail!("StemgenRT state '{name}' has {len} elements (max {MAX_STATE_ELEMENTS})");
+        }
+    }
+    Ok((dims, len))
+}
+
 /// Read recurrent-state names/shapes from the loaded graph and allocate zeroed
 /// state buffers. Output names are precomputed here once per session.
 pub(crate) fn collect_states(session: &Session) -> Result<Vec<State>> {
@@ -240,17 +285,16 @@ pub(crate) fn collect_states(session: &Session) -> Result<Vec<State>> {
         if input.name() == STEMGEN_AUDIO_INPUT {
             continue;
         }
-        let ValueType::Tensor { shape, .. } = input.dtype() else {
+        let ValueType::Tensor { ty, shape, .. } = input.dtype() else {
             bail!("StemgenRT state '{}' is not a tensor", input.name());
         };
-        let dims: Vec<usize> = shape
-            .iter()
-            .map(|d| if *d > 0 { *d as usize } else { 1 })
-            .collect();
-        let len: usize = dims.iter().product();
-        if len == 0 {
-            bail!("StemgenRT state '{}' has zero elements", input.name());
+        if *ty != TensorElementType::Float32 {
+            bail!(
+                "StemgenRT state '{}' must be float32, got {ty:?}",
+                input.name()
+            );
         }
+        let (dims, len) = state_shape_dims(shape, input.name())?;
         let name = input.name().to_owned();
         states.push(State {
             output_name: state_output_name(&name),
@@ -261,6 +305,39 @@ pub(crate) fn collect_states(session: &Session) -> Result<Vec<State>> {
     }
     if states.is_empty() {
         bail!("StemgenRT ONNX has no recurrent states");
+    }
+    for state in &states {
+        let output = session
+            .outputs()
+            .iter()
+            .find(|output| output.name() == state.output_name)
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "StemgenRT ONNX is missing state output '{}'",
+                    state.output_name
+                )
+            })?;
+        let ValueType::Tensor { ty, shape, .. } = output.dtype() else {
+            bail!(
+                "StemgenRT state output '{}' is not a tensor",
+                state.output_name
+            );
+        };
+        if *ty != TensorElementType::Float32 {
+            bail!(
+                "StemgenRT state output '{}' must be float32, got {ty:?}",
+                state.output_name
+            );
+        }
+        let (out_dims, _) = state_shape_dims(shape, &state.output_name)?;
+        if out_dims != state.shape {
+            bail!(
+                "StemgenRT state output '{}' shape {out_dims:?} does not match input '{}' shape {:?}",
+                state.output_name,
+                state.name,
+                state.shape
+            );
+        }
     }
     if !session
         .outputs()
@@ -444,10 +521,10 @@ pub(crate) fn run_pass(
         let value = outputs
             .get(&state.output_name)
             .ok_or_else(|| anyhow::anyhow!("StemgenRT output missing '{}'", state.output_name))?;
-        let (_, next) = value
+        let (shape, next) = value
             .try_extract_tensor::<f32>()
             .with_context(|| format!("extract StemgenRT state '{}'", state.output_name))?;
-        apply_state_output(state, next)?;
+        apply_state_output(state, shape, next)?;
     }
     if let (Some(started), Some(profile)) = (copy_started, profile) {
         profile.copy_ms += started.elapsed().as_secs_f64() * 1000.0;
@@ -474,8 +551,15 @@ pub(crate) fn validate_separated_shape_for(shape: &[i64], frames: usize) -> Resu
 }
 
 /// Copy one extracted state output into its carried buffer, checking that the
-/// graph kept the state's shape.
-pub(crate) fn apply_state_output(state: &mut State, next: &[f32]) -> Result<()> {
+/// graph kept the state's declared shape (not only its element count).
+pub(crate) fn apply_state_output(state: &mut State, shape: &[i64], next: &[f32]) -> Result<()> {
+    let expected_shape: Vec<i64> = state.shape.iter().map(|&dim| dim as i64).collect();
+    if shape != expected_shape.as_slice() {
+        bail!(
+            "StemgenRT state '{}' changed shape: {shape:?} != {expected_shape:?}",
+            state.name
+        );
+    }
     if next.len() != state.data.len() {
         bail!(
             "StemgenRT state '{}' changed size: {} != {}",
@@ -521,7 +605,7 @@ pub(crate) fn benchmark(
     if hops == 0 {
         bail!("StemgenRT benchmark needs at least one timed hop");
     }
-    let (hop, ep_label) = load_multi_session(weights, DEFAULT_STEMGEN_BLOCK_HOPS)?;
+    let (hop, ep_label) = load_multi_session(weights, DEFAULT_STEMGEN_BLOCK_HOPS, None)?;
     let mut runner = OnnxRunner { hop, ep_label };
     measure_hops(&mut runner, hops, warmup, on_progress)
 }
@@ -627,6 +711,9 @@ pub fn publish_stems(ring: &LiveStemRing, separated: &[Vec<f32>; STEMS], start: 
 }
 
 fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBool) {
+    if stop.load(Ordering::Acquire) || ring.is_closed() {
+        return;
+    }
     let resampled;
     let pcm: &[f32] = if audio.sample_rate == SAMPLE_RATE {
         &audio.samples
@@ -649,17 +736,39 @@ fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBo
         ring.close();
         return;
     }
+    if stop.load(Ordering::Acquire) || ring.is_closed() {
+        return;
+    }
 
-    let (hop, ep_label) = match load_multi_session(weights, DEFAULT_STEMGEN_BLOCK_HOPS) {
+    // Capture the playhead before the potentially slow session build so a
+    // superseded producer stops early and startup epochs around the deck's
+    // current position instead of frame 0.
+    let startup_playhead = ring.playhead().min(total);
+    let (hop, ep_label) = match load_multi_session(weights, DEFAULT_STEMGEN_BLOCK_HOPS, Some(stop))
+    {
         Ok(loaded) => loaded,
         Err(err) => {
+            if stop.load(Ordering::Acquire) {
+                return;
+            }
             warn!(error = %format!("{err:#}"), "StemgenRT live: session failed");
             ring.close();
             return;
         }
     };
+    if stop.load(Ordering::Acquire) || ring.is_closed() {
+        return;
+    }
+    let playhead = ring.playhead().min(total);
+    if playhead != startup_playhead {
+        info!(
+            startup_playhead,
+            playhead, "StemgenRT live: playhead moved during session load"
+        );
+    }
     let mut runner = OnnxRunner { hop, ep_label };
-    let mut state = ProducerState::new();
+    let mut state = ProducerState::starting_at(playhead);
+    ring.reset(state.frame);
 
     pump(&mut runner, pcm, total, ring, stop, &mut state, u64::MAX);
 }
@@ -680,10 +789,25 @@ struct ProducerState {
 }
 
 impl ProducerState {
+    #[cfg(test)]
     fn new() -> Self {
         Self {
             first: true,
             ..Self::default()
+        }
+    }
+
+    /// Producer state whose first epoch starts at `playhead` (with warm-up
+    /// context before it), including a nonzero track start.
+    fn starting_at(playhead: u64) -> Self {
+        let start = playhead.saturating_sub(WARMUP);
+        Self {
+            frame: start,
+            publish_at: start,
+            epoch_start: start,
+            first: true,
+            flushed: false,
+            last_playhead: Some(playhead),
         }
     }
 }
@@ -800,7 +924,13 @@ fn pump(
         // published end. The latter would re-arm immediately after a re-epoch
         // (the warm-up and lookahead are both two seconds) and reset forever.
         let coverage_start = ring.coverage().map(|(start, _)| start);
-        let seek = should_reepoch(playhead, *last_playhead, *epoch_start, coverage_start);
+        let seek = if last_playhead.is_none() {
+            // A fresh producer (e.g. after session load) must epoch at the
+            // current playhead, including a nonzero start, not frame 0.
+            playhead != *epoch_start
+        } else {
+            should_reepoch(playhead, *last_playhead, *epoch_start, coverage_start)
+        };
         *last_playhead = Some(playhead);
         if seek {
             let start = playhead.saturating_sub(WARMUP);
@@ -821,18 +951,10 @@ fn pump(
             continue;
         }
 
-        // Account for the whole block's publication so a block cannot jump
-        // past the lookahead window or overwrite unread ring frames.
-        let publication = if *first {
-            block_frames.saturating_sub(HOP)
-        } else {
-            block_frames
-        } as u64;
-        if (*publish_at)
-            .saturating_sub(playhead)
-            .saturating_add(publication)
-            > pacing_ahead(ring)
-        {
+        // Account for the block's actual prospective publication, clamped to
+        // the track end, so the EOF tail can flush once it fits the window.
+        let publication_end = prospective_publication_end(*publish_at, *first, block_frames, total);
+        if publication_end.saturating_sub(playhead) > pacing_ahead(ring) {
             thread::sleep(POLL);
             continue;
         }
@@ -859,6 +981,43 @@ fn pump(
             }
         };
         throughput.report(runner);
+        if stop.load(Ordering::Acquire) || ring.is_closed() {
+            break;
+        }
+
+        // Revalidate the playhead and ring boundary after inference: a seek or
+        // rewind while the block was running must neither publish stale frames
+        // nor let the block's write range evict/overwrite the frames the reader
+        // selected. On any violation, discard the block and re-epoch.
+        let post_playhead = ring.playhead().min(total);
+        let post_coverage_start = ring.coverage().map(|(start, _)| start);
+        let seek_during = should_reepoch(
+            post_playhead,
+            Some(playhead),
+            *epoch_start,
+            post_coverage_start,
+        );
+        let publication_end = prospective_publication_end(*publish_at, *first, block_frames, total);
+        let capacity = ring.capacity_frames() as u64;
+        let would_evict = publication_end.saturating_sub(capacity) > post_playhead;
+        let over_pacing = publication_end.saturating_sub(post_playhead) > pacing_ahead(ring);
+        if seek_during || would_evict || over_pacing {
+            let start = post_playhead.saturating_sub(WARMUP);
+            runner.reset();
+            ring.reset(start);
+            *frame = start;
+            *publish_at = start;
+            *epoch_start = start;
+            *first = true;
+            *flushed = false;
+            *last_playhead = Some(post_playhead);
+            info!(
+                frame = start,
+                playhead = post_playhead,
+                "StemgenRT live: epoch restart after boundary change during inference"
+            );
+            continue;
+        }
 
         // After a reset the first output hop is pre-roll and discarded; the
         // remaining N-1 hops publish. Every later block publishes all N hops.
@@ -1060,7 +1219,12 @@ mod tests {
                 .iter()
                 .find_map(|(name, data)| (*name == state.output_name).then_some(&data[..]))
                 .expect("precomputed output name resolves to a graph output");
-            apply_state_output(state, next).expect("matching state shape copies");
+            let shape: &[i64] = if state.name == "state_a" {
+                &[1, 2]
+            } else {
+                &[2]
+            };
+            apply_state_output(state, shape, next).expect("matching state shape copies");
         }
         assert_eq!(states[0].shape, vec![1, 2]);
         assert_eq!(states[1].shape, vec![2]);
@@ -1074,8 +1238,13 @@ mod tests {
 
         // A changed state shape is rejected without clobbering the buffer.
         let before = states[0].data.clone();
-        assert!(apply_state_output(&mut states[0], &[7.0, 8.0, 9.0]).is_err());
+        assert!(apply_state_output(&mut states[0], &[1, 2, 3], &[7.0, 8.0, 9.0]).is_err());
         assert_eq!(states[0].data, before);
+        // Same element count but different rank/dimensions is also rejected.
+        assert!(apply_state_output(&mut states[0], &[2, 1], &[7.0, 8.0]).is_err());
+        assert_eq!(states[0].data, before);
+        assert!(apply_state_output(&mut states[0], &[1, 2], &[1.0, 2.0]).is_ok());
+        assert_eq!(states[0].data, [1.0, 2.0]);
     }
 
     #[test]
@@ -1151,10 +1320,10 @@ mod tests {
             let value = outputs
                 .get(&name)
                 .ok_or_else(|| anyhow::anyhow!("StemgenRT output missing '{name}'"))?;
-            let (_, next) = value
+            let (shape, next) = value
                 .try_extract_tensor::<f32>()
                 .with_context(|| format!("extract StemgenRT state '{name}'"))?;
-            apply_state_output(state, next)?;
+            apply_state_output(state, shape, next)?;
         }
         Ok(out)
     }
@@ -1500,5 +1669,181 @@ mod tests {
         assert_eq!(runner.calls, 3);
         assert_eq!(benchmark.hops, 8);
         assert_eq!(progress.into_inner(), vec![(4, 12), (8, 12), (12, 12)]);
+    }
+
+    #[test]
+    fn state_shape_dims_rejects_invalid_and_bounds_allocation() {
+        assert_eq!(
+            state_shape_dims(&[1, 2], "state_a").expect("valid"),
+            (vec![1, 2], 2)
+        );
+        assert_eq!(
+            state_shape_dims(&[], "scalar").expect("scalar"),
+            (Vec::new(), 1)
+        );
+        assert!(state_shape_dims(&[0], "state_a").is_err());
+        assert!(state_shape_dims(&[-1], "state_a").is_err());
+        let overflow = state_shape_dims(&[MAX_STATE_ELEMENTS as i64, i64::MAX], "state_a")
+            .expect_err("overflow rejected")
+            .to_string();
+        assert!(overflow.contains("overflow"), "{overflow}");
+        let huge = state_shape_dims(&[MAX_STATE_ELEMENTS as i64 + 1], "state_a")
+            .expect_err("cap rejected")
+            .to_string();
+        assert!(huge.contains("max"), "{huge}");
+    }
+
+    #[test]
+    fn pump_nonzero_startup_reepochs_at_current_playhead() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let frames = 3 * MAX_AHEAD as usize;
+        let pcm = vec![0.0f32; frames * 2];
+        let ring = block_ring();
+        let playhead = MAX_AHEAD;
+        ring.set_playhead(playhead);
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState::new();
+        pump(
+            &mut runner,
+            &pcm,
+            frames as u64,
+            &ring,
+            &stop,
+            &mut state,
+            2,
+        );
+        let expected_start = playhead - WARMUP;
+        let published = (block_frames - HOP) as u64;
+        assert_eq!(runner.resets, 1, "nonzero start must re-epoch once");
+        assert_eq!(
+            ring.coverage(),
+            Some((expected_start, expected_start + published))
+        );
+        assert_eq!(state.frame, expected_start + block_frames as u64);
+        assert_eq!(ring.frame(3, expected_start), (1001.0, 1001.0));
+    }
+
+    #[test]
+    fn pump_flushes_eof_tail_on_block_boundary_when_only_tail_fits() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
+        let pacing = pacing_ahead(&ring);
+        let total = 600 * block_frames as u64; // exact block boundary
+        let playhead = total - (pacing - 1);
+        ring.set_playhead(playhead);
+        let pcm = vec![0.0f32; total as usize * 2];
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState {
+            frame: total,
+            publish_at: total - HOP as u64,
+            epoch_start: 0,
+            first: false,
+            flushed: false,
+            last_playhead: Some(playhead),
+        };
+        // Full-block pacing would exceed the window, but the clamped end
+        // (total) fits, so the all-zero flush block must run.
+        let old_end = state
+            .publish_at
+            .saturating_sub(playhead)
+            .saturating_add(block_frames as u64);
+        assert!(old_end > pacing);
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 1);
+        assert_eq!(runner.calls, 1, "EOF flush must not be parked by pacing");
+        assert!(
+            runner.inputs[0].iter().all(|&sample| sample == 0.0),
+            "last hop must run on a zero-padded all-zero input block"
+        );
+        assert_eq!(ring.coverage(), Some((total - HOP as u64, total)));
+        assert_eq!(ring.frame(3, total - HOP as u64), (1000.0, 1000.0));
+        assert_eq!(ring.frame(3, total - 1), (1000.0, 1000.0));
+        assert_eq!(state.publish_at, total);
+    }
+
+    struct RewindDuringRunRunner<'a> {
+        ring: &'a LiveStemRing,
+        target: u64,
+        calls: usize,
+        resets: usize,
+    }
+
+    impl HopRunner for RewindDuringRunRunner<'_> {
+        fn block_hops(&self) -> usize {
+            4
+        }
+
+        fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]> {
+            self.calls += 1;
+            // The reader rewinds while inference is in flight.
+            self.ring.set_playhead(self.target);
+            let frames = 4 * HOP;
+            assert_eq!(audio.len(), 2 * frames);
+            Ok(std::array::from_fn(|_| vec![0.0; frames * 2]))
+        }
+
+        fn reset(&mut self) {
+            self.resets += 1;
+        }
+    }
+
+    #[test]
+    fn pump_revalidates_boundary_after_rewind_during_inference() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
+        let capacity = ring.capacity_frames() as u64;
+        let pacing = pacing_ahead(&ring);
+        let total = capacity * 2;
+
+        // Resident coverage spans the whole ring; the playhead starts within
+        // the pacing window so the next block would fit without a rewind.
+        let sentinel = 0.75f32;
+        let sentinel_stem = vec![sentinel; capacity as usize * 2];
+        ring.publish(
+            0,
+            capacity as usize,
+            &[
+                &sentinel_stem,
+                &sentinel_stem,
+                &sentinel_stem,
+                &sentinel_stem,
+            ],
+        );
+        let playhead = capacity + block_frames as u64 - pacing + 10;
+        assert!(playhead < capacity);
+        ring.set_playhead(playhead);
+        let pcm = vec![0.0f32; total as usize * 2];
+        let stop = AtomicBool::new(false);
+        let mut runner = RewindDuringRunRunner {
+            ring: &ring,
+            target: 500,
+            calls: 0,
+            resets: 0,
+        };
+        let mut state = ProducerState {
+            frame: capacity,
+            publish_at: capacity,
+            epoch_start: 0,
+            first: false,
+            flushed: false,
+            last_playhead: Some(playhead),
+        };
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 1);
+        assert_eq!(runner.calls, 1);
+        assert_eq!(runner.resets, 1, "boundary violation must re-epoch");
+        // The in-flight block must not have been published over the ring.
+        assert_ne!(ring.coverage(), Some((0, capacity + block_frames as u64)));
+        assert_eq!(
+            ring.frame(0, 500),
+            (sentinel, sentinel),
+            "frames selected by the rewind must not be overwritten"
+        );
+        assert_eq!(state.frame, 0);
+        assert_eq!(state.publish_at, 0);
+        assert!(state.first);
     }
 }
