@@ -57,10 +57,21 @@ pub struct RealtimeStemsCapability {
 }
 
 /// Progress event for a running benchmark (hop counts, warm-up included).
+///
+/// Callbacks are block-granular: the production runner executes an 8-hop block
+/// per inference, so `completed` advances by the block size (8, 16, …) rather
+/// than one hop at a time. Graph/session load happens before the first callback
+/// and emits no progress event.
 #[derive(Clone, Debug)]
 pub struct RealtimeStemsBenchmarkProgress {
     pub completed: u32,
     pub total: u32,
+}
+
+/// True when `completed` should be forwarded: at completion, or once it crosses
+/// the next tenth threshold after `last_reported`.
+fn should_report_progress(completed: u32, total: u32, last_reported: u32) -> bool {
+    completed == total || completed / 10 > last_reported / 10
 }
 
 /// Whether an enable request may be honoured.
@@ -224,13 +235,15 @@ impl SettingsTransport {
         sink: StreamSink<RealtimeStemsBenchmarkProgress>,
     ) -> Result<(), String> {
         let models_root = crate::app_paths::ensure().join("models");
+        let last_reported = std::cell::Cell::new(0u32);
         run_realtime_probe(
             &models_root,
             Some(&|completed, total| {
-                // A hop costs a few milliseconds; a message per hop would flood
-                // the FFI channel. Report in tenths and always finish on the
-                // last hop so the bar lands at 100%.
-                if completed == total || completed % 10 == 0 {
+                // The runner reports whole 8-hop blocks (8, 16, …), so forward
+                // when crossing a tenth rather than only exact multiples of 10.
+                // Always finish on the last callback so the bar lands at 100%.
+                if should_report_progress(completed, total, last_reported.get()) {
+                    last_reported.set(completed);
                     let _ = sink.add(RealtimeStemsBenchmarkProgress { completed, total });
                 }
             }),
@@ -1858,6 +1871,26 @@ mod tests {
 
     fn sample_settings() -> AppSettings {
         settings_from_host(&SettingsHost::default())
+    }
+
+    #[test]
+    fn progress_filter_forwards_block_granular_callbacks_when_crossing_tenths() {
+        // 8-hop blocks: 8 is skipped (same tenth as 0); later callbacks report
+        // whenever their tenth differs from the last reported callback, and
+        // completion always reports.
+        let callbacks = [8u32, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112];
+        let mut last = 0u32;
+        let mut reported = Vec::new();
+        for completed in callbacks {
+            if should_report_progress(completed, 112, last) {
+                reported.push(completed);
+                last = completed;
+            }
+        }
+        assert_eq!(reported, vec![16, 24, 32, 40, 56, 64, 72, 80, 96, 104, 112]);
+        assert!(should_report_progress(8, 8, 0));
+        assert!(!should_report_progress(8, 112, 0));
+        assert!(should_report_progress(10, 112, 0));
     }
 
     /// `sample_settings()` as JSON with one key removed, for default-value

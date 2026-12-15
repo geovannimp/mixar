@@ -15,8 +15,6 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use analyzer_stems::preferred_ep_labels;
-#[cfg(not(target_os = "android"))]
-use analyzer_stems::preferred_execution_providers;
 use analyzer_stems::{
     latency_stats, publish_stems_range, unroll_stemgen_model, HopProfile, MultiHopSession,
     DEFAULT_STEMGEN_BLOCK_HOPS, MAX_STEMGEN_BLOCK_HOPS,
@@ -143,6 +141,9 @@ fn main() -> Result<()> {
         threads,
         preferred_ep_labels()
     );
+    println!(
+        "attribution=requested-provider; node placement not verified; CPU is the production live default"
+    );
 
     for (label, ep) in candidates() {
         let Some(ep) = ep else {
@@ -175,59 +176,28 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// Every execution provider this build can name. On Android the full list is
-/// probed against the loaded runtime, so a custom ONNX Runtime with ACL/QNN/TVM/
-/// Azure is benchmarked without code changes; entries the runtime lacks print
-/// `available=false`. Desktop keeps the regular cascade (WebGPU/CPU).
+/// Every execution provider this build can name, built through the same
+/// production factory (`execution_provider`) as the app so registration failures
+/// are surfaced instead of silently falling back to CPU. On Android the full
+/// list is probed against the loaded runtime; entries this build cannot build
+/// print `available=false`. Desktop keeps the regular cascade (WebGPU/CPU).
 fn candidates() -> Vec<(&'static str, Option<ExecutionProviderDispatch>)> {
     #[cfg(target_os = "android")]
-    {
-        use ort::ep::ExecutionProvider as _;
-
-        macro_rules! probe {
-            ($ty:ident, $label:expr) => {{
-                let available = ort::ep::$ty::is_available().unwrap_or(false);
-                ($label, available.then(|| ort::ep::$ty::default().build()))
-            }};
-        }
-
-        vec![
-            probe!(NNAPI, analyzer_stems::NNAPI_EP_LABEL),
-            probe!(XNNPACK, analyzer_stems::XNNPACK_EP_LABEL),
-            probe!(ACL, analyzer_stems::ACL_EP_LABEL),
-            (analyzer_stems::QNN_EP_LABEL, qnn_ep()),
-            probe!(TVM, analyzer_stems::TVM_EP_LABEL),
-            probe!(Azure, analyzer_stems::AZURE_EP_LABEL),
-            (
-                analyzer_stems::CPU_EP_LABEL,
-                Some(ort::ep::CPU::default().build()),
-            ),
-        ]
-    }
+    let labels = [
+        analyzer_stems::NNAPI_EP_LABEL,
+        analyzer_stems::XNNPACK_EP_LABEL,
+        analyzer_stems::ACL_EP_LABEL,
+        analyzer_stems::QNN_EP_LABEL,
+        analyzer_stems::TVM_EP_LABEL,
+        analyzer_stems::AZURE_EP_LABEL,
+        analyzer_stems::CPU_EP_LABEL,
+    ];
     #[cfg(not(target_os = "android"))]
-    {
-        preferred_ep_labels()
-            .into_iter()
-            .zip(preferred_execution_providers())
-            .map(|(label, ep)| (label, Some(ep)))
-            .collect()
-    }
-}
-
-/// QNN needs backend/perf tuning to be meaningful. Defaults mirror ORT (HTP
-/// backend, fp16 as compiled), overridable per run:
-/// `MIXAR_QNN_BACKEND`, `MIXAR_QNN_PERF` (burst/balanced/high/sustained),
-/// `MIXAR_QNN_FP16` (0/1), `MIXAR_QNN_HTP_ARCH`.
-#[cfg(target_os = "android")]
-fn qnn_ep() -> Option<ExecutionProviderDispatch> {
-    use ort::ep::ExecutionProvider as _;
-
-    if !ort::ep::QNN::is_available().unwrap_or(false) {
-        return None;
-    }
-    // Env tuning (MIXAR_QNN_PERF/FP16/BACKEND/HTP_ARCH) lives in the library so
-    // the app and this bench build the same provider.
-    analyzer_stems::execution_provider(analyzer_stems::QNN_EP_LABEL)
+    let labels = preferred_ep_labels();
+    labels
+        .into_iter()
+        .map(|label| (label, analyzer_stems::execution_provider(label)))
+        .collect()
 }
 
 fn run_ep(

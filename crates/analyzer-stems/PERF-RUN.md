@@ -688,35 +688,50 @@ PY
 
 Host: Ryzen 7 5700X, 8 cores / 16 logical CPUs, x86-64, Linux, ONNX Runtime
 1.31.0 via `ort` 2.0.0-rc.14, release `live_ep_bench` built from the Wave 5
-head. Model `stemgenrt_v1-0a49388d.onnx` (sha256
+head plus the final-review fixes (dependency-free wire-level ONNX transform).
+Model `stemgenrt_v1-0a49388d.onnx` (sha256
 `0a49388dd2a47986ab9a161c8764c22853b4d601c188ac052eb530f076d513c7`), zeroed
-input, 1000 timed hops after 10-hop warm-up, 4 intra-op threads on desktop CPU.
-Budget per hop is 128 / 44 100 = 2.90 ms. `--block-hops N` unrolls the pinned
-graph in memory at session load into a static N-hop graph (same weights, no
-derived artifact); per-hop cost is `block_ms / N`.
+input, 1000 requested timed hops after a requested 10-hop warm-up, 4 intra-op
+threads on desktop CPU. Budget per hop is 128 / 44 100 = 2.90 ms. `--block-hops
+N` unrolls the pinned graph in memory at session load into a static N-hop graph
+(same weights, no derived artifact); per-hop cost is `block_ms / N`.
+
+The runner rounds warm-up and timed hops up to whole blocks, so executed timed
+hops are `ceil(1000 / N) * N`: 1000 for N=1/4/8, 1008 for N=16, and 1024 for
+N=32/64 (warm-up likewise rounds to blocks: 10/12 hops for N=1/4, 16–64 hops for
+N≥8). Tables below report per-hop averages from those executed hops; p50/p95
+are per-block times divided by N, **not** time to first ready block. Every row
+is a single sweep with no run-to-run noise band, so small differences are
+tentative.
 
 ### Desktop sweep — `live_ep_bench model 1000 4 --block-hops N`
 
 | N hops/block | avg ms/hop | p50 ms | p95 ms | realtime p50 | realtime p95 | realtime (avg) |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 2.66 | 2.70 | 3.09 | 1.07× | 0.94× | 1.09× |
-| 4 | 2.65 | 2.67 | 3.08 | 1.09× | 0.93× | 1.09× |
+| 4 | 2.65 | 2.67 | 3.08 | 1.09× | 0.94× | 1.09× |
 | 8 | 2.39 | 2.43 | 2.55 | 1.20× | 1.14× | 1.22× |
 | 16 | 2.42 | 2.44 | 2.68 | 1.19× | 1.08× | 1.20× |
 | 32 | 2.35 | 2.30 | 2.67 | 1.26× | 1.09× | 1.23× |
 | 64 | 2.30 | 2.31 | 2.57 | 1.26× | 1.13× | 1.26× |
 
-N=8 cuts per-hop cost ~10% versus N=1 and tightens p95 (3.09 → 2.55 ms).
-Beyond N=8, per-hop latency is flat within noise; the ~10% desktop CPU gain is
-the meaningful step.
+N=8 cuts per-hop cost ~10% versus N=1 and tightens p95 (3.09 → 2.55 ms) in
+this single sweep. Beyond N=8, larger blocks did not improve desktop p95 over
+N=8: N=16/32 measured 2.68/2.67 ms and N=64 2.57 ms versus N=8's 2.55 ms, while
+per-hop average stays flat within single-sweep variation; the ~10% desktop CPU
+gain at N=8 is the meaningful step. No noise band was measured.
 
 ### SM-P619 (Galaxy Tab S6 Lite LTE) sweep — default threads
 
 Device `SM-P619`, Android 14 / API 34, `arm64-v8a`, local `libonnxruntime.so`
-(sha256 `8005a741…`) and `stemgenrt.onnx` (sha256 `0a49388d…`), 300 timed hops
-after warm-up, zeroed input. `avg ms` is per hop; realtime is p50/p95 where
-shown, otherwise avg; N=16/32 were not completed (the sweep timed out after
-600 s while N=16 was running).
+(sha256 `8005a741…`) and `stemgenrt.onnx` (sha256 `0a49388d…`), 300 requested
+timed hops after warm-up, zeroed input. `avg ms` is per hop; realtime is p50/p95
+where shown, otherwise avg. N=16/32 were not completed (the sweep timed out
+after 600 s while N=16 was running) and N=64 was not run. Each row is labeled by
+the requested provider from the production `execution_provider(label)` factory
+(registration failures now surface via `error_on_failure` instead of silently
+running CPU); node placement is not independently verified, and CPU is the
+production live default (`preferred_live_ep_cascade` is CPU-only).
 
 | N | EP | avg ms | p50 ms | p95 ms | realtime |
 |---:|---|---:|---:|---:|---:|
@@ -732,8 +747,27 @@ shown, otherwise avg; N=16/32 were not completed (the sweep timed out after
 
 On device XNNPACK is the useful label: N=8 improves average hop latency ~6%
 over N=1 (10.18 → 9.60 ms) and stays at ~0.30× realtime, still far below 1×.
-NNAPI remains ~20× slower; CPU N=4 was noisy. Device N=16/32 were not
-measured due to the 600 s sweep timeout.
+NNAPI remains ~20× slower; CPU N=4 was noisy. Device N=16/32/64 were not
+measured (N=16 hit the 600 s sweep timeout, N=32 not reached, N=64 not run).
+
+### Cold load and peak RSS (desktop, N=1 vs N=8)
+
+Three fresh processes per N, `/usr/bin/time -f 'rss_kb=%M wall=%e'` around
+`live_ep_bench <model> 10 4 --block-hops N` — process wall and peak RSS include
+model read, in-memory unroll, ORT session build, and 10 timed hops, so this is
+cold short-run cost, not an isolated incremental graph-build measurement.
+
+| N hops/block | wall (10 hops, 3 runs) | peak RSS (3 runs) |
+|---:|---:|---:|
+| 1 | 0.31, 0.32, 0.31 s | 144 844–145 500 KiB (~142 MiB) |
+| 8 | 1.46, 1.71, 1.57 s | 188 336–189 204 KiB (~184 MiB) |
+
+N=8 adds ~1.15–1.40 s wall and ~42–43 MiB peak RSS over N=1 in this short run;
+this load cost recurs on every session load (deck load / producer start).
+Superseded loads now check the stop flag before/during unroll and ORT load and
+drop the base ONNX bytes before committing the session. Android load/RSS were
+not measured (no Android startup/RSS claim here; device qualification is
+desktop-only for these load/RSS figures and unverified on Android).
 
 ### Graph build and session load cost (desktop, 10-hop wall, 4 threads)
 
@@ -743,21 +777,29 @@ measured due to the 600 s sweep timeout.
 | 8 | 1.69 s |
 | 16 | 3.83 s |
 | 32 | 10.24 s |
+| 64 | ~75 s (full 1000-hop process, startup/load dominated) |
 
-N=64 full 1000-hop process took ~75 s, dominated by graph/session load. The
-unroll is in memory from the downloaded base ONNX; no derived artifact is
-downloaded or stored. First-load cost grows with N: N=8 adds ~1.7 s at session
-start, while N=16/32/64 add multi-second load cost for no measured throughput
-gain over N=8.
+These are desktop short-run wall times for a 10-hop process (including model
+read, in-memory unroll and ORT session build), not isolated incremental graph
+cost. The earlier 1.69 s N=8 figure is comparable to 0.31 s at N=1 (the 3-run
+cold measurement above likewise ranged 1.46–1.71 s vs 0.31–0.32 s), and the cost
+recurs per session; N=64's ~75 s process was dominated by startup/graph load.
+The unroll is in memory from the downloaded base ONNX through a dependency-free
+wire-level transform; no derived artifact is downloaded or stored. First-load
+cost grows with N: N=8 adds over a second at session start, while N=16/32/64 add
+multi-second load cost for no measured desktop p95 improvement over N=8.
 
 ### Parity, tests, and command
 
 Runtime unroll parity: model-gated `multi_hop_parity_matches_sequential_single_hop_through_reset`
 compares N=8 multi-hop execution against sequential single-hop over 24 hops
-and after `reset()`, asserting output and state parity within ≤1e-6; the
-ignored model tests pass (7 passed). Current host requires
-`MIXAR_STEMGEN_MODEL=/path/to/stemgenrt.onnx` for the model-gated ignored
-tests. `DEFAULT_STEMGEN_BLOCK_HOPS` remains 8 — no code change.
+and after `reset()`, asserting output and state parity within ≤1e-6 on the
+tested pinned model (not bitwise exact); the ignored model tests pass (7
+passed). Fast parity/performance gates run with
+`MIXAR_STEMGEN_MODEL=/path/to/stemgenrt.onnx` set for the model-gated ignored
+tests; without it those tests return early, and the performance measurements
+require the pinned model. `DEFAULT_STEMGEN_BLOCK_HOPS` remains 8 — no code
+change.
 
 Desktop reproduce:
 
@@ -784,7 +826,9 @@ cd crates
 cargo build --release -p analyzer-stems --target aarch64-linux-android --example live_ep_bench
 adb push target/aarch64-linux-android/release/examples/live_ep_bench /data/local/tmp/live_ep_bench_new
 adb push libonnxruntime.so stemgenrt.onnx /data/local/tmp/
-for n in 1 4 8 16 32 64; do
+# Only N=1/4/8 completed in the recorded sweep: N=16 timed out after 600 s,
+# N=32 was not reached, and N=64 was not run. Android load/RSS were not measured.
+for n in 1 4 8; do
   adb shell "ORT_DYLIB_PATH=/data/local/tmp/libonnxruntime.so \
     /data/local/tmp/live_ep_bench_new /data/local/tmp/stemgenrt.onnx 300 \
     --block-hops $n"
@@ -794,8 +838,13 @@ done
 ### Decision
 
 **Keep `DEFAULT_STEMGEN_BLOCK_HOPS = 8`** (constant already 8; no runtime or
-UI/env change). N=8 gives the best latency/load tradeoff: ~10% desktop CPU and
-~6% XNNPACK device gain over N=1, exact parity, and ~1.7 s first-load graph
-cost. N=16/32/64 add multi-second graph/session load with no justified
-throughput gain; device N=16/32 were not measured. The unroll is transparent:
-same weights, in-memory graph only, no manifest or storage change.
+UI/env change). In single sweeps without a noise band, N=8 gives the best
+latency/load tradeoff: ~10% desktop CPU and ~6% XNNPACK device average-hop gain
+over N=1, parity within ≤1e-6 on the tested pinned model, and ~1.5–1.7 s
+desktop short-run wall (~0.31 s at N=1; load cost recurs per session). Larger
+blocks did not improve desktop p95 over N=8; N=16/32/64 add multi-second
+startup/graph-session load (N=64 process startup dominated at ~75 s) with no
+justified throughput gain, and device N=16/32/64 were not measured. Desktop
+load/RSS are measured; Android load/RSS remain unverified. The unroll is
+transparent: dependency-free in-memory wire-level transform, same weights, no
+manifest or storage change.
