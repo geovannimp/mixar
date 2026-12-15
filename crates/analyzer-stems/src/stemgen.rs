@@ -1390,6 +1390,100 @@ mod tests {
     }
 
     #[test]
+    fn multi_hop_first_block_publishes_block_frames_minus_one_hop() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let total = block_frames as u64 * 3;
+        let pcm = vec![0.0f32; total as usize * 2];
+        let ring = block_ring();
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState::new();
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 1);
+
+        assert_eq!(runner.calls, 1);
+        let expected_publication = (block_frames - HOP) as u64;
+        assert_eq!(state.publish_at - state.epoch_start, expected_publication);
+        assert_eq!(ring.coverage(), Some((0, expected_publication)));
+        assert!(!state.first);
+        assert_eq!(ring.frame(3, 0), (1001.0, 1001.0));
+        assert_eq!(ring.frame(3, expected_publication - 1), (1003.0, 1003.0));
+    }
+
+    #[test]
+    fn multi_hop_pacing_waits_for_window_and_preserves_unread_frames() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
+        let pacing = pacing_ahead(&ring);
+        assert!(pacing > block_frames as u64);
+
+        let playhead = 10_000u64;
+        let publish_at = playhead + pacing - 100;
+        let frame = publish_at + HOP as u64;
+        let total = frame + 10 * block_frames as u64;
+        let pcm = vec![0.0f32; total as usize * 2];
+        ring.set_playhead(playhead);
+
+        // Fill contiguous coverage up to the pending publication point with a
+        // sentinel that must survive any later block publication.
+        let sentinel = 0.75f32;
+        let prefix_frames = (publish_at - playhead) as usize;
+        let sentinel_stem = vec![sentinel; prefix_frames * 2];
+        ring.publish(
+            playhead,
+            prefix_frames,
+            &[
+                &sentinel_stem,
+                &sentinel_stem,
+                &sentinel_stem,
+                &sentinel_stem,
+            ],
+        );
+
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState {
+            frame,
+            publish_at,
+            epoch_start: 0,
+            first: false,
+            flushed: false,
+            last_playhead: Some(playhead),
+        };
+
+        // The next block's publication would exceed the pacing window.
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 1);
+        assert_eq!(runner.calls, 0, "runner must wait at the pacing bound");
+        assert_eq!(state.publish_at, publish_at);
+        assert_eq!(state.frame, frame);
+        assert_eq!(ring.coverage(), Some((playhead, publish_at)));
+        assert_eq!(ring.frame(0, playhead), (sentinel, sentinel));
+
+        // Advance the playhead enough for one block publication to fit.
+        let new_playhead = playhead + block_frames as u64;
+        ring.set_playhead(new_playhead);
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 2);
+        assert_eq!(runner.calls, 1);
+
+        let bound = pacing_ahead(&ring);
+        assert!(state.publish_at >= new_playhead);
+        assert!(
+            state.publish_at - new_playhead <= bound,
+            "published ahead {} exceeds pacing bound {bound}",
+            state.publish_at - new_playhead
+        );
+        assert_eq!(
+            ring.coverage(),
+            Some((playhead, publish_at + block_frames as u64))
+        );
+        // Unread frames at both the old and advanced playhead survive.
+        assert_eq!(ring.frame(0, playhead), (sentinel, sentinel));
+        assert_eq!(ring.frame(0, new_playhead), (sentinel, sentinel));
+        assert_eq!(ring.frame(3, new_playhead), (sentinel, sentinel));
+    }
+
+    #[test]
     fn measure_hops_rounds_block_hops_and_reports_progress() {
         let mut runner = BlockStubRunner::new(4);
         let progress = std::cell::RefCell::new(Vec::new());
