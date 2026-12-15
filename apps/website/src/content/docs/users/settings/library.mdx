@@ -98,10 +98,10 @@ Card subtitle: "Model and codec used when writing separated stem caches."
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | **Stem model** | select | **HTDemucs** / **SCNet (int8)** | HTDemucs | Separator used when writing a stem cache. |
-| **SCNet overlap** | select | **High quality (75%)** / **Fast (50%)** | High quality (75%) | Segment overlap for SCNet separation; shown only when **Stem model** is **SCNet (int8)**. |
+| **SCNet overlap** | select | **High quality (75%)** / **Fast (50%)** | Fast (50%) | Segment overlap for SCNet separation; shown only when **Stem model** is **SCNet (int8)**. |
 | **Stem format** | select | **Opus (160 kbps)** / **FLAC (lossless)** | Opus (160 kbps) | Codec of the cache file it writes. |
 
-The model is the separator used by [Generate stems](/docs/users/stems/generate). The format is the codec of the cache file it writes. **SCNet overlap** only appears for SCNet: **Fast (50%)** runs about twice as fast, while **High quality (75%)** stays the default. HTDemucs ignores this setting. Changing the overlap makes existing SCNet caches stale, so Mixar regenerates them the next time you generate.
+The model is the separator used by [Generate stems](/docs/users/stems/generate). The format is the codec of the cache file it writes. **SCNet overlap** only appears for SCNet: **Fast (50%)** is the default and runs about twice as fast; **High quality (75%)** remains available for slightly higher separation quality. HTDemucs ignores this setting. Changing the overlap makes existing SCNet caches stale, so Mixar regenerates them the next time you generate. Fast (50%) caches use the backend id `scnet_int8_v1@50`, while the legacy 75% cache id stays `scnet_int8_v1`, so existing High quality caches remain valid.
 
 ## Importing another library
 

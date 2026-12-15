@@ -12,9 +12,9 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 const kStemModels = ['htdemucs_mixxx_v1', 'scnet_int8_v1'];
 const kDefaultStemModel = 'htdemucs_mixxx_v1';
 
-/// SCNet overlap choices offered in the UI; 75% is the quality default.
+/// SCNet overlap choices offered in the UI; 50% (Fast) is the default.
 const kStemsScnetOverlaps = ['75', '50'];
-const kDefaultStemsScnetOverlap = '75';
+const kDefaultStemsScnetOverlap = '50';
 
 /// Canonical crossfader preset ids shipped today, in catalog order.
 ///

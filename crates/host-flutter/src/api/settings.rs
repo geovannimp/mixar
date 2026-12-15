@@ -880,7 +880,7 @@ pub struct AppSettings {
     /// Offline separation model id (`htdemucs_mixxx_v1` | `scnet_int8_v1`).
     #[serde(default = "default_stems_model")]
     pub stems_model: String,
-    /// SCNet segment overlap (`"75"` default | `"50"` fast). A null,
+    /// SCNet segment overlap (`"50"` default | `"75"` high quality). A null,
     /// non-string or unrecognized value defaults only this field instead of
     /// rejecting the whole settings file.
     #[serde(
@@ -2173,7 +2173,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_or_unknown_stems_scnet_overlap_defaults_75() {
+    fn missing_or_unknown_stems_scnet_overlap_defaults_50() {
         let mut value = serde_json::to_value(sample_settings()).expect("json");
         value
             .as_object_mut()
@@ -2181,13 +2181,14 @@ mod tests {
             .remove("stems_scnet_overlap");
         let settings: AppSettings = serde_json::from_value(value).expect("parse");
         assert_eq!(settings.stems_scnet_overlap, library::DEFAULT_SCNET_OVERLAP);
+        assert_eq!(settings.stems_scnet_overlap, "50");
 
         for (raw, expected) in [
             ("50", "50"),
             (" 50 ", "50"),
             ("75", "75"),
-            ("25", "75"),
-            ("abc", "75"),
+            ("25", "50"),
+            ("abc", "50"),
         ] {
             let mut value = serde_json::to_value(sample_settings()).expect("json");
             value

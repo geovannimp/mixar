@@ -162,7 +162,7 @@ pub(crate) fn cache_matches_source_file(info: &TrackStemsInfo, source: &Path) ->
 }
 
 fn expected_backend(model_name: &str, scnet_overlap: &str) -> String {
-    if model_name == crate::SCNET_STEMS_MODEL && scnet_overlap != crate::DEFAULT_SCNET_OVERLAP {
+    if model_name == crate::SCNET_STEMS_MODEL && scnet_overlap != crate::LEGACY_SCNET_OVERLAP {
         format!("{model_name}@{scnet_overlap}")
     } else {
         model_name.to_string()
@@ -341,7 +341,11 @@ fn generate_stem_files(
         report("stems_separate", None);
         let progress_for_split = progress.clone();
         let scnet_config = if model_name == crate::SCNET_STEMS_MODEL {
-            let overlap: u8 = scnet_overlap.parse().unwrap_or(75);
+            let overlap: u8 = scnet_overlap.parse().unwrap_or_else(|_| {
+                crate::DEFAULT_SCNET_OVERLAP
+                    .parse()
+                    .expect("default SCNet overlap is numeric")
+            });
             Some(
                 analyzer_stems::ScnetConfig::from_overlap_percent(overlap).map_err(|e| {
                     LibraryError::Backend {
@@ -1101,8 +1105,25 @@ mod tests {
             path: path.clone(),
             generated_at: "1".into(),
         };
+        assert_eq!(
+            expected_backend("scnet_int8_v1", crate::LEGACY_SCNET_OVERLAP),
+            "scnet_int8_v1"
+        );
+        assert_eq!(
+            expected_backend("scnet_int8_v1", crate::DEFAULT_SCNET_OVERLAP),
+            "scnet_int8_v1@50"
+        );
+        assert_eq!(crate::DEFAULT_SCNET_OVERLAP, "50");
+
         assert!(default_row.matches("fp", &expected_backend("scnet_int8_v1", "75"), "opus"));
-        assert!(!default_row.matches("fp", &expected_backend("scnet_int8_v1", "50"), "opus"));
+        assert!(
+            !default_row.matches(
+                "fp",
+                &expected_backend("scnet_int8_v1", crate::DEFAULT_SCNET_OVERLAP),
+                "opus"
+            ),
+            "the new 50% default must not reuse legacy 75% caches"
+        );
 
         let fast_row = TrackStemsInfo {
             backend: "scnet_int8_v1@50/cpu".into(),

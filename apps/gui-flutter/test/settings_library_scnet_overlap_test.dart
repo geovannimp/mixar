@@ -48,9 +48,9 @@ void main() {
 
     expect(find.text('SCNET OVERLAP'), findsOneWidget);
     final select = tester.widget<SettingsSelect<String>>(overlapSelect());
-    expect(select.value, '75');
+    expect(select.value, '50');
     expect(select.options, kStemsScnetOverlaps);
-    expect(find.text('High quality (75%)'), findsOneWidget);
+    expect(find.text('Fast (50%)'), findsOneWidget);
 
     await pumpPanel(
       tester,
@@ -61,14 +61,18 @@ void main() {
     );
 
     expect(find.text('SCNET OVERLAP'), findsNothing);
-    expect(find.text('High quality (75%)'), findsNothing);
+    expect(find.text('Fast (50%)'), findsNothing);
   }, semanticsEnabled: false);
 
   testWidgets('selecting Fast emits the 50% overlap draft', (tester) async {
     AppSettings? changed;
     await pumpPanel(
       tester,
-      draft: copyAppSettings(defaultAppSettings(), stemsModel: 'scnet_int8_v1'),
+      draft: copyAppSettings(
+        defaultAppSettings(),
+        stemsModel: 'scnet_int8_v1',
+        stemsScnetOverlap: '75',
+      ),
       onChanged: (next) => changed = next,
     );
 

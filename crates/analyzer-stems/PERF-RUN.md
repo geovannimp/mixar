@@ -501,3 +501,92 @@ for t in 1 2 4; do
   done
 done
 ```
+
+## E02.2 MUSDB18-HQ ground-truth evaluation (2026-12-15)
+
+Host: 16-core x86-64 (`host-5700x`), CPU EP, ONNX Runtime 1.31.0 via `ort`
+2.0.0-rc.14. Models: SCNet int8 `scnet_int8_v1` sha256
+`98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845`;
+HTDemucs `htdemucs_mixxx_v1` sha256
+`db37d1314ac1e1051e7978d25ef45b3f1d3f43c837678752f592c0f2deca752d`.
+Evaluation audio: 10 MUSDB18-HQ test tracks, first 60 s of each mixture
+(`~/.cache/musdb18hq/test`), 44.1 kHz stereo. The MUSDB18-HQ test split is
+research-only and local-only: no audio, stems, dumps, or per-track local paths
+are committed; only aggregate metrics and track names are reported here.
+Head/tail windows are the first/last 11 s of each 60 s excerpt.
+
+Per-track SDR (dB, overall 60 s), drums/bass/other/vocals:
+
+| Track | SCNet 75 | SCNet 50 | HTDemucs |
+|---|---|---|---|
+| AM Contra - Heart Peripheral | 13.70 / -2.17 / 1.22 / 13.05 | 13.54 / -2.19 / 1.21 / 12.99 | 11.20 / -3.04 / 0.47 / 11.86 |
+| Al James - Schoolboy Facination | 6.31 / 10.27 / 5.38 / 9.20 | 6.27 / 10.20 / 5.32 / 9.30 | 7.55 / 9.92 / 4.86 / 9.06 |
+| Angels In Amplifiers - I'm Alright | 8.87 / 10.61 / 9.14 / 13.05 | 8.86 / 10.56 / 9.06 / 12.94 | 8.04 / 11.47 / 8.63 / 12.04 |
+| Arise - Run Run Run | 0.59 / 8.47 / 3.64 / 15.61 | 0.23 / 8.88 / 3.60 / 15.49 | -4.04 / 12.78 / 0.92 / 11.98 |
+| BKS - Bulldozer | 17.55 / 14.45 / 7.33 / 14.64 | 17.46 / 14.30 / 7.25 / 14.62 | 16.17 / 12.47 / 5.03 / 13.81 |
+| BKS - Too Much | 11.75 / 15.10 / 7.25 / 14.67 | 11.68 / 14.99 / 7.19 / 14.62 | 11.61 / 15.04 / 6.58 / 13.69 |
+| Ben Carrigan - We'll Talk About It All Tonight | 10.39 / 13.16 / 7.32 / 8.57 | 10.39 / 13.08 / 7.28 / 8.47 | 10.05 / 14.57 / 6.63 / 7.34 |
+| Bobby Nobody - Stitch Up | 9.25 / 8.73 / 8.41 / 12.14 | 9.18 / 8.65 / 8.35 / 12.06 | 7.59 / 7.06 / 6.69 / 10.40 |
+| Buitraker - Revo X | 18.07 / 14.65 / 7.77 / 10.24 | 18.17 / 14.48 / 7.81 / 10.28 | 17.26 / 14.26 / 7.08 / 8.98 |
+| Carlos Gonzalez - A Place For Us | 12.02 / 11.79 / 10.65 / 11.92 | 11.79 / 11.39 / 10.55 / 11.82 | 10.16 / 9.05 / 9.73 / 11.20 |
+
+Per-stem median SDR (dB), 10 tracks:
+
+| Model | drums | bass | other | vocals |
+|---|---:|---:|---:|---:|
+| HTDemucs | 10.10 | 11.97 | 6.61 | 11.53 |
+| SCNet 75% | 11.07 | 11.20 | 7.33 | 12.59 |
+| SCNet 50% | 11.03 | 10.98 | 7.27 | 12.50 |
+
+Paired 50-vs-75 deltas (`50 - 75`, matched 10 tracks): medians drums
+-0.06 dB, bass -0.08 dB, other -0.06 dB, vocals -0.07 dB; median worst-stem
+delta -0.06 dB (`max_drop_db` 0.36 dB). Worst single-track drops: drums
+-0.36 dB (Arise), bass -0.39 dB (Carlos Gonzalez), other -0.10 dB (Carlos
+Gonzalez), vocals -0.12 dB (Arise). Zero tracks had any stem drop worse than
+-1 dB.
+
+Head/tail (11 s) medians were similar between SCNet 50% and 75%: drums head
+11.20 vs 11.14, tail 9.65 vs 9.65; bass head 4.27 vs 3.71, tail 11.70 vs 11.52;
+other head 11.28 vs 11.33, tail 6.10 vs 6.18; vocals head -10.12 vs -9.91,
+tail 11.42 vs 11.51 dB. HTDemucs head/tail medians: drums 10.55/8.58, bass
+6.78/11.55, other 10.70/4.63, vocals 0.77/10.16 dB.
+
+**Gate decision: PASS → Fast (50%) becomes the SCNet default.** Every stem's
+paired median SDR loss is well under 1 dB (worst -0.08 dB), worst single-track
+loss is documented at -0.39 dB, and no track/stem drops ≤ -1 dB. The cache
+identity rule keeps the 75% legacy backend id `scnet_int8_v1` (existing 75%
+caches stay valid) and uses `scnet_int8_v1@50` for the new 50% default.
+
+Exact commands used (run from repo root; repeated for all 10 tracks under
+`$MUSDB = ~/.cache/musdb18hq/test`, models at
+`~/.local/share/top.mixar.app/models`, outputs under `/tmp/musdb-eval`):
+
+```bash
+cd crates
+cargo build --release -p analyzer-stems --example bench_split
+
+# Per track, three dumps (60 s excerpts):
+LD_LIBRARY_PATH=target/release:target/release/examples \
+  target/release/examples/bench_split \
+  --audio "$MUSDB/$track/mixture.wav" --seconds 60 \
+  --models-root "$HOME/.local/share/top.mixar.app/models" \
+  --model scnet_int8_v1 --scnet-overlap 75 \
+  --dump "/tmp/musdb-eval/dumps/scnet75/$track" \
+  --jsonl /tmp/musdb-eval/bench.jsonl --experiment E02.2 \
+  --label "scnet75-$track"
+# repeat with --scnet-overlap 50 --dump .../dumps/scnet50/...
+# repeat with --model htdemucs_mixxx_v1 (no --scnet-overlap) --dump .../dumps/htdemucs/...
+
+# Ground-truth comparison (per dump/track):
+cd tools/stem-analysis
+for variant in scnet75 scnet50 htdemucs; do
+  uv run python -m stem_analysis.ground_truth \
+    --dump "/tmp/musdb-eval/dumps/$variant/$track" \
+    --gt-dir "$MUSDB/$track" --head-seconds 11 \
+    --track "$track" --jsonl /tmp/musdb-eval/gt.jsonl
+done
+
+# Summary and paired deltas:
+uv run python -m stem_analysis.ground_truth_summary \
+  --jsonl /tmp/musdb-eval/gt.jsonl --out /tmp/musdb-eval/summary.json
+```

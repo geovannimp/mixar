@@ -318,30 +318,30 @@ void main() {
     );
   });
 
-  test('stemsScnetOverlap defaults high and normalizes unknown values', () {
+  test('stemsScnetOverlap defaults fast and normalizes unknown values', () {
     final baseline = defaultAppSettings();
     expect(kStemsScnetOverlaps, ['75', '50']);
-    expect(kDefaultStemsScnetOverlap, '75');
-    expect(baseline.stemsScnetOverlap, '75');
+    expect(kDefaultStemsScnetOverlap, '50');
+    expect(baseline.stemsScnetOverlap, '50');
 
-    final fast = copyAppSettings(baseline, stemsScnetOverlap: '50');
-    expect(fast.stemsScnetOverlap, '50');
-    expect(normalizeAppSettings(fast).stemsScnetOverlap, '50');
+    final high = copyAppSettings(baseline, stemsScnetOverlap: '75');
+    expect(high.stemsScnetOverlap, '75');
+    expect(normalizeAppSettings(high).stemsScnetOverlap, '75');
     expect(
       normalizeAppSettings(
         copyAppSettings(baseline, stemsScnetOverlap: 'garbage'),
       ).stemsScnetOverlap,
-      '75',
+      '50',
     );
     expect(
       normalizeAppSettings(copyAppSettings(baseline, stemsScnetOverlap: ''))
           .stemsScnetOverlap,
-      '75',
+      '50',
     );
-    expect(appSettingsDirty(fast, baseline), isTrue);
+    expect(appSettingsDirty(high, baseline), isTrue);
     expect(
       appSettingsDirty(
-        copyAppSettings(baseline, stemsScnetOverlap: '75'),
+        copyAppSettings(baseline, stemsScnetOverlap: '50'),
         baseline,
       ),
       isFalse,
