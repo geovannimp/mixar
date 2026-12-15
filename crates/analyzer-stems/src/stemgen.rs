@@ -171,7 +171,7 @@ pub fn start_live_separator(
     Ok(LiveSeparator::from_parts(stop, ring, handle))
 }
 
-fn load_session(weights: &Path) -> Result<(Session, Vec<State>, &'static str)> {
+fn load_session(weights: &Path) -> Result<(LiveHopSession, &'static str)> {
     // `load-dynamic` (Android) resolves the runtime here; the cascade probes it.
     crate::session::environment()?;
 
@@ -222,26 +222,13 @@ pub fn intra_threads_for(label: &str, requested: Option<usize>) -> Result<usize>
     Ok(requested.unwrap_or_else(live_intra_threads))
 }
 
-fn commit_session(
-    weights: &Path,
-    label: &'static str,
-    ep: ort::ep::ExecutionProviderDispatch,
-) -> Result<(Session, Vec<State>, &'static str)> {
-    let intra_threads = intra_threads_for(label, None)?;
-    let builder = Session::builder(crate::session::environment()?)
-        .context("StemgenRT ort Session::builder")?
-        .with_optimization_level(GraphOptimizationLevel::Level3)
-        .map_err(|e| anyhow::anyhow!("StemgenRT ort optimization level: {e}"))?
-        .with_intra_threads(intra_threads)
-        .map_err(|e| anyhow::anyhow!("StemgenRT ort intra threads: {e}"))?;
-    let session = builder
-        .with_inter_threads(1)
-        .map_err(|e| anyhow::anyhow!("StemgenRT ort inter threads: {e}"))?
-        .with_execution_providers([ep])
-        .map_err(|e| anyhow::anyhow!("StemgenRT ort register EP '{label}': {e}"))?
-        .commit_from_file(weights)
-        .with_context(|| format!("load StemgenRT ONNX {}", weights.display()))?;
+fn state_output_name(name: &str) -> String {
+    format!("{STEMGEN_STATE_OUTPUT_PREFIX}{name}")
+}
 
+/// Read recurrent-state names/shapes from the loaded graph and allocate zeroed
+/// state buffers. Output names are precomputed here once per session.
+fn collect_states(session: &Session) -> Result<Vec<State>> {
     let mut states = Vec::new();
     for input in session.inputs() {
         if input.name() == STEMGEN_AUDIO_INPUT {
@@ -260,7 +247,7 @@ fn commit_session(
         }
         let name = input.name().to_owned();
         states.push(State {
-            output_name: format!("{STEMGEN_STATE_OUTPUT_PREFIX}{name}"),
+            output_name: state_output_name(&name),
             name,
             shape: dims,
             data: vec![0.0; len],
@@ -276,33 +263,97 @@ fn commit_session(
     {
         bail!("StemgenRT ONNX is missing 'separated_chunk'");
     }
+    Ok(states)
+}
 
+/// A loaded StemgenRT session plus its carried recurrent states.
+///
+/// Public so benchmarks can drive the exact production hop path with their own
+/// session/thread/EP setup. [`LiveHopSession::run`] and
+/// [`LiveHopSession::run_profiled`] share the same implementation; the
+/// unprofiled path is what the live producer calls.
+pub struct LiveHopSession {
+    session: Session,
+    states: Vec<State>,
+}
+
+impl LiveHopSession {
+    /// Adopt `session`, reading its recurrent-state metadata once.
+    pub fn new(session: Session) -> Result<Self> {
+        let states = collect_states(&session)?;
+        Ok(Self { session, states })
+    }
+
+    fn from_parts(session: Session, states: Vec<State>) -> Self {
+        Self { session, states }
+    }
+
+    /// Run one 128-frame hop against the real graph.
+    pub fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]> {
+        run_hop(&mut self.session, &mut self.states, audio, None)
+    }
+
+    /// Run one hop and accumulate its stage timings into `profile`.
+    pub fn run_profiled(
+        &mut self,
+        audio: &[f32],
+        profile: &mut HopProfile,
+    ) -> Result<[Vec<f32>; STEMS]> {
+        run_hop(&mut self.session, &mut self.states, audio, Some(profile))
+    }
+
+    /// Clear the carried recurrent state (seek / re-epoch).
+    pub fn reset(&mut self) {
+        for state in self.states.iter_mut() {
+            state.data.fill(0.0);
+        }
+    }
+}
+
+fn commit_session(
+    weights: &Path,
+    label: &'static str,
+    ep: ort::ep::ExecutionProviderDispatch,
+) -> Result<(LiveHopSession, &'static str)> {
+    let intra_threads = intra_threads_for(label, None)?;
+    let builder = Session::builder(crate::session::environment()?)
+        .context("StemgenRT ort Session::builder")?
+        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .map_err(|e| anyhow::anyhow!("StemgenRT ort optimization level: {e}"))?
+        .with_intra_threads(intra_threads)
+        .map_err(|e| anyhow::anyhow!("StemgenRT ort intra threads: {e}"))?;
+    let session = builder
+        .with_inter_threads(1)
+        .map_err(|e| anyhow::anyhow!("StemgenRT ort inter threads: {e}"))?
+        .with_execution_providers([ep])
+        .map_err(|e| anyhow::anyhow!("StemgenRT ort register EP '{label}': {e}"))?
+        .commit_from_file(weights)
+        .with_context(|| format!("load StemgenRT ONNX {}", weights.display()))?;
+
+    let states = collect_states(&session)?;
     info!(
         ep = label,
         states = states.len(),
         path = %weights.display(),
         "StemgenRT live: session ready"
     );
-    Ok((session, states, label))
+    Ok((LiveHopSession::from_parts(session, states), label))
 }
 
 /// The real model: one ONNX session plus its carried recurrent states.
 struct OnnxRunner {
-    session: Session,
-    states: Vec<State>,
+    hop: LiveHopSession,
     ep_label: &'static str,
 }
 
 impl HopRunner for OnnxRunner {
     /// Run one 128-frame hop. Returns the separated previous hop, `[stem][interleaved]`.
     fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]> {
-        run_hop(&mut self.session, &mut self.states, audio, None)
+        self.hop.run(audio)
     }
 
     fn reset(&mut self) {
-        for state in self.states.iter_mut() {
-            state.data.fill(0.0);
-        }
+        self.hop.reset();
     }
 
     fn ep_label(&self) -> &'static str {
@@ -369,15 +420,7 @@ fn run_hop(
         let (_, next) = value
             .try_extract_tensor::<f32>()
             .with_context(|| format!("extract StemgenRT state '{}'", state.output_name))?;
-        if next.len() != state.data.len() {
-            bail!(
-                "StemgenRT state '{}' changed size: {} != {}",
-                state.name,
-                next.len(),
-                state.data.len()
-            );
-        }
-        state.data.copy_from_slice(next);
+        apply_state_output(state, next)?;
     }
     if let (Some(started), Some(profile)) = (copy_started, profile) {
         profile.copy_ms += started.elapsed().as_secs_f64() * 1000.0;
@@ -393,6 +436,21 @@ fn validate_separated_shape(shape: &[i64]) -> Result<()> {
     if shape != SEPARATED_SHAPE {
         bail!("unexpected StemgenRT output shape {shape:?}");
     }
+    Ok(())
+}
+
+/// Copy one extracted state output into its carried buffer, checking that the
+/// graph kept the state's shape.
+fn apply_state_output(state: &mut State, next: &[f32]) -> Result<()> {
+    if next.len() != state.data.len() {
+        bail!(
+            "StemgenRT state '{}' changed size: {} != {}",
+            state.name,
+            next.len(),
+            state.data.len()
+        );
+    }
+    state.data.copy_from_slice(next);
     Ok(())
 }
 
@@ -424,12 +482,8 @@ pub(crate) fn benchmark(
     if hops == 0 {
         bail!("StemgenRT benchmark needs at least one timed hop");
     }
-    let (session, states, ep_label) = load_session(weights)?;
-    let mut runner = OnnxRunner {
-        session,
-        states,
-        ep_label,
-    };
+    let (hop, ep_label) = load_session(weights)?;
+    let mut runner = OnnxRunner { hop, ep_label };
     measure_hops(&mut runner, hops, warmup, on_progress)
 }
 
@@ -517,7 +571,7 @@ fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBo
         return;
     }
 
-    let (session, states, ep_label) = match load_session(weights) {
+    let (hop, ep_label) = match load_session(weights) {
         Ok(loaded) => loaded,
         Err(err) => {
             warn!(error = %format!("{err:#}"), "StemgenRT live: session failed");
@@ -525,11 +579,7 @@ fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBo
             return;
         }
     };
-    let mut runner = OnnxRunner {
-        session,
-        states,
-        ep_label,
-    };
+    let mut runner = OnnxRunner { hop, ep_label };
     let mut state = ProducerState::new();
 
     pump(&mut runner, pcm, total, ring, stop, &mut state, u64::MAX);
@@ -874,7 +924,6 @@ mod tests {
         let out = permute_stems(&data);
         for (stem, stem_out) in out.iter().enumerate() {
             assert_eq!(stem_out.len(), HOP * 2, "stem {stem} frame stride");
-            assert!(stem_out.iter().all(|sample| sample.is_finite()));
             for frame in 0..HOP {
                 for channel in 0..2 {
                     let expected = (stem * 1000 + channel * 100 + frame) as f32;
@@ -891,6 +940,51 @@ mod tests {
         assert_eq!(ring.frame(1, 0), (1000.0, 1100.0));
         assert_eq!(ring.frame(2, 0), (3000.0, 3100.0));
         assert_eq!(ring.frame(3, 0), (2000.0, 2100.0));
+    }
+
+    #[test]
+    fn precomputed_state_output_names_select_and_copy_the_matching_state() {
+        let mut states = [
+            State {
+                name: "state_a".to_owned(),
+                output_name: state_output_name("state_a"),
+                shape: vec![1, 2],
+                data: vec![0.0; 2],
+            },
+            State {
+                name: "state_b".to_owned(),
+                output_name: state_output_name("state_b"),
+                shape: vec![2],
+                data: vec![0.0; 2],
+            },
+        ];
+        assert_eq!(states[0].output_name, "next_state_a");
+        assert_eq!(states[1].output_name, "next_state_b");
+
+        // Fake outputs keyed exactly like the ONNX graph's next_<state> names.
+        let outputs: [(&str, [f32; 2]); 2] =
+            [("next_state_a", [1.5, -2.25]), ("next_state_b", [3.0, 4.0])];
+        for state in states.iter_mut() {
+            let next = outputs
+                .iter()
+                .find_map(|(name, data)| (*name == state.output_name).then_some(&data[..]))
+                .expect("precomputed output name resolves to a graph output");
+            apply_state_output(state, next).expect("matching state shape copies");
+        }
+        assert_eq!(states[0].shape, vec![1, 2]);
+        assert_eq!(states[1].shape, vec![2]);
+        assert_eq!(states[0].data, [1.5, -2.25]);
+        assert_eq!(states[1].data, [3.0, 4.0]);
+
+        // The input names alone must not resolve as outputs.
+        assert!(outputs
+            .iter()
+            .all(|(name, _)| *name != states[0].name && *name != states[1].name));
+
+        // A changed state shape is rejected without clobbering the buffer.
+        let before = states[0].data.clone();
+        assert!(apply_state_output(&mut states[0], &[7.0, 8.0, 9.0]).is_err());
+        assert_eq!(states[0].data, before);
     }
 
     #[test]

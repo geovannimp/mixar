@@ -30,7 +30,7 @@ pub use ep::{
 };
 pub use session::{set_ort_intra_threads, ANDROID_ORT_DYLIB, ORT_DYLIB_PATH_ENV};
 pub use stemgen::{
-    intra_threads_for, live_intra_threads, HopProfile, STEMGEN_AUDIO_INPUT,
+    intra_threads_for, live_intra_threads, HopProfile, LiveHopSession, STEMGEN_AUDIO_INPUT,
     STEMGEN_STATE_OUTPUT_PREFIX,
 };
 
