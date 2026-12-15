@@ -844,3 +844,50 @@ justified throughput gain, and device N=16/32/64 were not measured. Desktop
 load/RSS are measured; Android load/RSS remain unverified. The unroll is
 transparent: dependency-free in-memory wire-level transform, same weights, no
 manifest or storage change.
+
+## Wave 6 — Android device matrix (2026-12-17)
+
+Reproducible one/two-deck StemgenRT measurements, seek re-epoch cost, and an
+optional thermal soak on the attached ARM64 device. The driver builds the
+release `live_ep_bench` example against Android NDK `28.2.13676358`
+(`ANDROID_HOME`, default `/home/geovanni/Android/sdk`), pushes it, the model,
+and `libonnxruntime.so` to `/data/local/tmp/mixar-matrix/`, then runs the
+matrix. `ORT_DYLIB` may be a host path to push or an existing device path
+(default `/data/local/tmp/libonnxruntime.so`); `[device]` is an optional adb
+serial.
+
+```bash
+scripts/android-stem-matrix.sh <model.onnx> [device]
+# Optional 20-minute thermal soak (wall-clock seconds, sampled every 30 s):
+MIXAR_THERMAL_SECONDS=1200 scripts/android-stem-matrix.sh <model.onnx> [device]
+```
+
+The driver appends one JSONL row per scenario to
+`target/android-matrix/matrix.jsonl` and prints the bench's human-readable
+output; any adb or bench failure aborts the run. Unknown/unavailable EPs or
+invalid flags fail before model load.
+
+Scenario list (`--experiment E01.6`):
+
+- CPU, 1 deck: threads 1/2/4 × block 1/8, 6000 hops each.
+- XNNPACK, 1 deck: block 8, default threads, 6000 hops.
+- CPU, 2 decks: threads 2/4 × block 8, 6000 hops per deck.
+- XNNPACK, 2 decks: block 8, default threads, 6000 hops per deck.
+- CPU, 1 deck seek: threads 4, block 8, 2000 hops, 3 seeks.
+- Thermal (when `MIXAR_THERMAL_SECONDS` is set): CPU, 2 decks, block 8,
+  threads 4, wall-clock `--seconds`; every 30 s the driver samples device
+  thermal zones, battery temperature/current/voltage, and CPU
+  `scaling_cur_freq` into `target/android-matrix/thermal.csv`
+  (`elapsed_s,thermal_zone_temps,battery_temp,battery_current_now,battery_voltage_now,cpu_scaling_cur_freq`,
+  list values joined with `;`).
+
+JSONL row keys:
+`experiment, git_sha, model_sha256, device, ep, threads, block_hops, decks,
+source_speed, requested_hops, timed_hops, wall_seconds, avg_hop_ms,
+p50_hop_ms, p95_hop_ms, realtime_p50, realtime_p95, deadline_misses,
+seek_count, seek_p50_ms, seek_p95_ms, peak_rss_mib, per_deck, notes`.
+
+These are synthetic-input hop benchmarks. Audio-callback underruns are **not
+measured**; `deadline_misses` counts timed blocks whose per-hop cost exceeds
+the budget and is the only deadline evidence. Results are research-only:
+do not commit audio or model artifacts.
