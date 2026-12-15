@@ -75,7 +75,7 @@ fn prospective_publication_end(
     end.max(publish_at.min(total))
 }
 /// Frames the producer replays before re-epoching after a seek. Exposed so
-/// benchmarks measure the same 2 s re-epoch path production runs.
+/// inference probes use the production replay window.
 pub const LIVE_SEEK_WARMUP_FRAMES: usize = 2 * 44_100;
 /// Analysis context before a seek epoch. Long enough to refill the model's
 /// audio histories and most of its recurrent state; exact offline parity is
