@@ -44,9 +44,11 @@ When **Realtime Stems** is enabled in Settings and a track has no cache, deck lo
 {app_support}/
   library.db
   settings.json
-  stems/{fnv64(track_id)}.stem.mp4   ← generated NI Stem cache
+  stems/.staging/<unique>.stem.mp4   ← generation-suffixed NI Stem cache (Sync skips .staging/)
   models/{name}-{sha8}.onnx          ← HTDemucs ONNX (Mixxx htdemucs_mixxx_v1)
 ```
+
+Generated caches are written to the hidden `.staging/` sibling; the `track_stem` row switches to a unique per-generation `*.stem.mp4` path only after the encode succeeds, and old files are removed after the row commit. User-facing NI `.stem.mp4` files are unchanged.
 
 ## Ownership
 

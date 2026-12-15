@@ -119,7 +119,7 @@ fn staged_stem_cache_path(stems_root: &Path, track_id: &TrackId) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    stems_root.join(format!(
+    stems_root.join(".staging").join(format!(
         "{}.{}-{nanos}-{generation}.stem.mp4",
         stem_cache_key(track_id),
         std::process::id(),
@@ -279,7 +279,13 @@ fn publish_generated_stem<F>(db: &Db, id: &TrackId, info: &TrackStemsInfo, commi
 where
     F: FnOnce(&Db, &TrackId, &TrackStemsInfo) -> Result<()>,
 {
-    let previous_path = get_track_stems(db, id)?.map(|old| old.path);
+    let previous_path = match get_track_stems(db, id) {
+        Ok(row) => row.map(|old| old.path),
+        Err(error) => {
+            let _ = std::fs::remove_file(&info.path);
+            return Err(error);
+        }
+    };
     if let Err(error) = commit(db, id, info) {
         let _ = std::fs::remove_file(&info.path);
         return Err(error);
@@ -660,8 +666,10 @@ pub fn clear_all_track_stems(db: &Db, stems_root: &Path) -> Result<()> {
 }
 
 /// Drop DB rows whose cache file is missing, and delete on-disk files under
-/// `stems_root` that no row references. Never touches library audio or files
-/// outside `stems_root`. Returns how many filesystem entries were removed.
+/// `stems_root` that no row references. Skips the `.staging` directory so
+/// in-flight writes and crash leftovers are never touched. Never touches
+/// library audio or files outside `stems_root`. Returns how many filesystem
+/// entries were removed.
 pub fn sync_stem_cache_with_db(db: &Db, stems_root: &Path) -> Result<u32> {
     let rows = TrackStemEntity::find()
         .all(db.conn()?.as_connection())
@@ -702,6 +710,9 @@ pub fn sync_stem_cache_with_db(db: &Db, stems_root: &Path) -> Result<u32> {
                 continue;
             };
             if file_type.is_dir() {
+                if path.file_name() == Some(std::ffi::OsStr::new(".staging")) {
+                    continue;
+                }
                 stack.push(path.clone());
                 dirs.push(path);
             } else if file_type.is_file() {
@@ -1145,6 +1156,66 @@ mod tests {
     }
 
     #[test]
+    fn sync_stem_cache_skips_staging_directory() {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().unwrap();
+        let stems = dir.path().join("stems");
+        let staging = stems.join(".staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        let keep = stems.join("keep.stem.mp4");
+        let staged = staging.join("unique.stem.mp4");
+        let orphan = stems.join("orphan.stem.mp4");
+        std::fs::write(&keep, b"keep").unwrap();
+        std::fs::write(&staged, b"staged").unwrap();
+        std::fs::write(&orphan, b"orphan").unwrap();
+
+        let wav = dir.path().join("track.wav");
+        {
+            let mut file = std::fs::File::create(&wav).unwrap();
+            let data_size: u32 = 16;
+            let file_size: u32 = 36 + data_size;
+            file.write_all(b"RIFF").unwrap();
+            file.write_all(&file_size.to_le_bytes()).unwrap();
+            file.write_all(b"WAVEfmt ").unwrap();
+            file.write_all(&16u32.to_le_bytes()).unwrap();
+            file.write_all(&1u16.to_le_bytes()).unwrap();
+            file.write_all(&1u16.to_le_bytes()).unwrap();
+            file.write_all(&8000u32.to_le_bytes()).unwrap();
+            file.write_all(&8000u32.to_le_bytes()).unwrap();
+            file.write_all(&1u16.to_le_bytes()).unwrap();
+            file.write_all(&8u16.to_le_bytes()).unwrap();
+            file.write_all(b"data").unwrap();
+            file.write_all(&data_size.to_le_bytes()).unwrap();
+            file.write_all(&[0u8; 16]).unwrap();
+        }
+
+        let library = LibraryManager::open_in_memory(LibraryConfig::default()).unwrap();
+        let id = library.import_file_path(&wav).unwrap().id().clone();
+        upsert_track_stems(
+            &library.db,
+            &id,
+            &TrackStemsInfo {
+                backend: "htdemucs_mixxx_v1".into(),
+                source_fingerprint: "fp".into(),
+                format: "opus".into(),
+                sample_rate: 48_000,
+                path: keep.clone(),
+                generated_at: "1".into(),
+            },
+        )
+        .unwrap();
+
+        let removed = sync_stem_cache_with_db(&library.db, &stems).unwrap();
+        assert_eq!(removed, 1);
+        assert!(keep.is_file());
+        assert!(staged.is_file());
+        assert!(!orphan.exists());
+        let row = get_track_stems(&library.db, &id).unwrap().unwrap();
+        assert_eq!(row.path, keep);
+    }
+
+    #[test]
     fn failed_commit_keeps_old_cache_and_row_and_removes_staged_file() {
         let dir = tempfile::tempdir().unwrap();
         let stems_root = dir.path().join("stems");
@@ -1189,6 +1260,45 @@ mod tests {
         assert!(!staged.exists());
         let row = get_track_stems(&library.db, &id).unwrap().unwrap();
         assert_eq!(row.path, old_path);
+    }
+
+    #[test]
+    fn publish_removes_staged_file_when_db_read_fails() {
+        use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
+
+        let dir = tempfile::tempdir().unwrap();
+        let stems_root = dir.path().join("stems");
+        let staging = stems_root.join(".staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        let staged = staging.join("new.stem.mp4");
+        std::fs::write(&staged, b"new").unwrap();
+
+        let db = crate::db::open_in_memory().unwrap();
+        db.conn()
+            .unwrap()
+            .as_connection()
+            .execute_raw(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "DROP TABLE track_stem".to_string(),
+            ))
+            .unwrap();
+
+        let info = TrackStemsInfo {
+            backend: "htdemucs_mixxx_v1/cpu".into(),
+            source_fingerprint: "fp".into(),
+            format: "opus".into(),
+            sample_rate: 48_000,
+            path: staged.clone(),
+            generated_at: "1".into(),
+        };
+        let result = publish_generated_stem(
+            &db,
+            &TrackId::new("/music/track.wav"),
+            &info,
+            upsert_track_stems,
+        );
+        assert!(result.is_err());
+        assert!(!staged.exists());
     }
 
     #[test]
@@ -1249,7 +1359,8 @@ mod tests {
         assert_ne!(staged, old_path);
         assert_ne!(staged, staged_stem_cache_path(&stems_root, &id));
         assert!(staged.to_string_lossy().ends_with(".stem.mp4"));
-        assert_eq!(staged.parent(), Some(stems_root.as_path()));
+        let staging = stems_root.join(".staging");
+        assert_eq!(staged.parent(), Some(staging.as_path()));
 
         let result = write_staged_stem(&staged, |path| {
             std::fs::write(path, b"partial").unwrap();

@@ -7,7 +7,7 @@ order: 604
 
 **Settings → Library** ("Offline analysis, metadata, and list display.") holds the preferences that shape how tracks are analyzed. They also decide how metadata reads in the table and on a deck. The same preferences control how the table is drawn and what a generated stem cache looks like.
 
-**Save** writes these preferences and restarts the audio engine when it is running. The **Visible fields** checkboxes are the exception. They change the draft and take effect on **Save**, and a save that only changes them skips the restart.
+**Save** writes these preferences and restarts the audio engine when it is running. The **Visible fields** checkboxes are the exception. They change the draft and take effect on **Save**, and a save that only changes them skips the restart. Changing only **SCNet overlap** also skips the restart: the save applies the library preference without an audio restart (no audible interruption), while other audio settings still restart.
 
 ## Analysis
 

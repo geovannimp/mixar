@@ -10,7 +10,7 @@ order: 804
 | What | Where | Notes |
 | --- | --- | --- |
 | **Native NI Stem** | Your original `.stem.mp4` on disk | Opened in place; Mixar does not duplicate it into the stem cache. See [Native NI Stem files](/docs/users/stems/native-ni). |
-| **Generated stems** | Mixar app support → `stems/` | One `.stem.mp4` per track, managed by Mixar. Not written next to your music files. |
+| **Generated stems** | Mixar app support → `stems/.staging/` | One generation-suffixed `.stem.mp4` per track, managed by Mixar. Not written next to your music files. |
 | **Live stems** | Memory only (per loaded deck) | Generated on the fly only when **Settings → Mixer → Realtime Stems** is on, and the track has no cache and no native Stem layers; never written to disk. |
 | **Separation model** | Mixar app support → `models/` | Downloaded on first [Generate stems](/docs/users/stems/generate), plus the Realtime Stems model on first live use; shared by all jobs. |
 
@@ -38,7 +38,7 @@ Open **Settings → Storage**. The overview shows how much space Mixar is using,
 | Action | Removes | Keeps |
 | --- | --- | --- |
 | **Clear stem cache** | All generated stem files and their library links | Original audio and native NI Stem files in your music folders |
-| **Sync stem cache** | Orphan cache files not listed in the library database; database rows whose files are missing | Referenced caches and original audio |
+| **Sync stem cache** | Orphan cache files not listed in the library database (skips the hidden `.staging/` folder); database rows whose files are missing | Referenced caches and original audio |
 | **Clear stem model** | Every downloaded model: HTDemucs and/or SCNet, plus the Realtime Stems model | Generated stem files |
 
 **Clear stem cache** asks for confirmation in the dialog. Afterward, Stems pads stay disabled on those tracks until you [generate](/docs/users/stems/generate) again (or load a native Stem).

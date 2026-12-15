@@ -53,7 +53,7 @@ Inference pipeline:
 1. Resample interleaved stereo → model rate (typically 44.1 kHz).
 2. Chunk with overlap / triangular fade (Demucs apply_model math; segment length per model).
 3. For each chunk: ORT run → accumulate stems → progress `(done, total)`.
-4. Library / codec muxes [mixdown](/docs/users/stems#mixdown) + four stems into a generation-suffixed `.stem.mp4` under `{stems_root}` (the new file is committed to the library row before the previous cache file is removed).
+4. Library / codec muxes [mixdown](/docs/users/stems#mixdown) + four stems into a generation-suffixed `.stem.mp4` inside the hidden `{stems_root}/.staging/` sibling; the new file is committed to the library row before the previous cache file is removed.
 
 ### SCNet (int8)
 

@@ -191,11 +191,12 @@ def test_mismatched_frame_count_exits_two_without_traceback(tmp_path):
     _write_dump(reference, _fixture_stems(4000))
     _write_dump(candidate, _fixture_stems(4001))
     out = tmp_path / "out.json"
+    out.write_bytes(b"sentinel report\n")
     result = _run_cli("--reference", str(reference), "--candidate", str(candidate), "--out", str(out))
     assert result.returncode == 2
     assert "frame" in result.stderr.lower()
     assert "Traceback" not in result.stderr
-    assert not out.exists()
+    assert out.read_bytes() == b"sentinel report\n"
 
 
 def test_cli_prints_json_to_stdout_and_writes_out_file(tmp_path):
