@@ -1059,9 +1059,8 @@ impl LibraryTransport {
         tag_write_back: bool,
     ) -> Result<(), String> {
         self.buses.set_analysis_duration(analysis_duration.into());
-        self.buses.set_stems_format(stems_format);
-        self.buses.set_stems_model(stems_model);
-        self.buses.set_stems_scnet_overlap(stems_scnet_overlap);
+        self.buses
+            .set_stems_settings(stems_format, stems_model, stems_scnet_overlap);
         let mut lib = self
             .library
             .lock()

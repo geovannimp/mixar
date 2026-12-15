@@ -1,10 +1,11 @@
 """E02.2 compare a candidate stem dump against a reference dump.
 
 Reads two verified ``bench_split --dump`` directories with
-:func:`stem_analysis.sweep.load_dump`, requires equal frame counts and scores
-each NI stem in the candidate against the reference: overall SDR and SI-SNR,
-SDR over the first and last ``--head-seconds`` window, and the maximum adjacent
-sample delta inside ±32 frames of every candidate stride boundary.  The same
+:func:`stem_analysis.sweep.load_dump`, requires the same input mixture,
+model/checkpoint and equal frame counts, and scores each NI stem in the
+candidate against the reference: overall SDR and SI-SNR, SDR over the first
+and last ``--head-seconds`` window, and the maximum adjacent sample delta
+inside ±32 frames of every candidate interior stride boundary.  The same
 boundary timestamps are measured in both candidate and reference, so the
 boundary discontinuity claim is reproducible.  Output is JSON written either
 to ``--out`` or stdout; non-finite scores become ``null``.
@@ -28,6 +29,12 @@ from .sweep import load_dump
 DEFAULT_HEAD_SECONDS = 11.0
 DEFAULT_CHUNK_FRAMES = 485_100
 BOUNDARY_RADIUS_FRAMES = 32
+DUMP_INPUT_FILES = (
+    "manifest.json",
+    "rate",
+    "mix.f32",
+    *(f"stem{i}.f32" for i in range(len(NI_ORDER))),
+)
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -107,10 +114,20 @@ def _boundary_positions(frames: int, chunk_frames: int, overlap_percent: int) ->
         raise ValueError(
             f"chunk_frames {chunk_frames} and overlap_percent {overlap_percent} yield no stride"
         )
+    border = chunk_frames - stride
+    if border > 0 and frames > 2 * border:
+        # SCNet starts segments on the reflect-padded signal and trims `border`
+        # samples from the output, shifting interior boundaries to offset - border.
+        positions = []
+        for offset in range(stride, frames + border, stride):
+            position = offset - border
+            if 0 < position < frames:
+                positions.append(position)
+        return positions
     return list(range(stride, frames, stride))
 
 
-def _boundary_max_delta(stem: np.ndarray, boundaries: list[int]) -> float:
+def _boundary_max_delta(stem: np.ndarray, boundaries: list[int]) -> float | None:
     frames = stem.shape[0]
     best = 0.0
     radius = BOUNDARY_RADIUS_FRAMES
@@ -122,10 +139,26 @@ def _boundary_max_delta(stem: np.ndarray, boundaries: list[int]) -> float:
         window = stem[low : high + 1]
         if window.shape[0] < 2:
             continue
+        if not np.isfinite(window).all():
+            return None
         delta = float(np.max(np.abs(np.diff(window, axis=0))))
+        if not math.isfinite(delta):
+            return None
         if delta > best:
             best = delta
     return best
+
+
+def _require_matching_provenance(ref_manifest: dict, cand_manifest: dict) -> None:
+    for field in ("mix_sha256", "model", "model_sha256"):
+        ref_value = ref_manifest.get(field)
+        cand_value = cand_manifest.get(field)
+        if not isinstance(ref_value, str) or not isinstance(cand_value, str):
+            raise ValueError(f"manifest {field} must be a string")
+        if ref_value != cand_value:
+            raise ValueError(
+                f"{field} mismatch: reference {ref_value!r}, candidate {cand_value!r}"
+            )
 
 
 def compare_dumps(
@@ -164,8 +197,14 @@ def compare_dumps(
                 f"candidate {cand_stem.shape}"
             )
 
+    _require_matching_provenance(ref_manifest, cand_manifest)
+
     frames = ref_mix.shape[0]
-    window = int(head_seconds * ref_rate)
+    duration_seconds = frames / ref_rate
+    if head_seconds >= duration_seconds:
+        window = frames
+    else:
+        window = int(head_seconds * ref_rate)
     if window < 1:
         raise ValueError("head_seconds is shorter than one frame")
     boundaries = _boundary_positions(frames, chunk_frames, cand_overlap)
@@ -218,9 +257,20 @@ def _write_json(path: Path, result: dict) -> None:
         raise
 
 
+def _reject_dump_overwrite(out: Path, reference: Path, candidate: Path) -> None:
+    out_path = out.resolve()
+    for dump in (reference, candidate):
+        for name in DUMP_INPUT_FILES:
+            protected = (dump / name).resolve()
+            if out_path == protected:
+                raise ValueError(f"--out {out} would overwrite dump input {dump / name}")
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     try:
+        if args.out is not None:
+            _reject_dump_overwrite(args.out, args.reference, args.candidate)
         result = compare_dumps(
             args.reference,
             args.candidate,

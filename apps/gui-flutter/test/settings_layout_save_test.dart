@@ -5,8 +5,10 @@ import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 
+import 'support/fake_engine_transport.dart';
 import 'support/fake_library_transport.dart';
 import 'support/fake_settings_transport.dart';
 
@@ -41,6 +43,48 @@ class _Harness {
       ),
     );
     await tester.pump();
+  }
+}
+
+class _RecordingLibrary extends FakeLibraryTransport {
+  final List<
+    ({
+      LibraryAnalysisDurationSetting analysisDuration,
+      String stemsFormat,
+      String stemsModel,
+      String stemsScnetOverlap,
+      bool tagWriteBack,
+    })
+  >
+  applied = [];
+
+  @override
+  Future<void> applyLibrarySettings({
+    required LibraryAnalysisDurationSetting analysisDuration,
+    required String stemsFormat,
+    required String stemsModel,
+    required String stemsScnetOverlap,
+    required bool tagWriteBack,
+  }) async {
+    applied.add((
+      analysisDuration: analysisDuration,
+      stemsFormat: stemsFormat,
+      stemsModel: stemsModel,
+      stemsScnetOverlap: stemsScnetOverlap,
+      tagWriteBack: tagWriteBack,
+    ));
+  }
+}
+
+class _RunningFakeEngine extends FakeEngineTransport {
+  int restarts = 0;
+
+  @override
+  Future<bool> isRunning() async => true;
+
+  @override
+  Future<void> restartFromSettings() async {
+    restarts++;
   }
 }
 
@@ -139,6 +183,69 @@ void main() {
       reason: 'setup completion is not an audio change',
     );
   });
+
+  testWidgets(
+    'changing only SCNet overlap applies library settings without engine restart',
+    (tester) async {
+      final baseline = copyAppSettings(
+        defaultAppSettings(),
+        stemsModel: 'scnet_int8_v1',
+      );
+      final settings = FakeSettingsTransport(baseline);
+      final library = _RecordingLibrary();
+      final engine = _RunningFakeEngine();
+      var engineReads = 0;
+      late WidgetRef ref;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsTransportProvider.overrideWith((_) async => settings),
+            appSettingsProvider.overrideWith((_) async => baseline),
+            libraryTransportProvider.overrideWith((_) async => library),
+            engineTransportProvider.overrideWith((_) async {
+              engineReads++;
+              return engine;
+            }),
+          ],
+          child: Consumer(
+            builder: (context, widgetRef, _) {
+              ref = widgetRef;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final result = await saveAppSettings(
+        ref,
+        copyAppSettings(baseline, stemsScnetOverlap: '50'),
+      );
+      expect(result.applyError, isNull);
+      expect(result.saved.stemsScnetOverlap, '50');
+      expect(settings.stored.stemsScnetOverlap, '50');
+      expect(library.applied, hasLength(1));
+      final call = library.applied.single;
+      expect(call.stemsScnetOverlap, '50');
+      expect(call.stemsFormat, baseline.stemsFormat);
+      expect(call.stemsModel, baseline.stemsModel);
+      expect(call.tagWriteBack, baseline.tagWriteBack);
+      expect(engine.restarts, 0);
+      expect(
+        engineReads,
+        0,
+        reason: 'overlap-only save must not touch the engine',
+      );
+
+      final audioResult = await saveAppSettings(
+        ref,
+        copyAppSettings(settings.stored, bufferSize: 1024),
+      );
+      expect(audioResult.applyError, isNull);
+      expect(engine.restarts, 1);
+      expect(engineReads, greaterThan(0));
+    },
+  );
 
   testWidgets('a save outlives the widget that started it', (tester) async {
     // The setup page's scope dies the moment its save swaps `home` for the

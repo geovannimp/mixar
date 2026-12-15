@@ -20,9 +20,12 @@ def _write_dump(
     *,
     overlap_percent: int = 75,
     model: str = "scnet_int8_v1",
+    model_sha256: str = "b" * 64,
     ep: str = "cpu",
+    mix: np.ndarray | None = None,
 ) -> None:
-    mix = np.sum(stems, axis=0, dtype=np.float32)
+    if mix is None:
+        mix = np.sum(stems, axis=0, dtype=np.float32)
     dump_dir.mkdir(parents=True, exist_ok=True)
     for index, stem in enumerate(stems):
         stem.astype("<f4", copy=False).tofile(dump_dir / f"stem{index}.f32")
@@ -39,7 +42,7 @@ def _write_dump(
         "source_sha256": "a" * 64,
         "seconds": len(mix) / RATE,
         "model": model,
-        "model_sha256": "b" * 64,
+        "model_sha256": model_sha256,
         "ep": ep,
         "overlap_percent": overlap_percent,
         "sample_rate": RATE,
@@ -108,10 +111,11 @@ def test_shifted_candidate_yields_finite_sdr_below_cap(tmp_path):
         shifted = np.roll(stem, 17, axis=0) * 0.9
         noise = rng.standard_normal(stem.shape).astype(np.float32) * 0.002
         candidate_stems.append((shifted + noise).astype(np.float32))
+    mix = np.sum(reference_stems, axis=0, dtype=np.float32)
     reference = tmp_path / "reference"
     candidate = tmp_path / "candidate"
-    _write_dump(reference, reference_stems, overlap_percent=75)
-    _write_dump(candidate, candidate_stems, overlap_percent=50)
+    _write_dump(reference, reference_stems, overlap_percent=75, mix=mix)
+    _write_dump(candidate, candidate_stems, overlap_percent=50, mix=mix)
 
     result = overlap_compare.compare_dumps(
         reference, candidate, head_seconds=0.05, chunk_frames=1000
@@ -136,10 +140,11 @@ def test_boundary_delta_measures_same_windows_in_candidate_and_reference(tmp_pat
     candidate_stems[0][990, 0] = 1.0
     reference_stems[0][500 - 16, 1] = 0.25
     reference_stems[0][900, 0] = 0.75  # outside the candidate boundary window
+    mix = np.zeros((frames, 2), dtype=np.float32)
     reference = tmp_path / "reference"
     candidate = tmp_path / "candidate"
-    _write_dump(reference, reference_stems, overlap_percent=75)
-    _write_dump(candidate, candidate_stems, overlap_percent=50)
+    _write_dump(reference, reference_stems, overlap_percent=75, mix=mix)
+    _write_dump(candidate, candidate_stems, overlap_percent=50, mix=mix)
 
     result = overlap_compare.compare_dumps(
         reference, candidate, head_seconds=0.001, chunk_frames=1000
@@ -228,3 +233,167 @@ def test_load_error_exits_two_without_traceback(tmp_path):
     result = _run_cli("--reference", str(reference), "--candidate", str(candidate))
     assert result.returncode == 2
     assert "Traceback" not in result.stderr
+
+
+def test_equal_length_dumps_with_different_mixture_are_rejected(tmp_path):
+    reference_stems = _fixture_stems(frames=1000, seed=7)
+    candidate_stems = [stem * 0.5 for stem in reference_stems]
+    reference = tmp_path / "reference"
+    candidate = tmp_path / "candidate"
+    _write_dump(reference, reference_stems, overlap_percent=75)
+    _write_dump(candidate, candidate_stems, overlap_percent=75)
+
+    with pytest.raises(ValueError, match="mix_sha256"):
+        overlap_compare.compare_dumps(
+            reference, candidate, head_seconds=0.001, chunk_frames=1000
+        )
+    result = _run_cli(
+        "--reference",
+        str(reference),
+        "--candidate",
+        str(candidate),
+        "--head-seconds",
+        "0.001",
+        "--chunk-frames",
+        "1000",
+    )
+    assert result.returncode == 2
+    assert "mix_sha256" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_different_model_or_checkpoint_is_rejected(tmp_path):
+    stems = _fixture_stems(frames=1000, seed=7)
+    mix = np.sum(stems, axis=0, dtype=np.float32)
+    reference = tmp_path / "reference"
+    _write_dump(reference, stems, model="scnet_int8_v1", mix=mix)
+    for label, kwargs in (
+        ("model", {"model": "other_model"}),
+        ("model_sha256", {"model_sha256": "c" * 64}),
+    ):
+        candidate = tmp_path / f"candidate-{label}"
+        _write_dump(candidate, stems, mix=mix, **kwargs)
+        with pytest.raises(ValueError, match=label):
+            overlap_compare.compare_dumps(
+                reference, candidate, head_seconds=0.001, chunk_frames=1000
+            )
+
+
+def test_padded_25_percent_boundary_uses_shifted_position(tmp_path):
+    # chunk_frames=1000, overlap=25 -> stride=750, border=250.
+    # frames=2000 > 2*border, so interior boundaries are offset-border:
+    # 500 and 1250 (not the old multiples 750 and 1500).
+    frames = 2000
+    mix = np.zeros((frames, 2), dtype=np.float32)
+    reference_stems = [np.zeros((frames, 2), dtype=np.float32) for _ in range(4)]
+    candidate_stems = [np.zeros((frames, 2), dtype=np.float32) for _ in range(4)]
+    candidate_stems[0][500, 0] = 0.5
+    reference_stems[0][500 - 16, 1] = 0.25
+    reference = tmp_path / "reference"
+    candidate = tmp_path / "candidate"
+    _write_dump(reference, reference_stems, overlap_percent=25, mix=mix)
+    _write_dump(candidate, candidate_stems, overlap_percent=25, mix=mix)
+
+    result = overlap_compare.compare_dumps(
+        reference, candidate, head_seconds=0.001, chunk_frames=1000
+    )
+    boundary = result["stems"]["drums"]["boundary_max_delta"]
+    assert boundary["candidate"] == pytest.approx(0.5)
+    assert boundary["reference"] == pytest.approx(0.25)
+
+
+def test_non_finite_boundary_sample_yields_null(tmp_path):
+    frames = 1000
+    mix = np.zeros((frames, 2), dtype=np.float32)
+    reference_stems = [np.zeros((frames, 2), dtype=np.float32) for _ in range(4)]
+    candidate_stems = [np.zeros((frames, 2), dtype=np.float32) for _ in range(4)]
+    candidate_stems[0][500, 0] = np.nan
+    reference = tmp_path / "reference"
+    candidate = tmp_path / "candidate"
+    _write_dump(reference, reference_stems, overlap_percent=50, mix=mix)
+    _write_dump(candidate, candidate_stems, overlap_percent=50, mix=mix)
+
+    result = overlap_compare.compare_dumps(
+        reference, candidate, head_seconds=0.001, chunk_frames=1000
+    )
+    json.dumps(result, allow_nan=False)
+    boundary = result["stems"]["drums"]["boundary_max_delta"]
+    assert boundary["candidate"] is None
+    assert boundary["reference"] == 0.0
+
+
+def test_huge_head_seconds_clamps_and_distinguishes_head_tail_overall(tmp_path):
+    frames = 4410  # 0.1 s at 44.1 kHz
+    reference_stems = _fixture_stems(frames=frames, seed=21)
+    candidate_stems = [stem.copy() for stem in reference_stems]
+    rng = np.random.default_rng(5)
+    candidate_stems[0][:500] += (rng.standard_normal((500, 2)) * 0.05).astype(
+        np.float32
+    )
+    mix = np.sum(reference_stems, axis=0, dtype=np.float32)
+    reference = tmp_path / "reference"
+    candidate = tmp_path / "candidate"
+    _write_dump(reference, reference_stems, overlap_percent=75, mix=mix)
+    _write_dump(candidate, candidate_stems, overlap_percent=75, mix=mix)
+
+    args = [
+        "--reference",
+        str(reference),
+        "--candidate",
+        str(candidate),
+        "--chunk-frames",
+        "1000",
+    ]
+    huge = _run_cli(*args, "--head-seconds", "1e308")
+    assert huge.returncode == 0, huge.stderr
+    assert "Traceback" not in huge.stderr
+    clamped = json.loads(huge.stdout)
+    drums = clamped["stems"]["drums"]
+    assert drums["head_sdr_db"] == pytest.approx(drums["sdr_db"])
+    assert drums["tail_sdr_db"] == pytest.approx(drums["sdr_db"])
+
+    small = overlap_compare.compare_dumps(
+        reference, candidate, head_seconds=0.02, chunk_frames=1000
+    )
+    drums = small["stems"]["drums"]
+    assert drums["head_sdr_db"] < drums["sdr_db"] < drums["tail_sdr_db"]
+    assert drums["tail_sdr_db"] == pytest.approx(120.0)
+
+
+def test_out_rejects_dump_inputs_and_allows_report_replacement(tmp_path, capsys):
+    stems = _fixture_stems(frames=1000, seed=5)
+    mix = np.sum(stems, axis=0, dtype=np.float32)
+    reference = tmp_path / "reference"
+    candidate = tmp_path / "candidate"
+    _write_dump(reference, stems, overlap_percent=75, mix=mix)
+    _write_dump(candidate, stems, overlap_percent=75, mix=mix)
+    base_args = [
+        "--reference",
+        str(reference),
+        "--candidate",
+        str(candidate),
+        "--head-seconds",
+        "0.001",
+        "--chunk-frames",
+        "1000",
+    ]
+    for dump in (reference, candidate):
+        for name in overlap_compare.DUMP_INPUT_FILES:
+            original = (dump / name).read_bytes()
+            rc = overlap_compare.main([*base_args, "--out", str(dump / name)])
+            assert rc == 2
+            assert "--out" in capsys.readouterr().err
+            assert (dump / name).read_bytes() == original
+
+    tricky = candidate / "nested" / ".." / "mix.f32"
+    rc = overlap_compare.main([*base_args, "--out", str(tricky)])
+    assert rc == 2
+    assert "--out" in capsys.readouterr().err
+
+    report = tmp_path / "report.json"
+    report.write_text("old report\n")
+    out_run = _run_cli(*base_args, "--out", str(report))
+    assert out_run.returncode == 0, out_run.stderr
+    parsed = json.loads(report.read_text())
+    assert parsed["frames"] == 1000
+    assert parsed["stems"]["drums"]["sdr_db"] == pytest.approx(120.0)
