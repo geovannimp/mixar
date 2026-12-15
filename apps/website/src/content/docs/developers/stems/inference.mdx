@@ -60,9 +60,11 @@ Inference pipeline:
 `scnet_int8_v1` (12.9 MB, MIT) is a spectrogram model, so it does **not** share HTDemucs's waveform chunking. `analyzer-stems/src/scnet.rs` mirrors MSST's `demix()`:
 
 - whole-track mean/std normalize, optional reflect border (`BORDER = 363825`),
-- 11 s segments every 2.75 s (75 % overlap), 10 % linear fade, per-sample counter normalization,
+- 11 s segments each stride, derived from `ScnetConfig` overlap: `ScnetConfig::DEFAULT` is 75 % overlap (every 2.75 s, fade 48 510), and `ScnetConfig::from_overlap_percent(50)` is the Fast mode (every 5.5 s); 10 % linear fade, per-sample counter normalization,
 - rectangular centered STFT (4096/1024, `1/sqrt(4096)`), model input `mix_spec [1,4,2049,476]`, output `stems_spec [1,16,2049,476]`,
 - iSTFT with frame-count normalization and per-stem denormalization.
+
+`ScnetConfig::DEFAULT` keeps the historical 75 % geometry. The `stems_scnet_overlap` setting selects 75 % (default) or 50 %; `separate_with_model` takes `Option<ScnetConfig>` and the generated `stems.rs` path builds it from the setting. The cache backend id stays `scnet_int8_v1` for the default 75 % overlap and becomes `scnet_int8_v1@50` for 50 %, so the two geometries never reuse each other's cache rows.
 
 The output order is drums, bass, other, vocals (NI order). The graph includes LSTM nodes, so WebGPU may partition parts of it to CPU. Measured on a 3060 Ti, one 11 s segment is ~1.0 s. The same card takes ~60 s for 120 s of audio (2.0× RT), because of the 75 % overlap.
 
