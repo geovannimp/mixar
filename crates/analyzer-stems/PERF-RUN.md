@@ -930,3 +930,49 @@ Android runtime file from `ORT_DYLIB_PATH` if it is readable. `threads` and
 `per_deck[].threads` report ORT intra-op threads per deck (one for XNNPACK).
 `peak_rss_mib` is the process high-water mark. Use one EP per process for
 memory comparisons. Do not commit audio or model artifacts.
+
+### SM-P619 device matrix results (2026-12-17)
+
+Device: Samsung Galaxy Tab S6 Lite (LTE), `SM-P619`, Android 14, `arm64-v8a`,
+8 cores, 3.6 GB RAM (serial `RX2W6001FBF`). Model:
+`stemgenrt_v1-0a49388d.onnx` (sha256 `0a49388d…`); ORT Android AAR runtime
+sha256 `8005a741…`; commit `e418af37`. All rows use CPU unless marked
+XNNPACK; `realtime_p95` and `aggregate_realtime` are source seconds per wall
+second. All timed blocks missed both the 1.0× and 1.5× budgets in every row
+(`deadline_misses == deadline_misses_1_0x == deadline_misses_1_5x`).
+
+| scenario | block | timed hops | avg ms/hop | p95 ms/hop | realtime p95 | aggregate RT | peak RSS MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CPU 1 deck, t1 | 1 | 6000 | 10.07 | 10.41 | 0.28× | 0.29× | 145 |
+| CPU 1 deck, t1 | 8 | 6000 | 9.14 | 9.26 | 0.31× | 0.32× | 166 |
+| CPU 1 deck, t2 | 1 | 6000 | 9.79 | 9.98 | 0.29× | 0.30× | 145 |
+| CPU 1 deck, t2 | 8 | 6000 | 9.21 | 9.31 | 0.31× | 0.32× | 166 |
+| CPU 1 deck, t4 | 1 | 6000 | 10.33 | 11.08 | 0.26× | 0.28× | 146 |
+| CPU 1 deck, t4 | 8 | 6000 | 10.78 | 11.15 | 0.26× | 0.27× | 166 |
+| XNNPACK 1 deck, t1 | 8 | 6000 | 10.62 | 10.79 | 0.27× | 0.27× | 345 |
+| CPU 2 decks, t2 | 8 | 6000/deck | 17.60 (worst) | 33.91 | 0.086× | 0.33× | 238 |
+| CPU 2 decks, t4 | 8 | 6000/deck | 21.56 (worst) | 26.84 | 0.108× | 0.27× | 238 |
+| XNNPACK 2 decks, t1 | 8 | 6000/deck | 12.39 (worst) | 12.71 | 0.23× | 0.47× | 600 |
+
+- **Qualification: not viable for live stems on this device.** One deck is
+  ~0.26–0.32× realtime at 1× (and lower at 1.5×); two decks aggregate at most
+  0.47×, far below the ≥4× gate. Peak process RSS is 145–600 MiB depending on
+  EP/decks. Audio-callback underruns were not measured.
+- **Seek proxy** (CPU 1 deck, t4, block 8, 3 probes, reset + production 2 s
+  replay + one block; omits ring reset/publication): p50 **15 180 ms**, p95
+  **19 199 ms**, versus the 2 s target. This is a proxy, not production seek
+  recovery.
+- **Thermal soak** (CPU 2 decks, block 8, t4, `MIXAR_THERMAL_SECONDS=1200`):
+  the trace has 35 samples at 0–1151 s. Hottest thermal zones rose to
+  **83.5 °C**; battery temperature 34.0 → 36.1 °C, current −209 → −991 mA,
+  voltage 3.624 → 3.426 V; CPU `scaling_cur_freq` stayed at 1.843 GHz for the
+  two big cores and 1.805 GHz for the rest. **No completed thermal JSONL row**:
+  adb lost the device at 1151 s of 1200 s, before the row could be fetched; the
+  trace is partial and `thermal.csv` was not appended to `matrix.jsonl`.
+- **Offline SCNet** (prior same-device run, 2026-12-15, 30 s WAV, `--threads 4`,
+  `scnet_int8_v1`, unchanged by Waves 5–6): 75 % overlap 242.45 s / **0.124×**,
+  50 % overlap 108.85 s / **0.276×**; chunk p50 14.23 s / 13.43 s. SCNet stays
+  offline-only on this device.
+- Raw artifacts (not committed): `target/android-matrix/matrix.jsonl` and
+  `target/android-matrix/thermal-cpu-2deck-b8-t4-1200s-kQvMxn8O.csv`.
+
