@@ -245,6 +245,7 @@ final librarySettingsBootstrapProvider = Provider<void>((ref) {
         ),
         stemsFormat: settings.value.stemsFormat,
         stemsModel: settings.value.stemsModel,
+        stemsScnetOverlap: settings.value.stemsScnetOverlap,
         tagWriteBack: settings.value.tagWriteBack,
       ),
     );
@@ -406,6 +407,7 @@ Future<SaveAppSettingsResult> saveAppSettings(
       analysisDuration: _libraryAnalysisDuration(normalized.analysisDuration),
       stemsFormat: normalized.stemsFormat,
       stemsModel: normalized.stemsModel,
+      stemsScnetOverlap: normalized.stemsScnetOverlap,
       tagWriteBack: normalized.tagWriteBack,
     );
     await library.applyHistorySettings(

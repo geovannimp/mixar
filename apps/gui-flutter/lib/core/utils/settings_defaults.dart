@@ -12,6 +12,10 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 const kStemModels = ['htdemucs_mixxx_v1', 'scnet_int8_v1'];
 const kDefaultStemModel = 'htdemucs_mixxx_v1';
 
+/// SCNet overlap choices offered in the UI; 75% is the quality default.
+const kStemsScnetOverlaps = ['75', '50'];
+const kDefaultStemsScnetOverlap = '75';
+
 /// Canonical crossfader preset ids shipped today, in catalog order.
 ///
 /// Mirrors `engine_core::curve_presets::available_presets()`; the Rust side
@@ -206,6 +210,7 @@ AppSettings defaultAppSettings() {
     dimPlayedTracks: true,
     stemsFormat: 'opus',
     stemsModel: kDefaultStemModel,
+    stemsScnetOverlap: kDefaultStemsScnetOverlap,
     realtimeStems: false,
     uiLanguage: UiLanguageSetting.system,
     theme: ThemeSetting.system,
@@ -251,6 +256,9 @@ AppSettings normalizeAppSettings(AppSettings settings) {
     stemsModel: kStemModels.contains(settings.stemsModel)
         ? settings.stemsModel
         : kDefaultStemModel,
+    stemsScnetOverlap: kStemsScnetOverlaps.contains(settings.stemsScnetOverlap)
+        ? settings.stemsScnetOverlap
+        : kDefaultStemsScnetOverlap,
     libraryRowFields: _dedupeFields(settings.libraryRowFields),
   );
 }
@@ -352,6 +360,7 @@ AppSettings copyAppSettings(
   bool? dimPlayedTracks,
   String? stemsFormat,
   String? stemsModel,
+  String? stemsScnetOverlap,
   bool? realtimeStems,
   UiLanguageSetting? uiLanguage,
   ThemeSetting? theme,
@@ -428,6 +437,7 @@ AppSettings copyAppSettings(
     dimPlayedTracks: dimPlayedTracks ?? base.dimPlayedTracks,
     stemsFormat: stemsFormat ?? base.stemsFormat,
     stemsModel: stemsModel ?? base.stemsModel,
+    stemsScnetOverlap: stemsScnetOverlap ?? base.stemsScnetOverlap,
     realtimeStems: realtimeStems ?? base.realtimeStems,
     uiLanguage: uiLanguage ?? base.uiLanguage,
     theme: theme ?? base.theme,
@@ -494,6 +504,7 @@ bool appSettingsDirty(AppSettings draft, AppSettings baseline) {
       draft.dimPlayedTracks != baseline.dimPlayedTracks ||
       draft.stemsFormat != baseline.stemsFormat ||
       draft.stemsModel != baseline.stemsModel ||
+      draft.stemsScnetOverlap != baseline.stemsScnetOverlap ||
       draft.realtimeStems != baseline.realtimeStems ||
       draft.uiLanguage != baseline.uiLanguage ||
       draft.theme != baseline.theme ||
