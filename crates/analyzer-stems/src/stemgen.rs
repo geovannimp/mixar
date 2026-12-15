@@ -20,7 +20,7 @@ use anyhow::{bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio};
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
-use ort::value::{Tensor, ValueType};
+use ort::value::{TensorRef, ValueType};
 use tracing::{info, warn};
 
 use crate::bench::HopBenchmark;
@@ -66,8 +66,26 @@ const POLL: Duration = Duration::from_millis(5);
 
 struct State {
     name: String,
+    output_name: String,
     shape: Vec<usize>,
     data: Vec<f32>,
+}
+
+/// Per-hop stage timing, filled only when a caller passes
+/// `Some(&mut HopProfile)` to the hop path. All durations are milliseconds
+/// accumulated over the calls that shared this profile.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct HopProfile {
+    /// Audio/state tensor construction and input setup.
+    pub construct_ms: f64,
+    /// ONNX Runtime `Session::run`.
+    pub run_ms: f64,
+    /// Extracting the separated output tensor.
+    pub extract_ms: f64,
+    /// Output permutation plus recurrent-state extraction/copy.
+    pub copy_ms: f64,
+    /// Ring publication (measured by the caller around `publish`).
+    pub publish_ms: f64,
 }
 
 /// One separation hop: audio in, the previous hop's four stems out.
@@ -240,8 +258,10 @@ fn commit_session(
         if len == 0 {
             bail!("StemgenRT state '{}' has zero elements", input.name());
         }
+        let name = input.name().to_owned();
         states.push(State {
-            name: input.name().to_owned(),
+            output_name: format!("{STEMGEN_STATE_OUTPUT_PREFIX}{name}"),
+            name,
             shape: dims,
             data: vec![0.0; len],
         });
@@ -276,7 +296,7 @@ struct OnnxRunner {
 impl HopRunner for OnnxRunner {
     /// Run one 128-frame hop. Returns the separated previous hop, `[stem][interleaved]`.
     fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]> {
-        run_hop(&mut self.session, &mut self.states, audio)
+        run_hop(&mut self.session, &mut self.states, audio, None)
     }
 
     fn reset(&mut self) {
@@ -291,58 +311,64 @@ impl HopRunner for OnnxRunner {
 }
 
 /// Run one 128-frame hop against the ONNX graph.
+///
+/// The optional profile collects stage timings; when `None`, no timestamps or
+/// profiling work run.
 fn run_hop(
     session: &mut Session,
     states: &mut [State],
     audio: &[f32],
+    mut profile: Option<&mut HopProfile>,
 ) -> Result<[Vec<f32>; STEMS]> {
     if audio.len() != 2 * HOP {
         bail!("StemgenRT hop must be {HOP} stereo frames");
     }
 
-    let mut inputs: Vec<(String, Tensor<f32>)> = Vec::with_capacity(states.len() + 1);
+    let construct_started = profile.is_some().then(Instant::now);
+    let mut inputs: Vec<(&str, TensorRef<f32>)> = Vec::with_capacity(states.len() + 1);
     inputs.push((
-        STEMGEN_AUDIO_INPUT.into(),
-        Tensor::from_array(([1usize, 2, HOP], audio.to_vec())).context("StemgenRT audio tensor")?,
+        STEMGEN_AUDIO_INPUT,
+        TensorRef::from_array_view(([1usize, 2, HOP], audio)).context("StemgenRT audio tensor")?,
     ));
     for state in states.iter() {
         inputs.push((
-            state.name.clone(),
-            Tensor::from_array((state.shape.clone(), state.data.clone()))
+            state.name.as_str(),
+            TensorRef::from_array_view((state.shape.as_slice(), state.data.as_slice()))
                 .with_context(|| format!("StemgenRT state tensor '{}'", state.name))?,
         ));
     }
+    if let (Some(started), Some(profile)) = (construct_started, profile.as_deref_mut()) {
+        profile.construct_ms += started.elapsed().as_secs_f64() * 1000.0;
+    }
 
+    let run_started = profile.is_some().then(Instant::now);
     let outputs = session.run(inputs).context("StemgenRT ort run")?;
+    if let (Some(started), Some(profile)) = (run_started, profile.as_deref_mut()) {
+        profile.run_ms += started.elapsed().as_secs_f64() * 1000.0;
+    }
+
+    let extract_started = profile.is_some().then(Instant::now);
     let separated = outputs
         .get("separated_chunk")
         .ok_or_else(|| anyhow::anyhow!("StemgenRT output missing 'separated_chunk'"))?;
     let (shape, data) = separated
         .try_extract_tensor::<f32>()
         .context("extract StemgenRT output")?;
-    let dims: Vec<usize> = shape.iter().map(|d| *d as usize).collect();
-    if dims != [1, STEMS, 2, HOP] {
-        bail!("unexpected StemgenRT output shape {dims:?}");
+    validate_separated_shape(shape)?;
+    if let (Some(started), Some(profile)) = (extract_started, profile.as_deref_mut()) {
+        profile.extract_ms += started.elapsed().as_secs_f64() * 1000.0;
     }
 
-    let mut out: [Vec<f32>; STEMS] = std::array::from_fn(|_| vec![0.0; HOP * 2]);
-    for (stem, stem_out) in out.iter_mut().enumerate() {
-        for channel in 0..2 {
-            let base = (stem * 2 + channel) * HOP;
-            for frame in 0..HOP {
-                stem_out[frame * 2 + channel] = data[base + frame];
-            }
-        }
-    }
+    let copy_started = profile.is_some().then(Instant::now);
+    let out = permute_stems(data);
 
     for state in states.iter_mut() {
-        let name = format!("{}{}", STEMGEN_STATE_OUTPUT_PREFIX, state.name);
         let value = outputs
-            .get(&name)
-            .ok_or_else(|| anyhow::anyhow!("StemgenRT output missing '{name}'"))?;
+            .get(&state.output_name)
+            .ok_or_else(|| anyhow::anyhow!("StemgenRT output missing '{}'", state.output_name))?;
         let (_, next) = value
             .try_extract_tensor::<f32>()
-            .with_context(|| format!("extract StemgenRT state '{name}'"))?;
+            .with_context(|| format!("extract StemgenRT state '{}'", state.output_name))?;
         if next.len() != state.data.len() {
             bail!(
                 "StemgenRT state '{}' changed size: {} != {}",
@@ -353,8 +379,35 @@ fn run_hop(
         }
         state.data.copy_from_slice(next);
     }
+    if let (Some(started), Some(profile)) = (copy_started, profile) {
+        profile.copy_ms += started.elapsed().as_secs_f64() * 1000.0;
+    }
 
     Ok(out)
+}
+
+/// Expected shape of `separated_chunk`: `[1, STEMS, 2, HOP]`.
+const SEPARATED_SHAPE: [i64; 4] = [1, STEMS as i64, 2, HOP as i64];
+
+fn validate_separated_shape(shape: &[i64]) -> Result<()> {
+    if shape != SEPARATED_SHAPE {
+        bail!("unexpected StemgenRT output shape {shape:?}");
+    }
+    Ok(())
+}
+
+/// Permute `[1, STEMS, 2, HOP]` model output into `[stem][interleaved]`.
+fn permute_stems(data: &[f32]) -> [Vec<f32>; STEMS] {
+    let mut out: [Vec<f32>; STEMS] = std::array::from_fn(|_| vec![0.0; HOP * 2]);
+    for (stem, stem_out) in out.iter_mut().enumerate() {
+        for channel in 0..2 {
+            let base = (stem * 2 + channel) * HOP;
+            for frame in 0..HOP {
+                stem_out[frame * 2 + channel] = data[base + frame];
+            }
+        }
+    }
+    out
 }
 
 /// Benchmark a StemgenRT artifact: load a private CPU session, run a warm-up,
@@ -436,11 +489,8 @@ fn publish_hop(
 fn publish(ring: &LiveStemRing, separated: &[Vec<f32>; STEMS], start: u64, valid: usize) {
     // Model output order is Drums, Bass, Vocals, Other; the ring is
     // Drums, Bass, Other, Vocals (Mixar/NI order).
-    let mut stems: [Vec<f32>; STEMS] = std::array::from_fn(|_| vec![0.0; HOP * 2]);
-    for (out_stem, ring_stem) in [(0usize, 0usize), (1, 1), (3, 2), (2, 3)] {
-        stems[ring_stem][..valid * 2].copy_from_slice(&separated[out_stem][..valid * 2]);
-    }
-    ring.publish(start, valid, &[&stems[0], &stems[1], &stems[2], &stems[3]]);
+    let stems: [&[f32]; STEMS] = [&separated[0], &separated[1], &separated[3], &separated[2]];
+    ring.publish(start, valid, &stems);
 }
 
 fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBool) {
@@ -803,6 +853,62 @@ mod tests {
         assert_eq!(ring.frame(1, 100), (2.0, 2.0));
         assert_eq!(ring.frame(2, 100), (4.0, 4.0));
         assert_eq!(ring.frame(3, 100), (3.0, 3.0));
+    }
+
+    #[test]
+    fn synthetic_hop_permutation_keeps_shapes_order_and_finite_values() {
+        // Same layout as the real `separated_chunk` tensor: [1, STEMS, 2, HOP],
+        // with channel blocks of HOP frames per stem.
+        let mut data = vec![0.0f32; STEMS * 2 * HOP];
+        for stem in 0..STEMS {
+            for channel in 0..2 {
+                for frame in 0..HOP {
+                    let index = (stem * 2 + channel) * HOP + frame;
+                    data[index] = (stem * 1000 + channel * 100 + frame) as f32;
+                }
+            }
+        }
+        validate_separated_shape(&SEPARATED_SHAPE).expect("expected shape accepted");
+        assert!(validate_separated_shape(&[1, STEMS as i64, 2, 64]).is_err());
+
+        let out = permute_stems(&data);
+        for (stem, stem_out) in out.iter().enumerate() {
+            assert_eq!(stem_out.len(), HOP * 2, "stem {stem} frame stride");
+            assert!(stem_out.iter().all(|sample| sample.is_finite()));
+            for frame in 0..HOP {
+                for channel in 0..2 {
+                    let expected = (stem * 1000 + channel * 100 + frame) as f32;
+                    assert_eq!(stem_out[frame * 2 + channel], expected);
+                }
+            }
+        }
+
+        // The precomputed-name publish path carries the same stem order into
+        // the ring: drums, bass, other, vocals.
+        let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
+        publish(&ring, &out, 0, HOP);
+        assert_eq!(ring.frame(0, 0), (0.0, 100.0));
+        assert_eq!(ring.frame(1, 0), (1000.0, 1100.0));
+        assert_eq!(ring.frame(2, 0), (3000.0, 3100.0));
+        assert_eq!(ring.frame(3, 0), (2000.0, 2100.0));
+    }
+
+    #[test]
+    fn partial_publish_ignores_trailing_frames_without_reordering() {
+        let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
+        let separated: [Vec<f32>; STEMS] = std::array::from_fn(|stem| {
+            let mut samples = vec![(stem + 1) as f32; HOP * 2];
+            for sample in samples.iter_mut().skip(64 * 2) {
+                *sample = -1.0;
+            }
+            samples
+        });
+        publish(&ring, &separated, 100, 64);
+        assert_eq!(ring.coverage(), Some((100, 164)));
+        assert_eq!(ring.frame(0, 163), (1.0, 1.0));
+        assert_eq!(ring.frame(1, 163), (2.0, 2.0));
+        assert_eq!(ring.frame(2, 163), (4.0, 4.0));
+        assert_eq!(ring.frame(3, 163), (3.0, 3.0));
     }
 
     #[test]
