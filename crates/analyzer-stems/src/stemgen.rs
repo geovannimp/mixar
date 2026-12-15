@@ -74,10 +74,13 @@ fn prospective_publication_end(
     let end = publish_at.saturating_add(publication).min(total);
     end.max(publish_at.min(total))
 }
+/// Frames the producer replays before re-epoching after a seek. Exposed so
+/// benchmarks measure the same 2 s re-epoch path production runs.
+pub const LIVE_SEEK_WARMUP_FRAMES: usize = 2 * 44_100;
 /// Analysis context before a seek epoch. Long enough to refill the model's
 /// audio histories and most of its recurrent state; exact offline parity is
 /// only guaranteed from a track start.
-const WARMUP: u64 = 2 * SAMPLE_RATE as u64;
+const WARMUP: u64 = LIVE_SEEK_WARMUP_FRAMES as u64;
 /// Poll interval while pacing or parked at EOF.
 const POLL: Duration = Duration::from_millis(5);
 
