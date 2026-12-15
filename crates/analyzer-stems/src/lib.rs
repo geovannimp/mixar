@@ -14,6 +14,7 @@ mod scnet;
 mod session;
 mod split;
 mod stemgen;
+mod stemgen_multi;
 mod window;
 
 pub use bench::{
@@ -30,8 +31,11 @@ pub use ep::{
 };
 pub use session::{set_ort_intra_threads, ANDROID_ORT_DYLIB, ORT_DYLIB_PATH_ENV};
 pub use stemgen::{
-    intra_threads_for, live_intra_threads, publish_stems, HopProfile, LiveHopSession,
-    STEMGEN_AUDIO_INPUT, STEMGEN_STATE_OUTPUT_PREFIX,
+    intra_threads_for, live_intra_threads, publish_stems, publish_stems_range, HopProfile,
+    LiveHopSession, STEMGEN_AUDIO_INPUT, STEMGEN_STATE_OUTPUT_PREFIX,
+};
+pub use stemgen_multi::{
+    unroll_stemgen_model, MultiHopSession, DEFAULT_STEMGEN_BLOCK_HOPS, MAX_STEMGEN_BLOCK_HOPS,
 };
 
 pub use format::{encode_stem_file, StemAudioFormat, OPUS_BITRATE_BPS, OPUS_SAMPLE_RATE};

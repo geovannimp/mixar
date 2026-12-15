@@ -18,7 +18,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use audio_core::{LiveStemRing, LoadedAudio};
-use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::{TensorRef, ValueType};
 use tracing::{info, warn};
@@ -26,6 +25,7 @@ use tracing::{info, warn};
 use crate::bench::HopBenchmark;
 use crate::live::LiveSeparator;
 use crate::resample_pcm::resample_interleaved_stereo;
+use crate::stemgen_multi::{load_multi_session, MultiHopSession, DEFAULT_STEMGEN_BLOCK_HOPS};
 
 /// Model sample rate.
 pub(crate) const SAMPLE_RATE: u32 = 44_100;
@@ -38,7 +38,7 @@ pub const STEMGEN_STATE_OUTPUT_PREFIX: &str = "next_";
 /// One model hop (samples per channel).
 pub(crate) const HOP: usize = 128;
 /// Four output stems.
-const STEMS: usize = 4;
+pub(crate) const STEMS: usize = 4;
 /// Producer may run this far ahead of the deck before sleeping.
 ///
 /// The model runs at roughly 0.9–1.0× realtime, so a short lookahead starves
@@ -64,11 +64,11 @@ const WARMUP: u64 = 2 * SAMPLE_RATE as u64;
 /// Poll interval while pacing or parked at EOF.
 const POLL: Duration = Duration::from_millis(5);
 
-struct State {
-    name: String,
-    output_name: String,
-    shape: Vec<usize>,
-    data: Vec<f32>,
+pub(crate) struct State {
+    pub(crate) name: String,
+    pub(crate) output_name: String,
+    pub(crate) shape: Vec<usize>,
+    pub(crate) data: Vec<f32>,
 }
 
 /// Per-hop stage timing, filled only when a caller passes
@@ -93,6 +93,11 @@ pub struct HopProfile {
 /// The producer loop is generic over this so CI can drive it with a stub
 /// instead of the 32 MB StemgenRT artifact.
 trait HopRunner {
+    /// Hops per `run` call (a block). Defaults to the single-hop model.
+    fn block_hops(&self) -> usize {
+        1
+    }
+
     fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]>;
 
     /// Clear the carried recurrent state (seek / re-epoch).
@@ -171,7 +176,8 @@ pub fn start_live_separator(
     Ok(LiveSeparator::from_parts(stop, ring, handle))
 }
 
-fn load_session(weights: &Path) -> Result<(LiveHopSession, &'static str)> {
+#[cfg(test)]
+pub(crate) fn load_session(weights: &Path) -> Result<(LiveHopSession, &'static str)> {
     // `load-dynamic` (Android) resolves the runtime here; the cascade probes it.
     crate::session::environment()?;
 
@@ -228,7 +234,7 @@ fn state_output_name(name: &str) -> String {
 
 /// Read recurrent-state names/shapes from the loaded graph and allocate zeroed
 /// state buffers. Output names are precomputed here once per session.
-fn collect_states(session: &Session) -> Result<Vec<State>> {
+pub(crate) fn collect_states(session: &Session) -> Result<Vec<State>> {
     let mut states = Vec::new();
     for input in session.inputs() {
         if input.name() == STEMGEN_AUDIO_INPUT {
@@ -284,13 +290,14 @@ impl LiveHopSession {
         Ok(Self { session, states })
     }
 
+    #[cfg(test)]
     fn from_parts(session: Session, states: Vec<State>) -> Self {
         Self { session, states }
     }
 
     /// Run one 128-frame hop against the real graph.
     pub fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]> {
-        run_hop(&mut self.session, &mut self.states, audio, None)
+        run_pass(&mut self.session, &mut self.states, audio, HOP, None)
     }
 
     /// Run one hop and accumulate its stage timings into `profile`.
@@ -299,7 +306,13 @@ impl LiveHopSession {
         audio: &[f32],
         profile: &mut HopProfile,
     ) -> Result<[Vec<f32>; STEMS]> {
-        run_hop(&mut self.session, &mut self.states, audio, Some(profile))
+        run_pass(
+            &mut self.session,
+            &mut self.states,
+            audio,
+            HOP,
+            Some(profile),
+        )
     }
 
     /// Clear the carried recurrent state (seek / re-epoch).
@@ -308,13 +321,21 @@ impl LiveHopSession {
             state.data.fill(0.0);
         }
     }
+
+    #[cfg(test)]
+    pub(crate) fn states(&self) -> &[State] {
+        &self.states
+    }
 }
 
+#[cfg(test)]
 fn commit_session(
     weights: &Path,
     label: &'static str,
     ep: ort::ep::ExecutionProviderDispatch,
 ) -> Result<(LiveHopSession, &'static str)> {
+    use ort::session::builder::GraphOptimizationLevel;
+
     let intra_threads = intra_threads_for(label, None)?;
     let builder = Session::builder(crate::session::environment()?)
         .context("StemgenRT ort Session::builder")?
@@ -342,14 +363,18 @@ fn commit_session(
 
 /// The real model: one ONNX session plus its carried recurrent states.
 struct OnnxRunner {
-    hop: LiveHopSession,
+    hop: MultiHopSession,
     ep_label: &'static str,
 }
 
 impl HopRunner for OnnxRunner {
-    /// Run one 128-frame hop. Returns the separated previous hop, `[stem][interleaved]`.
+    fn block_hops(&self) -> usize {
+        self.hop.block_hops()
+    }
+
+    /// Run one block. Returns the separated block, `[stem][interleaved]`.
     fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]> {
-        self.hop.run(audio)
+        self.hop.run_block(audio)
     }
 
     fn reset(&mut self) {
@@ -361,25 +386,27 @@ impl HopRunner for OnnxRunner {
     }
 }
 
-/// Run one 128-frame hop against the ONNX graph.
+/// Run one block of `frames` 128-sample hops against the ONNX graph.
 ///
 /// The optional profile collects stage timings; when `None`, no timestamps or
 /// profiling work run.
-fn run_hop(
+pub(crate) fn run_pass(
     session: &mut Session,
     states: &mut [State],
     audio: &[f32],
+    frames: usize,
     mut profile: Option<&mut HopProfile>,
 ) -> Result<[Vec<f32>; STEMS]> {
-    if audio.len() != 2 * HOP {
-        bail!("StemgenRT hop must be {HOP} stereo frames");
+    if audio.len() != 2 * frames {
+        bail!("StemgenRT block must be {frames} stereo frames");
     }
 
     let construct_started = profile.is_some().then(Instant::now);
     let mut inputs: Vec<(&str, TensorRef<f32>)> = Vec::with_capacity(states.len() + 1);
     inputs.push((
         STEMGEN_AUDIO_INPUT,
-        TensorRef::from_array_view(([1usize, 2, HOP], audio)).context("StemgenRT audio tensor")?,
+        TensorRef::from_array_view(([1usize, 2, frames], audio))
+            .context("StemgenRT audio tensor")?,
     ));
     for state in states.iter() {
         inputs.push((
@@ -405,13 +432,13 @@ fn run_hop(
     let (shape, data) = separated
         .try_extract_tensor::<f32>()
         .context("extract StemgenRT output")?;
-    validate_separated_shape(shape)?;
+    validate_separated_shape_for(shape, frames)?;
     if let (Some(started), Some(profile)) = (extract_started, profile.as_deref_mut()) {
         profile.extract_ms += started.elapsed().as_secs_f64() * 1000.0;
     }
 
     let copy_started = profile.is_some().then(Instant::now);
-    let out = permute_stems(data);
+    let out = permute_stems_for(data, frames);
 
     for state in states.iter_mut() {
         let value = outputs
@@ -430,10 +457,17 @@ fn run_hop(
 }
 
 /// Expected shape of `separated_chunk`: `[1, STEMS, 2, HOP]`.
+#[cfg(test)]
 const SEPARATED_SHAPE: [i64; 4] = [1, STEMS as i64, 2, HOP as i64];
 
+#[cfg(test)]
 fn validate_separated_shape(shape: &[i64]) -> Result<()> {
-    if shape != SEPARATED_SHAPE {
+    validate_separated_shape_for(shape, HOP)
+}
+
+pub(crate) fn validate_separated_shape_for(shape: &[i64], frames: usize) -> Result<()> {
+    let expected = [1, STEMS as i64, 2, frames as i64];
+    if shape != expected {
         bail!("unexpected StemgenRT output shape {shape:?}");
     }
     Ok(())
@@ -441,7 +475,7 @@ fn validate_separated_shape(shape: &[i64]) -> Result<()> {
 
 /// Copy one extracted state output into its carried buffer, checking that the
 /// graph kept the state's shape.
-fn apply_state_output(state: &mut State, next: &[f32]) -> Result<()> {
+pub(crate) fn apply_state_output(state: &mut State, next: &[f32]) -> Result<()> {
     if next.len() != state.data.len() {
         bail!(
             "StemgenRT state '{}' changed size: {} != {}",
@@ -455,12 +489,17 @@ fn apply_state_output(state: &mut State, next: &[f32]) -> Result<()> {
 }
 
 /// Permute `[1, STEMS, 2, HOP]` model output into `[stem][interleaved]`.
+#[cfg(test)]
 fn permute_stems(data: &[f32]) -> [Vec<f32>; STEMS] {
-    let mut out: [Vec<f32>; STEMS] = std::array::from_fn(|_| vec![0.0; HOP * 2]);
+    permute_stems_for(data, HOP)
+}
+
+pub(crate) fn permute_stems_for(data: &[f32], frames: usize) -> [Vec<f32>; STEMS] {
+    let mut out: [Vec<f32>; STEMS] = std::array::from_fn(|_| vec![0.0; frames * 2]);
     for (stem, stem_out) in out.iter_mut().enumerate() {
         for channel in 0..2 {
-            let base = (stem * 2 + channel) * HOP;
-            for frame in 0..HOP {
+            let base = (stem * 2 + channel) * frames;
+            for frame in 0..frames {
                 stem_out[frame * 2 + channel] = data[base + frame];
             }
         }
@@ -482,7 +521,7 @@ pub(crate) fn benchmark(
     if hops == 0 {
         bail!("StemgenRT benchmark needs at least one timed hop");
     }
-    let (hop, ep_label) = load_session(weights)?;
+    let (hop, ep_label) = load_multi_session(weights, DEFAULT_STEMGEN_BLOCK_HOPS)?;
     let mut runner = OnnxRunner { hop, ep_label };
     measure_hops(&mut runner, hops, warmup, on_progress)
 }
@@ -497,57 +536,94 @@ fn measure_hops(
     warmup: u32,
     on_progress: Option<&dyn Fn(u32, u32)>,
 ) -> Result<HopBenchmark> {
-    let total = hops.saturating_add(warmup);
+    let block_hops = runner.block_hops();
+    if block_hops == 0 {
+        bail!("StemgenRT runner reports zero block hops");
+    }
+    let block_hops_u32 = block_hops as u32;
+    let warmup_blocks = warmup.div_ceil(block_hops_u32);
+    let timed_blocks = hops.div_ceil(block_hops_u32);
+    let total = warmup_blocks
+        .saturating_add(timed_blocks)
+        .saturating_mul(block_hops_u32);
     // A deterministic ramp keeps every hop's input non-constant, so the graph
     // cannot take a short-circuit and the recurrent states carry real values.
-    let mut audio = vec![0.0f32; 2 * HOP];
+    let frames = block_hops * HOP;
+    let mut audio = vec![0.0f32; 2 * frames];
     for (index, sample) in audio.iter_mut().enumerate() {
-        *sample = (index as f32 / (2 * HOP) as f32) * 0.02 - 0.01;
+        *sample = (index as f32 / (2 * frames) as f32) * 0.02 - 0.01;
     }
 
-    let mut run_and_report = |completed: u32| -> Result<()> {
+    let mut completed_blocks = 0u32;
+    let mut run_and_report = |completed_blocks: &mut u32| -> Result<()> {
         runner.run(&audio)?;
+        *completed_blocks += 1;
         if let Some(progress) = on_progress {
-            progress(completed, total);
+            progress(completed_blocks.saturating_mul(block_hops_u32), total);
         }
         Ok(())
     };
 
-    for done in 0..warmup {
-        run_and_report(done + 1)?;
+    for _ in 0..warmup_blocks {
+        run_and_report(&mut completed_blocks)?;
     }
 
     let start = Instant::now();
-    for done in 0..hops {
-        run_and_report(warmup + done + 1)?;
+    for _ in 0..timed_blocks {
+        run_and_report(&mut completed_blocks)?;
     }
-    Ok(HopBenchmark::from_elapsed(start.elapsed(), hops))
+    Ok(HopBenchmark::from_elapsed(
+        start.elapsed(),
+        timed_blocks.saturating_mul(block_hops_u32),
+    ))
 }
 
-/// Publish one hop's stems and advance the published end.
-///
-/// Returns the new published end; the caller owns the epoch state.
-fn publish_hop(
+/// Publish one hop from `separated` at `source_frame` and advance the
+/// published end. Truncates at `total`.
+fn publish_hop_at(
     ring: &LiveStemRing,
     separated: &[Vec<f32>; STEMS],
+    source_frame: usize,
     publish_at: &mut u64,
     total: u64,
 ) {
+    if *publish_at >= total {
+        return;
+    }
     let valid = ((total - *publish_at) as usize).min(HOP);
     if valid > 0 {
-        publish_stems(ring, separated, *publish_at, valid);
+        publish_stems_range(ring, separated, source_frame, *publish_at, valid);
         *publish_at += HOP as u64;
     }
 }
 
-/// Publish one hop's separated stems into the ring in ring stem order.
+/// Publish `valid` frames starting at `source_frame` of `separated` into the
+/// ring at `start`, remapping model order to ring order.
+pub fn publish_stems_range(
+    ring: &LiveStemRing,
+    separated: &[Vec<f32>; STEMS],
+    source_frame: usize,
+    start: u64,
+    valid: usize,
+) {
+    let offset = source_frame * 2;
+    let len = valid * 2;
+    let stems: [&[f32]; STEMS] = [
+        &separated[0][offset..offset + len],
+        &separated[1][offset..offset + len],
+        &separated[3][offset..offset + len],
+        &separated[2][offset..offset + len],
+    ];
+    ring.publish(start, valid, &stems);
+}
+
+/// Publish one window's separated stems into the ring in ring stem order.
 ///
 /// Model output order is Drums, Bass, Vocals, Other; the ring is Drums, Bass,
 /// Other, Vocals (Mixar/NI order). Shared by production and the benchmark so
 /// the remap cannot drift.
 pub fn publish_stems(ring: &LiveStemRing, separated: &[Vec<f32>; STEMS], start: u64, valid: usize) {
-    let stems: [&[f32]; STEMS] = [&separated[0], &separated[1], &separated[3], &separated[2]];
-    ring.publish(start, valid, &stems);
+    publish_stems_range(ring, separated, 0, start, valid);
 }
 
 fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBool) {
@@ -574,7 +650,7 @@ fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBo
         return;
     }
 
-    let (hop, ep_label) = match load_session(weights) {
+    let (hop, ep_label) = match load_multi_session(weights, DEFAULT_STEMGEN_BLOCK_HOPS) {
         Ok(loaded) => loaded,
         Err(err) => {
             warn!(error = %format!("{err:#}"), "StemgenRT live: session failed");
@@ -631,9 +707,9 @@ impl Throughput {
         }
     }
 
-    fn record(&mut self, elapsed: Duration) {
+    fn record(&mut self, elapsed: Duration, hops: u64) {
         self.run += elapsed;
-        self.hops += 1;
+        self.hops += hops;
     }
 
     fn report(&mut self, runner: &impl HopRunner) {
@@ -676,7 +752,7 @@ fn timed_run(
 ) -> Result<[Vec<f32>; STEMS]> {
     let started = Instant::now();
     let result = runner.run(audio);
-    throughput.record(started.elapsed());
+    throughput.record(started.elapsed(), runner.block_hops() as u64);
     result
 }
 
@@ -697,8 +773,15 @@ fn pump(
         flushed,
         last_playhead,
     } = state;
+    let block_hops = runner.block_hops();
+    if block_hops == 0 {
+        warn!("StemgenRT live: runner reported zero block hops");
+        ring.close();
+        return;
+    }
+    let block_frames = block_hops * HOP;
     let mut hops = 0u64;
-    let mut audio_chunk = vec![0.0f32; 2 * HOP];
+    let mut audio_chunk = vec![0.0f32; 2 * block_frames];
     let mut throughput = Throughput::new();
 
     loop {
@@ -732,40 +815,39 @@ fn pump(
             continue;
         }
 
-        if publish_at.saturating_sub(playhead) >= pacing_ahead(ring) {
+        if *frame >= total && *publish_at >= total {
+            *flushed = true;
             thread::sleep(POLL);
             continue;
         }
 
-        if *frame >= total {
-            if !*flushed {
-                // One zero hop flushes the final pending hop. Skip it when the
-                // stream never produced a pending output.
-                if !*first {
-                    audio_chunk.fill(0.0);
-                    let result = timed_run(runner, &mut throughput, &audio_chunk);
-                    match result {
-                        Ok(separated) => publish_hop(ring, &separated, publish_at, total),
-                        Err(err) => {
-                            warn!(error = %format!("{err:#}"), "StemgenRT live: flush failed");
-                            ring.close();
-                            break;
-                        }
-                    }
-                    throughput.report(runner);
-                }
-                *flushed = true;
-            }
+        // Account for the whole block's publication so a block cannot jump
+        // past the lookahead window or overwrite unread ring frames.
+        let publication = if *first {
+            block_frames.saturating_sub(HOP)
+        } else {
+            block_frames
+        } as u64;
+        if (*publish_at)
+            .saturating_sub(playhead)
+            .saturating_add(publication)
+            > pacing_ahead(ring)
+        {
             thread::sleep(POLL);
             continue;
         }
 
-        let frames = ((total - *frame) as usize).min(HOP);
+        // Build a channel-major block of `block_frames` stereo frames, zero
+        // padded past the end of track (the flush path).
         audio_chunk.fill(0.0);
-        for i in 0..frames {
-            let source = (*frame as usize + i) * 2;
+        for i in 0..block_frames {
+            let source_frame = (*frame).saturating_add(i as u64);
+            if source_frame >= total {
+                break;
+            }
+            let source = source_frame as usize * 2;
             audio_chunk[i] = pcm[source];
-            audio_chunk[HOP + i] = pcm[source + 1];
+            audio_chunk[block_frames + i] = pcm[source + 1];
         }
 
         let separated = match timed_run(runner, &mut throughput, &audio_chunk) {
@@ -778,13 +860,19 @@ fn pump(
         };
         throughput.report(runner);
 
-        if !*first {
-            publish_hop(ring, &separated, publish_at, total);
-        } else {
+        // After a reset the first output hop is pre-roll and discarded; the
+        // remaining N-1 hops publish. Every later block publishes all N hops.
+        let start_hop = if *first {
             *first = false;
+            1
+        } else {
+            0
+        };
+        for hop in start_hop..block_hops {
+            publish_hop_at(ring, &separated, hop * HOP, publish_at, total);
         }
 
-        *frame = frame.saturating_add(HOP as u64);
+        *frame = frame.saturating_add(block_frames as u64);
     }
 
     info!("StemgenRT live: producer stopped");
@@ -1123,5 +1211,294 @@ mod tests {
         for hop in 0..5 {
             assert_hop_parity(&mut production, &mut reference, hop, &asymmetric_hop(hop));
         }
+    }
+
+    struct BlockStubRunner {
+        block_hops: usize,
+        calls: usize,
+        resets: usize,
+        inputs: Vec<Vec<f32>>,
+    }
+
+    impl BlockStubRunner {
+        fn new(block_hops: usize) -> Self {
+            Self {
+                block_hops,
+                calls: 0,
+                resets: 0,
+                inputs: Vec::new(),
+            }
+        }
+    }
+
+    impl HopRunner for BlockStubRunner {
+        fn block_hops(&self) -> usize {
+            self.block_hops
+        }
+
+        fn run(&mut self, audio: &[f32]) -> Result<[Vec<f32>; STEMS]> {
+            self.calls += 1;
+            self.inputs.push(audio.to_vec());
+            let frames = self.block_hops * HOP;
+            assert_eq!(audio.len(), 2 * frames);
+            let mut out: [Vec<f32>; STEMS] = std::array::from_fn(|_| vec![0.0; frames * 2]);
+            for hop in 0..self.block_hops {
+                let value = (self.calls * 1000 + hop) as f32;
+                // Model stem 2 (vocals) maps to ring stem 3.
+                for frame in 0..HOP {
+                    let dest = (hop * HOP + frame) * 2;
+                    out[2][dest] = value;
+                    out[2][dest + 1] = value;
+                }
+            }
+            Ok(out)
+        }
+
+        fn reset(&mut self) {
+            self.resets += 1;
+        }
+    }
+
+    fn block_ring() -> LiveStemRing {
+        let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
+        ring.set_playhead(0);
+        ring
+    }
+
+    #[test]
+    fn single_hop_block_preserves_preroll_and_truncates_at_total() {
+        let total = 3 * HOP as u64 + 50;
+        let mut pcm = Vec::with_capacity(total as usize * 2);
+        for frame in 0..total as usize {
+            pcm.push(frame as f32 * 0.01);
+            pcm.push(-(frame as f32) * 0.02);
+        }
+        let ring = block_ring();
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(1);
+        let mut state = ProducerState::new();
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 5);
+
+        assert_eq!(ring.coverage(), Some((0, total)));
+        assert_eq!(runner.calls, 5);
+        // First call is pre-roll (1000); published hops start at the second call.
+        assert_eq!(ring.frame(3, 0), (2000.0, 2000.0));
+        assert_eq!(ring.frame(3, HOP as u64 - 1), (2000.0, 2000.0));
+        assert_eq!(ring.frame(3, HOP as u64), (3000.0, 3000.0));
+        assert_eq!(ring.frame(3, 2 * HOP as u64), (4000.0, 4000.0));
+        assert_eq!(ring.frame(3, 3 * HOP as u64), (5000.0, 5000.0));
+        assert_eq!(ring.frame(3, total - 1), (5000.0, 5000.0));
+        // Channel-major input layout mirrors the base model's tensor.
+        assert_eq!(runner.inputs[0][0], pcm[0]);
+        assert_eq!(runner.inputs[0][HOP], pcm[1]);
+    }
+
+    #[test]
+    fn multi_hop_block_publishes_preroll_skip_exact_frames_and_flush() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let total = 5 * HOP as u64 + 37;
+        let mut pcm = Vec::with_capacity(total as usize * 2);
+        for frame in 0..total as usize {
+            pcm.push(frame as f32 * 0.01);
+            pcm.push(-(frame as f32) * 0.02);
+        }
+        let ring = block_ring();
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState::new();
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 5);
+
+        assert_eq!(runner.calls, 2);
+        assert_eq!(ring.coverage(), Some((0, total)));
+        // Block 1 output hop 0 is pre-roll (1000); hops 1..=3 publish.
+        for frame in [0u64, 127] {
+            assert_eq!(ring.frame(3, frame), (1001.0, 1001.0));
+        }
+        for frame in [128u64, 255] {
+            assert_eq!(ring.frame(3, frame), (1002.0, 1002.0));
+        }
+        for frame in [256u64, 383] {
+            assert_eq!(ring.frame(3, frame), (1003.0, 1003.0));
+        }
+        // Block 2 publishes hops 0..=2; the last is truncated at total.
+        for frame in [384u64, 511] {
+            assert_eq!(ring.frame(3, frame), (2000.0, 2000.0));
+        }
+        for frame in [512u64, 639] {
+            assert_eq!(ring.frame(3, frame), (2001.0, 2001.0));
+        }
+        for frame in [640u64, total - 1] {
+            assert_eq!(ring.frame(3, frame), (2002.0, 2002.0));
+        }
+        // Block inputs are channel-major and zero padded past total.
+        let first = &runner.inputs[0];
+        assert_eq!(first.len(), 2 * block_frames);
+        assert_eq!(first[0], pcm[0]);
+        assert_eq!(first[block_frames], pcm[1]);
+        assert_eq!(first[block_frames - 1], pcm[(block_frames - 1) * 2]);
+        let second = &runner.inputs[1];
+        let valid = (total as usize) - block_frames;
+        assert_eq!(second[0], pcm[block_frames * 2]);
+        assert_eq!(second[block_frames], pcm[block_frames * 2 + 1]);
+        assert_eq!(second[valid - 1], pcm[(block_frames + valid - 1) * 2]);
+        assert_eq!(second[valid], 0.0);
+        assert_eq!(second[block_frames + valid], 0.0);
+    }
+
+    #[test]
+    fn multi_hop_seek_resets_states_epoch_and_skips_new_preroll() {
+        const BLOCK_HOPS: usize = 4;
+        let frames = 3 * MAX_AHEAD as usize;
+        let pcm: Vec<f32> = (0..frames * 2).map(|i| i as f32 * 0.001).collect();
+        let ring = block_ring();
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState::new();
+        pump(
+            &mut runner,
+            &pcm,
+            frames as u64,
+            &ring,
+            &stop,
+            &mut state,
+            2,
+        );
+        assert_eq!(runner.calls, 2);
+        assert_eq!(runner.resets, 0);
+
+        let playhead = MAX_AHEAD + 1;
+        ring.set_playhead(playhead);
+        pump(
+            &mut runner,
+            &pcm,
+            frames as u64,
+            &ring,
+            &stop,
+            &mut state,
+            2,
+        );
+        assert_eq!(runner.resets, 1);
+        // Two iterations: seek reset, then the first block after reset.
+        assert_eq!(runner.calls, 3);
+        let start = playhead - WARMUP;
+        let published = (BLOCK_HOPS - 1) * HOP;
+        assert_eq!(ring.coverage(), Some((start, start + published as u64)));
+        assert_eq!(ring.frame(3, start), (3001.0, 3001.0));
+        assert_eq!(ring.frame(3, start + HOP as u64), (3002.0, 3002.0));
+        assert_eq!(ring.frame(3, start + 2 * HOP as u64), (3003.0, 3003.0));
+    }
+
+    #[test]
+    fn multi_hop_first_block_publishes_block_frames_minus_one_hop() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let total = block_frames as u64 * 3;
+        let pcm = vec![0.0f32; total as usize * 2];
+        let ring = block_ring();
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState::new();
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 1);
+
+        assert_eq!(runner.calls, 1);
+        let expected_publication = (block_frames - HOP) as u64;
+        assert_eq!(state.publish_at - state.epoch_start, expected_publication);
+        assert_eq!(ring.coverage(), Some((0, expected_publication)));
+        assert!(!state.first);
+        assert_eq!(ring.frame(3, 0), (1001.0, 1001.0));
+        assert_eq!(ring.frame(3, expected_publication - 1), (1003.0, 1003.0));
+    }
+
+    #[test]
+    fn multi_hop_pacing_waits_for_window_and_preserves_unread_frames() {
+        const BLOCK_HOPS: usize = 4;
+        let block_frames = BLOCK_HOPS * HOP;
+        let ring = LiveStemRing::new(SAMPLE_RATE, 1 << 19);
+        let pacing = pacing_ahead(&ring);
+        assert!(pacing > block_frames as u64);
+
+        let playhead = 10_000u64;
+        let publish_at = playhead + pacing - 100;
+        let frame = publish_at + HOP as u64;
+        let total = frame + 10 * block_frames as u64;
+        let pcm = vec![0.0f32; total as usize * 2];
+        ring.set_playhead(playhead);
+
+        // Fill contiguous coverage up to the pending publication point with a
+        // sentinel that must survive any later block publication.
+        let sentinel = 0.75f32;
+        let prefix_frames = (publish_at - playhead) as usize;
+        let sentinel_stem = vec![sentinel; prefix_frames * 2];
+        ring.publish(
+            playhead,
+            prefix_frames,
+            &[
+                &sentinel_stem,
+                &sentinel_stem,
+                &sentinel_stem,
+                &sentinel_stem,
+            ],
+        );
+
+        let stop = AtomicBool::new(false);
+        let mut runner = BlockStubRunner::new(BLOCK_HOPS);
+        let mut state = ProducerState {
+            frame,
+            publish_at,
+            epoch_start: 0,
+            first: false,
+            flushed: false,
+            last_playhead: Some(playhead),
+        };
+
+        // The next block's publication would exceed the pacing window.
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 1);
+        assert_eq!(runner.calls, 0, "runner must wait at the pacing bound");
+        assert_eq!(state.publish_at, publish_at);
+        assert_eq!(state.frame, frame);
+        assert_eq!(ring.coverage(), Some((playhead, publish_at)));
+        assert_eq!(ring.frame(0, playhead), (sentinel, sentinel));
+
+        // Advance the playhead enough for one block publication to fit.
+        let new_playhead = playhead + block_frames as u64;
+        ring.set_playhead(new_playhead);
+        pump(&mut runner, &pcm, total, &ring, &stop, &mut state, 2);
+        assert_eq!(runner.calls, 1);
+
+        let bound = pacing_ahead(&ring);
+        assert!(state.publish_at >= new_playhead);
+        assert!(
+            state.publish_at - new_playhead <= bound,
+            "published ahead {} exceeds pacing bound {bound}",
+            state.publish_at - new_playhead
+        );
+        assert_eq!(
+            ring.coverage(),
+            Some((playhead, publish_at + block_frames as u64))
+        );
+        // Unread frames at both the old and advanced playhead survive.
+        assert_eq!(ring.frame(0, playhead), (sentinel, sentinel));
+        assert_eq!(ring.frame(0, new_playhead), (sentinel, sentinel));
+        assert_eq!(ring.frame(3, new_playhead), (sentinel, sentinel));
+    }
+
+    #[test]
+    fn measure_hops_rounds_block_hops_and_reports_progress() {
+        let mut runner = BlockStubRunner::new(4);
+        let progress = std::cell::RefCell::new(Vec::new());
+        let benchmark = measure_hops(
+            &mut runner,
+            5,
+            3,
+            Some(&|completed, total| {
+                progress.borrow_mut().push((completed, total));
+            }),
+        )
+        .expect("block hops succeed");
+        // One warm-up block (4 hops) and two timed blocks (8 hops), 12 total.
+        assert_eq!(runner.calls, 3);
+        assert_eq!(benchmark.hops, 8);
+        assert_eq!(progress.into_inner(), vec![(4, 12), (8, 12), (12, 12)]);
     }
 }
