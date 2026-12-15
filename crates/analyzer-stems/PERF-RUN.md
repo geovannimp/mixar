@@ -259,3 +259,79 @@ adb shell "cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp \
   ADSP_LIBRARY_PATH=/data/local/tmp ORT_DYLIB_PATH=/data/local/tmp/libonnxruntime.so \
   ./live_ep_bench ./stemgenrt.onnx 300"
 ```
+
+## E12 desktop CPU sweep and decision (2026-12-14)
+
+Host: Linux x64, local `stemgenrt_v1-0a49388d.onnx` (`0a49388d…`), release
+build (`opt-level=3`, LTO, shared target). Run of 1000 timed hops after 10
+warm-up hops, 3 reps per thread count. The desktop live cascade on this host
+reports `["cpu"]` only, so `cpu` is the only EP label swept (no Android device
+or non-CPU EP available here). Budget per hop is 128 / 44 100 = 2.90 ms.
+`p50`/`p95` are hop latencies; `realtime` is 2.90 ms divided by latency.
+
+### Desktop baseline — `live_ep_bench <model> 1000 <threads>`
+
+| threads | rep | avg ms | p50 ms | p95 ms | realtime (avg) | realtime p50 | realtime p95 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 2.85 | 2.79 | 3.57 | 1.02 | 1.04 | 0.81 |
+| 1 | 2 | 2.84 | 2.75 | 3.53 | 1.02 | 1.05 | 0.82 |
+| 1 | 3 | 2.74 | 2.72 | 3.22 | 1.06 | 1.07 | 0.90 |
+| 2 | 1 | 2.72 | 2.68 | 3.20 | 1.07 | 1.08 | 0.91 |
+| 2 | 2 | 2.73 | 2.67 | 3.23 | 1.07 | 1.09 | 0.90 |
+| 2 | 3 | 2.74 | 2.70 | 3.22 | 1.06 | 1.07 | 0.90 |
+| 4 | 1 | 2.68 | 2.65 | 3.15 | 1.08 | 1.10 | 0.92 |
+| 4 | 2 | 2.75 | 2.67 | 3.34 | 1.06 | 1.09 | 0.87 |
+| 4 | 3 | 2.68 | 2.64 | 3.17 | 1.08 | 1.10 | 0.91 |
+
+Median p95 across reps: 3.53 ms (1 thread), 3.22 ms (2 threads),
+3.17 ms (4 threads). Two threads trails four by ~1.6% on median p95 (and ~1%;
+three reps overlap), well inside the ±3% host noise and far below the >5%
+threshold; four is already the `live_intra_threads()` default on this 16-core
+host (half cores clamped to 4). No count wins >5% on p95 across reps, so
+`live_intra_threads()` is left unchanged.
+
+### Stage breakdown summary — `--profile`
+
+Full production hop via shared `LiveHopSession::run_profiled` plus scratch-ring
+publish, per-hop averages in ms (3 reps; ranges shown because run-to-run host
+noise dominates the sub-0.01 ms stages):
+
+| threads | construct | run (ORT) | extract | copy | publish | p50 ms | p95 ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.003 | 2.705–2.812 | 0.000 | 0.005–0.006 | 0.006 | 2.70–2.77 | 3.19–3.43 |
+| 2 | 0.002–0.003 | 2.676–2.765 | 0.000 | 0.006 | 0.006 | 2.65–2.72 | 3.15–3.32 |
+| 4 | 0.003 | 2.674–2.700 | 0.000 | 0.006 | 0.006 | 2.64–2.69 | 3.19–3.20 |
+
+ORT `Session::run` is ~97–99% of the hop. The Task 1 borrowing/precomputed-name
+optimization reduced the non-`run` stages from ~0.024 to ~0.013 ms/hop
+(construct 0.010→0.003, copy 0.008→0.006, publish 0.006→0.006, extract 0.000),
+which does not move end-to-end latency beyond noise.
+
+### Final hop cost and E12 decision
+
+**Final hop cost: ~2.7 ms p50 / ~3.2 ms p95 per 128-frame hop on desktop CPU
+(~1.05–1.10× realtime at p50, ~0.9× at p95).**
+
+**E12 target decision: REJECTED — E12 did not meet the spec's 1.5× or 4×
+realtime targets.** Both before and after the Task 1 optimization, p50
+*realtime* sits at ~1.05–1.10× (i.e. realtime factor < 1.5×, and ~3.6–3.8×
+below the 4× target). Eliminating per-hop allocations cannot close a gap that
+is >90% inside ORT's CPU execution of the unmodified graph, and global
+constraints forbid changing the model/graph, adding dependencies, or enabling
+an EP outside the cascade (there is none on this host beyond `cpu`). The
+optimization is kept as a small, correct overhead reduction; the throughput
+goal is rejected on this host rather than claimed.
+
+Reproduce (from the repo root, release build of the example):
+
+```bash
+cd crates
+CARGO_TARGET_DIR=/path/to/shared/target RUSTC_WRAPPER= \
+  cargo build --release -p analyzer-stems --example live_ep_bench
+for t in 1 2 4; do
+  "$CARGO_TARGET_DIR/release/examples/live_ep_bench" \
+    ~/.local/share/top.mixar.app/models/stemgenrt_v1-0a49388d.onnx 1000 "$t"
+  "$CARGO_TARGET_DIR/release/examples/live_ep_bench" \
+    ~/.local/share/top.mixar.app/models/stemgenrt_v1-0a49388d.onnx 1000 "$t" --profile
+done
+```
