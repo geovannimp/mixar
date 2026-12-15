@@ -158,6 +158,25 @@ def test_summarize_separates_models_and_eps_and_skips_unmatched_pairs():
     assert all(p["count_matched"] == 1 for p in summary["pairs"])
 
 
+def test_summarize_accepts_null_overlap_and_pairs_only_integer_overlaps():
+    rows = [
+        _row("A", None, {"drums": 30, "bass": 30, "other": 30, "vocals": 30}),
+        _row("B", None, {"drums": 40, "bass": 40, "other": 40, "vocals": 40}),
+        _row("A", 75, {"drums": 10, "bass": 12, "other": 14, "vocals": 16}),
+        _row("A", 50, {"drums": 9, "bass": 10, "other": 13.5, "vocals": 13}),
+    ]
+    summary = ground_truth_summary.summarize_rows(rows)
+    assert len(summary["groups"]) == 3
+    null_group = next(g for g in summary["groups"] if g["overlap_percent"] is None)
+    assert null_group["tracks"] == 2
+    assert null_group["stems"]["drums"]["median_sdr_db"] == pytest.approx(35.0)
+    (pair,) = summary["pairs"]
+    assert pair["lower_overlap_percent"] == 50
+    assert pair["higher_overlap_percent"] == 75
+    assert pair["count_matched"] == 1
+    json.dumps(summary, allow_nan=False)
+
+
 def test_summarize_handles_null_metrics_and_empty_rows():
     empty = ground_truth_summary.summarize_rows([])
     assert empty == {"groups": [], "pairs": []}

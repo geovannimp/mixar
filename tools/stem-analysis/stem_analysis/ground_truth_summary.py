@@ -4,8 +4,9 @@ Rows are grouped by ``(model, ep, overlap_percent)``.  Each group reports the
 number of tracks, per-stem median/mean/minimum SDR and median SI-SNR, and the
 median over tracks of each track's worst stem SDR.
 
-For every pair of overlap percentages sharing a model and execution provider,
-matched track names are paired and deltas are reported as
+For every pair of integer overlap percentages sharing a model and execution
+provider (null overlaps are grouped but never paired), matched track names are
+paired and deltas are reported as
 ``lower_overlap - higher_overlap`` (for example 50 minus 75): negative values
 mean the lower overlap scored worse.  ``max_drop_db`` is the largest
 ``higher_overlap - lower_overlap`` worst-stem drop across matched tracks.
@@ -63,8 +64,12 @@ def _parse_row(row) -> dict:
     if not (ep is None or isinstance(ep, str)):
         raise ValueError(f"row ep must be a string or null, got {ep!r}")
     overlap = row["overlap_percent"]
-    if type(overlap) is not int:
-        raise ValueError(f"row overlap_percent must be an integer, got {overlap!r}")
+    if overlap is not None and (
+        type(overlap) is not int or not 0 <= overlap < 100
+    ):
+        raise ValueError(
+            f"row overlap_percent must be an integer in 0..99 or null, got {overlap!r}"
+        )
     track = row["track"]
     if not isinstance(track, str) or not track:
         raise ValueError(f"row track must be a non-empty string, got {track!r}")
@@ -177,7 +182,7 @@ def summarize_rows(rows: list[dict]) -> dict:
             key=lambda item: (
                 _sort_value(item[0][0]),
                 _sort_value(item[0][1]),
-                item[0][2],
+                _sort_value(item[0][2]),
             ),
         )
     ]
@@ -187,7 +192,11 @@ def summarize_rows(rows: list[dict]) -> dict:
         by_model_ep.items(),
         key=lambda item: (_sort_value(item[0][0]), _sort_value(item[0][1])),
     ):
-        overlaps = sorted(overlap_map)
+        overlaps = sorted(
+            value
+            for value in overlap_map
+            if isinstance(value, int) and not isinstance(value, bool)
+        )
         for low_index, low in enumerate(overlaps):
             for high in overlaps[low_index + 1 :]:
                 low_rows = overlap_map[low]

@@ -164,6 +164,23 @@ def test_read_wav_stereo_mono_duplicates(tmp_path):
     np.testing.assert_allclose(loaded[:, 0], mono, atol=1.0 / 32768.0, rtol=0.0)
 
 
+def test_read_wav_stereo_skips_odd_size_chunk_padding(tmp_path):
+    samples = np.linspace(-0.25, 0.25, 64 * 2, dtype=np.float32).reshape(64, 2)
+    base = tmp_path / "base.wav"
+    _write_wav(base, samples, format_tag=1, bits=16)
+    raw = base.read_bytes()
+    # Insert an odd-sized LIST chunk (3 bytes + 1 pad) before fmt/data.
+    chunk = b"LIST" + struct.pack("<I", 3) + b"abc" + b"\x00"
+    patched = bytearray(raw[:12] + chunk + raw[12:])
+    struct.pack_into("<I", patched, 4, len(patched) - 8)
+    path = tmp_path / "padded.wav"
+    path.write_bytes(bytes(patched))
+    loaded, rate = ground_truth.read_wav_stereo(path)
+    assert rate == RATE
+    assert loaded.shape == samples.shape
+    np.testing.assert_allclose(loaded, samples, atol=1.0 / 32768.0, rtol=0.0)
+
+
 def test_read_wav_stereo_rejects_unsupported_and_malformed(tmp_path):
     path = tmp_path / "bad.wav"
     path.write_bytes(b"not a wav file at all")
@@ -223,6 +240,80 @@ def test_identity_dump_matches_ground_truth_at_cap(fixture):
         for value in metrics.values():
             assert value == pytest.approx(120.0)
     json.dumps(result, allow_nan=False)
+
+
+def test_null_overlap_manifest_is_preserved(tmp_path):
+    stems = _stems()
+    dump_dir = tmp_path / "dump"
+    gt_dir = tmp_path / "gt"
+    _write_dump(dump_dir, stems, manifest_extra={"overlap_percent": None})
+    _write_gt(gt_dir, stems)
+    result = ground_truth.compare_dump_to_ground_truth(dump_dir, gt_dir)
+    assert result["overlap_percent"] is None
+    assert result["stems"]["drums"]["sdr_db"] == pytest.approx(120.0)
+    json.dumps(result, allow_nan=False)
+
+
+def test_ground_truth_longer_than_dump_is_truncated_from_start(tmp_path):
+    stems = _stems(frames=1000)
+    extra_frames = 300
+    rng = np.random.default_rng(55)
+    gt_stems = [
+        np.concatenate(
+            [
+                stem,
+                (rng.standard_normal((extra_frames, 2)) * 0.2).astype(np.float32),
+            ],
+            axis=0,
+        )
+        for stem in stems
+    ]
+    dump_dir = tmp_path / "dump"
+    gt_dir = tmp_path / "gt"
+    _write_dump(dump_dir, stems)
+    _write_gt(gt_dir, gt_stems)
+    result = ground_truth.compare_dump_to_ground_truth(
+        dump_dir, gt_dir, head_seconds=0.01
+    )
+    assert result["frames"] == 1000
+    assert result["gt_frames"] == 1300
+    for name in NI_ORDER:
+        metrics = result["stems"][name]
+        # Only the first 1000 GT frames are evaluated, all identical.
+        for key in (
+            "sdr_db",
+            "si_snr_db",
+            "head_sdr_db",
+            "head_si_snr_db",
+            "tail_sdr_db",
+            "tail_si_snr_db",
+        ):
+            assert metrics[key] == pytest.approx(120.0)
+    json.dumps(result, allow_nan=False)
+
+
+def test_ground_truth_longer_with_mismatched_lengths_raises(tmp_path):
+    stems = _stems(frames=1000)
+    dump_dir = tmp_path / "dump"
+    gt_dir = tmp_path / "gt"
+    _write_dump(dump_dir, stems)
+    _write_gt(gt_dir, stems)
+    longer = np.concatenate(
+        [stems[0], np.zeros((10, 2), dtype=np.float32)], axis=0
+    )
+    _write_wav(gt_dir / "drums.wav", longer)
+    with pytest.raises(ValueError, match="ground-truth stem frame count"):
+        ground_truth.compare_dump_to_ground_truth(dump_dir, gt_dir)
+
+
+def test_ground_truth_shorter_than_dump_raises(tmp_path):
+    stems = _stems(frames=1000)
+    dump_dir = tmp_path / "dump"
+    gt_dir = tmp_path / "gt"
+    _write_dump(dump_dir, stems)
+    _write_gt(gt_dir, [stem[:-1] for stem in stems])
+    with pytest.raises(ValueError, match="frame count mismatch"):
+        ground_truth.compare_dump_to_ground_truth(dump_dir, gt_dir)
 
 
 def test_shifted_or_noisy_candidate_scores_below_cap(tmp_path):

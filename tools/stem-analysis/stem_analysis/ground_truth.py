@@ -3,8 +3,10 @@
 Reads a verified ``bench_split --dump`` directory and the four ground-truth
 stems (``drums.wav``, ``bass.wav``, ``other.wav``, ``vocals.wav``, NI order)
 from a track directory.  WAV input may be 16/24/32-bit PCM or 32-bit IEEE
-float, mono or interleaved stereo; mono is duplicated to stereo.  The dump and
-ground-truth sample rates and frame counts must match.
+float, mono or interleaved stereo; mono is duplicated to stereo.  Ground-truth
+sample rates must match the dump.  Ground-truth stems may be longer than a
+dump excerpt (the first ``frames`` are evaluated), but must be at least as
+long as the dump and all four stems must have equal length.
 
 Each stem is scored with SDR and SI-SNR overall and over the first and last
 ``head_seconds`` of audio.  Non-finite scores become ``null`` so the result is
@@ -213,14 +215,15 @@ def compare_dump_to_ground_truth(
     _mix, stems, rate, teacher = load_dump(dump)
     manifest = _read_manifest(dump)
     overlap = manifest.get("overlap_percent")
-    if type(overlap) is not int or not 0 <= overlap < 100:
+    if overlap is not None and (type(overlap) is not int or not 0 <= overlap < 100):
         raise ValueError(
-            f"{dump / 'manifest.json'} overlap_percent must be an integer in 0..99, "
-            f"got {overlap!r}"
+            f"{dump / 'manifest.json'} overlap_percent must be an integer in 0..99 "
+            f"or null, got {overlap!r}"
         )
 
     frames = stems[0].shape[0]
     gt_stems = []
+    gt_frames = None
     for name in NI_ORDER:
         path = gt_dir / f"{name}.wav"
         if not path.is_file():
@@ -230,12 +233,20 @@ def compare_dump_to_ground_truth(
             raise ValueError(
                 f"sample rate mismatch for {path}: dump {rate}, ground truth {gt_rate}"
             )
-        if gt_stem.shape[0] != frames:
+        if gt_stem.shape[0] < frames:
             raise ValueError(
                 f"frame count mismatch for {path}: dump {frames}, "
                 f"ground truth {gt_stem.shape[0]}"
             )
-        gt_stems.append(gt_stem)
+        if gt_frames is None:
+            gt_frames = gt_stem.shape[0]
+        elif gt_stem.shape[0] != gt_frames:
+            raise ValueError(
+                f"ground-truth stem frame count mismatch for {path}: "
+                f"expected {gt_frames}, got {gt_stem.shape[0]}"
+            )
+        gt_stems.append(gt_stem[:frames])
+    assert gt_frames is not None
 
     duration_seconds = frames / rate
     if head_seconds >= duration_seconds:
@@ -272,6 +283,7 @@ def compare_dump_to_ground_truth(
         "git_sha": teacher["teacher_git_sha"],
         "rate": rate,
         "frames": frames,
+        "gt_frames": gt_frames,
         "seconds": duration_seconds,
         "head_seconds": head_seconds,
         "stems": stems_result,
