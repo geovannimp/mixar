@@ -29,7 +29,7 @@ Prepare / load track
 
 ## Live separation
 
-When **Realtime Stems** is enabled in Settings and a track has no cache, deck load starts a streaming separation model on a background CPU thread. It reads the decoded PCM, then runs the causal 128-sample-hop ONNX graph with its 13 recurrent states. Four-stem hops go into a 2^20-frame (≈23.8 s) `LiveStemRing` that the deck reads lock-free. The four stems are summed at the deck output, **before** the channel strip gain/EQ/filter chain. EQ and FX therefore process the stem mix as one signal.
+When **Realtime Stems** is enabled in Settings and a track has no cache, deck load starts a streaming separation model on a background CPU thread. It reads the decoded PCM, then runs the causal 128-sample-hop ONNX graph with its 13 recurrent states. The StemgenRT live graph is unrolled in memory at session load into an 8-hop static ONNX graph (same weights via `onnx-protobuf`; no derived download), with exact parity to single-hop execution; measured ~10% desktop CPU and ~6% XNNPACK device gain, at ~1.7 s first-load graph cost. Four-stem hops go into a 2^20-frame (≈23.8 s) `LiveStemRing` that the deck reads lock-free. The four stems are summed at the deck output, **before** the channel strip gain/EQ/filter chain. EQ and FX therefore process the stem mix as one signal.
 
 - The first model use downloads the 32 MB ONNX in the background; the deck plays the main mix until coverage exists. Cached stems remain authoritative.
 - No `.stem.mp4` is written: live playback adds **no file duplication**.
