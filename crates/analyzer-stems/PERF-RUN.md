@@ -181,8 +181,72 @@ hop is 128 / 44 100 = 2.90 ms.
 
 | device | NNAPI | XNNPACK | CPU |
 |---|---|---|---|
-| unknown Galaxy (`RX2W6001FBF`) | 219.61 ms · 0.01× | 10.97 ms · 0.26× | 11.30 ms · 0.26× |
+| Galaxy Tab A7 Lite class (`SM-P619`; serial `RX2W6001FBF`) | 219.61 ms · 0.01× | 10.97 ms · 0.26× | 11.30 ms · 0.26× |
 | Galaxy S23 (`SM-S911B`) | 64.8–71.4 ms · 0.04× | 3.2–3.9 ms · 0.74–0.91× | 3.2–3.7 ms · 0.78–0.90× |
+
+The earlier "unknown Galaxy (`RX2W6001FBF`)" is identified (2026-12-15) as
+`SM-P619` (Galaxy Tab A7 Lite class): Android 14 / API 34, `arm64-v8a`, SoC
+`SM7125`, product `gta4xlvexx`, device `gta4xlve`, build
+`UP1A.231005.007.P619XXSACYE1`.
+
+### Current-head rerun on the SM-P619 (2026-12-15)
+
+Release `live_ep_bench` built from the Wave 4 head and pushed as
+`live_ep_bench_new`; 300 timed hops after 10-hop warm-up, zeroed input, local
+`libonnxruntime.so` (sha256 `8005a741…`) and `stemgenrt.onnx` (sha256
+`0a49388dd2a47986ab9a161c8764c22853b4d601c188ac052eb530f076d513c7`).
+`threads` is the live-path thread count the bench chose for that EP.
+
+| EP | threads | avg ms | p50 ms | p95 ms | realtime (avg) |
+|---|---:|---:|---:|---:|---:|
+| NNAPI | 3 | 212.42 | 211.49 | 241.43 | 0.01× |
+| XNNPACK | 1 | 10.19 | 10.18 | 10.39 | 0.28× |
+| CPU | 3 | 11.01 | 10.85 | 12.07 | 0.26× |
+
+This reproduces the 2026-11-06 row within noise: CPU/XNNPACK remain ~10–11 ms
+per hop (0.26–0.28× realtime), far below the 1× budget and ~4× short of the
+single-deck 1.5× target; NNAPI is ~20× slower at 212 ms (0.01×). The live
+cascade remains CPU-only.
+
+Reproduce:
+
+```bash
+cd crates
+cargo build --release -p analyzer-stems --target aarch64-linux-android --example live_ep_bench
+adb push target/aarch64-linux-android/release/examples/live_ep_bench /data/local/tmp/live_ep_bench_new
+adb shell 'chmod +x /data/local/tmp/live_ep_bench_new; \
+  ORT_DYLIB_PATH=/data/local/tmp/libonnxruntime.so \
+  /data/local/tmp/live_ep_bench_new /data/local/tmp/stemgenrt.onnx 300'
+```
+
+### SCNet int8 offline CPU on the SM-P619 (2026-12-15)
+
+Current-head `bench_split` pushed as `bench_split_new`, one rep each on
+`/data/local/tmp/bench30.wav` (30 s, sha256 `2109c9cb…`), local
+`scnet_int8_v1-98228931.onnx` (sha256
+`98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845`),
+`--threads 4`, CPU EP. Chunk latencies are printed `chunk_ms`.
+
+| overlap | chunks | wall s | speed | chunk p50 s | chunk p95 s |
+|---:|---:|---:|---:|---:|---:|
+| 75% | 17 | 242.45 | 0.124× | 14.23 | 16.28 |
+| 50% | 8 | 108.85 | 0.276× | 13.43 | 14.72 |
+
+50% is 2.23× faster than 75% on device too (matching the ~2× desktop stride
+gain), but both are far below live demand: even 0.276× is 3.6× slower than
+1× realtime and ~11× short of the 3× two-deck demand. SCNet stays offline-only
+on this device; no live SCNet producer is justified here.
+
+Reproduce:
+
+```bash
+adb shell 'ORT_DYLIB_PATH=/data/local/tmp/libonnxruntime.so \
+  /data/local/tmp/bench_split_new --audio /data/local/tmp/bench30.wav \
+  --seconds 30 --models-root /data/local/tmp/models --model scnet_int8_v1 \
+  --scnet-overlap 75 --experiment E02.6 --label android-sm-p619-75 \
+  --device SM-P619 --threads 4'
+# repeat with --scnet-overlap 50 --label android-sm-p619-50
+```
 
 Steady state on the S23 after repeated runs: CPU ≈ 3.6 ms (0.80×), XNNPACK
 ≈ 3.9 ms (0.74×). CPU thread sweep there (300 hops): 1 → 4.48 ms, 2 → 4.23,
@@ -258,6 +322,81 @@ adb push libonnxruntime.so libQnnHtp.so libQnnHtpPrepare.so libQnnSystem.so \
 adb shell "cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp \
   ADSP_LIBRARY_PATH=/data/local/tmp ORT_DYLIB_PATH=/data/local/tmp/libonnxruntime.so \
   ./live_ep_bench ./stemgenrt.onnx 300"
+```
+
+## E09 desktop HTDemucs live/offline CPU vs WebGPU (2026-12-15)
+
+Host: 16-core x86-64, RTX 3060 Ti 8 GB (driver 595.112.07), Linux, ONNX
+Runtime 1.31.0 via `ort` 2.0.0-rc.14, release `bench_split` built with
+`--features webgpu`. Model `htdemucs_mixxx_v1` (sha256
+`db37d1314ac1e1051e7978d25ef45b3f1d3f43c837678752f592c0f2deca752d`); audio:
+first 30 s of the Z8phyR sample (source sha256
+`ff13781587abef482efaea08b53ddbe5bd545c33921617ef477f394edaea4aac`). Live
+command: `--live --preload`, one deck, `MIXAR_STEMS_ORT_EP=cpu|webgpu`,
+`--model htdemucs_mixxx_v1`.
+
+### Live producer, 3 reps (`--live --preload`)
+
+| rep | EP | speed | preload ms | first_ready ms | peak RSS MiB |
+|---:|---|---:|---:|---:|---:|
+| 1 | cpu | 1.02× | 6447 | 5152 | 3015 |
+| 2 | cpu | 1.01× | 5798 | 4959 | 3097 |
+| 3 | cpu | 1.01× | 6380 | 5067 | 3020 |
+| 1 | webgpu | 4.71× | 4472 | 1140 | 903 |
+| 2 | webgpu | 4.60× | 4357 | 1168 | 933 |
+| 3 | webgpu | 4.73× | 5072 | 1007 | 913 |
+
+WebGPU sustains 4.60–4.73× live (about 4.6× CPU's 1.01–1.02×), preloads in
+4.36–5.07 s, and publishes its first live window in 1.01–1.17 s; CPU's first
+window is 4.96–5.15 s (preload 5.8–6.4 s). The first exploratory single rep
+measured CPU 1.58× / first 3.10 s and WebGPU 4.98× / first 0.97 s, same
+direction; the 3-rep values above are the recorded baseline. All live runs
+were finite and completed the 30 s track; WebGPU also cut peak RSS from
+~3.0 GiB to ~0.9 GiB.
+
+### Offline baseline, single rep (`--seconds 30`)
+
+| EP | wall s | speed | chunks | chunk p50 ms | chunk p95 ms |
+|---|---:|---:|---:|---:|---:|
+| cpu | 20.21 | 1.484× | 6 | 3290 | 3629 |
+| webgpu | 5.92 | 5.071× | 6 | 966 | 1031 |
+
+### CPU vs WebGPU output parity and qualification decision
+
+A 10 s offline CPU/WebGPU dump comparison (`--dump`, same model/audio) gave
+finite outputs with identical peaks to 4 decimals; sample values differ only
+at float rounding (max abs difference 9.4e-6 / 1.4e-6 / 6.8e-6 / 1.7e-6 across
+the four stems), and therefore the per-stem SHA-256 hashes differ (CPU
+`stem0 cea827f1…` vs WebGPU `21fbfab1…`). Do not claim byte parity between
+CPU and WebGPU; they are numerically equivalent within float tolerance and
+qualitatively identical.
+
+**E09 qualification: candidate optional desktop GPU live path; no app wiring
+this wave.** WebGPU meets sustained live throughput with a ~4.6× speedup over
+CPU and a plausible memory footprint. The proposed ≤1 s warm first-window
+target is borderline/missed (1.01–1.17 s across 3 reps), and CPU (~5 s, ~1×)
+does not qualify as a live path. This is desktop-only evidence: it does not
+change the Android CPU-only cascade, and enabling a desktop GPU path in the
+app requires a live-model/EP selector and product decision in a later wave.
+
+Reproduce:
+
+```bash
+cd crates
+cargo build --release -p analyzer-stems --features webgpu --example bench_split
+WAV="../samples/Z8phyR - Nameless Elegy (Second Mix) (Mastered with Aurora at 57pct).wav"
+for rep in 1 2 3; do for ep in cpu webgpu; do
+  MIXAR_STEMS_ORT_EP=$ep LD_LIBRARY_PATH=target/release:target/release/examples \
+    target/release/examples/bench_split --audio "$WAV" --seconds 30 \
+    --model htdemucs_mixxx_v1 --live --preload --repeat 1 \
+    --jsonl /tmp/e09-live.jsonl --experiment E09 --label "live-$ep-$rep"
+done; done
+for ep in cpu webgpu; do
+  MIXAR_STEMS_ORT_EP=$ep LD_LIBRARY_PATH=target/release:target/release/examples \
+    target/release/examples/bench_split --audio "$WAV" --seconds 30 \
+    --model htdemucs_mixxx_v1 --repeat 1 \
+    --jsonl /tmp/e09-offline.jsonl --experiment E09 --label "offline-$ep"
+done
 ```
 
 ## E12 desktop CPU sweep and decision (2026-12-14)
