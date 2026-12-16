@@ -37,31 +37,105 @@ const LEGACY_DEFAULT_SAMPLE_RATE: u32 = 48_000;
 /// feature even though it is close.
 pub const REALTIME_STEMS_MIN_MULTIPLE: f64 = 1.1;
 
+/// Persisted model ids for the live (realtime) separation filter.
+pub const REALTIME_STEMS_MODEL_STEMGENRT: &str = "stemgenrt_v1";
+pub const REALTIME_STEMS_MODEL_HTDEMUCS: &str = "htdemucs_mixxx_v1";
+
+/// Whether this build can run HTDemucs live on the desktop WebGPU EP.
+fn htdemucs_live_supported() -> bool {
+    cfg!(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))
+}
+
+/// Live StemgenRT model ids this build can benchmark and run.
+#[flutter_rust_bridge::frb(sync)]
+pub fn realtime_stem_models() -> Vec<String> {
+    let mut models = vec![REALTIME_STEMS_MODEL_STEMGENRT.to_string()];
+    if htdemucs_live_supported() {
+        models.push(REALTIME_STEMS_MODEL_HTDEMUCS.to_string());
+    }
+    models
+}
+
+fn default_realtime_stems_model() -> String {
+    REALTIME_STEMS_MODEL_STEMGENRT.to_string()
+}
+
+/// Normalize a persisted live model id.
+///
+/// Returns the canonical id and whether the saved `realtime_stems` opt-in must
+/// be cleared because an explicit HTDemucs preference is unsupported on this
+/// build. Missing, non-string and unknown values fall back to StemgenRT without
+/// clearing the legacy opt-in.
+fn normalize_realtime_stems_model(raw: &str) -> (String, bool) {
+    match raw.trim() {
+        REALTIME_STEMS_MODEL_STEMGENRT => (REALTIME_STEMS_MODEL_STEMGENRT.to_string(), false),
+        REALTIME_STEMS_MODEL_HTDEMUCS if htdemucs_live_supported() => {
+            (REALTIME_STEMS_MODEL_HTDEMUCS.to_string(), false)
+        }
+        REALTIME_STEMS_MODEL_HTDEMUCS => (default_realtime_stems_model(), true),
+        _ => (default_realtime_stems_model(), false),
+    }
+}
+
+fn deserialize_realtime_stems_model<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(match value {
+        serde_json::Value::String(raw) => {
+            let (normalized, clear_realtime_opt_in) = normalize_realtime_stems_model(&raw);
+            if clear_realtime_opt_in {
+                // Keep the explicit preference until `parse_settings` can also
+                // clear `realtime_stems` for this settings file.
+                REALTIME_STEMS_MODEL_HTDEMUCS.to_string()
+            } else {
+                normalized
+            }
+        }
+        _ => default_realtime_stems_model(),
+    })
+}
+
 /// Device benchmark result backing the Realtime Stems gate.
 ///
 /// Session-only: the probe answers whether this machine keeps up right now, so
 /// the result is kept in memory and never written to settings or sent anywhere.
 #[derive(Clone, Debug)]
 pub struct RealtimeStemsCapability {
-    /// Mean wall time of one 128-frame hop on the CPU EP.
-    pub avg_hop_ms: f64,
-    /// `hop budget / avg_hop_ms`.
+    /// Model id that was measured (`stemgenrt_v1` or `htdemucs_mixxx_v1`).
+    pub model: String,
+    /// Execution provider that ran the measurement (`cpu` or `webgpu`).
+    pub ep: String,
+    /// Mean wall time of one measured unit: a 128-frame hop for StemgenRT, or
+    /// one stride window for HTDemucs.
+    pub avg_unit_ms: f64,
+    /// Speed relative to realtime: `hop budget / avg_hop_ms` for StemgenRT, or
+    /// audio window duration / wall time for HTDemucs.
     pub realtime: f64,
-    /// Timed hops in the measurement (warm-up excluded).
-    pub hops: u32,
+    /// Timed units in the measurement; hops for StemgenRT, stride windows for
+    /// HTDemucs (warm-up excluded).
+    pub units: u32,
     /// SHA-256 of the model that was measured.
     pub model_sha: String,
-    /// `realtime >= REALTIME_STEMS_MIN_MULTIPLE`; the UI shows the switch
-    /// only when true.
+    /// Whether the measurement passes this model's gate; the UI shows the
+    /// switch only when true for the selected model.
     pub allowed: bool,
 }
 
-/// Progress event for a running benchmark (hop counts, warm-up included).
+/// Progress event for a running benchmark (unit counts, warm-up included).
 ///
-/// Callbacks are block-granular: the production runner executes an 8-hop block
-/// per inference, so `completed` advances by the block size (8, 16, …) rather
-/// than one hop at a time. Graph/session load happens before the first callback
-/// and emits no progress event.
+/// Callbacks are block-granular for StemgenRT: the production runner executes
+/// an 8-hop block per inference, so `completed` advances by the block size
+/// (8, 16, …) rather than one hop at a time. The HTDemucs producer reports
+/// each completed stride window. Graph/session load happens before the first
+/// callback and emits no progress event.
 #[derive(Clone, Debug)]
 pub struct RealtimeStemsBenchmarkProgress {
     pub completed: u32,
@@ -71,19 +145,32 @@ pub struct RealtimeStemsBenchmarkProgress {
 /// True when `completed` should be forwarded: at completion, or once it crosses
 /// the next tenth threshold after `last_reported`.
 fn should_report_progress(completed: u32, total: u32, last_reported: u32) -> bool {
-    completed == total || completed / 10 > last_reported / 10
+    if total == 0 {
+        return false;
+    }
+    let completed = completed.min(total);
+    let last_reported = last_reported.min(total);
+    completed == total
+        || u64::from(completed) * 10 / u64::from(total)
+            > u64::from(last_reported) * 10 / u64::from(total)
 }
 
 /// Whether an enable request may be honoured.
 ///
-/// Only a *new* enable needs evidence: a preference already on (loaded from
-/// settings) and a disable are always allowed, so a restart never re-prompts.
+/// Disabling is always allowed, and re-saving an opt-in that is already on for
+/// the same model needs no fresh evidence, so a restart never re-prompts.
+/// Turning Realtime Stems on or switching to a different model requires a
+/// passing capability for the requested model.
 fn enable_allowed(
     was_enabled: bool,
+    was_model: &str,
     now_enabled: bool,
+    now_model: &str,
     capability: Option<&RealtimeStemsCapability>,
 ) -> bool {
-    !now_enabled || was_enabled || capability.is_some_and(RealtimeStemsCapability::allows_live)
+    !now_enabled
+        || (was_enabled && was_model == now_model)
+        || capability.is_some_and(|capability| capability.allows_for(now_model))
 }
 
 impl RealtimeStemsCapability {
@@ -93,53 +180,102 @@ impl RealtimeStemsCapability {
         realtime.is_finite() && realtime >= REALTIME_STEMS_MIN_MULTIPLE
     }
 
-    /// Whether this measured device may enable Realtime Stems.
+    /// Whether this measurement permits `model` to be enabled.
     #[flutter_rust_bridge::frb(ignore)]
-    pub fn allows_live(&self) -> bool {
-        Self::realtime_allows(self.realtime)
+    pub fn allows_for(&self, model: &str) -> bool {
+        self.allowed && self.model == model
     }
 
     #[cfg(feature = "stems")]
-    fn from_benchmark(benchmark: analyzer_stems::HopBenchmark, model_sha: String) -> Self {
+    fn from_stemgen_benchmark(benchmark: analyzer_stems::HopBenchmark, model_sha: String) -> Self {
         Self {
-            avg_hop_ms: benchmark.avg_hop_ms,
+            model: REALTIME_STEMS_MODEL_STEMGENRT.to_string(),
+            ep: analyzer_stems::CPU_EP_LABEL.to_string(),
+            avg_unit_ms: benchmark.avg_hop_ms,
             realtime: benchmark.realtime,
-            hops: benchmark.hops,
+            units: benchmark.hops,
             model_sha,
             allowed: Self::realtime_allows(benchmark.realtime),
         }
     }
+
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn from_htdemucs_benchmark(
+        benchmark: analyzer_stems::HtDemucsBenchmark,
+        model_sha: String,
+    ) -> Self {
+        Self {
+            model: REALTIME_STEMS_MODEL_HTDEMUCS.to_string(),
+            ep: benchmark.ep.to_string(),
+            avg_unit_ms: benchmark.avg_window_ms,
+            realtime: benchmark.realtime,
+            units: benchmark.windows,
+            model_sha,
+            allowed: benchmark.ep == analyzer_stems::WEBGPU_EP_LABEL
+                && Self::realtime_allows(benchmark.realtime),
+        }
+    }
 }
 
-/// SHA-256 of the StemgenRT artifact this build measures.
+/// SHA-256 of the built-in artifact matching `model`.
 #[cfg(feature = "stems")]
-fn stemgen_model_sha() -> Option<String> {
-    let manifest = analyzer_stems::builtin_manifest(analyzer_stems::STEMGEN_MODEL).ok()?;
+fn model_sha(model: &str) -> Option<String> {
+    let manifest = analyzer_stems::builtin_manifest(model).ok()?;
     let artifact = manifest.resolve_primary_artifact().ok()?;
     Some(artifact.sha256.clone())
 }
 
-/// Ensure the model, time the hops, and store the verdict for this session.
+/// Ensure the model, time the probe for that model, and store the verdict for
+/// this session.
 #[cfg(feature = "stems")]
 fn run_realtime_probe(
     models_root: &Path,
+    model: &str,
     on_progress: Option<&dyn Fn(u32, u32)>,
 ) -> Result<RealtimeStemsCapability, String> {
-    analyzer_stems::ensure_model(models_root, analyzer_stems::STEMGEN_MODEL).bridge()?;
-    let model_sha =
-        stemgen_model_sha().ok_or_else(|| "StemgenRT manifest has no artifact".to_string())?;
-    let handle = analyzer_stems::cached_model(models_root, analyzer_stems::STEMGEN_MODEL)
+    if !realtime_stem_models()
+        .iter()
+        .any(|supported| supported == model)
+    {
+        return Err(format!("unsupported Realtime Stems model '{model}'"));
+    }
+    analyzer_stems::ensure_model(models_root, model).bridge()?;
+    let model_sha = model_sha(model).ok_or_else(|| format!("{model} manifest has no artifact"))?;
+    let handle = analyzer_stems::cached_model(models_root, model)
         .bridge()?
-        .ok_or_else(|| "StemgenRT model is missing after download".to_string())?;
+        .ok_or_else(|| format!("{model} model is missing after download"))?;
 
-    let benchmark = analyzer_stems::benchmark_stemgen(
-        &handle.local_path,
-        analyzer_stems::DEFAULT_BENCH_HOPS,
-        analyzer_stems::WARMUP_HOPS,
-        on_progress,
-    )
-    .bridge()?;
-    let capability = RealtimeStemsCapability::from_benchmark(benchmark, model_sha);
+    let capability = match model {
+        REALTIME_STEMS_MODEL_STEMGENRT => {
+            let benchmark = analyzer_stems::benchmark_stemgen(
+                &handle.local_path,
+                analyzer_stems::DEFAULT_BENCH_HOPS,
+                analyzer_stems::WARMUP_HOPS,
+                on_progress,
+            )
+            .bridge()?;
+            RealtimeStemsCapability::from_stemgen_benchmark(benchmark, model_sha)
+        }
+        #[cfg(all(
+            feature = "stems",
+            feature = "stems-webgpu",
+            not(target_os = "android")
+        ))]
+        REALTIME_STEMS_MODEL_HTDEMUCS => {
+            let benchmark = analyzer_stems::benchmark_htdemucs_live(
+                &handle.local_path,
+                analyzer_stems::HTDEMUCS_BENCH_WINDOWS,
+                on_progress,
+            )
+            .bridge()?;
+            RealtimeStemsCapability::from_htdemucs_benchmark(benchmark, model_sha)
+        }
+        other => return Err(format!("unsupported Realtime Stems model '{other}'")),
+    };
     store_realtime_capability(capability.clone())?;
     Ok(capability)
 }
@@ -188,12 +324,17 @@ impl SettingsTransport {
     /// callers apply those separately (mirrors Flutter `saveAppSettings`).
     pub fn save_settings(&self, settings: AppSettings) -> Result<AppSettings, String> {
         let mut host = self.host.lock().bridge()?;
-        // Turning the live filter on is the gated action. Once enabled it stays
-        // enabled across launches without re-benchmarking; the dry-mix fallback
-        // covers a machine that cannot keep up later.
+        // Validate and normalize before the gate so an unsupported or unknown
+        // model cannot slip past via a later coercion.
+        let settings = parse_settings(settings)?;
+        // Turning the live filter on is the gated action. Once enabled for the
+        // same model it stays enabled across launches without re-benchmarking;
+        // the dry-mix fallback covers a machine that cannot keep up later.
         if !enable_allowed(
             host.realtime_stems,
+            &host.realtime_stems_model,
             settings.realtime_stems,
+            &settings.realtime_stems_model,
             host.realtime_capability.as_ref(),
         ) {
             return Err(
@@ -219,29 +360,36 @@ impl SettingsTransport {
         Ok(host.realtime_capability.clone())
     }
 
-    /// Measure this device's StemgenRT hop cost on the CPU EP.
+    /// Measure this device's live separation cost for `model`.
     ///
-    /// Ensures the model is on disk first (downloading it if needed), then runs
-    /// a warm-up plus `DEFAULT_BENCH_HOPS` timed hops on a private CPU session.
-    /// It never starts the live producer and never touches playback state, and
-    /// it runs on the FRB worker thread rather than the audio callback.
+    /// StemgenRT times hops on the CPU EP; HTDemucs (desktop WebGPU builds
+    /// only) times real stride windows on the WebGPU EP and never falls back to
+    /// CPU. Ensures the requested model is on disk first (downloading it if
+    /// needed), then runs the probe on a private session. It never starts the
+    /// deck's live producer and never touches playback state, and it runs on
+    /// the FRB worker thread rather than the audio callback.
     ///
-    /// `sink` receives hop progress; when the stream completes, the result is
-    /// available from [`Self::realtime_stems_capability`]. Nothing is persisted:
-    /// the verdict lives for this session, and a newer run replaces it.
+    /// `model` must be one of [`realtime_stem_models`]; unsupported models are
+    /// rejected before anything touches disk. `sink` receives unit progress;
+    /// when the stream completes, the result is available from
+    /// [`Self::realtime_stems_capability`]. Nothing is persisted: the verdict
+    /// lives for this session, and a newer run replaces it.
     #[cfg(feature = "stems")]
     pub fn benchmark_realtime_stems(
         &self,
+        model: String,
         sink: StreamSink<RealtimeStemsBenchmarkProgress>,
     ) -> Result<(), String> {
         let models_root = crate::app_paths::ensure().join("models");
         let last_reported = std::cell::Cell::new(0u32);
         run_realtime_probe(
             &models_root,
+            &model,
             Some(&|completed, total| {
-                // The runner reports whole 8-hop blocks (8, 16, …), so forward
-                // when crossing a tenth rather than only exact multiples of 10.
-                // Always finish on the last callback so the bar lands at 100%.
+                // StemgenRT reports whole 8-hop blocks (8, 16, …) while
+                // HTDemucs reports each stride window. Forward when crossing a
+                // tenth of the total, and always finish on the last callback so
+                // the bar lands at 100%.
                 if should_report_progress(completed, total, last_reported.get()) {
                     last_reported.set(completed);
                     let _ = sink.add(RealtimeStemsBenchmarkProgress { completed, total });
@@ -255,8 +403,10 @@ impl SettingsTransport {
     #[cfg(not(feature = "stems"))]
     pub fn benchmark_realtime_stems(
         &self,
+        model: String,
         _sink: StreamSink<RealtimeStemsBenchmarkProgress>,
     ) -> Result<(), String> {
+        let _ = model;
         Err("Realtime Stems is not available in this build (no ONNX Runtime)".to_string())
     }
 
@@ -909,6 +1059,13 @@ pub struct AppSettings {
     /// without re-running the probe.
     #[serde(default)]
     pub realtime_stems: bool,
+    /// Live separation model id (`stemgenrt_v1` default, or `htdemucs_mixxx_v1`
+    /// on desktop WebGPU builds).
+    #[serde(
+        default = "default_realtime_stems_model",
+        deserialize_with = "deserialize_realtime_stems_model"
+    )]
+    pub realtime_stems_model: String,
     #[serde(default)]
     pub ui_language: UiLanguageSetting,
     /// App colour theme. `system` follows the host's light/dark preference.
@@ -986,7 +1143,8 @@ struct SettingsHost {
     stems_model: String,
     stems_scnet_overlap: String,
     realtime_stems: bool,
-    /// Last CPU benchmark backing the Realtime Stems gate.
+    realtime_stems_model: String,
+    /// Last benchmark backing the Realtime Stems gate.
     realtime_capability: Option<RealtimeStemsCapability>,
     ui_language: UiLanguageSetting,
     theme: ThemeSetting,
@@ -1041,6 +1199,7 @@ impl Default for SettingsHost {
             stems_model: default_stems_model(),
             stems_scnet_overlap: default_stems_scnet_overlap(),
             realtime_stems: false,
+            realtime_stems_model: default_realtime_stems_model(),
             realtime_capability: None,
             ui_language: UiLanguageSetting::default(),
             theme: ThemeSetting::default(),
@@ -1180,6 +1339,12 @@ fn default_engine_config() -> EngineConfig {
 
 /// Zod-style parse: reject invalid values, coerce recoverable ones.
 fn parse_settings(mut settings: AppSettings) -> Result<AppSettings, String> {
+    let (realtime_stems_model, clear_realtime_opt_in) =
+        normalize_realtime_stems_model(&settings.realtime_stems_model);
+    settings.realtime_stems_model = realtime_stems_model;
+    if clear_realtime_opt_in {
+        settings.realtime_stems = false;
+    }
     let mut errors = Vec::new();
     if !matches!(settings.num_decks, 2 | 4) {
         errors.push("num_decks must be 2 or 4".into());
@@ -1517,6 +1682,7 @@ fn settings_from_host(host: &SettingsHost) -> AppSettings {
         stems_model: host.stems_model.clone(),
         stems_scnet_overlap: host.stems_scnet_overlap.clone(),
         realtime_stems: host.realtime_stems,
+        realtime_stems_model: host.realtime_stems_model.clone(),
         ui_language: host.ui_language,
         theme: host.theme,
         accent_palette: host.accent_palette,
@@ -1608,6 +1774,7 @@ fn apply_to_host(host: &mut SettingsHost, settings: AppSettings) -> Result<(), S
     // (`save_settings`), not on every load, so a restart keeps the feature on
     // without prompting for another benchmark.
     host.realtime_stems = settings.realtime_stems;
+    host.realtime_stems_model = settings.realtime_stems_model;
     host.ui_language = settings.ui_language;
     host.theme = settings.theme;
     host.accent_palette = settings.accent_palette;
@@ -1808,6 +1975,15 @@ pub(crate) fn settings_realtime_stems_enabled() -> bool {
         .unwrap_or(false)
 }
 
+/// Selected live separation model id for this session.
+#[allow(dead_code)] // consumed by the live-model engine routing
+pub(crate) fn settings_realtime_stems_model() -> String {
+    let host = shared_host();
+    host.lock()
+        .map(|guard| guard.realtime_stems_model.clone())
+        .unwrap_or_else(|_| default_realtime_stems_model())
+}
+
 /// Keep a fresh benchmark for this session.
 ///
 /// The saved preference is left alone: `settings_realtime_stems_enabled` reads
@@ -1873,11 +2049,22 @@ mod tests {
         settings_from_host(&SettingsHost::default())
     }
 
+    fn test_capability(model: &str, allowed: bool) -> RealtimeStemsCapability {
+        RealtimeStemsCapability {
+            model: model.to_string(),
+            ep: "cpu".to_string(),
+            avg_unit_ms: 1.0,
+            realtime: if allowed { 1.5 } else { 0.5 },
+            units: 100,
+            model_sha: "model-sha".into(),
+            allowed,
+        }
+    }
+
     #[test]
     fn progress_filter_forwards_block_granular_callbacks_when_crossing_tenths() {
-        // 8-hop blocks: 8 is skipped (same tenth as 0); later callbacks report
-        // whenever their tenth differs from the last reported callback, and
-        // completion always reports.
+        // 8-hop blocks: report whenever the completed fraction crosses a tenth
+        // of the total, and completion always reports.
         let callbacks = [8u32, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112];
         let mut last = 0u32;
         let mut reported = Vec::new();
@@ -1887,10 +2074,38 @@ mod tests {
                 last = completed;
             }
         }
-        assert_eq!(reported, vec![16, 24, 32, 40, 56, 64, 72, 80, 96, 104, 112]);
+        assert_eq!(reported, vec![16, 24, 40, 48, 56, 72, 80, 96, 104, 112]);
         assert!(should_report_progress(8, 8, 0));
         assert!(!should_report_progress(8, 112, 0));
-        assert!(should_report_progress(10, 112, 0));
+        assert!(should_report_progress(12, 112, 0));
+    }
+
+    #[test]
+    fn progress_filter_scales_to_small_and_hundred_unit_totals() {
+        let collect = |total: u32, callbacks: &[u32]| {
+            let mut last = 0u32;
+            let mut reported = Vec::new();
+            for &completed in callbacks {
+                if should_report_progress(completed, total, last) {
+                    reported.push(completed);
+                    last = completed;
+                }
+            }
+            reported
+        };
+        // Four stride windows each cross their own tenth, so every one is
+        // forwarded instead of only completion.
+        assert_eq!(collect(4, &[1, 2, 3, 4]), vec![1, 2, 3, 4]);
+        // 100-unit totals report each tenth and always land on completion.
+        assert_eq!(
+            collect(100, &[10, 20, 30, 40, 50, 60, 70, 80, 90, 100]),
+            vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+        );
+        // Intermediate values inside one tenth are coalesced; a crossing and
+        // completion still forward.
+        assert!(!should_report_progress(19, 100, 10));
+        assert!(should_report_progress(20, 100, 10));
+        assert!(should_report_progress(4, 4, 3));
     }
 
     /// `sample_settings()` as JSON with one key removed, for default-value
@@ -1931,6 +2146,7 @@ mod tests {
         assert_eq!(parsed.stems_model, library::DEFAULT_STEMS_MODEL);
         assert_eq!(parsed.stems_scnet_overlap, library::DEFAULT_SCNET_OVERLAP);
         assert!(!parsed.realtime_stems);
+        assert_eq!(parsed.realtime_stems_model, REALTIME_STEMS_MODEL_STEMGENRT);
         assert!(parsed.waveform_gain_eq_shaping);
     }
 
@@ -2243,6 +2459,140 @@ mod tests {
             .remove("realtime_stems");
         let settings: AppSettings = serde_json::from_value(value).expect("parse");
         assert!(!settings.realtime_stems);
+    }
+
+    #[test]
+    fn missing_realtime_stems_model_leaves_legacy_opt_in_enabled() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("settings.json");
+        let mut value = serde_json::to_value(sample_settings()).expect("json");
+        let object = value.as_object_mut().expect("object");
+        object.remove("realtime_stems_model");
+        object.insert("realtime_stems".into(), serde_json::json!(true));
+        std::fs::write(&path, serde_json::to_vec(&value).expect("write")).expect("disk");
+
+        let host = load_host(&path);
+        assert_eq!(
+            host.realtime_stems_model, REALTIME_STEMS_MODEL_STEMGENRT,
+            "missing field defaults to StemgenRT"
+        );
+        assert!(host.realtime_stems, "legacy StemgenRT opt-in stays enabled");
+    }
+
+    #[test]
+    fn unknown_realtime_stems_model_normalizes_without_clearing_opt_in() {
+        for raw in [
+            serde_json::json!("nope"),
+            serde_json::json!(""),
+            serde_json::json!("stemgenrt_v2"),
+            serde_json::json!("  htdemucs_mixxx_v1_extra  "),
+            serde_json::json!(123),
+            serde_json::Value::Null,
+        ] {
+            let mut value = serde_json::to_value(sample_settings()).expect("json");
+            let object = value.as_object_mut().expect("object");
+            object.insert("realtime_stems".into(), serde_json::json!(true));
+            object.insert("realtime_stems_model".into(), raw.clone());
+            let settings: AppSettings = serde_json::from_value(value).expect("parse");
+            let parsed = parse_settings(settings).expect("normalize");
+            assert_eq!(
+                parsed.realtime_stems_model, REALTIME_STEMS_MODEL_STEMGENRT,
+                "raw {raw:?}"
+            );
+            assert!(parsed.realtime_stems, "raw {raw:?} keeps the opt-in");
+        }
+    }
+
+    #[test]
+    fn explicit_htdemucs_normalizes_and_clears_opt_in_when_unsupported() {
+        let supported = htdemucs_live_supported();
+        let expected_models = if supported {
+            vec![
+                REALTIME_STEMS_MODEL_STEMGENRT.to_string(),
+                REALTIME_STEMS_MODEL_HTDEMUCS.to_string(),
+            ]
+        } else {
+            vec![REALTIME_STEMS_MODEL_STEMGENRT.to_string()]
+        };
+        assert_eq!(realtime_stem_models(), expected_models);
+
+        let (model, clear_realtime_opt_in) =
+            normalize_realtime_stems_model(REALTIME_STEMS_MODEL_HTDEMUCS);
+        if supported {
+            assert_eq!(model, REALTIME_STEMS_MODEL_HTDEMUCS);
+            assert!(!clear_realtime_opt_in);
+        } else {
+            assert_eq!(model, REALTIME_STEMS_MODEL_STEMGENRT);
+            assert!(clear_realtime_opt_in);
+        }
+
+        let mut value = serde_json::to_value(sample_settings()).expect("json");
+        let object = value.as_object_mut().expect("object");
+        object.insert("realtime_stems".into(), serde_json::json!(true));
+        object.insert(
+            "realtime_stems_model".into(),
+            serde_json::json!(REALTIME_STEMS_MODEL_HTDEMUCS),
+        );
+        let settings: AppSettings = serde_json::from_value(value).expect("parse");
+        let parsed = parse_settings(settings).expect("normalize");
+        if supported {
+            assert_eq!(parsed.realtime_stems_model, REALTIME_STEMS_MODEL_HTDEMUCS);
+            assert!(parsed.realtime_stems);
+        } else {
+            assert_eq!(parsed.realtime_stems_model, REALTIME_STEMS_MODEL_STEMGENRT);
+            assert!(!parsed.realtime_stems);
+        }
+    }
+
+    #[test]
+    fn realtime_stems_model_round_trips_through_save_settings() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("settings.json");
+        let transport = SettingsTransport {
+            host: Arc::new(Mutex::new(SettingsHost {
+                persist_path: Some(path.clone()),
+                ..SettingsHost::default()
+            })),
+        };
+        for selected in realtime_stem_models() {
+            let mut settings = transport.get_settings().expect("get");
+            settings.realtime_stems = false;
+            settings.realtime_stems_model = selected.clone();
+            let saved = transport.save_settings(settings).expect("save");
+            assert_eq!(saved.realtime_stems_model, selected);
+            assert!(!saved.realtime_stems);
+
+            let bytes = std::fs::read(&path).expect("read");
+            let json: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+            assert_eq!(
+                json.get("realtime_stems_model").and_then(|v| v.as_str()),
+                Some(selected.as_str())
+            );
+            let loaded = load_host(&path);
+            assert_eq!(loaded.realtime_stems_model, selected);
+            assert_eq!(settings_from_host(&loaded).realtime_stems_model, selected);
+        }
+    }
+
+    #[test]
+    fn saving_unsupported_htdemucs_clears_opt_in_before_the_gate() {
+        if htdemucs_live_supported() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("settings.json");
+        let transport = SettingsTransport {
+            host: Arc::new(Mutex::new(SettingsHost {
+                persist_path: Some(path),
+                ..SettingsHost::default()
+            })),
+        };
+        let mut settings = transport.get_settings().expect("get");
+        settings.realtime_stems = true;
+        settings.realtime_stems_model = REALTIME_STEMS_MODEL_HTDEMUCS.to_string();
+        let saved = transport.save_settings(settings).expect("save");
+        assert_eq!(saved.realtime_stems_model, REALTIME_STEMS_MODEL_STEMGENRT);
+        assert!(!saved.realtime_stems);
     }
 
     #[test]
@@ -3513,10 +3863,13 @@ mod tests {
     #[cfg(feature = "stems")]
     fn capability_with(realtime: f64) -> RealtimeStemsCapability {
         RealtimeStemsCapability {
-            avg_hop_ms: analyzer_stems::HOP_BUDGET_MS / realtime,
+            model: REALTIME_STEMS_MODEL_STEMGENRT.to_string(),
+            ep: analyzer_stems::CPU_EP_LABEL.to_string(),
+            avg_unit_ms: analyzer_stems::HOP_BUDGET_MS / realtime,
             realtime,
-            hops: analyzer_stems::DEFAULT_BENCH_HOPS,
-            model_sha: stemgen_model_sha().expect("builtin StemgenRT manifest"),
+            units: analyzer_stems::DEFAULT_BENCH_HOPS,
+            model_sha: model_sha(REALTIME_STEMS_MODEL_STEMGENRT)
+                .expect("builtin StemgenRT manifest"),
             allowed: RealtimeStemsCapability::realtime_allows(realtime),
         }
     }
@@ -3526,24 +3879,104 @@ mod tests {
     fn enabling_realtime_stems_requires_a_passing_benchmark() {
         let too_slow = capability_with(0.97);
         let fast_enough = capability_with(1.4);
+        let model = REALTIME_STEMS_MODEL_STEMGENRT;
 
         assert!(
-            !enable_allowed(false, true, None),
+            !enable_allowed(false, model, true, model, None),
             "enabling cannot skip the benchmark"
         );
         assert!(
-            !enable_allowed(false, true, Some(&too_slow)),
+            !enable_allowed(false, model, true, model, Some(&too_slow)),
             "0.97x is below the 1.1x margin"
         );
-        assert!(enable_allowed(false, true, Some(&fast_enough)));
+        assert!(enable_allowed(
+            false,
+            model,
+            true,
+            model,
+            Some(&fast_enough)
+        ));
         assert!(
-            enable_allowed(true, true, None),
+            enable_allowed(true, model, true, model, None),
             "an opt-in loaded from settings must not need a fresh probe"
         );
         assert!(
-            enable_allowed(true, false, Some(&fast_enough)),
+            enable_allowed(true, model, false, model, Some(&fast_enough)),
             "disabling is always allowed"
         );
+    }
+
+    #[test]
+    fn enable_allowed_matrix_checks_model_and_capability() {
+        let stemgen = REALTIME_STEMS_MODEL_STEMGENRT;
+        let htdemucs = REALTIME_STEMS_MODEL_HTDEMUCS;
+        let passed_stemgen = test_capability(stemgen, true);
+        let failed_stemgen = test_capability(stemgen, false);
+        let passed_htdemucs = test_capability(htdemucs, true);
+
+        // Disabling is always allowed, including while switching models.
+        assert!(enable_allowed(true, stemgen, false, stemgen, None));
+        assert!(enable_allowed(true, stemgen, false, htdemucs, None));
+        assert!(enable_allowed(false, stemgen, false, stemgen, None));
+
+        // Re-saving an enabled opt-in for the same model needs no fresh proof.
+        assert!(enable_allowed(true, stemgen, true, stemgen, None));
+        assert!(enable_allowed(
+            true,
+            stemgen,
+            true,
+            stemgen,
+            Some(&failed_stemgen)
+        ));
+
+        // Enabling or switching models requires a capability for that model.
+        assert!(!enable_allowed(false, stemgen, true, stemgen, None));
+        assert!(!enable_allowed(
+            false,
+            stemgen,
+            true,
+            stemgen,
+            Some(&failed_stemgen)
+        ));
+        assert!(!enable_allowed(
+            false,
+            stemgen,
+            true,
+            htdemucs,
+            Some(&passed_stemgen)
+        ));
+        assert!(enable_allowed(
+            false,
+            stemgen,
+            true,
+            htdemucs,
+            Some(&passed_htdemucs)
+        ));
+        assert!(!enable_allowed(
+            true,
+            stemgen,
+            true,
+            htdemucs,
+            Some(&passed_stemgen)
+        ));
+        assert!(enable_allowed(
+            true,
+            stemgen,
+            true,
+            htdemucs,
+            Some(&passed_htdemucs)
+        ));
+    }
+
+    #[test]
+    fn allows_for_requires_matching_model_and_passed_capability() {
+        let passed = test_capability(REALTIME_STEMS_MODEL_STEMGENRT, true);
+        let failed = test_capability(REALTIME_STEMS_MODEL_STEMGENRT, false);
+
+        assert!(passed.allows_for(REALTIME_STEMS_MODEL_STEMGENRT));
+        assert!(!passed.allows_for(REALTIME_STEMS_MODEL_HTDEMUCS));
+        assert!(!failed.allows_for(REALTIME_STEMS_MODEL_STEMGENRT));
+        assert!(!failed.allows_for(REALTIME_STEMS_MODEL_HTDEMUCS));
     }
 
     #[test]
