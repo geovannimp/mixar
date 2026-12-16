@@ -320,6 +320,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final l10n = AppLocalizations.of(context)!;
     final settingsAsync = ref.watch(appSettingsProvider);
     final benchmark = ref.watch(realtimeStemsBenchmarkProvider);
+    final realtimeModels = ref.watch(realtimeStemModelsProvider);
     ref.listen(appSettingsProvider, (previous, next) {
       final saved = next.asData?.value;
       if (saved != null) {
@@ -597,6 +598,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                       previewBusCardKey: _previewBusCardKey,
                                       realtimeStemsCapability:
                                           benchmark.capability,
+                                      realtimeModels: realtimeModels,
                                       benchmarkRunning: benchmark.running,
                                       benchmarkFraction: benchmark.fraction,
                                       benchmarkError: benchmark.error,
@@ -605,7 +607,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                             realtimeStemsBenchmarkProvider
                                                 .notifier,
                                           )
-                                          .run(),
+                                          .run(draft.realtimeStemsModel),
                                       onChanged: (next) =>
                                           setState(() => _draft = next),
                                     ),
@@ -824,6 +826,7 @@ class _SettingsSectionPanel extends StatelessWidget {
     required this.onChanged,
     required this.previewBusCardKey,
     required this.realtimeStemsCapability,
+    required this.realtimeModels,
     required this.benchmarkRunning,
     required this.benchmarkFraction,
     required this.benchmarkError,
@@ -841,6 +844,7 @@ class _SettingsSectionPanel extends StatelessWidget {
   final ValueChanged<AppSettings> onChanged;
   final GlobalKey previewBusCardKey;
   final RealtimeStemsCapability? realtimeStemsCapability;
+  final List<String> realtimeModels;
   final bool benchmarkRunning;
   final double? benchmarkFraction;
   final String? benchmarkError;
@@ -860,6 +864,7 @@ class _SettingsSectionPanel extends StatelessWidget {
         draft: draft,
         onChanged: onChanged,
         capability: realtimeStemsCapability,
+        realtimeModels: realtimeModels,
         benchmarkRunning: benchmarkRunning,
         benchmarkFraction: benchmarkFraction,
         benchmarkError: benchmarkError,

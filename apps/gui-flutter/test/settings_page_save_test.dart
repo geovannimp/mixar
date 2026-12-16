@@ -210,6 +210,38 @@ void main() {
     expect(left, isTrue);
   });
 
+  testWidgets('running the benchmark forwards the selected live model', (
+    tester,
+  ) async {
+    final baseline = copyAppSettings(
+      defaultAppSettings(),
+      realtimeStemsModel: 'htdemucs_mixxx_v1',
+    );
+    final settings = FakeSettingsTransport(baseline);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpSettingsPage(
+      tester,
+      overrides: [
+        settingsTransportProvider.overrideWith((_) async => settings),
+        appSettingsProvider.overrideWith((_) async => baseline),
+        realtimeStemModelsProvider.overrideWith((_) => kRealtimeStemModels),
+      ],
+      initialSection: SettingsSection.mixer,
+    );
+
+    final run = find.widgetWithText(
+      AppButton,
+      l10n.settingsMixerRealtimeStemsRunBenchmark,
+    );
+    expect(run, findsOneWidget);
+    await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+
+    expect(settings.benchmarkModels, ['htdemucs_mixxx_v1']);
+  }, semanticsEnabled: false);
+
   testWidgets('adopts audio outputs saved outside the page', (tester) async {
     var saved = defaultAppSettings();
     final container = ProviderContainer(
