@@ -87,9 +87,11 @@ use crate::api::bus::BusTransport;
 use crate::api::bus::DeckChrome;
 use crate::api::history_worker::HistoryWorker;
 use crate::api::library::LibraryTransport;
-#[cfg(feature = "stems")]
-use crate::api::settings::settings_realtime_stems_enabled;
 use crate::api::settings::{settings_engine_config, settings_host_runtime, JogModeSetting};
+#[cfg(feature = "stems")]
+use crate::api::settings::{
+    settings_realtime_stems_enabled, settings_realtime_stems_model, REALTIME_STEMS_MODEL_HTDEMUCS,
+};
 use crate::bridge::BridgeResult;
 
 const SAMPLER_SLOT_COUNT: usize = library::SAMPLER_BANK_SIZE;
@@ -333,6 +335,7 @@ impl EngineTransport {
         if let Ok((target, top, outer)) = settings_host_runtime() {
             let _ = transport.apply_host_settings(target, top, outer);
         }
+        transport.preload_htdemucs_live_session();
         Ok(transport)
     }
 
@@ -370,6 +373,7 @@ impl EngineTransport {
                 }
                 // Hydrate every deck of the new profile, including empty ones.
                 self.publish_current_status();
+                self.preload_htdemucs_live_session();
                 Ok(())
             }
             Err(err) => {
@@ -1156,6 +1160,204 @@ impl EngineTransport {
             && self.deck_load_generation[idx].load(Ordering::Acquire) == generation
     }
 
+    /// Whether a cached HTDemucs session should be preloaded at engine start.
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn should_preload_htdemucs_live(
+        live_stems_enabled: bool,
+        realtime_stems_enabled: bool,
+        model: &str,
+    ) -> bool {
+        live_stems_enabled && realtime_stems_enabled && model == REALTIME_STEMS_MODEL_HTDEMUCS
+    }
+
+    /// Local path of the cached HTDemucs model when a preload is warranted.
+    ///
+    /// Never downloads: a missing artifact simply yields `None`.
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn htdemucs_live_preload_path(
+        live_stems_enabled: bool,
+        realtime_stems_enabled: bool,
+        model: &str,
+        models_root: &Path,
+    ) -> Option<std::path::PathBuf> {
+        if !Self::should_preload_htdemucs_live(live_stems_enabled, realtime_stems_enabled, model) {
+            return None;
+        }
+        analyzer_stems::cached_model(models_root, analyzer_stems::DEFAULT_MODEL)
+            .ok()
+            .flatten()
+            .map(|handle| handle.local_path)
+    }
+
+    /// Best-effort background preload of a cached HTDemucs session.
+    ///
+    /// Only desktop WebGPU builds with HTDemucs selected and the artifact
+    /// already on disk spawn a worker; it never blocks engine start/restart and
+    /// never downloads.
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn preload_htdemucs_live_session(&self) {
+        let model = settings_realtime_stems_model();
+        let Some(weights) = Self::htdemucs_live_preload_path(
+            self.live_stems_enabled,
+            settings_realtime_stems_enabled(),
+            &model,
+            &self.models_root,
+        ) else {
+            return;
+        };
+        let spawned = std::thread::Builder::new()
+            .name("htdemucs-preload".into())
+            .spawn(move || match analyzer_stems::preload_session(&weights) {
+                Ok(ep) if ep == analyzer_stems::WEBGPU_EP_LABEL => {
+                    tracing::info!(ep, "HTDemucs live: session preloaded");
+                }
+                Ok(ep) => {
+                    tracing::warn!(
+                        ep,
+                        expected = analyzer_stems::WEBGPU_EP_LABEL,
+                        "HTDemucs live: preloaded session EP is not WebGPU"
+                    );
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        error = %format!("{err:#}"),
+                        "HTDemucs live: session preload failed"
+                    );
+                }
+            });
+        if let Err(err) = spawned {
+            tracing::warn!(error = %err, "HTDemucs live: preload worker failed to spawn");
+        }
+    }
+
+    #[cfg(not(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    )))]
+    fn preload_htdemucs_live_session(&self) {}
+
+    /// Start HTDemucs live on the cached model when the session EP is WebGPU.
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn start_live_htdemucs_stems(
+        &self,
+        deck: usize,
+        audio: Arc<audio_core::LoadedAudio>,
+        ring: Arc<audio_core::LiveStemRing>,
+        generation: u64,
+    ) {
+        let Some(handle) =
+            analyzer_stems::cached_model(&self.models_root, analyzer_stems::DEFAULT_MODEL)
+                .ok()
+                .flatten()
+        else {
+            tracing::warn!(
+                deck,
+                "HTDemucs live: model is not cached; playing the dry mix"
+            );
+            return;
+        };
+        let weights = handle.local_path;
+        let live = Arc::clone(&self.live_separators);
+        let generations = Arc::clone(&self.deck_load_generation);
+        let thread_audio = Arc::clone(&audio);
+        let thread_ring = Arc::clone(&ring);
+        let spawned = std::thread::Builder::new()
+            .name("htdemucs-live".into())
+            .spawn(move || {
+                let is_current = || {
+                    generations[deck].load(Ordering::Acquire) == generation
+                        && settings_realtime_stems_enabled()
+                        && settings_realtime_stems_model() == REALTIME_STEMS_MODEL_HTDEMUCS
+                };
+                if !is_current() {
+                    tracing::debug!(deck, "HTDemucs live: load superseded before preload");
+                    return;
+                }
+                match analyzer_stems::preload_session(&weights) {
+                    Ok(ep) if ep == analyzer_stems::WEBGPU_EP_LABEL => {}
+                    Ok(ep) => {
+                        tracing::warn!(
+                            deck,
+                            ep,
+                            expected = analyzer_stems::WEBGPU_EP_LABEL,
+                            "HTDemucs live: session EP is not WebGPU; playing the dry mix"
+                        );
+                        return;
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            deck,
+                            error = %format!("{err:#}"),
+                            "HTDemucs live: session preload failed; playing the dry mix"
+                        );
+                        return;
+                    }
+                }
+                if !is_current() {
+                    tracing::debug!(deck, "HTDemucs live: load superseded after preload");
+                    return;
+                }
+                match analyzer_stems::start_live_separator_on_ep(
+                    weights,
+                    thread_audio,
+                    thread_ring,
+                    analyzer_stems::WEBGPU_EP_LABEL,
+                ) {
+                    Ok(separator) => {
+                        // The deck may have been replaced or the setting/model
+                        // changed while the producer thread was starting.
+                        if !is_current() {
+                            tracing::debug!(deck, "HTDemucs live: load superseded before install");
+                            separator.stop();
+                            return;
+                        }
+                        if let Ok(mut live) = live.lock() {
+                            // Re-check under the slot lock so a concurrent load
+                            // or restart that already replaced the slot wins.
+                            if !is_current() {
+                                tracing::debug!(
+                                    deck,
+                                    "HTDemucs live: load superseded before install"
+                                );
+                                separator.stop();
+                                return;
+                            }
+                            if let Some(previous) = live[deck].replace(separator) {
+                                previous.stop();
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            deck,
+                            error = %err,
+                            "HTDemucs live: producer failed to start"
+                        );
+                    }
+                }
+            });
+        if let Err(err) = spawned {
+            tracing::warn!(deck, error = %err, "HTDemucs live: worker failed to spawn");
+        }
+    }
+
     /// Opportunistically separate the loaded track on the fly when no cache
     /// exists. The StemgenRT graph is a causal 128-sample-hop filter: the deck
     /// mixes its four stems before the channel gain/EQ strip, and keeps playing
@@ -1185,6 +1387,29 @@ impl EngineTransport {
         ));
         if let Err(err) = engine.attach_live_deck_stems(deck, Arc::clone(&ring)) {
             tracing::warn!(deck, error = %err, "live stems: attach failed");
+            return;
+        }
+
+        let selected_model = settings_realtime_stems_model();
+        if selected_model == REALTIME_STEMS_MODEL_HTDEMUCS {
+            #[cfg(all(
+                feature = "stems",
+                feature = "stems-webgpu",
+                not(target_os = "android")
+            ))]
+            self.start_live_htdemucs_stems(deck, audio, ring, generation);
+            #[cfg(not(all(
+                feature = "stems",
+                feature = "stems-webgpu",
+                not(target_os = "android")
+            )))]
+            {
+                let _ = (audio, ring);
+                tracing::warn!(
+                    deck,
+                    "HTDemucs live requires desktop WebGPU; playing the dry mix"
+                );
+            }
             return;
         }
 
@@ -1545,5 +1770,61 @@ mod tests {
             .expect("deck D snapshot");
         assert_eq!(deck.top_jog_mode, JogMode::Ignore);
         assert_eq!(deck.outer_jog_mode, JogMode::Vinyl);
+    }
+
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    #[test]
+    fn htdemucs_preload_requires_opt_in_model_and_cached_artifact() {
+        use crate::api::settings::REALTIME_STEMS_MODEL_STEMGENRT;
+
+        for (live_stems_enabled, realtime_stems_enabled, model, expected) in [
+            (true, true, REALTIME_STEMS_MODEL_HTDEMUCS, true),
+            (false, true, REALTIME_STEMS_MODEL_HTDEMUCS, false),
+            (true, false, REALTIME_STEMS_MODEL_HTDEMUCS, false),
+            (true, true, REALTIME_STEMS_MODEL_STEMGENRT, false),
+            (false, false, REALTIME_STEMS_MODEL_STEMGENRT, false),
+        ] {
+            assert_eq!(
+                EngineTransport::should_preload_htdemucs_live(
+                    live_stems_enabled,
+                    realtime_stems_enabled,
+                    model
+                ),
+                expected,
+                "live_stems_enabled={live_stems_enabled} realtime={realtime_stems_enabled} model={model}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        // Eligible inputs without a cached artifact produce no preload path.
+        assert_eq!(
+            EngineTransport::htdemucs_live_preload_path(
+                true,
+                true,
+                REALTIME_STEMS_MODEL_HTDEMUCS,
+                dir.path()
+            ),
+            None
+        );
+        for (live_stems_enabled, realtime_stems_enabled, model) in [
+            (false, true, REALTIME_STEMS_MODEL_HTDEMUCS),
+            (true, false, REALTIME_STEMS_MODEL_HTDEMUCS),
+            (true, true, REALTIME_STEMS_MODEL_STEMGENRT),
+        ] {
+            assert_eq!(
+                EngineTransport::htdemucs_live_preload_path(
+                    live_stems_enabled,
+                    realtime_stems_enabled,
+                    model,
+                    dir.path()
+                ),
+                None,
+                "ineligible inputs must not resolve a preload path"
+            );
+        }
     }
 }
