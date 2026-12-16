@@ -44,8 +44,8 @@ const _kMinHeaderWithGear = 72.0;
 /// enough for the full-size header controls, otherwise flush. The grid applies
 /// it to every edge; the header applies it to its top and sides, leaving the
 /// grid's top inset as the gap between them.
-double _headerInset(double width) =>
-    width >= _kWideHeaderWidth ? kPadSpacing : 0.0;
+double _headerInset(double width, double dpr) =>
+    width >= _kWideHeaderWidth ? (kPadSpacing * dpr).round() / dpr : 0.0;
 
 /// Presentational deck pads panel (mode select + per-mode grids).
 class DeckPadsPanel extends StatelessWidget {
@@ -157,6 +157,7 @@ class DeckPadsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
 
     // A squeezed deck keeps its pads: the mode header is the first thing to
     // go when the panel is too short to hold it and any pad at all.
@@ -166,7 +167,7 @@ class DeckPadsPanel extends StatelessWidget {
         // narrow header keeps both controls by shrinking the gear and the
         // insets rather than overflowing the trigger.
         final wide = constraints.maxWidth >= _kWideHeaderWidth;
-        final inset = _headerInset(constraints.maxWidth);
+        final inset = _headerInset(constraints.maxWidth, dpr);
         final gap = wide ? kPadSpacing : 4.0;
         final gearSize = wide ? 32.0 : _kNarrowGearSize;
         final showGear =
@@ -203,7 +204,7 @@ class DeckPadsPanel extends StatelessWidget {
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final inset = _headerInset(constraints.maxWidth);
+        final inset = _headerInset(constraints.maxWidth, dpr);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

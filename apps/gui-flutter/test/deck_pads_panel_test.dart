@@ -343,6 +343,16 @@ void main() {
     expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
   });
 
+  testWidgets('header and grid share a device-snapped inset', (tester) async {
+    tester.view.devicePixelRatio = 1.3;
+    addTearDown(tester.view.reset);
+    await pumpPanel(tester, hasTrack: true, size: const Size(360, 320));
+    final select = selectRect(tester);
+    final firstPad = tester.getRect(find.byType(PadButton).first);
+
+    expect(firstPad.left, closeTo(select.left, 0.01));
+  });
+
   testWidgets('a narrow pane keeps the pads flush with the header', (
     tester,
   ) async {

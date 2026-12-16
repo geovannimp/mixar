@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_face_spacing.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
@@ -100,11 +102,9 @@ class PadFace extends StatelessWidget {
       builder: (context, constraints) {
         final pad =
             sharedPad ??
-            (constraints.maxWidth < 16 || constraints.maxHeight < 16
-                ? 0.0
-                : constraints.maxWidth < 40 || constraints.maxHeight < 40
-                ? 3.0
-                : kPadSpacing);
+            padFacePadding(
+              math.min(constraints.maxWidth, constraints.maxHeight),
+            );
         // The dot slot and its gap take a fixed 13 px, and the caption needs a
         // little on top of that. A pad narrower than 16 px keeps its body and
         // drops the header rather than overflowing — squares shrink with the

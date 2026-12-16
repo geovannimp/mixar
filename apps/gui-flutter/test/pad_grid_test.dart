@@ -27,6 +27,7 @@ void main() {
     required Size size,
     double devicePixelRatio = 1.0,
     double inset = 0,
+    List<Widget>? children,
   }) async {
     // The test surface is 800 x 600 by default; a wider pane needs a wider one.
     tester.view.physicalSize = const Size(1200, 900);
@@ -43,13 +44,15 @@ void main() {
             height: size.height,
             child: PadGrid(
               inset: inset,
-              children: [
-                for (var i = 0; i < 8; i++)
-                  ColoredBox(
-                    key: Key('pad-$i'),
-                    color: const Color(0xFF111111),
-                  ),
-              ],
+              children:
+                  children ??
+                  [
+                    for (var i = 0; i < 8; i++)
+                      ColoredBox(
+                        key: Key('pad-$i'),
+                        color: const Color(0xFF111111),
+                      ),
+                  ],
             ),
           ),
         ),
@@ -168,28 +171,13 @@ void main() {
   });
 
   testWidgets('neighbouring pads share one face padding tier', (tester) async {
-    tester.view.physicalSize = const Size(1200, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    final theme = MixarThemeData.dark();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: materialUiThemeFromMixar(theme),
-        builder: (context, child) => MixarTheme(data: theme, child: child!),
-        home: Scaffold(
-          body: SizedBox(
-            width: 197,
-            height: 120,
-            child: PadGrid(
-              inset: 8,
-              children: [
-                for (var i = 0; i < 8; i++)
-                  PadFace(action: 'CUE', label: Text('$i')),
-              ],
-            ),
-          ),
-        ),
-      ),
+    await pumpGrid(
+      tester,
+      size: const Size(197, 120),
+      inset: 8,
+      children: [
+        for (var i = 0; i < 8; i++) PadFace(action: 'CUE', label: Text('$i')),
+      ],
     );
 
     // 197 - 16 inset = 181 px: columns are 40/39/39/39. All four must share

@@ -11,12 +11,24 @@ const kPadSpacing = 8.0;
 const _kPadMinRow = 24.0;
 const _kPadMinWidth = 24.0;
 
+/// Face padding tier for a pad whose shortest side is [shortest].
+double padFacePadding(double shortest) {
+  if (shortest < 16) {
+    return 0;
+  }
+  if (shortest < 40) {
+    return 3;
+  }
+  return kPadSpacing;
+}
+
 /// Column widths and the three inter-column gaps, in whole device pixels.
 ///
-/// Roomy panes keep the full gap. Once four 24 px columns no longer fit, the
-/// horizontal gap shrinks first; pads only go below 24 px when the pane cannot
-/// hold them at all. Leftover device pixels widen pads, never the gaps, so
-/// every gap stays [kPadSpacing] and every pad edge lands on a whole pixel.
+/// Roomy panes keep the full [kPadSpacing] gap. Once four 24 px columns no
+/// longer fit, the horizontal gap shrinks first; pads only go below 24 px when
+/// the pane cannot hold them at all. Leftover device pixels widen pads, never
+/// the gaps, so all three gaps stay equal and every pad edge lands on a whole
+/// pixel.
 ({List<int> widths, List<int> gaps}) _padColumns(int availableDp, double dpr) {
   final gap = math.min(
     (kPadSpacing * dpr).round(),
@@ -108,11 +120,7 @@ class _PadGridState extends State<PadGrid> {
           widths.reduce(math.min),
           math.min(topRowDp, rowHeightDp) / dpr,
         );
-        final facePadding = shortestPad < 16
-            ? 0.0
-            : shortestPad < 40
-            ? 3.0
-            : kPadSpacing;
+        final facePadding = padFacePadding(shortestPad);
         // Pads fire on pointer-down, so only wheel/thumb scrolling is safe.
         return SilkyGlideHandoff(
           scrollKey: _silkyKey,
