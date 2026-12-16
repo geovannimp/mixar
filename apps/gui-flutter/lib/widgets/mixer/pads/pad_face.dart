@@ -1,7 +1,4 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
-import 'package:gui_flutter/widgets/mixer/pads/pad_face_spacing.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -51,7 +48,6 @@ class PadFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final shared = PadFaceSpacing.maybeOf(context);
     final action = this.action;
     final indicatorColor = this.indicatorColor;
     // The mono face gives every four-character caption the same width, so a
@@ -100,17 +96,16 @@ class PadFace extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final pad =
-            shared?.padding ??
-            padFacePadding(
-              math.min(constraints.maxWidth, constraints.maxHeight),
-            );
+        final pad = constraints.maxWidth < 16 || constraints.maxHeight < 16
+            ? 0.0
+            : constraints.maxWidth < 40 || constraints.maxHeight < 40
+            ? 3.0
+            : kPadSpacing;
         // The dot slot and its gap take a fixed 13 px, and the caption needs a
         // little on top of that. A pad narrower than 16 px keeps its body and
         // drops the header rather than overflowing — squares shrink with the
         // deck, and a short deck can leave them this small.
-        final fitsHeader =
-            shared?.fitsHeader ?? (constraints.maxWidth - 2 * pad >= 16);
+        final fitsHeader = constraints.maxWidth - 2 * pad >= 16;
         return Padding(
           padding: EdgeInsets.all(pad),
           child: Column(

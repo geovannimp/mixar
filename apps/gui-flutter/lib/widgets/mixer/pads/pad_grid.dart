@@ -3,43 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/core/utils/silky_scroll_glide.dart';
-import 'package:gui_flutter/widgets/mixer/pads/pad_face_spacing.dart';
 import 'package:silky_scroll/silky_scroll.dart';
 
 /// Shared spacing for the pad grid, its cells, and the panel header.
 const kPadSpacing = 8.0;
 const _kPadMinRow = 24.0;
 const _kPadMinWidth = 24.0;
-
-/// Face padding tier for a pad whose shortest side is [shortest].
-double padFacePadding(double shortest) {
-  if (shortest < 16) {
-    return 0;
-  }
-  if (shortest < 40) {
-    return 3;
-  }
-  return kPadSpacing;
-}
-
-/// Column widths and the three inter-column gaps, in whole device pixels.
-///
-/// Roomy panes keep the full [kPadSpacing] gap. Once four 24 px columns no
-/// longer fit, the horizontal gap shrinks first; pads only go below 24 px when
-/// the pane cannot hold them at all. Leftover device pixels widen pads, never
-/// the gaps, so all three gaps stay equal and every pad edge lands on a whole
-/// pixel.
-({List<int> widths, List<int> gaps}) _padColumns(int availableDp, double dpr) {
-  final gap = math.min(
-    (kPadSpacing * dpr).round(),
-    math.max(0, (availableDp - 4 * (_kPadMinWidth * dpr).ceil()) ~/ 3),
-  );
-  final usable = math.max(0, availableDp - 3 * gap);
-  final width = usable ~/ 4;
-  final remainder = usable - 4 * width;
-  final widths = [for (var i = 0; i < 4; i++) width + (i < remainder ? 1 : 0)];
-  return (widths: widths, gaps: List<int>.filled(3, gap));
-}
 
 /// 4-column, 8-pad grid shell (Tauri `PadGridContainer`).
 ///
@@ -90,10 +59,16 @@ class _PadGridState extends State<PadGrid> {
         if (pane.maxWidth * dpr < 1) {
           return const SizedBox.shrink();
         }
-        final insetDp = (widget.inset * dpr).round();
-        final availableWidthDp = math.max(
-          0,
-          (pane.maxWidth * dpr).floor() - 2 * insetDp,
+        final horizontalInset = math.min(widget.inset, pane.maxWidth / 2);
+        final verticalInset = math.min(widget.inset, pane.maxHeight / 2);
+        final availableWidth = pane.maxWidth - 2 * horizontalInset;
+        if (availableWidth <= 0) {
+          return const SizedBox.shrink();
+        }
+        // Shrink the horizontal gap before pads fall below 24 px.
+        final gap = math.min<double>(
+          kPadSpacing,
+          math.max<double>(0, (availableWidth - 4 * _kPadMinWidth) / 3),
         );
         final columns = _padColumns(availableWidthDp, dpr);
         // Rows fill the space between the top and bottom insets, but never
@@ -104,24 +79,12 @@ class _PadGridState extends State<PadGrid> {
           0,
           (pane.maxHeight * dpr).floor() - 2 * insetDp,
         );
-        final usableHeightDp = math.max(0, availableHeightDp - rowGapDp);
-        final roomyRowDp = usableHeightDp ~/ 2;
-        final rowFits = roomyRowDp >= minRowDp;
-        final rowHeightDp = rowFits ? roomyRowDp : minRowDp;
-        // A roomy grid gives any leftover pixel to the first row, keeping the
-        // row gap at kPadSpacing and both rows filling the pane exactly.
-        final rowRemainder = rowFits ? usableHeightDp - 2 * roomyRowDp : 0;
-        final topRowDp = rowHeightDp + rowRemainder;
-        final contentHeight = (topRowDp + rowHeightDp + rowGapDp) / dpr;
-        final widths = [for (final width in columns.widths) width / dpr];
-        final padHeight = rowHeightDp / dpr;
-        final gaps = [for (final gap in columns.gaps) gap / dpr];
-        final shortestPad = math.min(
-          widths.reduce(math.min),
-          math.min(topRowDp, rowHeightDp) / dpr,
+        // Rows fill the space between insets, never crushing below 24 px.
+        final rowHeight = math.max(
+          _kPadMinRow,
+          (availableHeight - kPadSpacing) / 2,
         );
-        final facePadding = padFacePadding(shortestPad);
-        final fitsHeader = widths.reduce(math.min) - 2 * facePadding >= 16;
+        final aspectRatio = cellWidth / rowHeight;
         // Pads fire on pointer-down, so only wheel/thumb scrolling is safe.
         return SilkyGlideHandoff(
           scrollKey: _silkyKey,
@@ -132,40 +95,22 @@ class _PadGridState extends State<PadGrid> {
               controller: _controller,
               thumbVisibility: true,
               interactive: true,
-              child: SilkySingleChildScrollView(
+              child: SilkyGridView.count(
                 key: _silkyKey,
                 controller: _controller,
                 physics: mixarScrollPhysics(context),
                 decayLogFactor: kMixarSilkyDecayLogFactor,
                 blockWebOverscrollBehaviorX:
                     kMixarSilkyBlockWebOverscrollBehaviorX,
-                child: Padding(
-                  padding: EdgeInsets.all(insetDp / dpr),
-                  child: PadFaceSpacing(
-                    padding: facePadding,
-                    fitsHeader: fitsHeader,
-                    child: SizedBox(
-                      height: contentHeight,
-                      child: Column(
-                        children: [
-                          _padRow(
-                            widget.children.sublist(0, 4),
-                            widths,
-                            topRowDp / dpr,
-                            gaps,
-                          ),
-                          SizedBox(height: rowGapDp / dpr),
-                          _padRow(
-                            widget.children.sublist(4),
-                            widths,
-                            padHeight,
-                            gaps,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalInset,
+                  vertical: verticalInset,
                 ),
+                crossAxisCount: 4,
+                mainAxisSpacing: kPadSpacing,
+                crossAxisSpacing: gap,
+                childAspectRatio: aspectRatio,
+                children: widget.children,
               ),
             ),
           ),
@@ -173,23 +118,4 @@ class _PadGridState extends State<PadGrid> {
       },
     );
   }
-}
-
-Widget _padRow(
-  List<Widget> pads,
-  List<double> widths,
-  double height,
-  List<double> gaps,
-) {
-  return SizedBox(
-    height: height,
-    child: Row(
-      children: [
-        for (var i = 0; i < pads.length; i++) ...[
-          if (i > 0) SizedBox(width: gaps[i - 1]),
-          SizedBox(width: widths[i], height: height, child: pads[i]),
-        ],
-      ],
-    ),
-  );
 }

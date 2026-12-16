@@ -131,8 +131,9 @@ void main() {
   testWidgets('a short pane keeps 24 px rows and scrolls to the second row', (
     tester,
   ) async {
-    final rects = await pumpPads(tester, size: const Size(400, 30));
-    for (final rect in rects) {
+    await pumpGrid(tester, size: const Size(400, 30));
+    for (var i = 0; i < 4; i++) {
+      final rect = tester.getRect(find.byKey(Key('pad-$i')));
       expect(rect.width, closeTo(94, 0.5));
       expect(rect.height, closeTo(24, 0.5));
     }
@@ -217,15 +218,10 @@ void main() {
     expect(find.text('CUE'), findsNothing);
   });
 
-  testWidgets('an inset that exceeds the pane width clamps the columns', (
-    tester,
-  ) async {
-    final rects = await pumpPads(tester, size: const Size(12, 120), inset: 8);
+  testWidgets('an inset that leaves no width paints nothing', (tester) async {
+    await pumpGrid(tester, size: const Size(12, 120), inset: 8);
     expect(tester.takeException(), isNull);
-    for (final rect in rects) {
-      expect(rect.width, 0);
-      expect(rect.left, greaterThanOrEqualTo(0));
-    }
+    expect(find.byKey(const Key('pad-0')), findsNothing);
   });
 
   testWidgets('an ultra-narrow pane shrinks gaps, never the pad count', (
@@ -256,20 +252,16 @@ void main() {
 
   testWidgets('the gap shrinks before the pads leave 24 px', (tester) async {
     // 24 px pads need 96 px plus three gaps. 120 px keeps the full 8 px gap;
-    // 104 px shrinks every gap to 2 px and widens the first two pads; 96 px
-    // has no gap left.
-    for (final (width, gap, widths) in const [
-      (120.0, 8.0, [24.0, 24.0, 24.0, 24.0]),
-      (104.0, 2.0, [25.0, 25.0, 24.0, 24.0]),
-      (96.0, 0.0, [24.0, 24.0, 24.0, 24.0]),
+    // 104 px splits its 8 px slack into three equal 8/3 px gaps; 96 px has no
+    // gap left.
+    for (final (width, gap, padWidth) in const [
+      (120.0, 8.0, 24.0),
+      (104.0, 8 / 3, 24.0),
+      (96.0, 0.0, 24.0),
     ]) {
       final rects = await pumpPads(tester, size: Size(width, 120));
-      for (var column = 0; column < 4; column++) {
-        expect(
-          rects[column].width,
-          closeTo(widths[column], 0.01),
-          reason: '$width',
-        );
+      for (final rect in rects) {
+        expect(rect.width, closeTo(padWidth, 0.01), reason: '$width');
       }
       for (var column = 0; column < 3; column++) {
         expect(
@@ -312,13 +304,17 @@ void main() {
   testWidgets('a narrow short pane fits the width and scrolls the rows', (
     tester,
   ) async {
-    final rects = await pumpPads(tester, size: const Size(120, 30));
+    await pumpGrid(tester, size: const Size(120, 30));
     expect(tester.takeException(), isNull);
-    for (final rect in rects) {
+    for (var i = 0; i < 4; i++) {
+      final rect = tester.getRect(find.byKey(Key('pad-$i')));
       expect(rect.width, closeTo(24, 0.5));
       expect(rect.height, closeTo(24, 0.5));
     }
-    expect(rects[3].right, closeTo(120, 0.5));
+    expect(
+      tester.getRect(find.byKey(const Key('pad-3'))).right,
+      closeTo(120, 0.5),
+    );
 
     final scrollable = gridScrollable(tester);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
@@ -330,23 +326,20 @@ void main() {
     );
   });
 
-  testWidgets('a fractional pane snaps the pads to whole pixels', (
+  testWidgets('a fractional pane keeps equal widths and 8 px gaps', (
     tester,
   ) async {
     final rects = await pumpPads(tester, size: const Size(290, 260));
     expect(tester.takeException(), isNull);
-    // 290 px is 67/67/66/66 with three 8 px gaps: every edge lands on a whole
-    // pixel and the spacing stays uniform.
-    for (var column = 0; column < 4; column++) {
-      expect(rects[column].width, closeTo(column < 2 ? 67 : 66, 0.01));
-    }
+    // 290 px is four 66.5 px columns with three 8 px gaps.
     for (final rect in rects) {
+      expect(rect.width, closeTo(66.5, 0.01));
       expect(rect.height, closeTo(126, 0.01));
     }
     expect(rects[0].left, closeTo(0, 0.01));
-    expect(rects[1].left, closeTo(75, 0.01));
-    expect(rects[2].left, closeTo(150, 0.01));
-    expect(rects[3].left, closeTo(224, 0.01));
+    expect(rects[1].left, closeTo(74.5, 0.01));
+    expect(rects[2].left, closeTo(149, 0.01));
+    expect(rects[3].left, closeTo(223.5, 0.01));
     expect(rects[3].right, closeTo(290, 0.01));
     expect(rects[4].top - rects[0].bottom, closeTo(8, 0.01));
     expect(rects[7].bottom, closeTo(260, 0.01));
