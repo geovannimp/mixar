@@ -4,7 +4,7 @@
 idiomatic_version_file_enable_tools = ["node", "rust"]
 
 [tools]
-flutter = { version = "3.50.1", postinstall = "dart pub global activate dashmonx" }
+flutter = { version = "3.50.3", postinstall = "dart pub global activate dashmonx" }
 ninja = "1.13.2"
 # Applies `crates/patches/*.patch` to the registry sources under
 # `crates/target/patch`. See `[tasks.rust-patch]`.
