@@ -810,9 +810,13 @@ impl EngineTransport {
     fn clear_live_producers(&self) {}
 
     pub fn unload(&self, deck_id: u16) -> Result<(), String> {
-        if usize::from(deck_id) >= self.deck_count.load(Ordering::Acquire) {
+        let deck = usize::from(deck_id);
+        if deck >= self.deck_count.load(Ordering::Acquire) {
             return Err(format!("Invalid deck ID: {deck_id}"));
         }
+        // Invalidate any in-flight live worker for the old load so it cannot
+        // install a producer after the deck is unloaded.
+        self.deck_load_generation[deck].fetch_add(1, Ordering::AcqRel);
         // Drop the producer + its ring before the deck unload closes coverage.
         self.stop_live_producer(deck_id);
         self.publish_cmd(Command::Unload(Unload { deck: deck_id }))
@@ -1772,6 +1776,15 @@ mod tests {
         assert_eq!(deck.outer_jog_mode, JogMode::Vinyl);
     }
 
+    #[test]
+    fn unload_invalidates_in_flight_deck_load() {
+        let (_bus, transport, _library) = null_transport();
+        let generation = transport.begin_deck_load(0).unwrap();
+        assert!(transport.is_current_deck_load(0, generation));
+        transport.unload(0).unwrap();
+        assert!(!transport.is_current_deck_load(0, generation));
+    }
+
     #[cfg(all(
         feature = "stems",
         feature = "stems-webgpu",
@@ -1786,6 +1799,7 @@ mod tests {
             (false, true, REALTIME_STEMS_MODEL_HTDEMUCS, false),
             (true, false, REALTIME_STEMS_MODEL_HTDEMUCS, false),
             (true, true, REALTIME_STEMS_MODEL_STEMGENRT, false),
+            (true, true, "unknown_model_v1", false),
             (false, false, REALTIME_STEMS_MODEL_STEMGENRT, false),
         ] {
             assert_eq!(
@@ -1814,6 +1828,7 @@ mod tests {
             (false, true, REALTIME_STEMS_MODEL_HTDEMUCS),
             (true, false, REALTIME_STEMS_MODEL_HTDEMUCS),
             (true, true, REALTIME_STEMS_MODEL_STEMGENRT),
+            (true, true, "unknown_model_v1"),
         ] {
             assert_eq!(
                 EngineTransport::htdemucs_live_preload_path(
@@ -1826,5 +1841,40 @@ mod tests {
                 "ineligible inputs must not resolve a preload path"
             );
         }
+
+        // Create the expected cached artifact layout and assert the eligible
+        // case resolves exactly that path.
+        let manifest = analyzer_stems::builtin_manifest(analyzer_stems::DEFAULT_MODEL).unwrap();
+        let artifact = manifest.resolve_primary_artifact().unwrap();
+        let ext = Path::new(&artifact.file)
+            .extension()
+            .map(|ext| format!(".{}", ext.to_string_lossy()))
+            .unwrap_or_default();
+        let expected = dir.path().join(format!(
+            "{}-{}{}",
+            manifest.name,
+            &artifact.sha256[..8],
+            ext
+        ));
+        std::fs::write(&expected, b"cached model fixture").unwrap();
+        assert_eq!(
+            EngineTransport::htdemucs_live_preload_path(
+                true,
+                true,
+                REALTIME_STEMS_MODEL_HTDEMUCS,
+                dir.path()
+            ),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            EngineTransport::htdemucs_live_preload_path(
+                true,
+                true,
+                REALTIME_STEMS_MODEL_STEMGENRT,
+                dir.path()
+            ),
+            None,
+            "StemgenRT selection must not preload the HTDemucs artifact"
+        );
     }
 }
