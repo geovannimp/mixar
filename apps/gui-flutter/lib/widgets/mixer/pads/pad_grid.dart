@@ -121,6 +121,7 @@ class _PadGridState extends State<PadGrid> {
           math.min(topRowDp, rowHeightDp) / dpr,
         );
         final facePadding = padFacePadding(shortestPad);
+        final fitsHeader = widths.reduce(math.min) - 2 * facePadding >= 16;
         // Pads fire on pointer-down, so only wheel/thumb scrolling is safe.
         return SilkyGlideHandoff(
           scrollKey: _silkyKey,
@@ -142,6 +143,7 @@ class _PadGridState extends State<PadGrid> {
                   padding: EdgeInsets.all(insetDp / dpr),
                   child: PadFaceSpacing(
                     padding: facePadding,
+                    fitsHeader: fitsHeader,
                     child: SizedBox(
                       height: contentHeight,
                       child: Column(

@@ -1,16 +1,22 @@
 import 'package:flutter/widgets.dart';
 
-/// Grid-wide pad face inset, so a one-pixel column or row difference cannot
-/// switch neighbouring pads to a different padding tier.
+/// Grid-wide pad face geometry, so a one-pixel column or row difference cannot
+/// switch neighbouring pads to a different padding tier or header visibility.
 class PadFaceSpacing extends InheritedWidget {
-  const new({required this.padding, required super.child, super.key});
+  const new({
+    required this.padding,
+    required this.fitsHeader,
+    required super.child,
+    super.key,
+  });
 
   final double padding;
+  final bool fitsHeader;
 
-  static double? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PadFaceSpacing>()?.padding;
+  static PadFaceSpacing? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PadFaceSpacing>();
 
   @override
   bool updateShouldNotify(PadFaceSpacing oldWidget) =>
-      padding != oldWidget.padding;
+      padding != oldWidget.padding || fitsHeader != oldWidget.fitsHeader;
 }

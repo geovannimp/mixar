@@ -51,7 +51,7 @@ class PadFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final sharedPad = PadFaceSpacing.maybeOf(context);
+    final shared = PadFaceSpacing.maybeOf(context);
     final action = this.action;
     final indicatorColor = this.indicatorColor;
     // The mono face gives every four-character caption the same width, so a
@@ -101,7 +101,7 @@ class PadFace extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final pad =
-            sharedPad ??
+            shared?.padding ??
             padFacePadding(
               math.min(constraints.maxWidth, constraints.maxHeight),
             );
@@ -109,7 +109,8 @@ class PadFace extends StatelessWidget {
         // little on top of that. A pad narrower than 16 px keeps its body and
         // drops the header rather than overflowing — squares shrink with the
         // deck, and a short deck can leave them this small.
-        final fitsHeader = constraints.maxWidth - 2 * pad >= 16;
+        final fitsHeader =
+            shared?.fitsHeader ?? (constraints.maxWidth - 2 * pad >= 16);
         return Padding(
           padding: EdgeInsets.all(pad),
           child: Column(

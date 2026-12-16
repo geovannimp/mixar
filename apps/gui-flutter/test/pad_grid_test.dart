@@ -198,6 +198,25 @@ void main() {
     expect(paddings, everyElement(const EdgeInsets.all(3)));
   });
 
+  testWidgets('neighbouring pads share header visibility', (tester) async {
+    await pumpGrid(
+      tester,
+      size: const Size(87, 200),
+      children: [
+        for (var i = 0; i < 8; i++)
+          PadFace(
+            action: 'CUE',
+            indicatorColor: const Color(0xFF112233),
+            label: Text('$i'),
+          ),
+      ],
+    );
+
+    // 87 px splits into 22/22/22/21 px columns; the 21 px column leaves 15 px
+    // after 3 px padding, below the 16 px header minimum, so all pads drop it.
+    expect(find.text('CUE'), findsNothing);
+  });
+
   testWidgets('an inset that exceeds the pane width clamps the columns', (
     tester,
   ) async {
