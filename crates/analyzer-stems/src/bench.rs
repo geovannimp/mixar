@@ -318,12 +318,15 @@ pub fn benchmark_htdemucs_live(
         );
     }
 
-    let ep = crate::preload_session(weights).with_context(|| {
+    let ep = crate::session::try_preload_session(weights).with_context(|| {
         format!(
             "preload HTDemucs session for live benchmark: {}",
             weights.display()
         )
     })?;
+    let Some(ep) = ep else {
+        bail!("HTDemucs session busy: previous inference may still be running. Try again shortly.");
+    };
     if ep != crate::WEBGPU_EP_LABEL {
         bail!(
             "HTDemucs live benchmark requires the '{}' EP (got '{ep}'); refusing to time a CPU fallback",

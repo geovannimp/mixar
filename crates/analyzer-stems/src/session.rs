@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock, TryLockError};
 use std::time::Instant;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -113,22 +113,39 @@ pub fn with_session<R>(
     f: impl FnOnce(&mut Session, &'static str, &str, &str) -> Result<R>,
 ) -> Result<R> {
     let mut guard = slot().lock().unwrap_or_else(|e| e.into_inner());
-    if !guard.contains_key(onnx_path) {
-        // Load first so a failed graph does not destroy healthy sessions.
-        // Then enforce the bounded cache, evicting only after success.
-        let loaded = load_session(onnx_path)?;
-        if guard.len() >= MAX_CACHED_SESSIONS {
-            guard.clear();
-        }
-        guard.insert(onnx_path.to_path_buf(), loaded);
-    }
-    let loaded = guard.get_mut(onnx_path).expect("session just loaded");
+    let loaded = ensure_session(&mut guard, onnx_path)?;
     f(
         &mut loaded.session,
         loaded.ep_label,
         &loaded.input_name,
         &loaded.output_name,
     )
+}
+
+/// Preload for a benchmark only if no inference currently holds the session cache.
+pub(crate) fn try_preload_session(onnx_path: &Path) -> Result<Option<&'static str>> {
+    let mut guard = match slot().try_lock() {
+        Ok(guard) => guard,
+        Err(TryLockError::WouldBlock) => return Ok(None),
+        Err(TryLockError::Poisoned(error)) => error.into_inner(),
+    };
+    Ok(Some(ensure_session(&mut guard, onnx_path)?.ep_label))
+}
+
+fn ensure_session<'a>(
+    sessions: &'a mut HashMap<PathBuf, LoadedSession>,
+    onnx_path: &Path,
+) -> Result<&'a mut LoadedSession> {
+    if !sessions.contains_key(onnx_path) {
+        // Load first so a failed graph does not destroy healthy sessions.
+        // Then enforce the bounded cache, evicting only after success.
+        let loaded = load_session(onnx_path)?;
+        if sessions.len() >= MAX_CACHED_SESSIONS {
+            sessions.clear();
+        }
+        sessions.insert(onnx_path.to_path_buf(), loaded);
+    }
+    Ok(sessions.get_mut(onnx_path).expect("session just loaded"))
 }
 
 fn load_session(path: &Path) -> Result<LoadedSession> {
@@ -282,11 +299,35 @@ mod tests {
         assert_eq!(ort_intra_threads(), None);
     }
 
+    #[test]
+    fn htdemucs_benchmark_rejects_a_busy_session_without_loading_weights() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let dir = tempfile::tempdir().unwrap();
+        let weights = dir.path().join("missing.onnx");
+        let lease = slot().lock().unwrap();
+        let (completed, result) = mpsc::channel();
+        let retry = std::thread::spawn(move || {
+            completed
+                .send(crate::benchmark_htdemucs_live(&weights, 1, None))
+                .unwrap();
+        });
+        let outcome = result.recv_timeout(Duration::from_secs(1));
+        drop(lease);
+        retry.join().unwrap();
+
+        let error = outcome
+            .expect("benchmark must not wait for the inference lease")
+            .expect_err("a held inference lease must reject the benchmark");
+        assert!(error.to_string().contains("session busy"), "{error:#}");
+    }
+
     #[cfg(feature = "webgpu")]
     #[test]
     #[ignore = "requires a locally cached HTDemucs ONNX model and a WebGPU device"]
     fn guarded_htdemucs_measures_seek_and_inflight_cancel() {
-        use std::sync::{Arc, TryLockError};
+        use std::sync::Arc;
         use std::time::Duration;
 
         use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};

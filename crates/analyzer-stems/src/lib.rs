@@ -97,8 +97,9 @@ pub fn start_stemgen_live_separator(
 }
 
 pub use manifest::{
-    builtin_manifest, cached_model, ensure_from_manifest, ensure_model, resolve_model, Artifact,
-    ModelHandle, ModelManifest, DEFAULT_MODEL, SCNET_MODEL, STEMGEN_MODEL, STEM_MODELS,
+    builtin_manifest, cached_model, ensure_from_manifest, ensure_model, resolve_model,
+    with_model_cache_clear, Artifact, ModelHandle, ModelManifest, DEFAULT_MODEL, SCNET_MODEL,
+    STEMGEN_MODEL, STEM_MODELS,
 };
 
 pub use scnet::{separate_scnet_interleaved, ScnetConfig};
