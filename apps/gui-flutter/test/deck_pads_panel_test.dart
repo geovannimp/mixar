@@ -332,11 +332,11 @@ void main() {
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
     final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // The grid keeps the header's 8 px inset on a wide pane: the outer pad
-    // edges line up with the select's and clear the panel's bottom edge.
-    // The grid's first row starts flush below the header row (which keeps its
-    // 4 px vertical padding), with no band in between.
-    expect(firstPad.top, closeTo(select.bottom + 4, 0.5));
+    // The header and grid share one 8 px spacing: the select clears the panel's
+    // top and sides, the pads line up with it and clear the bottom, and the
+    // grid's top inset leaves the same 8 px below the header.
+    expect(select.top, closeTo(panel.top + 8, 0.5));
+    expect(firstPad.top, closeTo(select.bottom + 8, 0.5));
     expect(firstPad.left, closeTo(select.left, 0.5));
     expect(lastPad.right, closeTo(select.right, 0.5));
     expect(firstPad.left, closeTo(panel.left + 8, 0.5));

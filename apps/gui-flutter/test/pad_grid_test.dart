@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
+import 'package:gui_flutter/widgets/mixer/pads/pad_face.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -144,26 +145,69 @@ void main() {
     );
   });
 
-  testWidgets('a shared inset clears the sides and the bottom', (tester) async {
+  testWidgets('a shared inset clears every edge', (tester) async {
     final rects = await pumpPads(tester, size: const Size(336, 120), inset: 8);
 
     // 336 - 2*8 = 320 usable across: four 74 px columns with 8 px gaps.
-    // 120 - 8 bottom - 8 row gap = 104 for two rows, 52 px each.
+    // 120 - 2*8 = 104 usable down; minus the 8 px row gap, 48 px rows.
     for (final rect in rects) {
       expect(rect.width, closeTo(74, 0.5));
-      expect(rect.height, closeTo(52, 0.5));
+      expect(rect.height, closeTo(48, 0.5));
     }
     expect(rects[1].left - rects[0].right, closeTo(8, 0.5));
     expect(rects[0].left, closeTo(8, 0.5));
     expect(rects[3].right, closeTo(328, 0.5));
     expect(rects[4].top - rects[0].bottom, closeTo(8, 0.5));
-    // Flush at the top, 8 px clear below the last row.
-    expect(rects[0].top, closeTo(0, 0.5));
+    // 8 px clear above the first row and below the last; the roomy grid has no
+    // scroll range.
+    expect(rects[0].top, closeTo(8, 0.5));
     expect(rects[7].bottom, closeTo(112, 0.5));
 
-    // The bottom inset doesn't leave the roomy grid with a scroll range.
     final scrollable = gridScrollable(tester);
     expect(scrollable.position.maxScrollExtent, closeTo(0, 0.01));
+  });
+
+  testWidgets('neighbouring pads share one face padding tier', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final theme = MixarThemeData.dark();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: materialUiThemeFromMixar(theme),
+        builder: (context, child) => MixarTheme(data: theme, child: child!),
+        home: Scaffold(
+          body: SizedBox(
+            width: 197,
+            height: 120,
+            child: PadGrid(
+              inset: 8,
+              children: [
+                for (var i = 0; i < 8; i++)
+                  PadFace(action: 'CUE', label: Text('$i')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 197 - 16 inset = 181 px: columns are 40/39/39/39. All four must share
+    // the compact tier instead of only the first keeping 8 px padding.
+    final paddings = [
+      for (var i = 0; i < 4; i++)
+        tester
+            .widget<Padding>(
+              find
+                  .descendant(
+                    of: find.byType(PadFace).at(i),
+                    matching: find.byType(Padding),
+                  )
+                  .first,
+            )
+            .padding,
+    ];
+    expect(paddings, everyElement(const EdgeInsets.all(3)));
   });
 
   testWidgets('an inset that exceeds the pane width clamps the columns', (
@@ -205,20 +249,25 @@ void main() {
 
   testWidgets('the gap shrinks before the pads leave 24 px', (tester) async {
     // 24 px pads need 96 px plus three gaps. 120 px keeps the full 8 px gap;
-    // 104 px splits its 8 px of slack into 3/3/2; 96 px has none left.
-    for (final (width, gaps) in const [
-      (120.0, [8.0, 8.0, 8.0]),
-      (104.0, [3.0, 3.0, 2.0]),
-      (96.0, [0.0, 0.0, 0.0]),
+    // 104 px shrinks every gap to 2 px and widens the first two pads; 96 px
+    // has no gap left.
+    for (final (width, gap, widths) in const [
+      (120.0, 8.0, [24.0, 24.0, 24.0, 24.0]),
+      (104.0, 2.0, [25.0, 25.0, 24.0, 24.0]),
+      (96.0, 0.0, [24.0, 24.0, 24.0, 24.0]),
     ]) {
       final rects = await pumpPads(tester, size: Size(width, 120));
-      for (final rect in rects) {
-        expect(rect.width, closeTo(24, 0.01), reason: '$width');
+      for (var column = 0; column < 4; column++) {
+        expect(
+          rects[column].width,
+          closeTo(widths[column], 0.01),
+          reason: '$width',
+        );
       }
       for (var column = 0; column < 3; column++) {
         expect(
           rects[column + 1].left - rects[column].right,
-          closeTo(gaps[column], 0.01),
+          closeTo(gap, 0.01),
           reason: '$width',
         );
       }
@@ -279,9 +328,12 @@ void main() {
   ) async {
     final rects = await pumpPads(tester, size: const Size(290, 260));
     expect(tester.takeException(), isNull);
-    // 290 px is 4*66 + 3 gaps of 9/9/8: every edge lands on a whole pixel.
+    // 290 px is 67/67/66/66 with three 8 px gaps: every edge lands on a whole
+    // pixel and the spacing stays uniform.
+    for (var column = 0; column < 4; column++) {
+      expect(rects[column].width, closeTo(column < 2 ? 67 : 66, 0.01));
+    }
     for (final rect in rects) {
-      expect(rect.width, closeTo(66, 0.01));
       expect(rect.height, closeTo(126, 0.01));
     }
     expect(rects[0].left, closeTo(0, 0.01));

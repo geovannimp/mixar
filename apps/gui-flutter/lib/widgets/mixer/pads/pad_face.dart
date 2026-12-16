@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// Shared small-caps treatment for a pad's action caption.
@@ -47,6 +48,7 @@ class PadFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final sharedPad = PadFaceSpacing.maybeOf(context);
     final action = this.action;
     final indicatorColor = this.indicatorColor;
     // The mono face gives every four-character caption the same width, so a
@@ -95,11 +97,13 @@ class PadFace extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final pad = constraints.maxWidth < 16 || constraints.maxHeight < 16
-            ? 0.0
-            : constraints.maxWidth < 40 || constraints.maxHeight < 40
-            ? 3.0
-            : 8.0;
+        final pad =
+            sharedPad ??
+            (constraints.maxWidth < 16 || constraints.maxHeight < 16
+                ? 0.0
+                : constraints.maxWidth < 40 || constraints.maxHeight < 40
+                ? 3.0
+                : kPadSpacing);
         // The dot slot and its gap take a fixed 13 px, and the caption needs a
         // little on top of that. A pad narrower than 16 px keeps its body and
         // drops the header rather than overflowing — squares shrink with the
