@@ -1,12 +1,14 @@
-//! Realtime Stems capability probe.
+//! Realtime Stems capability probes.
 //!
-//! Runs the StemgenRT graph on the CPU execution provider and reports how much
-//! real time one 128-frame hop costs. The live producer is untouched: this only
-//! loads a private session and measures forward passes, so it can run while the
-//! engine is playing (never on the audio callback).
+//! The StemgenRT probe runs the graph on the CPU execution provider and reports
+//! how much real time one 128-frame hop costs. The HTDemucs probe exercises the
+//! real live producer on a preloaded WebGPU session and reports first-window
+//! and sustained-window timing. Both load private sessions/measured producers
+//! off the audio callback so they can run while the engine is playing.
 //!
-//! The numbers feed the settings gate: live stems stay CPU-only, and a machine
-//! is only offered the feature when this probe reaches realtime with margin.
+//! The numbers feed the settings gate: a machine is offered a live model only
+//! when that model's probe reaches realtime with margin (and HTDemucs requires
+//! WebGPU).
 
 use std::f32::consts::TAU;
 use std::fs::OpenOptions;
