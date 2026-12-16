@@ -171,7 +171,8 @@ pub fn ensure_from_manifest(models_root: &Path, manifest: &ModelManifest) -> Res
             .file_name()
             .expect("artifact path has a filename"),
     );
-    let tmp = path.with_extension("part");
+    // A post-clear retry must not share a lock or staging file with a stalled download.
+    let tmp = path.with_extension(format!("part.{generation}"));
     let install = install_lock(tmp.clone());
     let _guard = install.lock().unwrap_or_else(|err| err.into_inner());
 
@@ -243,8 +244,7 @@ type InstallLocks = HashMap<PathBuf, Weak<Mutex<()>>>;
 static INSTALL_LOCKS: LazyLock<Mutex<InstallLocks>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn install_lock(path: PathBuf) -> Arc<Mutex<()>> {
-    // Key by the staging file: different callers must never write the same
-    // .part file concurrently, but unrelated model downloads can overlap.
+    // Only resolvers that share a staging file need to serialize.
     let mut locks = INSTALL_LOCKS.lock().unwrap_or_else(|err| err.into_inner());
     locks.retain(|_, lock| lock.strong_count() != 0);
     if let Some(lock) = locks.get(&path).and_then(Weak::upgrade) {
@@ -448,6 +448,8 @@ fn safe_sha_prefix(sha256: &str) -> Result<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::{TcpListener, TcpStream};
+    use std::time::{Duration, Instant};
 
     fn manifest_from_json(json: &str) -> ModelManifest {
         serde_json::from_str(json).expect("manifest json")
@@ -542,19 +544,9 @@ mod tests {
         assert_eq!(std::fs::read(&handle.local_path).unwrap(), content);
     }
 
-    #[test]
-    fn concurrent_resolvers_download_one_artifact() {
-        use std::io::Write;
-        use std::net::TcpListener;
-        use std::time::{Duration, Instant};
-
-        let root = tempfile::tempdir().expect("models root");
-        let listener = TcpListener::bind("127.0.0.1:0").expect("local server");
-        listener
-            .set_nonblocking(true)
-            .expect("nonblocking listener");
+    fn download_manifest(listener: &TcpListener) -> ModelManifest {
         let url = format!("http://{}/m.onnx", listener.local_addr().unwrap());
-        let manifest = manifest_from_json(&format!(
+        manifest_from_json(&format!(
             r#"{{
               "name": "shared",
               "sample_rate": 44100,
@@ -565,28 +557,41 @@ mod tests {
                 "url": "{url}"
               }}]
             }}"#
-        ));
-        let accept_before = |deadline| loop {
+        ))
+    }
+
+    fn accept_before(listener: &TcpListener, deadline: Instant) -> Option<TcpStream> {
+        loop {
             match listener.accept() {
-                Ok((stream, _)) => break Some(stream),
-                Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                Ok((stream, _)) => return Some(stream),
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
                     if Instant::now() >= deadline {
-                        break None;
+                        return None;
                     }
                     std::thread::sleep(Duration::from_millis(2));
                 }
                 Err(err) => panic!("accept: {err}"),
             }
-        };
+        }
+    }
+
+    #[test]
+    fn concurrent_resolvers_download_one_artifact() {
+        let root = tempfile::tempdir().expect("models root");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("local server");
+        listener
+            .set_nonblocking(true)
+            .expect("nonblocking listener");
+        let manifest = download_manifest(&listener);
 
         std::thread::scope(|scope| {
             let first = scope.spawn(|| ensure_from_manifest(root.path(), &manifest));
-            let mut response =
-                accept_before(Instant::now() + Duration::from_secs(3)).expect("first request");
+            let mut response = accept_before(&listener, Instant::now() + Duration::from_secs(3))
+                .expect("first request");
             let second = scope.spawn(|| ensure_from_manifest(root.path(), &manifest));
             // Hold the first response until the concurrent resolver has had
             // a chance to observe the cache miss.
-            let duplicate = accept_before(Instant::now() + Duration::from_millis(250));
+            let duplicate = accept_before(&listener, Instant::now() + Duration::from_millis(250));
             if let Some(mut extra) = duplicate.as_ref() {
                 let _ = extra.write_all(b"HTTP/1.1 409 Conflict\r\nContent-Length: 0\r\n\r\n");
             }
@@ -605,6 +610,93 @@ mod tests {
                 "the cache miss triggered two downloads"
             );
         });
+    }
+
+    #[test]
+    fn retry_after_cache_clear_does_not_wait_for_old_download() {
+        use std::sync::mpsc;
+
+        const MODEL: &[u8] = b"mixar-test-model";
+        let timeout = Duration::from_secs(3);
+        // Finish in both orders: the retry must be able to install before the old
+        // request ends, and old cleanup must also be safe during retry staging.
+        for retry_finishes_first in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let manifest = download_manifest(&listener);
+            let manifest = &manifest;
+            let pause_at_body = |response: &mut TcpStream| {
+                response
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\n")
+                    .unwrap();
+                let deadline = Instant::now() + timeout;
+                while root.read_dir().unwrap().next().is_none() {
+                    assert!(Instant::now() < deadline, "no in-flight staging file");
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            };
+
+            std::thread::scope(|scope| {
+                // Close the listener and response sockets before joining workers on failure.
+                let listener = listener;
+                let old = scope.spawn(move || ensure_from_manifest(root, manifest));
+                let mut old_response = accept_before(&listener, Instant::now() + timeout)
+                    .expect("initial download request");
+                pause_at_body(&mut old_response);
+
+                let (cleared, clear_result) = mpsc::channel();
+                scope.spawn(move || {
+                    let result = with_model_cache_clear(root, || {
+                        std::fs::remove_dir_all(root)?;
+                        std::fs::create_dir(root)
+                    });
+                    let _ = cleared.send(result);
+                });
+                clear_result
+                    .recv_timeout(timeout)
+                    .expect("clear must not wait for the old download")
+                    .unwrap();
+                assert!(root.read_dir().unwrap().next().is_none());
+
+                let (resolved, retry_result) = mpsc::channel();
+                scope.spawn(move || {
+                    let _ = resolved.send(ensure_from_manifest(root, manifest));
+                });
+                let mut new_response = accept_before(&listener, Instant::now() + timeout)
+                    .expect("retry must request the artifact while the old download is stalled");
+                pause_at_body(&mut new_response);
+
+                let finish_old = || {
+                    old_response.write_all(MODEL).unwrap();
+                    drop(old_response);
+                    let error = old.join().unwrap().expect_err("cleared download must fail");
+                    assert!(
+                        error.to_string().contains("model cache was cleared"),
+                        "{error:#}"
+                    );
+                };
+                let finish_retry = || {
+                    new_response.write_all(MODEL).unwrap();
+                    drop(new_response);
+                    retry_result
+                        .recv_timeout(timeout)
+                        .expect("retry must finish without waiting for the old download")
+                        .expect("retry must install the artifact")
+                };
+                let handle = if retry_finishes_first {
+                    let handle = finish_retry();
+                    finish_old();
+                    handle
+                } else {
+                    finish_old();
+                    finish_retry()
+                };
+                assert_eq!(std::fs::read(handle.local_path).unwrap(), MODEL);
+                assert_eq!(root.read_dir().unwrap().count(), 1, "staging files remain");
+            });
+        }
     }
 
     #[test]
