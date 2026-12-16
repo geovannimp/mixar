@@ -70,12 +70,8 @@ class _PadGridState extends State<PadGrid> {
           kPadSpacing,
           math.max<double>(0, (availableWidth - 4 * _kPadMinWidth) / 3),
         );
-        final columns = _padColumns(availableWidthDp, dpr);
-        // Rows fill the space between the top and bottom insets, but never
-        // crush below 24 px: the remainder scrolls instead.
-        final rowGapDp = (kPadSpacing * dpr).round();
-        final minRowDp = (_kPadMinRow * dpr).ceil();
-        final availableHeightDp = math.max(
+        final cellWidth = (availableWidth - 3 * gap) / 4;
+        final availableHeight = math.max<double>(
           0,
           pane.maxHeight - 2 * verticalInset,
         );
