@@ -168,7 +168,7 @@ class DeckPadsPanel extends StatelessWidget {
         // insets rather than overflowing the trigger.
         final wide = constraints.maxWidth >= _kWideHeaderWidth;
         final inset = _headerInset(constraints.maxWidth, dpr);
-        final gap = wide ? kPadSpacing : 4.0;
+        final gap = wide ? inset : 4.0;
         final gearSize = wide ? 32.0 : _kNarrowGearSize;
         final showGear =
             _showsConfig && constraints.maxWidth >= _kMinHeaderWithGear;
