@@ -77,7 +77,7 @@ class _PadGridState extends State<PadGrid> {
         final minRowDp = (_kPadMinRow * dpr).ceil();
         final availableHeightDp = math.max(
           0,
-          (pane.maxHeight * dpr).floor() - 2 * insetDp,
+          pane.maxHeight - 2 * verticalInset,
         );
         // Rows fill the space between insets, never crushing below 24 px.
         final rowHeight = math.max(
