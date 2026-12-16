@@ -51,7 +51,7 @@ Use the native file when you already have one. For any other track, generate a c
 
 Loading a deck never starts an offline separation by itself. Until stems exist for the loaded track, the Stems pads stay disabled and the track plays as a normal stereo file.
 
-With **Settings → Mixer → Realtime Stems** enabled, a deck whose track has neither a cache nor native Stem layers can separate live instead. That fallback writes nothing to disk and has lower quality. See [Generate stems](/docs/users/stems/generate) for when to rely on it.
+With **Settings → Mixer → Realtime Stems** enabled, a deck whose track has neither a cache nor native Stem layers can separate live instead. That fallback writes nothing to disk. StemgenRT (CPU) has lower quality; desktop builds can also pick the optional HTDemucs (GPU) profile, which matches offline quality but requires WebGPU and a model already on disk. See [Generate stems](/docs/users/stems/generate) for when to rely on it.
 
 ## What stems cost
 
