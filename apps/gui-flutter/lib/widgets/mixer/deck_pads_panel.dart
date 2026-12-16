@@ -13,6 +13,7 @@ import 'package:gui_flutter/widgets/mixer/pads/hot_cue_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/key_shift_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/keyboard_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/loop_roll_pads.dart';
+import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/mixer/pads/sampler_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/stems_pads.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
@@ -41,8 +42,10 @@ const _kMinHeaderWithGear = 72.0;
 
 /// Inset shared by the mode header and the pad grid: 8 px once the pane is wide
 /// enough for the full-size header controls, otherwise flush. The grid applies
-/// it to its sides and bottom.
-double _headerInset(double width) => width >= _kWideHeaderWidth ? 8.0 : 0.0;
+/// it to every edge; the header applies it to its top and sides, leaving the
+/// grid's top inset as the gap between them.
+double _headerInset(double width, double dpr) =>
+    width >= _kWideHeaderWidth ? (kPadSpacing * dpr).round() / dpr : 0.0;
 
 /// Presentational deck pads panel (mode select + per-mode grids).
 class DeckPadsPanel extends StatelessWidget {
@@ -154,6 +157,7 @@ class DeckPadsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
 
     // A squeezed deck keeps its pads: the mode header is the first thing to
     // go when the panel is too short to hold it and any pad at all.
@@ -163,13 +167,13 @@ class DeckPadsPanel extends StatelessWidget {
         // narrow header keeps both controls by shrinking the gear and the
         // insets rather than overflowing the trigger.
         final wide = constraints.maxWidth >= _kWideHeaderWidth;
-        final inset = _headerInset(constraints.maxWidth);
-        final gap = wide ? 8.0 : 4.0;
+        final inset = _headerInset(constraints.maxWidth, dpr);
+        final gap = wide ? inset : 4.0;
         final gearSize = wide ? 32.0 : _kNarrowGearSize;
         final showGear =
             _showsConfig && constraints.maxWidth >= _kMinHeaderWithGear;
         return Padding(
-          padding: EdgeInsets.symmetric(horizontal: inset, vertical: 4),
+          padding: EdgeInsets.fromLTRB(inset, inset, inset, 0),
           child: Row(
             spacing: gap,
             children: [
@@ -200,7 +204,7 @@ class DeckPadsPanel extends StatelessWidget {
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final inset = _headerInset(constraints.maxWidth);
+        final inset = _headerInset(constraints.maxWidth, dpr);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

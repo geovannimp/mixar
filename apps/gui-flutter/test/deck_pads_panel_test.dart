@@ -332,15 +332,31 @@ void main() {
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
     final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // The grid keeps the header's 8 px inset on a wide pane: the outer pad
-    // edges line up with the select's and clear the panel's bottom edge.
-    // The grid's first row starts flush below the header row (which keeps its
-    // 4 px vertical padding), with no band in between.
-    expect(firstPad.top, closeTo(select.bottom + 4, 0.5));
+    // The header and grid share one 8 px spacing: the select clears the panel's
+    // top and sides, the pads line up with it and clear the bottom, and the
+    // grid's top inset leaves the same 8 px below the header.
+    expect(select.top, closeTo(panel.top + 8, 0.5));
+    expect(firstPad.top, closeTo(select.bottom + 8, 0.5));
     expect(firstPad.left, closeTo(select.left, 0.5));
     expect(lastPad.right, closeTo(select.right, 0.5));
     expect(firstPad.left, closeTo(panel.left + 8, 0.5));
     expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
+  });
+
+  testWidgets('header and grid share a device-snapped inset', (tester) async {
+    tester.view.devicePixelRatio = 1.3;
+    addTearDown(tester.view.reset);
+    await pumpPanel(tester, hasTrack: true, padMode: PadMode.sampler);
+    final panel = panelRect(tester);
+    final select = selectRect(tester);
+    final gear = gearRect(tester);
+    final firstPad = tester.getRect(find.byType(PadButton).first);
+    const inset = 10 / 1.3;
+
+    expect(select.left - panel.left, closeTo(inset, 0.01));
+    expect(panel.right - gear.right, closeTo(inset, 0.01));
+    expect(gear.left - select.right, closeTo(inset, 0.01));
+    expect(firstPad.left, closeTo(select.left, 0.01));
   });
 
   testWidgets('a narrow pane keeps the pads flush with the header', (
