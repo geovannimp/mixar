@@ -346,17 +346,12 @@ void main() {
   testWidgets('header and grid share a device-snapped inset', (tester) async {
     tester.view.devicePixelRatio = 1.3;
     addTearDown(tester.view.reset);
-    await pumpPanel(
-      tester,
-      hasTrack: true,
-      padMode: PadMode.sampler,
-      size: const Size(360, 320),
-    );
+    await pumpPanel(tester, hasTrack: true, padMode: PadMode.sampler);
     final panel = panelRect(tester);
     final select = selectRect(tester);
     final gear = gearRect(tester);
     final firstPad = tester.getRect(find.byType(PadButton).first);
-    final inset = 10 / 1.3;
+    const inset = 10 / 1.3;
 
     expect(select.left - panel.left, closeTo(inset, 0.01));
     expect(panel.right - gear.right, closeTo(inset, 0.01));
