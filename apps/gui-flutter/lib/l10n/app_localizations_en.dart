@@ -1312,7 +1312,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsStorageClearModelBody =>
-      'Deletes downloaded stem separation models. They will re-download when needed.';
+      'Deletes downloaded stem separation models and resets Realtime Stems benchmark results.';
 
   @override
   String get settingsStorageClearModelOk => 'Stem model cleared';

@@ -1129,9 +1129,12 @@ impl LibraryTransport {
         lib.sync_stem_cache(&stems_root).bridge()
     }
 
-    /// Wipe the Mixar-owned ONNX model cache directory.
+    /// Wipe the Mixar-owned ONNX models and invalidate their live benchmarks.
     pub fn clear_model_cache(&self) -> Result<(), String> {
-        library::clear_model_cache(&self.buses.models_root()).bridge()
+        library::clear_model_cache(&self.buses.models_root()).bridge()?;
+        #[cfg(feature = "stems")]
+        crate::api::settings::invalidate_realtime_stems_capabilities()?;
+        Ok(())
     }
 
     /// Delete cached waveform overview rows (regenerated on next fetch).

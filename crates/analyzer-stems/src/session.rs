@@ -281,4 +281,90 @@ mod tests {
         set_ort_intra_threads(None).expect("clear");
         assert_eq!(ort_intra_threads(), None);
     }
+
+    #[cfg(feature = "webgpu")]
+    #[test]
+    #[ignore = "requires a locally cached HTDemucs ONNX model and a WebGPU device"]
+    fn guarded_htdemucs_measures_seek_and_inflight_cancel() {
+        use std::sync::{Arc, TryLockError};
+        use std::time::Duration;
+
+        use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
+
+        let models = PathBuf::from(std::env::var_os("MIXAR_STEMS_MODEL_DIR").expect("model dir"));
+        let weights = crate::cached_model(&models, crate::DEFAULT_MODEL)
+            .expect("model path")
+            .expect("cached HTDemucs model")
+            .local_path;
+        assert_eq!(
+            crate::preload_session(&weights).unwrap(),
+            crate::WEBGPU_EP_LABEL
+        );
+
+        let stride = crate::infer::CHUNK_STRIDE;
+        let rate = crate::STEM_SAMPLE_RATE;
+        let ring = Arc::new(LiveStemRing::new(rate, DEFAULT_LIVE_STEM_CAPACITY));
+        let audio = Arc::new(LoadedAudio {
+            samples: vec![0.0; 7 * stride * 2],
+            sample_rate: rate,
+            channels: 2,
+            source_id: "guarded-seek-cancel".into(),
+        });
+        let separator = crate::start_live_separator_on_ep(
+            weights,
+            audio,
+            Arc::clone(&ring),
+            crate::WEBGPU_EP_LABEL,
+        )
+        .expect("start guarded producer");
+
+        let limit = Duration::from_secs(10);
+        let wait = |ready: &dyn Fn() -> bool, what| {
+            let deadline = Instant::now() + limit;
+            while !ready() {
+                assert!(!ring.is_closed(), "ring closed while waiting for {what}");
+                assert!(Instant::now() < deadline, "timed out waiting for {what}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        wait(&|| ring.covers_interpolated(0), "initial coverage");
+
+        let seek_frame = (5 * stride + 2_000) as u64;
+        let seek_at = Instant::now();
+        ring.set_playhead(seek_frame);
+        wait(
+            &|| ring.covers_interpolated(seek_frame),
+            "post-seek coverage",
+        );
+        let seek_ms = seek_at.elapsed().as_secs_f64() * 1000.0;
+
+        // A backward seek drops the old span before computing the context
+        // chunk. In this isolated test, only the guarded producer uses the
+        // preloaded session, so the held lease observes in-flight inference.
+        ring.set_playhead((stride + 2_000) as u64);
+        wait(
+            &|| {
+                ring.coverage().is_none()
+                    && matches!(slot().try_lock(), Err(TryLockError::WouldBlock))
+            },
+            "in-flight seek inference",
+        );
+        let stop_at = Instant::now();
+        separator.stop();
+        separator.join();
+        let cancel_elapsed = stop_at.elapsed();
+        assert!(
+            ring.is_closed() && ring.coverage().is_none(),
+            "stop must leave the deck dry"
+        );
+        assert!(
+            cancel_elapsed < limit,
+            "stop-to-join took {cancel_elapsed:?}"
+        );
+        println!(
+            "ep={} seek_to_coverage_ms={seek_ms:.1} inflight_stop_to_join_ms={:.1}",
+            crate::WEBGPU_EP_LABEL,
+            cancel_elapsed.as_secs_f64() * 1000.0,
+        );
+    }
 }

@@ -245,6 +245,7 @@ AppSettings normalizeAppSettings(AppSettings settings) {
   if (banks.length > numDecks) {
     banks.removeRange(numDecks, banks.length);
   }
+  final realtimeModel = settings.realtimeStemsModel.trim();
   return copyAppSettings(
     settings,
     targetLufs: target,
@@ -265,9 +266,8 @@ AppSettings normalizeAppSettings(AppSettings settings) {
     stemsScnetOverlap: kStemsScnetOverlaps.contains(settings.stemsScnetOverlap)
         ? settings.stemsScnetOverlap
         : kDefaultStemsScnetOverlap,
-    realtimeStemsModel:
-        kRealtimeStemModels.contains(settings.realtimeStemsModel)
-        ? settings.realtimeStemsModel
+    realtimeStemsModel: kRealtimeStemModels.contains(realtimeModel)
+        ? realtimeModel
         : kDefaultRealtimeStemsModel,
     libraryRowFields: _dedupeFields(settings.libraryRowFields),
   );

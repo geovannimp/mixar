@@ -315,6 +315,17 @@ void main() {
     },
   );
 
+  test('padded HTDemucs keeps the explicit realtime model and opt-in', () {
+    final settings = copyAppSettings(
+      defaultAppSettings(),
+      realtimeStems: true,
+      realtimeStemsModel: ' htdemucs_mixxx_v1 ',
+    );
+    final normalized = normalizeAppSettings(settings);
+    expect(normalized.realtimeStemsModel, 'htdemucs_mixxx_v1');
+    expect(normalized.realtimeStems, isTrue);
+  });
+
   test('stemsFormat defaults opus and dirty when changed', () {
     final baseline = defaultAppSettings();
     expect(baseline.stemsFormat, 'opus');

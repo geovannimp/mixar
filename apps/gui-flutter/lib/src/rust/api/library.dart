@@ -99,7 +99,7 @@ abstract class LibraryTransport implements RustOpaqueInterface {
     required bool tagWriteBack,
   });
 
-  /// Wipe the Mixar-owned ONNX model cache directory.
+  /// Wipe the Mixar-owned ONNX models and invalidate their live benchmarks.
   Future<void> clearModelCache();
 
   /// Delete all track stem rows and wipe the stems cache directory.

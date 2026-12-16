@@ -596,12 +596,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                       baseline: baseline,
                                       highlightPreviewBus: _highlightPreviewBus,
                                       previewBusCardKey: _previewBusCardKey,
-                                      realtimeStemsCapability:
-                                          benchmark.capability,
+                                      benchmark: benchmark,
                                       realtimeModels: realtimeModels,
-                                      benchmarkRunning: benchmark.running,
-                                      benchmarkFraction: benchmark.fraction,
-                                      benchmarkError: benchmark.error,
                                       onRunRealtimeStemsBenchmark: () => ref
                                           .read(
                                             realtimeStemsBenchmarkProvider
@@ -825,11 +821,8 @@ class _SettingsSectionPanel extends StatelessWidget {
     required this.baseline,
     required this.onChanged,
     required this.previewBusCardKey,
-    required this.realtimeStemsCapability,
+    required this.benchmark,
     required this.realtimeModels,
-    required this.benchmarkRunning,
-    required this.benchmarkFraction,
-    required this.benchmarkError,
     required this.onRunRealtimeStemsBenchmark,
     this.highlightPreviewBus = false,
   });
@@ -843,11 +836,8 @@ class _SettingsSectionPanel extends StatelessWidget {
 
   final ValueChanged<AppSettings> onChanged;
   final GlobalKey previewBusCardKey;
-  final RealtimeStemsCapability? realtimeStemsCapability;
+  final RealtimeStemsBenchmarkRun benchmark;
   final List<String> realtimeModels;
-  final bool benchmarkRunning;
-  final double? benchmarkFraction;
-  final String? benchmarkError;
   final VoidCallback onRunRealtimeStemsBenchmark;
   final bool highlightPreviewBus;
 
@@ -863,11 +853,8 @@ class _SettingsSectionPanel extends StatelessWidget {
       SettingsSection.mixer => SettingsMixerPanel(
         draft: draft,
         onChanged: onChanged,
-        capability: realtimeStemsCapability,
+        benchmark: benchmark,
         realtimeModels: realtimeModels,
-        benchmarkRunning: benchmarkRunning,
-        benchmarkFraction: benchmarkFraction,
-        benchmarkError: benchmarkError,
         onRunBenchmark: onRunRealtimeStemsBenchmark,
       ),
       SettingsSection.curves => SettingsCurvesPanel(

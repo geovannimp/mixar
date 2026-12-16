@@ -1,6 +1,8 @@
 //! Mixar-owned model manifest, download, and path safety.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 use anyhow::{anyhow, Context, Result};
 use reqwest::blocking::Client;
@@ -156,12 +158,20 @@ pub fn ensure_from_manifest(models_root: &Path, manifest: &ModelManifest) -> Res
 
     let local_path = artifact_path(models_root, manifest, &artifact.file, &artifact.sha256)?;
 
-    let need_download = !matches!(verify_sha256(&local_path, &artifact.sha256), Ok(true));
-    if need_download {
+    let tmp = local_path.with_extension("part");
+    let key = models_root
+        .canonicalize()
+        .with_context(|| format!("resolve models root {}", models_root.display()))?
+        .join(tmp.file_name().expect("artifact path has a filename"));
+    let install = install_lock(key);
+    let _guard = install.lock().unwrap_or_else(|err| err.into_inner());
+
+    // Another resolver may have finished the shared download while we waited.
+    if !matches!(verify_sha256(&local_path, &artifact.sha256), Ok(true)) {
         let client = http_client()?;
-        let tmp = local_path.with_extension("part");
         download_file(&client, &artifact.url, &tmp)?;
-        if !verify_sha256(&tmp, &artifact.sha256)? {
+        // The staging path is reused; its contents must always be hashed.
+        if !hash_matches(&tmp, &artifact.sha256)? {
             let _ = std::fs::remove_file(&tmp);
             return Err(anyhow!(
                 "checksum mismatch for stem model {}",
@@ -181,12 +191,32 @@ pub fn ensure_from_manifest(models_root: &Path, manifest: &ModelManifest) -> Res
         }
         std::fs::rename(&tmp, &local_path)
             .with_context(|| format!("rename to {}", local_path.display()))?;
+        VERIFIED_SHA256
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .insert(local_path.clone());
     }
 
     Ok(ModelHandle {
         manifest: manifest.clone(),
         local_path,
     })
+}
+
+type InstallLocks = HashMap<PathBuf, Weak<Mutex<()>>>;
+static INSTALL_LOCKS: LazyLock<Mutex<InstallLocks>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn install_lock(path: PathBuf) -> Arc<Mutex<()>> {
+    // Key by the staging file: different callers must never write the same
+    // .part file concurrently, but unrelated model downloads can overlap.
+    let mut locks = INSTALL_LOCKS.lock().unwrap_or_else(|err| err.into_inner());
+    locks.retain(|_, lock| lock.strong_count() != 0);
+    if let Some(lock) = locks.get(&path).and_then(Weak::upgrade) {
+        return lock;
+    }
+    let lock = Arc::new(Mutex::new(()));
+    locks.insert(path, Arc::downgrade(&lock));
+    lock
 }
 
 fn fetch_manifest(url: &str) -> Result<ModelManifest> {
@@ -235,32 +265,33 @@ fn verify_sha256(path: &Path, expected: &str) -> Result<bool> {
     // shortcut: process-level skip after first OK — assumes models_root is
     // immutable for the process lifetime. Upgrade: mtime/inode check if
     // Storage clear can race a live session.
+    if VERIFIED_SHA256
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .contains(path)
     {
-        let cache =
-            VERIFIED_SHA256.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
-        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.contains(path) {
-            return Ok(true);
-        }
+        return Ok(true);
     }
-    let mut f = std::fs::File::open(path).with_context(|| format!("read {}", path.display()))?;
-    let mut hasher = Sha256::new();
-    std::io::copy(&mut f, &mut hasher).with_context(|| format!("hash {}", path.display()))?;
-    let hash = hex::encode(hasher.finalize());
-    let ok = hash.eq_ignore_ascii_case(expected);
+    let ok = hash_matches(path, expected)?;
     if ok {
-        let cache =
-            VERIFIED_SHA256.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
-        cache
+        VERIFIED_SHA256
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(|err| err.into_inner())
             .insert(path.to_path_buf());
     }
     Ok(ok)
 }
 
-static VERIFIED_SHA256: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> =
-    std::sync::OnceLock::new();
+fn hash_matches(path: &Path, expected: &str) -> Result<bool> {
+    let mut f = std::fs::File::open(path).with_context(|| format!("read {}", path.display()))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut f, &mut hasher).with_context(|| format!("hash {}", path.display()))?;
+    let hash = hex::encode(hasher.finalize());
+    Ok(hash.eq_ignore_ascii_case(expected))
+}
+
+static VERIFIED_SHA256: LazyLock<Mutex<HashSet<PathBuf>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
 fn artifact_path(
     models_root: &Path,
@@ -425,6 +456,71 @@ mod tests {
         assert_eq!(handle.local_path, expected);
         assert!(handle.local_path.starts_with(root.path()));
         assert_eq!(std::fs::read(&handle.local_path).unwrap(), content);
+    }
+
+    #[test]
+    fn concurrent_resolvers_download_one_artifact() {
+        use std::io::Write;
+        use std::net::TcpListener;
+        use std::time::{Duration, Instant};
+
+        let root = tempfile::tempdir().expect("models root");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("local server");
+        listener
+            .set_nonblocking(true)
+            .expect("nonblocking listener");
+        let url = format!("http://{}/m.onnx", listener.local_addr().unwrap());
+        let manifest = manifest_from_json(&format!(
+            r#"{{
+              "name": "shared",
+              "sample_rate": 44100,
+              "artifacts": [{{
+                "file": "m.onnx",
+                "sha256": "4777239d151b012185acba78386c96c57c777c1998d5cda9ea917c1a19153cde",
+                "size_bytes": 16,
+                "url": "{url}"
+              }}]
+            }}"#
+        ));
+        let accept_before = |deadline| loop {
+            match listener.accept() {
+                Ok((stream, _)) => break Some(stream),
+                Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        break None;
+                    }
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(err) => panic!("accept: {err}"),
+            }
+        };
+
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| ensure_from_manifest(root.path(), &manifest));
+            let mut response =
+                accept_before(Instant::now() + Duration::from_secs(3)).expect("first request");
+            let second = scope.spawn(|| ensure_from_manifest(root.path(), &manifest));
+            // Hold the first response until the concurrent resolver has had
+            // a chance to observe the cache miss.
+            let duplicate = accept_before(Instant::now() + Duration::from_millis(250));
+            if let Some(mut extra) = duplicate.as_ref() {
+                let _ = extra.write_all(b"HTTP/1.1 409 Conflict\r\nContent-Length: 0\r\n\r\n");
+            }
+            response
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\nmixar-test-model")
+                .expect("serve artifact");
+            for resolved in [first.join().unwrap(), second.join().unwrap()] {
+                let handle = resolved.expect("both callers must resolve the artifact");
+                assert_eq!(
+                    std::fs::read(handle.local_path).unwrap(),
+                    b"mixar-test-model"
+                );
+            }
+            assert!(
+                duplicate.is_none(),
+                "the cache miss triggered two downloads"
+            );
+        });
     }
 
     #[test]

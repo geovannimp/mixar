@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart'
     show CrossfaderBehaviorSetting;
 import 'package:gui_flutter/src/rust/api/settings.dart';
@@ -59,6 +60,7 @@ Future<void> _pumpPanel(
   String? benchmarkError,
   VoidCallback? onRunBenchmark,
 }) async {
+  final settings = draft ?? defaultAppSettings();
   await tester.pumpWidget(
     ProviderScope(
       child: mixarTestMaterialApp(
@@ -66,14 +68,18 @@ Future<void> _pumpPanel(
         home: Scaffold(
           body: SingleChildScrollView(
             child: SettingsMixerPanel(
-              draft: draft ?? defaultAppSettings(),
+              draft: settings,
               onChanged: changed.add,
-              capability: capability,
+              benchmark: RealtimeStemsBenchmarkRun(
+                model: capability?.model ?? settings.realtimeStemsModel,
+                running: running,
+                completed: ((fraction ?? 0) * 100).round(),
+                total: fraction == null ? 0 : 100,
+                error: benchmarkError,
+                capability: capability,
+              ),
               realtimeModels:
                   realtimeModels ?? const [kDefaultRealtimeStemsModel],
-              benchmarkRunning: running,
-              benchmarkFraction: fraction,
-              benchmarkError: benchmarkError,
               onRunBenchmark: onRunBenchmark,
             ),
           ),
@@ -155,12 +161,13 @@ void main() {
     tester,
   ) async {
     final changed = <AppSettings>[];
+    var reruns = 0;
     final l10n = lookupAppLocalizations(const Locale('en'));
     await _pumpPanel(
       tester,
       changed: changed,
       capability: _capability(0.97),
-      onRunBenchmark: () {},
+      onRunBenchmark: () => reruns++,
     );
 
     expect(_realtimeSwitch(), findsNothing);
@@ -174,8 +181,11 @@ void main() {
       findsOneWidget,
     );
 
+    await tester.ensureVisible(_benchmarkButton());
+    await tester.pumpAndSettle();
     await tester.tap(_benchmarkButton());
     await tester.pumpAndSettle();
+    expect(reruns, 1);
     expect(
       changed,
       isEmpty,

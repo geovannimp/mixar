@@ -1,5 +1,7 @@
 //! Session settings host (mirrors Tauri `AppSettings` / `apply_settings`).
 
+#[cfg(feature = "stems")]
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -50,7 +52,7 @@ fn htdemucs_live_supported() -> bool {
     ))
 }
 
-/// Live StemgenRT model ids this build can benchmark and run.
+/// Live model ids this build can benchmark and run.
 #[flutter_rust_bridge::frb(sync)]
 pub fn realtime_stem_models() -> Vec<String> {
     let mut models = vec![REALTIME_STEMS_MODEL_STEMGENRT.to_string()];
@@ -58,6 +60,17 @@ pub fn realtime_stem_models() -> Vec<String> {
         models.push(REALTIME_STEMS_MODEL_HTDEMUCS.to_string());
     }
     models
+}
+
+#[cfg(feature = "stems")]
+fn supported_realtime_stems_model(model: &str) -> Option<&'static str> {
+    match model {
+        REALTIME_STEMS_MODEL_STEMGENRT => Some(REALTIME_STEMS_MODEL_STEMGENRT),
+        REALTIME_STEMS_MODEL_HTDEMUCS if htdemucs_live_supported() => {
+            Some(REALTIME_STEMS_MODEL_HTDEMUCS)
+        }
+        _ => None,
+    }
 }
 
 fn default_realtime_stems_model() -> String {
@@ -129,7 +142,7 @@ pub struct RealtimeStemsCapability {
     pub allowed: bool,
 }
 
-/// Progress event for a running benchmark (unit counts, warm-up included).
+/// Progress or terminal result for one requested model.
 ///
 /// Callbacks are block-granular for StemgenRT: the production runner executes
 /// an 8-hop block per inference, so `completed` advances by the block size
@@ -138,12 +151,18 @@ pub struct RealtimeStemsCapability {
 /// callback and emits no progress event.
 #[derive(Clone, Debug)]
 pub struct RealtimeStemsBenchmarkProgress {
+    pub model: String,
     pub completed: u32,
     pub total: u32,
+    /// A completed measurement, including a measurement that was too slow.
+    pub capability: Option<RealtimeStemsCapability>,
+    /// A terminal error when the benchmark could not measure the model.
+    pub error: Option<String>,
 }
 
 /// True when `completed` should be forwarded: at completion, or once it crosses
 /// the next tenth threshold after `last_reported`.
+#[cfg(any(feature = "stems", test))]
 fn should_report_progress(completed: u32, total: u32, last_reported: u32) -> bool {
     if total == 0 {
         return false;
@@ -229,27 +248,20 @@ fn model_sha(model: &str) -> Option<String> {
     Some(artifact.sha256.clone())
 }
 
-/// Ensure the model, time the probe for that model, and store the verdict for
-/// this session.
+/// Ensure the model and time the probe for that model.
 #[cfg(feature = "stems")]
 fn run_realtime_probe(
     models_root: &Path,
     model: &str,
     on_progress: Option<&dyn Fn(u32, u32)>,
 ) -> Result<RealtimeStemsCapability, String> {
-    if !realtime_stem_models()
-        .iter()
-        .any(|supported| supported == model)
-    {
-        return Err(format!("unsupported Realtime Stems model '{model}'"));
-    }
     analyzer_stems::ensure_model(models_root, model).bridge()?;
     let model_sha = model_sha(model).ok_or_else(|| format!("{model} manifest has no artifact"))?;
     let handle = analyzer_stems::cached_model(models_root, model)
         .bridge()?
         .ok_or_else(|| format!("{model} model is missing after download"))?;
 
-    let capability = match model {
+    Ok(match model {
         REALTIME_STEMS_MODEL_STEMGENRT => {
             let benchmark = analyzer_stems::benchmark_stemgen(
                 &handle.local_path,
@@ -275,9 +287,7 @@ fn run_realtime_probe(
             RealtimeStemsCapability::from_htdemucs_benchmark(benchmark, model_sha)
         }
         other => return Err(format!("unsupported Realtime Stems model '{other}'")),
-    };
-    store_realtime_capability(capability.clone())?;
-    Ok(capability)
+    })
 }
 
 static SETTINGS: OnceLock<Arc<Mutex<SettingsHost>>> = OnceLock::new();
@@ -330,12 +340,16 @@ impl SettingsTransport {
         // Turning the live filter on is the gated action. Once enabled for the
         // same model it stays enabled across launches without re-benchmarking;
         // the dry-mix fallback covers a machine that cannot keep up later.
+        #[cfg(feature = "stems")]
+        let capability = host.realtime_capability_for(&settings.realtime_stems_model);
+        #[cfg(not(feature = "stems"))]
+        let capability = None;
         if !enable_allowed(
             host.realtime_stems,
             &host.realtime_stems_model,
             settings.realtime_stems,
             &settings.realtime_stems_model,
-            host.realtime_capability.as_ref(),
+            capability,
         ) {
             return Err(
                 "Realtime Stems needs a passing benchmark before it can be enabled.".to_string(),
@@ -351,15 +365,6 @@ impl SettingsTransport {
         Ok(saved)
     }
 
-    /// Latest device benchmark for this session.
-    ///
-    /// `None` until the probe has run; the result is not persisted, so every
-    /// launch starts unmeasured.
-    pub fn realtime_stems_capability(&self) -> Result<Option<RealtimeStemsCapability>, String> {
-        let host = self.host.lock().bridge()?;
-        Ok(host.realtime_capability.clone())
-    }
-
     /// Measure this device's live separation cost for `model`.
     ///
     /// StemgenRT times hops on the CPU EP; HTDemucs (desktop WebGPU builds
@@ -369,11 +374,9 @@ impl SettingsTransport {
     /// deck's live producer and never touches playback state, and it runs on
     /// the FRB worker thread rather than the audio callback.
     ///
-    /// `model` must be one of [`realtime_stem_models`]; unsupported models are
-    /// rejected before anything touches disk. `sink` receives unit progress;
-    /// when the stream completes, the result is available from
-    /// [`Self::realtime_stems_capability`]. Nothing is persisted: the verdict
-    /// lives for this session, and a newer run replaces it.
+    /// The stream itself delivers the terminal measurement or error. Nothing
+    /// is persisted; a new attempt supersedes the previous verdict for that
+    /// model as soon as it starts.
     #[cfg(feature = "stems")]
     pub fn benchmark_realtime_stems(
         &self,
@@ -381,33 +384,76 @@ impl SettingsTransport {
         sink: StreamSink<RealtimeStemsBenchmarkProgress>,
     ) -> Result<(), String> {
         let models_root = crate::app_paths::ensure().join("models");
-        let last_reported = std::cell::Cell::new(0u32);
-        run_realtime_probe(
-            &models_root,
-            &model,
-            Some(&|completed, total| {
-                // StemgenRT reports whole 8-hop blocks (8, 16, …) while
-                // HTDemucs reports each stride window. Forward when crossing a
-                // tenth of the total, and always finish on the last callback so
-                // the bar lands at 100%.
-                if should_report_progress(completed, total, last_reported.get()) {
-                    last_reported.set(completed);
-                    let _ = sink.add(RealtimeStemsBenchmarkProgress { completed, total });
-                }
-            }),
-        )?;
+        self.benchmark_realtime_stems_in(&models_root, &model, |event| {
+            let _ = sink.add(event);
+        });
         Ok(())
     }
 
-    /// Realtime Stems is CPU-only and built without ONNX Runtime on this target.
+    #[cfg(feature = "stems")]
+    fn benchmark_realtime_stems_in(
+        &self,
+        models_root: &Path,
+        model: &str,
+        emit: impl Fn(RealtimeStemsBenchmarkProgress),
+    ) {
+        let last_reported = std::cell::Cell::new((0, 0));
+        let outcome: Result<_, String> = (|| {
+            let supported = supported_realtime_stems_model(model)
+                .ok_or_else(|| format!("unsupported Realtime Stems model '{model}'"))?;
+            let generation = self.host.lock().bridge()?.begin_realtime_probe(supported);
+            let capability = run_realtime_probe(
+                models_root,
+                supported,
+                Some(&|completed, total| {
+                    // StemgenRT reports whole blocks; HTDemucs reports windows.
+                    if should_report_progress(completed, total, last_reported.get().0) {
+                        last_reported.set((completed, total));
+                        emit(RealtimeStemsBenchmarkProgress {
+                            model: model.to_string(),
+                            completed,
+                            total,
+                            capability: None,
+                            error: None,
+                        });
+                    }
+                }),
+            )?;
+            self.host
+                .lock()
+                .bridge()?
+                .finish_realtime_probe(supported, generation, &capability)?;
+            Ok(capability)
+        })();
+        let (capability, error) = match outcome {
+            Ok(capability) => (Some(capability), None),
+            Err(error) => (None, Some(error)),
+        };
+        let (completed, total) = last_reported.get();
+        emit(RealtimeStemsBenchmarkProgress {
+            model: model.to_string(),
+            completed,
+            total,
+            capability,
+            error,
+        });
+    }
+
+    /// Report an unsupported benchmark on builds without ONNX Runtime.
     #[cfg(not(feature = "stems"))]
     pub fn benchmark_realtime_stems(
         &self,
         model: String,
-        _sink: StreamSink<RealtimeStemsBenchmarkProgress>,
+        sink: StreamSink<RealtimeStemsBenchmarkProgress>,
     ) -> Result<(), String> {
-        let _ = model;
-        Err("Realtime Stems is not available in this build (no ONNX Runtime)".to_string())
+        let _ = sink.add(RealtimeStemsBenchmarkProgress {
+            model,
+            completed: 0,
+            total: 0,
+            capability: None,
+            error: Some("Realtime Stems is not available in this build (no ONNX Runtime)".into()),
+        });
+        Ok(())
     }
 
     /// Replace the live controller audio override without touching disk.
@@ -1104,6 +1150,15 @@ pub struct AppSettings {
     pub onboarding_completed: bool,
 }
 
+#[cfg(feature = "stems")]
+#[derive(Clone)]
+struct RealtimeStemsProbe {
+    generation: u64,
+    // No measurement yet (or the measurement errored) blocks this model
+    // until another run succeeds. No map entry means unmeasured this launch.
+    capability: Option<RealtimeStemsCapability>,
+}
+
 #[flutter_rust_bridge::frb(ignore)]
 #[derive(Clone)]
 struct SettingsHost {
@@ -1144,8 +1199,10 @@ struct SettingsHost {
     stems_scnet_overlap: String,
     realtime_stems: bool,
     realtime_stems_model: String,
-    /// Last benchmark backing the Realtime Stems gate.
-    realtime_capability: Option<RealtimeStemsCapability>,
+    #[cfg(feature = "stems")]
+    realtime_probes: HashMap<&'static str, RealtimeStemsProbe>,
+    #[cfg(feature = "stems")]
+    realtime_probe_generation: u64,
     ui_language: UiLanguageSetting,
     theme: ThemeSetting,
     accent_palette: AccentPaletteSetting,
@@ -1200,7 +1257,10 @@ impl Default for SettingsHost {
             stems_scnet_overlap: default_stems_scnet_overlap(),
             realtime_stems: false,
             realtime_stems_model: default_realtime_stems_model(),
-            realtime_capability: None,
+            #[cfg(feature = "stems")]
+            realtime_probes: HashMap::new(),
+            #[cfg(feature = "stems")]
+            realtime_probe_generation: 0,
             ui_language: UiLanguageSetting::default(),
             theme: ThemeSetting::default(),
             accent_palette: AccentPaletteSetting::default(),
@@ -1967,34 +2027,68 @@ pub(crate) fn settings_cue_threshold_db() -> f32 {
     }
 }
 
+/// The effective live model, from one snapshot of the saved opt-in, selected
+/// model and latest verdict for that model. An unmeasured opt-in still applies.
 #[cfg(feature = "stems")]
-pub(crate) fn settings_realtime_stems_enabled() -> bool {
-    let host = shared_host();
-    host.lock()
-        .map(|guard| guard.realtime_stems)
-        .unwrap_or(false)
+pub(crate) fn settings_live_realtime_stems_model() -> Option<&'static str> {
+    shared_host().lock().ok()?.live_realtime_stems_model()
 }
 
-/// Selected live separation model id for this session.
-#[allow(dead_code)] // consumed by the live-model engine routing
-pub(crate) fn settings_realtime_stems_model() -> String {
-    let host = shared_host();
-    host.lock()
-        .map(|guard| guard.realtime_stems_model.clone())
-        .unwrap_or_else(|_| default_realtime_stems_model())
-}
-
-/// Keep a fresh benchmark for this session.
-///
-/// The saved preference is left alone: `settings_realtime_stems_enabled` reads
-/// the verdict at the live path, so a failing run stops production without
-/// silently turning the user's switch off.
 #[cfg(feature = "stems")]
-fn store_realtime_capability(capability: RealtimeStemsCapability) -> Result<(), String> {
-    let host = shared_host();
-    let mut guard = host.lock().bridge()?;
-    guard.realtime_capability = Some(capability);
+pub(crate) fn invalidate_realtime_stems_capabilities() -> Result<(), String> {
+    shared_host().lock().bridge()?.realtime_probes.clear();
     Ok(())
+}
+
+#[cfg(feature = "stems")]
+impl SettingsHost {
+    fn live_realtime_stems_model(&self) -> Option<&'static str> {
+        if !self.realtime_stems {
+            return None;
+        }
+        let model = supported_realtime_stems_model(&self.realtime_stems_model)?;
+        if self.realtime_probes.get(model).is_some_and(|probe| {
+            !probe
+                .capability
+                .as_ref()
+                .is_some_and(|result| result.allows_for(model))
+        }) {
+            return None;
+        }
+        Some(model)
+    }
+
+    fn realtime_capability_for(&self, model: &str) -> Option<&RealtimeStemsCapability> {
+        self.realtime_probes.get(model)?.capability.as_ref()
+    }
+
+    fn begin_realtime_probe(&mut self, model: &'static str) -> u64 {
+        self.realtime_probe_generation += 1;
+        let generation = self.realtime_probe_generation;
+        self.realtime_probes.insert(
+            model,
+            RealtimeStemsProbe {
+                generation,
+                capability: None,
+            },
+        );
+        generation
+    }
+
+    fn finish_realtime_probe(
+        &mut self,
+        model: &str,
+        generation: u64,
+        capability: &RealtimeStemsCapability,
+    ) -> Result<(), String> {
+        let probe = self
+            .realtime_probes
+            .get_mut(model)
+            .filter(|probe| probe.generation == generation)
+            .ok_or_else(|| "Realtime Stems benchmark was superseded".to_string())?;
+        probe.capability = Some(capability.clone());
+        Ok(())
+    }
 }
 
 pub(crate) fn settings_host_runtime() -> Result<(Option<f32>, JogMode, JogMode), String> {
@@ -3980,6 +4074,75 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn failed_htdemucs_probe_supersedes_pass_without_erasing_saved_opt_in() {
+        let model = REALTIME_STEMS_MODEL_HTDEMUCS;
+        let mut host = SettingsHost {
+            realtime_stems: true,
+            realtime_stems_model: model.into(),
+            ..SettingsHost::default()
+        };
+        // An unmeasured saved opt-in works across launches.
+        assert_eq!(host.live_realtime_stems_model(), Some(model));
+        let generation = host.begin_realtime_probe(model);
+        assert_eq!(host.live_realtime_stems_model(), None);
+        host.finish_realtime_probe(model, generation, &test_capability(model, true))
+            .unwrap();
+        assert_eq!(host.live_realtime_stems_model(), Some(model));
+
+        let transport = SettingsTransport {
+            host: Arc::new(Mutex::new(host)),
+        };
+        // A file cannot serve as the model directory. Exercise a real
+        // resolver failure without any network or model inference.
+        let not_a_directory = tempfile::NamedTempFile::new().unwrap();
+        let events = std::cell::RefCell::new(Vec::new());
+        transport.benchmark_realtime_stems_in(not_a_directory.path(), model, |event| {
+            events.borrow_mut().push(event);
+        });
+        let [failure]: [RealtimeStemsBenchmarkProgress; 1] =
+            events.into_inner().try_into().expect("one terminal event");
+        assert_eq!(failure.model, model);
+        assert!(failure.error.unwrap().contains("create models root"));
+        assert!(failure.capability.is_none());
+
+        let mut host = transport.host.lock().unwrap();
+        assert!(settings_from_host(&host).realtime_stems);
+        assert_eq!(host.live_realtime_stems_model(), None);
+        // Benchmarking a different model must not forget this failure.
+        let other = REALTIME_STEMS_MODEL_STEMGENRT;
+        let other_generation = host.begin_realtime_probe(other);
+        host.finish_realtime_probe(other, other_generation, &test_capability(other, true))
+            .unwrap();
+        assert_eq!(host.live_realtime_stems_model(), None);
+        let slower = host.begin_realtime_probe(model);
+        host.finish_realtime_probe(model, slower, &test_capability(model, false))
+            .unwrap();
+        assert_eq!(host.live_realtime_stems_model(), None);
+        host.realtime_stems_model = other.into();
+        assert_eq!(host.live_realtime_stems_model(), Some(other));
+        host.realtime_stems = false;
+        assert_eq!(host.live_realtime_stems_model(), None);
+    }
+
+    #[test]
+    #[cfg(feature = "stems")]
+    fn cleared_models_do_not_accept_an_inflight_benchmark_result() {
+        let model = REALTIME_STEMS_MODEL_STEMGENRT;
+        let mut host = SettingsHost::default();
+        let generation = host.begin_realtime_probe(model);
+        host.realtime_probes.clear();
+        assert!(host
+            .finish_realtime_probe(model, generation, &test_capability(model, true))
+            .is_err());
+        assert!(host.realtime_capability_for(model).is_none());
+    }
+
+    #[test]
     #[cfg(feature = "stems")]
     fn saved_opt_in_survives_reload_without_a_stored_measurement() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3998,7 +4161,7 @@ mod tests {
         );
 
         let loaded = load_host(&path);
-        assert!(loaded.realtime_capability.is_none());
+        assert!(loaded.realtime_probes.is_empty());
         assert!(
             loaded.realtime_stems,
             "the opt-in survives the launch; no re-benchmark prompt"

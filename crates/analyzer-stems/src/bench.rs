@@ -305,14 +305,17 @@ pub struct HtDemucsBenchmark {
 /// Preloads the session before starting the timer, then feeds deterministic
 /// stereo PCM through the production producer, advancing the ring playhead as
 /// coverage grows. Refuses to time a CPU fallback. `on_progress(completed,
-/// total)` reports completed stride windows.
+/// total)` reports completed stride windows. Accepts 1 to
+/// [`HTDEMUCS_BENCH_WINDOWS`] windows.
 pub fn benchmark_htdemucs_live(
     weights: &Path,
     windows: u32,
     on_progress: Option<&dyn Fn(u32, u32)>,
 ) -> Result<HtDemucsBenchmark> {
-    if windows == 0 {
-        bail!("HTDemucs live benchmark requires windows > 0 (got 0); model was not accessed");
+    if !(1..=HTDEMUCS_BENCH_WINDOWS).contains(&windows) {
+        bail!(
+            "HTDemucs live benchmark requires 1..={HTDEMUCS_BENCH_WINDOWS} windows (got {windows}); model was not accessed"
+        );
     }
 
     let ep = crate::preload_session(weights).with_context(|| {
@@ -362,13 +365,15 @@ pub fn benchmark_htdemucs_live(
         let mut first_ready_ms: Option<f64> = None;
         let mut last_end = 0u64;
         let mut reported = 0u32;
-        loop {
+        let elapsed = loop {
             if ring.is_closed() {
                 bail!("HTDemucs live benchmark: ring closed before completing {windows} windows");
             }
             if let Some((_, end)) = ring.coverage() {
+                let finished = (end >= target_frames).then(|| started.elapsed());
                 if first_ready_ms.is_none() {
-                    first_ready_ms = Some(started.elapsed().as_secs_f64() * 1000.0);
+                    let first = finished.unwrap_or_else(|| started.elapsed());
+                    first_ready_ms = Some(first.as_secs_f64() * 1000.0);
                 }
                 if end > last_end {
                     last_end = end;
@@ -381,8 +386,8 @@ pub fn benchmark_htdemucs_live(
                         progress(reported, windows);
                     }
                 }
-                if last_end >= target_frames {
-                    break;
+                if let Some(elapsed) = finished {
+                    break elapsed;
                 }
             }
             if Instant::now() >= deadline {
@@ -393,9 +398,7 @@ pub fn benchmark_htdemucs_live(
                 );
             }
             std::thread::sleep(HTDEMUCS_BENCH_POLL);
-        }
-
-        let elapsed = started.elapsed();
+        };
         let elapsed_seconds = elapsed.as_secs_f64();
         let audio_seconds = target_frames as f64 / SAMPLE_RATE as f64;
         Ok(HtDemucsBenchmark {
@@ -530,5 +533,17 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("windows"), "{message}");
         assert!(message.contains("model"), "{message}");
+    }
+
+    #[test]
+    fn htdemucs_benchmark_rejects_oversized_probe_before_touching_model() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let error = benchmark_htdemucs_live(&dir.path().join("missing.onnx"), u32::MAX, None)
+            .expect_err("oversized probe must fail");
+        let message = error.to_string();
+        assert!(
+            message.contains("windows") && message.contains("not accessed"),
+            "{message}"
+        );
     }
 }

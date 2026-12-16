@@ -447,7 +447,7 @@
   "settingsStorageClearStemBody": "Apaga arquivos de stem gerados de todas as faixas. O áudio original da biblioteca não é alterado.",
   "settingsStorageClearStemOk": "Cache de stems limpo",
   "settingsStorageClearModelTitle": "Limpar cache de modelos de stem?",
-  "settingsStorageClearModelBody": "Apaga modelos de separação de stems baixados. Eles serão baixados de novo quando necessário.",
+  "settingsStorageClearModelBody": "Apaga os modelos de separação de stems baixados e limpa os resultados dos testes de Stems em tempo real.",
   "settingsStorageClearModelOk": "Modelo de stems limpo",
   "settingsStorageClearWaveformTitle": "Limpar cache de formas de onda?",
   "settingsStorageClearWaveformBody": "Apaga overviews de forma de onda em cache. Eles são regenerados ao abrir uma faixa.",

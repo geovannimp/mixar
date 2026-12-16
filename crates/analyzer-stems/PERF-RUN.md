@@ -1053,3 +1053,48 @@ Gates run on the same head (2026-12-16):
 - `cargo clippy --manifest-path crates/Cargo.toml -p analyzer-stems -p host_flutter --all-targets -- -D warnings`: clean (only the existing future-incompat notice for `proc-macro-error2`).
 - `cargo nextest run --manifest-path crates/Cargo.toml -p analyzer-stems -p host_flutter`: 292 passed, 9 skipped (ignored real-model/smoke tests).
 - Flutter: `flutter analyze` 0 errors/warnings (204 pre-existing infos); `dart format --output=none --set-exit-if-changed lib test` 0 changed; full `flutter test` 1495 passed.
+
+### E09 final review: guarded WebGPU probe, parity, seek, and cancellation
+
+Run on an NVIDIA GeForce RTX 3060 Ti (driver `595.112.07`) with the cached
+304,413,278-byte HTDemucs model. From the repository root:
+
+```sh
+MIXAR_STEMS_MODEL_DIR=/home/geovanni/.local/share/top.mixar.app/models \
+MIXAR_STEMS_ORT_EP=webgpu RUSTC_WRAPPER='' \
+cargo nextest run --manifest-path crates/Cargo.toml --release -p analyzer-stems \
+  --features webgpu --run-ignored=only --no-capture --test-threads 1 \
+  -E 'test(htdemucs_live_probe_reports_webgpu) + test(live_windows_match_offline_split) + test(live_seek_uses_offline_chunk_grid) + test(guarded_htdemucs_measures_seek_and_inflight_cancel)'
+```
+
+Output excerpt:
+
+```text
+Warning: maxDynamicUniformBuffersPerPipelineLayout artificially reduced from 507904 to 16 to fit dynamic offset allocation limit.
+Warning: maxDynamicStorageBuffersPerPipelineLayout artificially reduced from 507904 to 16 to fit dynamic offset allocation limit.
+ep=webgpu seek_to_coverage_ms=4675.7 inflight_stop_to_join_ms=1555.5
+        PASS [  14.022s] (1/4) analyzer-stems session::tests::guarded_htdemucs_measures_seek_and_inflight_cancel
+ep=webgpu windows=4 first_ready_ms=1563.8 avg_window_ms=1562.9 realtime_x=3.743
+        PASS [  10.603s] (2/4) analyzer-stems::htdemucs_live_probe htdemucs_live_probe_reports_webgpu
+offline and guarded live session EP: webgpu
+        PASS [  17.840s] (3/4) analyzer-stems::live_split_matches_offline live_seek_uses_offline_chunk_grid
+offline and guarded live session EP: webgpu
+        PASS [   7.351s] (4/4) analyzer-stems::live_split_matches_offline live_windows_match_offline_split
+     Summary [  49.820s] 4 tests run: 4 passed, 103 skipped
+```
+
+Both parity tests assert WebGPU when it is forced and use the guarded separator
+for live inference.
+
+The seek test times a forward jump of five strides plus 2,000 frames until the
+ring covers both frames needed for interpolation. This includes any previous
+in-flight chunk, seek context, and the first post-seek window. It then seeks
+backward, waits for an in-flight session lease after the ring resets, and
+measures `stop()` through worker join. The ring is closed with no stale
+coverage when join returns.
+
+The four-window probe cleared the 1.1× sustained realtime gate. Its 1.56 s
+first window missed the roughly 1 s target, and this run's 3.743× was lower
+than the earlier 6.398× measurement above. These are single-run observations,
+not a controlled performance comparison. They qualify one producer only; the
+tests did not measure concurrent decks or concurrent offline generation.

@@ -5,6 +5,7 @@ import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_colors.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_checkbox.dart';
@@ -24,11 +25,8 @@ class SettingsMixerPanel extends StatelessWidget {
   const new({
     required this.draft,
     required this.onChanged,
-    this.capability,
+    this.benchmark = const RealtimeStemsBenchmarkRun(),
     this.realtimeModels = const [kDefaultRealtimeStemsModel],
-    this.benchmarkRunning = false,
-    this.benchmarkFraction,
-    this.benchmarkError,
     this.onRunBenchmark,
     super.key,
   });
@@ -63,13 +61,7 @@ class SettingsMixerPanel extends StatelessWidget {
     MixerMetersSetting.stereo => l10n.settingsLayoutMixerMetersStereoSubtitle,
   };
 
-  /// Last measured CPU capability; `null` until this device has run a probe.
-  final RealtimeStemsCapability? capability;
-  final bool benchmarkRunning;
-
-  /// 0…1 while [benchmarkRunning]; `null` hides the percentage.
-  final double? benchmarkFraction;
-  final String? benchmarkError;
+  final RealtimeStemsBenchmarkRun benchmark;
 
   /// Runs the probe. When omitted the capability gate is inactive (widgets
   /// mounted without the settings page, e.g. focused panel tests).
@@ -79,16 +71,15 @@ class SettingsMixerPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = context.theme;
-    final capability = this.capability;
-    // A measurement only counts for the model it was run on; a stale result
-    // for the other model must neither enable nor describe this selection.
-    final matchingCapability = capability?.model == draft.realtimeStemsModel
-        ? capability
+    final selectedRun = benchmark.model == draft.realtimeStemsModel
+        ? benchmark
         : null;
+    final matchingCapability = selectedRun?.capability;
+    final running = selectedRun?.running ?? false;
     // Live stems stay gated on the measurement whenever the probe is wired:
     // the switch replaces the benchmark action only after a passing run.
     final gated = onRunBenchmark != null;
-    final passed = !benchmarkRunning && (matchingCapability?.allowed ?? false);
+    final passed = !running && (matchingCapability?.allowed ?? false);
     // Once the feature is on there is nothing left to verify: keep the switch
     // and drop both the benchmark action and every status badge. Enabling is
     // gated when the switch is turned on, not on every launch.
@@ -115,8 +106,8 @@ class SettingsMixerPanel extends StatelessWidget {
         : _status(
             l10n: l10n,
             capability: matchingCapability,
-            running: benchmarkRunning,
-            error: benchmarkError,
+            running: running,
+            error: selectedRun?.error,
             theme: theme,
           );
 
@@ -299,9 +290,9 @@ class SettingsMixerPanel extends StatelessWidget {
               : _BenchmarkAction(
                   l10n: l10n,
                   capability: matchingCapability,
-                  running: benchmarkRunning,
-                  fraction: benchmarkFraction,
-                  onRun: onRunBenchmark,
+                  running: running,
+                  fraction: selectedRun?.fraction,
+                  onRun: benchmark.running ? null : onRunBenchmark,
                 ),
           child: body,
         ),

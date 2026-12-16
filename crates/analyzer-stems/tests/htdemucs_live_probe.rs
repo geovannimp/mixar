@@ -1,12 +1,14 @@
 //! Optional end-to-end check for the HTDemucs WebGPU live probe.
 //!
 //! ```text
-//! MIXAR_STEMS_MODEL_DIR=/path/to/models \
+//! MIXAR_STEMS_ORT_EP=webgpu MIXAR_STEMS_MODEL_DIR=/path/to/models \
 //! cargo nextest run -p analyzer-stems --manifest-path crates/Cargo.toml \
 //!   --features webgpu --test htdemucs_live_probe --run-ignored=only --no-capture
 //! ```
 
-use analyzer_stems::{benchmark_htdemucs_live, resolve_model, DEFAULT_MODEL};
+use analyzer_stems::{
+    benchmark_htdemucs_live, resolve_model, DEFAULT_MODEL, HTDEMUCS_BENCH_WINDOWS, WEBGPU_EP_LABEL,
+};
 
 fn test_model() -> (tempfile::TempDir, analyzer_stems::ModelHandle) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -22,9 +24,18 @@ fn test_model() -> (tempfile::TempDir, analyzer_stems::ModelHandle) {
 #[ignore = "requires HTDemucs ONNX (~304MB) and WebGPU ORT session"]
 fn htdemucs_live_probe_reports_webgpu() {
     let (_dir, handle) = test_model();
-    let benchmark = benchmark_htdemucs_live(&handle.local_path, 1, None).expect("probe");
-    assert_eq!(benchmark.ep, "webgpu");
-    assert_eq!(benchmark.windows, 1);
+    let benchmark =
+        benchmark_htdemucs_live(&handle.local_path, HTDEMUCS_BENCH_WINDOWS, None).expect("probe");
+    assert_eq!(benchmark.ep, WEBGPU_EP_LABEL);
+    assert_eq!(benchmark.windows, HTDEMUCS_BENCH_WINDOWS);
+    println!(
+        "ep={} windows={} first_ready_ms={:.1} avg_window_ms={:.1} realtime_x={:.3}",
+        benchmark.ep,
+        benchmark.windows,
+        benchmark.first_ready_ms,
+        benchmark.avg_window_ms,
+        benchmark.realtime
+    );
     assert!(
         benchmark.realtime.is_finite() && benchmark.realtime > 0.0,
         "realtime: {}",

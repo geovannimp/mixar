@@ -580,7 +580,7 @@
   "settingsStorageClearStemBody": "Deletes generated stem files for all tracks. Original library audio is not touched.",
   "settingsStorageClearStemOk": "Stem cache cleared",
   "settingsStorageClearModelTitle": "Clear stem model cache?",
-  "settingsStorageClearModelBody": "Deletes downloaded stem separation models. They will re-download when needed.",
+  "settingsStorageClearModelBody": "Deletes downloaded stem separation models and resets Realtime Stems benchmark results.",
   "settingsStorageClearModelOk": "Stem model cleared",
   "settingsStorageClearWaveformTitle": "Clear waveform cache?",
   "settingsStorageClearWaveformBody": "Deletes cached waveform overviews. They regenerate when you open a track.",

@@ -6,10 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_leave_guard.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart';
+import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_audio_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
@@ -19,6 +21,7 @@ import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_library_transport.dart';
 import 'support/fake_settings_transport.dart';
 import 'support/mixar_dialog_scrim.dart';
 import 'support/mixar_material_app.dart';
@@ -40,6 +43,16 @@ Future<void> _pumpSettingsPage(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _ModelStorage extends FakeLibraryTransport {
+  @override
+  Future<StorageUsage> storageUsage() async => StorageUsage(
+    stemsBytes: BigInt.zero,
+    modelsBytes: BigInt.from(304413278),
+    waveformBytes: BigInt.zero,
+    metadataBytes: BigInt.zero,
+  );
 }
 
 void main() {
@@ -240,6 +253,159 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(settings.benchmarkModels, ['htdemucs_mixxx_v1']);
+  }, semanticsEnabled: false);
+
+  testWidgets('benchmark feedback follows the model that was measured', (
+    tester,
+  ) async {
+    final baseline = copyAppSettings(
+      defaultAppSettings(),
+      realtimeStemsModel: 'htdemucs_mixxx_v1',
+    );
+    final events = StreamController<RealtimeStemsBenchmarkProgress>();
+    final settings = FakeSettingsTransport(baseline)
+      ..benchmarkEvents = events.stream;
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpSettingsPage(
+      tester,
+      overrides: [
+        settingsTransportProvider.overrideWith((_) async => settings),
+        appSettingsProvider.overrideWith((_) async => baseline),
+        realtimeStemModelsProvider.overrideWith((_) => kRealtimeStemModels),
+      ],
+      initialSection: SettingsSection.mixer,
+    );
+
+    final run = find.widgetWithText(
+      AppButton,
+      l10n.settingsMixerRealtimeStemsRunBenchmark,
+    );
+    await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    await tester.tap(run);
+    await tester.pump();
+    events.add(
+      const RealtimeStemsBenchmarkProgress(
+        model: 'htdemucs_mixxx_v1',
+        completed: 2,
+        total: 4,
+      ),
+    );
+    await tester.pump();
+    final progress = find.textContaining('50%');
+    expect(progress, findsOneWidget);
+
+    Future<void> select(AppSettings draft) async {
+      tester
+          .widget<SettingsMixerPanel>(find.byType(SettingsMixerPanel))
+          .onChanged(draft);
+      await tester.pumpAndSettle();
+    }
+
+    await select(copyAppSettings(baseline, realtimeStemsModel: 'stemgenrt_v1'));
+    expect(progress, findsNothing);
+    expect(tester.widget<AppButton>(run).onPress, isNull);
+    const error = 'WebGPU session unavailable';
+    events.add(
+      const RealtimeStemsBenchmarkProgress(
+        model: 'htdemucs_mixxx_v1',
+        completed: 2,
+        total: 4,
+        error: error,
+      ),
+    );
+    await events.close();
+    await tester.pumpAndSettle();
+    final failure = find.text(
+      l10n.settingsMixerRealtimeStemsBenchmarkFailed(error),
+    );
+    expect(failure, findsNothing);
+    expect(tester.widget<AppButton>(run).onPress, isNotNull);
+    await select(baseline);
+    expect(failure, findsOneWidget);
+  }, semanticsEnabled: false);
+
+  testWidgets('clearing the stem model allows a new benchmark', (tester) async {
+    const model = 'htdemucs_mixxx_v1';
+    final baseline = copyAppSettings(
+      defaultAppSettings(),
+      realtimeStemsModel: model,
+    );
+    final settings = FakeSettingsTransport(baseline)
+      ..benchmarkEvents = Stream.value(
+        const RealtimeStemsBenchmarkProgress(
+          model: model,
+          completed: 4,
+          total: 4,
+          capability: RealtimeStemsCapability(
+            model: model,
+            ep: 'webgpu',
+            avgUnitMs: 900,
+            realtime: 6,
+            units: 4,
+            modelSha: 'model-sha',
+            allowed: true,
+          ),
+        ),
+      );
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpSettingsPage(
+      tester,
+      overrides: [
+        settingsTransportProvider.overrideWith((_) async => settings),
+        appSettingsProvider.overrideWith((_) async => baseline),
+        realtimeStemModelsProvider.overrideWith((_) => kRealtimeStemModels),
+        libraryTransportProvider.overrideWith((_) async => _ModelStorage()),
+      ],
+      initialSection: SettingsSection.mixer,
+    );
+
+    final run = find.widgetWithText(
+      AppButton,
+      l10n.settingsMixerRealtimeStemsRunBenchmark,
+    );
+    await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(l10n.settingsMixerRealtimeStemsDeviceReady),
+      findsOneWidget,
+    );
+    expect(run, findsNothing);
+
+    Future<void> pick(SettingsSection section) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SettingsSidebar),
+          matching: find.text(section.label(l10n)),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pick(SettingsSection.storage);
+    final modelRow = find
+        .ancestor(
+          of: find.text(l10n.settingsStorageStemModel),
+          matching: find.byType(Row),
+        )
+        .first;
+    final clear = find.descendant(
+      of: modelRow,
+      matching: find.widgetWithText(AppButton, l10n.commonClear),
+    );
+    await tester.ensureVisible(clear);
+    await tester.pumpAndSettle();
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.settingsStorageClearModelTitle), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppButton, l10n.commonClear).last);
+    await tester.pumpAndSettle();
+
+    await pick(SettingsSection.mixer);
+    expect(find.text(l10n.settingsMixerRealtimeStemsDeviceReady), findsNothing);
+    expect(run, findsOneWidget);
   }, semanticsEnabled: false);
 
   testWidgets('adopts audio outputs saved outside the page', (tester) async {

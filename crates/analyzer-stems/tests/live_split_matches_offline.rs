@@ -2,7 +2,8 @@
 //! offline separation for the same PCM.
 //!
 //! ```text
-//! cargo nextest run -p analyzer-stems --manifest-path crates/Cargo.toml \
+//! MIXAR_STEMS_ORT_EP=webgpu \
+//! cargo nextest run -p analyzer-stems --manifest-path crates/Cargo.toml --features webgpu \
 //!   --test live_split_matches_offline --run-ignored=only --no-capture
 //! ```
 
@@ -10,7 +11,10 @@ use std::f32::consts::TAU;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use analyzer_stems::{resolve_model, separate_interleaved, start_live_separator, DEFAULT_MODEL};
+use analyzer_stems::{
+    resolve_model, separate_interleaved, start_live_separator_on_ep, DEFAULT_MODEL, FORCE_EP_ENV,
+    WEBGPU_EP_LABEL,
+};
 use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
 
 fn test_model() -> (tempfile::TempDir, analyzer_stems::ModelHandle) {
@@ -21,6 +25,13 @@ fn test_model() -> (tempfile::TempDir, analyzer_stems::ModelHandle) {
     std::fs::create_dir_all(&models).expect("models dir");
     let handle = resolve_model(&models, DEFAULT_MODEL, None).expect("model");
     (dir, handle)
+}
+
+fn assert_forced_webgpu(ep: &str) {
+    if std::env::var(FORCE_EP_ENV).as_deref() == Ok(WEBGPU_EP_LABEL) {
+        assert_eq!(ep, WEBGPU_EP_LABEL);
+    }
+    println!("offline and guarded live session EP: {ep}");
 }
 
 #[test]
@@ -42,8 +53,9 @@ fn live_windows_match_offline_split() {
     // Keep the temp dir alive for the model handle.
     let (_dir, handle) = test_model();
 
-    let (offline, _) =
+    let (offline, ep) =
         separate_interleaved(&handle.local_path, &pcm, sample_rate, None).expect("offline");
+    assert_forced_webgpu(ep);
 
     let ring = Arc::new(LiveStemRing::new(sample_rate, DEFAULT_LIVE_STEM_CAPACITY));
     ring.set_playhead(0);
@@ -53,10 +65,10 @@ fn live_windows_match_offline_split() {
         channels: 2,
         source_id: "live-test".into(),
     });
-    let separator = start_live_separator(handle.local_path.clone(), audio, Arc::clone(&ring))
+    let separator = start_live_separator_on_ep(handle.local_path, audio, Arc::clone(&ring), ep)
         .expect("start live");
 
-    let deadline = Instant::now() + Duration::from_secs(300);
+    let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         if let Some((start, end)) = ring.coverage() {
             if start == 0 && end as usize >= frames {
@@ -98,8 +110,9 @@ fn live_seek_uses_offline_chunk_grid() {
 
     let (_dir, handle) = test_model();
 
-    let (offline, _) =
+    let (offline, ep) =
         separate_interleaved(&handle.local_path, &pcm, sample_rate, None).expect("offline");
+    assert_forced_webgpu(ep);
 
     let ring = Arc::new(LiveStemRing::new(sample_rate, DEFAULT_LIVE_STEM_CAPACITY));
     ring.set_playhead(0);
@@ -109,11 +122,11 @@ fn live_seek_uses_offline_chunk_grid() {
         channels: 2,
         source_id: "live-seek-test".into(),
     });
-    let separator =
-        start_live_separator(handle.local_path.clone(), audio, Arc::clone(&ring)).expect("start");
+    let separator = start_live_separator_on_ep(handle.local_path, audio, Arc::clone(&ring), ep)
+        .expect("start live");
 
     let wait = |predicate: &dyn Fn() -> bool, what: &str| {
-        let deadline = Instant::now() + Duration::from_secs(300);
+        let deadline = Instant::now() + Duration::from_secs(15);
         while !predicate() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             assert!(

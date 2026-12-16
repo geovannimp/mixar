@@ -2418,7 +2418,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsStorageClearModelBody.
   ///
   /// In en, this message translates to:
-  /// **'Deletes downloaded stem separation models. They will re-download when needed.'**
+  /// **'Deletes downloaded stem separation models and resets Realtime Stems benchmark results.'**
   String get settingsStorageClearModelBody;
 
   /// No description provided for @settingsStorageClearModelOk.

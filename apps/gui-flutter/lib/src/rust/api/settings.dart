@@ -8,13 +8,13 @@ import 'event_mirrors.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply_to_host`, `bind_persist_path`, `bus_config`, `bus_route_from_config`, `buses_from_settings`, `channel_mapping_from_route`, `default_auto_cue`, `default_crossfader_curve`, `default_cue_threshold_db`, `default_dim_played_tracks`, `default_engine_config`, `default_fader_start_enabled`, `default_fader_start_on_non_zero`, `default_fader_start_on_zero`, `default_fader_start_threshold_pct`, `default_fx_level_curve`, `default_history_enabled`, `default_history_min_deck_volume`, `default_history_min_play_seconds`, `default_history_session_idle_minutes`, `default_library_row_fields`, `default_master_bus_route`, `default_num_decks`, `default_preview_bus_route`, `default_realtime_stems_model`, `default_show_crossfader`, `default_show_fx_bar`, `default_show_mixer`, `default_show_tooltips`, `default_show_waveform`, `default_stems_format`, `default_stems_model`, `default_stems_scnet_overlap`, `default_tempo_curve`, `default_track_end_warning_secs`, `default_track_end_warning`, `default_vinyl_brake_stop_secs`, `default_waveform_gain_eq_shaping`, `deserialize_library_row_fields`, `deserialize_realtime_stems_model`, `deserialize_stems_scnet_overlap`, `effective_engine_config`, `enable_allowed`, `from_htdemucs_benchmark`, `from_stemgen_benchmark`, `htdemucs_live_supported`, `load_host`, `model_sha`, `normalize_realtime_stems_model`, `normalize_stems_format`, `normalize_stems_model`, `normalize_stems_scnet_overlap`, `normalizer_target`, `open_at`, `parse_bus`, `parse_settings`, `read_settings_file`, `replace_bus`, `run_realtime_probe`, `settings_auto_cue`, `settings_cue_threshold_db`, `settings_engine_config`, `settings_from_host`, `settings_host_runtime`, `settings_realtime_stems_enabled`, `settings_realtime_stems_model`, `shared_host`, `should_report_progress`, `store_realtime_capability`, `write_settings_file`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SettingsHost`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `apply_to_host`, `begin_realtime_probe`, `benchmark_realtime_stems_in`, `bind_persist_path`, `bus_config`, `bus_route_from_config`, `buses_from_settings`, `channel_mapping_from_route`, `default_auto_cue`, `default_crossfader_curve`, `default_cue_threshold_db`, `default_dim_played_tracks`, `default_engine_config`, `default_fader_start_enabled`, `default_fader_start_on_non_zero`, `default_fader_start_on_zero`, `default_fader_start_threshold_pct`, `default_fx_level_curve`, `default_history_enabled`, `default_history_min_deck_volume`, `default_history_min_play_seconds`, `default_history_session_idle_minutes`, `default_library_row_fields`, `default_master_bus_route`, `default_num_decks`, `default_preview_bus_route`, `default_realtime_stems_model`, `default_show_crossfader`, `default_show_fx_bar`, `default_show_mixer`, `default_show_tooltips`, `default_show_waveform`, `default_stems_format`, `default_stems_model`, `default_stems_scnet_overlap`, `default_tempo_curve`, `default_track_end_warning_secs`, `default_track_end_warning`, `default_vinyl_brake_stop_secs`, `default_waveform_gain_eq_shaping`, `deserialize_library_row_fields`, `deserialize_realtime_stems_model`, `deserialize_stems_scnet_overlap`, `effective_engine_config`, `enable_allowed`, `finish_realtime_probe`, `from_htdemucs_benchmark`, `from_stemgen_benchmark`, `htdemucs_live_supported`, `invalidate_realtime_stems_capabilities`, `live_realtime_stems_model`, `load_host`, `model_sha`, `normalize_realtime_stems_model`, `normalize_stems_format`, `normalize_stems_model`, `normalize_stems_scnet_overlap`, `normalizer_target`, `open_at`, `parse_bus`, `parse_settings`, `read_settings_file`, `realtime_capability_for`, `replace_bus`, `run_realtime_probe`, `settings_auto_cue`, `settings_cue_threshold_db`, `settings_engine_config`, `settings_from_host`, `settings_host_runtime`, `settings_live_realtime_stems_model`, `shared_host`, `should_report_progress`, `supported_realtime_stems_model`, `write_settings_file`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `RealtimeStemsProbe`, `SettingsHost`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `allows_for`, `realtime_allows`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
-/// Live StemgenRT model ids this build can benchmark and run.
+/// Live model ids this build can benchmark and run.
 List<String> realtimeStemModels() =>
     RustLib.instance.api.crateApiSettingsRealtimeStemModels();
 
@@ -36,11 +36,9 @@ abstract class SettingsTransport implements RustOpaqueInterface {
   /// deck's live producer and never touches playback state, and it runs on
   /// the FRB worker thread rather than the audio callback.
   ///
-  /// `model` must be one of [`realtime_stem_models`]; unsupported models are
-  /// rejected before anything touches disk. `sink` receives unit progress;
-  /// when the stream completes, the result is available from
-  /// [`Self::realtime_stems_capability`]. Nothing is persisted: the verdict
-  /// lives for this session, and a newer run replaces it.
+  /// The stream itself delivers the terminal measurement or error. Nothing
+  /// is persisted; a new attempt supersedes the previous verdict for that
+  /// model as soon as it starts.
   Stream<RealtimeStemsBenchmarkProgress> benchmarkRealtimeStems({
     required String model,
   });
@@ -59,12 +57,6 @@ abstract class SettingsTransport implements RustOpaqueInterface {
   /// Persists `{app-support}/settings.json`, next to `library.db`.
   static Future<SettingsTransport> open() =>
       RustLib.instance.api.crateApiSettingsSettingsTransportOpen();
-
-  /// Latest device benchmark for this session.
-  ///
-  /// `None` until the probe has run; the result is not persisted, so every
-  /// launch starts unmeasured.
-  Future<RealtimeStemsCapability?> realtimeStemsCapability();
 
   /// Apply settings. Does not restart the engine or update the library —
   /// callers apply those separately (mirrors Flutter `saveAppSettings`).
@@ -683,7 +675,7 @@ enum MixerMetersSetting {
       RustLib.instance.api.crateApiSettingsMixerMetersSettingDefault();
 }
 
-/// Progress event for a running benchmark (unit counts, warm-up included).
+/// Progress or terminal result for one requested model.
 ///
 /// Callbacks are block-granular for StemgenRT: the production runner executes
 /// an 8-hop block per inference, so `completed` advances by the block size
@@ -691,24 +683,42 @@ enum MixerMetersSetting {
 /// each completed stride window. Graph/session load happens before the first
 /// callback and emits no progress event.
 class RealtimeStemsBenchmarkProgress {
+  final String model;
   final int completed;
   final int total;
 
+  /// A completed measurement, including a measurement that was too slow.
+  final RealtimeStemsCapability? capability;
+
+  /// A terminal error when the benchmark could not measure the model.
+  final String? error;
+
   const RealtimeStemsBenchmarkProgress({
+    required this.model,
     required this.completed,
     required this.total,
+    this.capability,
+    this.error,
   });
 
   @override
-  int get hashCode => completed.hashCode ^ total.hashCode;
+  int get hashCode =>
+      model.hashCode ^
+      completed.hashCode ^
+      total.hashCode ^
+      capability.hashCode ^
+      error.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is RealtimeStemsBenchmarkProgress &&
           runtimeType == other.runtimeType &&
+          model == other.model &&
           completed == other.completed &&
-          total == other.total;
+          total == other.total &&
+          capability == other.capability &&
+          error == other.error;
 }
 
 /// Device benchmark result backing the Realtime Stems gate.

@@ -1331,7 +1331,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsStorageClearModelBody =>
-      'Apaga modelos de separação de stems baixados. Eles serão baixados de novo quando necessário.';
+      'Apaga os modelos de separação de stems baixados e limpa os resultados dos testes de Stems em tempo real.';
 
   @override
   String get settingsStorageClearModelOk => 'Modelo de stems limpo';

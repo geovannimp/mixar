@@ -105,7 +105,8 @@ pub fn start_live_separator(
 /// Start separating `audio` into `ring` only when the session EP is `required_ep`.
 ///
 /// The producer thread preloads the session first and closes the ring without
-/// publishing anything if preload fails or another EP won the cascade.
+/// publishing anything if preload fails or another EP won the cascade. Each
+/// inference also checks its own session in case the cache was evicted.
 pub fn start_live_separator_on_ep(
     weights: PathBuf,
     audio: Arc<LoadedAudio>,
@@ -165,6 +166,13 @@ fn spawn_live_separator(
     })
 }
 
+fn check_required_ep(required: Option<&str>, actual: &str) -> Result<()> {
+    if let Some(expected) = required.filter(|expected| *expected != actual) {
+        bail!("live stems require the '{expected}' EP, got '{actual}'");
+    }
+    Ok(())
+}
+
 fn run(
     weights: &Path,
     audio: &LoadedAudio,
@@ -172,27 +180,16 @@ fn run(
     stop: &AtomicBool,
     required_ep: Option<&'static str>,
 ) {
-    if let Some(required_ep) = required_ep {
-        match crate::preload_session(weights) {
-            Ok(ep) if ep == required_ep => {}
-            Ok(ep) => {
-                warn!(
-                    expected = required_ep,
-                    actual = ep,
-                    "live stems: session EP does not match required EP; refusing to start"
-                );
-                ring.close();
-                return;
-            }
-            Err(err) => {
-                warn!(
-                    required_ep,
-                    error = %format!("{err:#}"),
-                    "live stems: session preload failed; refusing to start"
-                );
-                ring.close();
-                return;
-            }
+    if required_ep.is_some() {
+        if let Err(err) =
+            crate::preload_session(weights).and_then(|ep| check_required_ep(required_ep, ep))
+        {
+            warn!(
+                error = %format!("{err:#}"),
+                "live stems: session preload failed; refusing to start"
+            );
+            ring.close();
+            return;
         }
     }
 
@@ -236,6 +233,7 @@ fn run(
         let valid = ((frames - start) as usize).min(SEGMENT_SAMPLES);
         infer::fill_chunk_reflect(pcm, frames as usize, start as usize, valid, &mut chunk);
         session::with_session(weights, |session, ep, input_name, output_name| {
+            check_required_ep(required_ep, ep)?;
             if !ep_logged {
                 info!(ep, "live stems: ORT session ready");
                 ep_logged = true;
@@ -273,6 +271,9 @@ fn run(
                         ring.close();
                         break;
                     }
+                }
+                if stop.load(Ordering::Acquire) || ring.is_closed() {
+                    break;
                 }
             }
             info!(frame = grid, "live stems: epoch start");
@@ -341,5 +342,14 @@ mod tests {
                 "capacity {capacity}: window wraps onto the reader"
             );
         }
+    }
+
+    #[test]
+    fn a_required_webgpu_session_rejects_a_cpu_lease() {
+        let cpu = crate::CPU_EP_LABEL;
+        let webgpu = crate::WEBGPU_EP_LABEL;
+        assert!(check_required_ep(Some(webgpu), cpu).is_err());
+        assert!(check_required_ep(Some(webgpu), webgpu).is_ok());
+        assert!(check_required_ep(None, cpu).is_ok());
     }
 }
