@@ -25,6 +25,7 @@ class SettingsMixerPanel extends StatelessWidget {
     required this.draft,
     required this.onChanged,
     this.capability,
+    this.realtimeModels = const [kDefaultRealtimeStemsModel],
     this.benchmarkRunning = false,
     this.benchmarkFraction,
     this.benchmarkError,
@@ -34,6 +35,17 @@ class SettingsMixerPanel extends StatelessWidget {
 
   final AppSettings draft;
   final ValueChanged<AppSettings> onChanged;
+
+  /// Live models the host build can benchmark and run; the selector appears
+  /// only when more than one is offered.
+  final List<String> realtimeModels;
+
+  static String _realtimeModelLabel(AppLocalizations l10n, String model) =>
+      switch (model) {
+        'stemgenrt_v1' => l10n.settingsMixerRealtimeStemsModelStemgen,
+        'htdemucs_mixxx_v1' => l10n.settingsMixerRealtimeStemsModelHtdemucs,
+        _ => model,
+      };
 
   static String _metersLabel(AppLocalizations l10n, MixerMetersSetting value) =>
       switch (value) {
@@ -68,23 +80,59 @@ class SettingsMixerPanel extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = context.theme;
     final capability = this.capability;
+    // A measurement only counts for the model it was run on; a stale result
+    // for the other model must neither enable nor describe this selection.
+    final matchingCapability = capability?.model == draft.realtimeStemsModel
+        ? capability
+        : null;
     // Live stems stay gated on the measurement whenever the probe is wired:
     // the switch replaces the benchmark action only after a passing run.
     final gated = onRunBenchmark != null;
-    final passed = !benchmarkRunning && (capability?.allowed ?? false);
+    final passed = !benchmarkRunning && (matchingCapability?.allowed ?? false);
     // Once the feature is on there is nothing left to verify: keep the switch
     // and drop both the benchmark action and every status badge. Enabling is
     // gated when the switch is turned on, not on every launch.
     final enabled = draft.realtimeStems;
+    final htdemucs = draft.realtimeStemsModel == 'htdemucs_mixxx_v1';
+
+    final modelSelector = realtimeModels.length > 1
+        ? SettingsField(
+            label: l10n.settingsMixerRealtimeStemsModel,
+            child: SettingsSelect<String>(
+              dialogTitle: l10n.settingsMixerRealtimeStemsModel,
+              value: draft.realtimeStemsModel,
+              options: realtimeModels,
+              enabled: !enabled,
+              labelBuilder: (model) => _realtimeModelLabel(l10n, model),
+              onChanged: (model) =>
+                  onChanged(copyAppSettings(draft, realtimeStemsModel: model)),
+            ),
+          )
+        : null;
 
     final status = enabled
         ? null
         : _status(
             l10n: l10n,
-            capability: capability,
+            capability: matchingCapability,
             running: benchmarkRunning,
             error: benchmarkError,
             theme: theme,
+          );
+
+    final body = modelSelector == null
+        ? (status == null ? null : _CapabilityBadge(status: status))
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              modelSelector,
+              if (status != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _CapabilityBadge(status: status),
+                ),
+            ],
           );
 
     return SettingsSectionBody(
@@ -226,11 +274,17 @@ class SettingsMixerPanel extends StatelessWidget {
             TextSpan(
               children: [
                 TextSpan(text: l10n.settingsMixerRealtimeStemsDescription),
-                TextSpan(
-                  text: '\n${l10n.settingsMixerRealtimeStemsNotRecommended}',
-                  style: style.copyWith(fontWeight: FontWeight.w700),
-                ),
-                TextSpan(text: ' ${l10n.settingsMixerRealtimeStemsWarning}'),
+                if (htdemucs)
+                  TextSpan(
+                    text: '\n${l10n.settingsMixerRealtimeStemsHtdemucsWarning}',
+                  )
+                else ...[
+                  TextSpan(
+                    text: '\n${l10n.settingsMixerRealtimeStemsNotRecommended}',
+                    style: style.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: ' ${l10n.settingsMixerRealtimeStemsWarning}'),
+                ],
               ],
             ),
             style: style,
@@ -244,12 +298,12 @@ class SettingsMixerPanel extends StatelessWidget {
                 )
               : _BenchmarkAction(
                   l10n: l10n,
-                  capability: capability,
+                  capability: matchingCapability,
                   running: benchmarkRunning,
                   fraction: benchmarkFraction,
                   onRun: onRunBenchmark,
                 ),
-          child: status == null ? null : _CapabilityBadge(status: status),
+          child: body,
         ),
       ],
     );

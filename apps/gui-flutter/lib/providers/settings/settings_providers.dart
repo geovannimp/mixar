@@ -83,6 +83,22 @@ final realtimeStemsEnabledProvider = Provider<bool>((ref) {
   return settings?.realtimeStems ?? false;
 });
 
+/// Live models this build can benchmark and run, as reported by the host.
+///
+/// Falls back to StemgenRT only when the host catalog cannot be read (or is
+/// empty), so the selector stays hidden rather than offering an unbuilt model.
+final realtimeStemModelsProvider = Provider<List<String>>((ref) {
+  try {
+    final models = realtimeStemModels();
+    if (models.isNotEmpty) {
+      return models;
+    }
+  } on Object {
+    // Fall through to the safe default below.
+  }
+  return const [kDefaultRealtimeStemsModel];
+});
+
 /// Crossfader bypass flag: the mixer foot fader and its A/B assignment chips
 /// stay inert while this is on.
 final crossfaderDisabledProvider = Provider<bool>((ref) {
@@ -90,10 +106,10 @@ final crossfaderDisabledProvider = Provider<bool>((ref) {
   return settings?.crossfaderBehavior.disabled ?? false;
 });
 
-/// Progress and result of the CPU capability benchmark.
+/// Progress and result of the live capability benchmark.
 ///
-/// The capability is persisted by the host in app settings; this state carries
-/// the fresh result so the panel updates before the settings provider reloads.
+/// The capability is session-only on the host; this state carries the fresh
+/// result so the panel updates before the settings provider reloads.
 class RealtimeStemsBenchmarkRun {
   const new({
     this.running = false,
@@ -128,16 +144,17 @@ class RealtimeStemsBenchmarkRun {
   }
 }
 
-/// Runs the StemgenRT CPU probe and exposes its progress.
+/// Runs a model's live probe and exposes its progress.
 ///
 /// The probe runs off the audio thread, never starts the live producer, and
 /// only writes the host's benchmark cache. The Realtime Stems switch stays
-/// gated on the measured result.
+/// gated on the measured result for the selected model.
 class RealtimeStemsBenchmark extends Notifier<RealtimeStemsBenchmarkRun> {
   @override
   RealtimeStemsBenchmarkRun build() => const RealtimeStemsBenchmarkRun();
 
-  Future<void> run() async {
+  /// Runs the probe for [model].
+  Future<void> run(String model) async {
     if (state.running) {
       return;
     }
@@ -147,7 +164,9 @@ class RealtimeStemsBenchmark extends Notifier<RealtimeStemsBenchmarkRun> {
     );
     try {
       final settings = await ref.read(settingsTransportProvider.future);
-      await for (final progress in settings.benchmarkRealtimeStems()) {
+      await for (final progress in settings.benchmarkRealtimeStems(
+        model: model,
+      )) {
         state = state.copyWith(
           running: true,
           completed: progress.completed,
