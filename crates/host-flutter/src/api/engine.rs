@@ -75,6 +75,7 @@ use bus_api::SetStemEqEnabled;
 use bus_api::SetTempoRange;
 use bus_api::SetVolume;
 use bus_api::ToggleSync;
+use bus_api::Unload;
 use engine_core::{
     spawn_engine_worker, AudioBackend, Engine, EngineConfig, EngineWorker, MAX_DECKS,
 };
@@ -807,28 +808,26 @@ impl EngineTransport {
 
     pub fn unload(&self, deck_id: u16) -> Result<(), String> {
         let deck = usize::from(deck_id);
-        let mut guard = self
+        let guard = self
             .engine
             .lock()
             .map_err(|_| "engine lock poisoned".to_string())?;
-        if deck >= self.deck_count.load(Ordering::Acquire) {
-            return Err(format!("Invalid deck ID: {deck_id}"));
-        }
         let engine = guard
-            .as_mut()
+            .as_ref()
             .ok_or_else(|| "engine not available".to_string())?;
+        let epoch = engine
+            .deck_load_epoch(deck)
+            .ok_or_else(|| format!("Invalid deck ID: {deck_id}"))?;
         // Invalidate any in-flight live worker for the old load so it cannot
         // install a producer after the deck is unloaded.
         self.deck_load_generation[deck].fetch_add(1, Ordering::AcqRel);
-        // Drop the producer + its ring before the deck unload closes coverage.
         self.stop_live_producer(deck_id);
-        // Apply the unload here; enqueueing it could unload a newer track
-        // that commits before the engine worker gets to the command.
-        engine.unload_deck(deck).bridge()?;
-        let snap = engine
-            .deck_snapshot(deck)
-            .ok_or_else(|| "deck snapshot unavailable".to_string())?;
-        self.publish_deck_updated(deck_id, snap)
+        // Enqueue behind any preceding Play; the epoch prevents it from
+        // clearing a track that commits before the worker handles it.
+        self.publish_cmd(Command::Unload(Unload {
+            deck: deck_id,
+            epoch,
+        }))
     }
 
     pub fn set_auto_loop(&self, deck_id: u16, beats: f32) -> Result<(), String> {
@@ -1637,6 +1636,44 @@ mod tests {
         bus.bus().subscribe_evt("test").unwrap()
     }
 
+    fn recv_deck_update(rx: &mut event_bus::Subscriber<Arc<Event>>) -> DeckUpdated {
+        loop {
+            let event = rx
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .expect("deck update");
+            match Arc::unwrap_or_clone(event) {
+                Event::DeckUpdated(update) if update.deck == 0 => return update,
+                Event::Error(error) => panic!("{}", error.message),
+                _ => {}
+            }
+        }
+    }
+
+    fn load_short_tone(transport: &EngineTransport) {
+        let track =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/fixtures/short-tone.wav");
+        transport
+            .load_path(0, track.to_string_lossy().into_owned())
+            .unwrap();
+    }
+
+    fn hold_engine_commands(transport: &mut EngineTransport) -> event_bus::Subscriber<Command> {
+        // Keep host commands queued until the test releases them to the real worker.
+        transport.bus = EventBus::new();
+        transport
+            .bus
+            .subscribe_cmd(bus_api::CommandTarget::Engine, "held")
+            .unwrap()
+    }
+
+    fn release_engine_commands(held: &mut event_bus::Subscriber<Command>, bus: &BusTransport) {
+        let bus = bus.bus();
+        while let Some(command) = held.try_recv().unwrap() {
+            bus.publish_cmd(command).unwrap();
+        }
+    }
+
     fn recv_status(rx: &mut event_bus::Subscriber<Arc<Event>>) -> bus_api::EngineStatus {
         loop {
             let event = rx
@@ -1723,6 +1760,46 @@ mod tests {
         assert!(transport.is_current_deck_load(0, generation));
         transport.unload(0).unwrap();
         assert!(!transport.is_current_deck_load(0, generation));
+    }
+
+    #[test]
+    fn play_queued_before_unload_runs_first() {
+        let (bus, mut transport, _library) = null_transport();
+        load_short_tone(&transport);
+        let mut held = hold_engine_commands(&mut transport);
+        let mut updates = evt_subscriber(&bus);
+
+        transport.play(0).unwrap();
+        transport.unload(0).unwrap();
+        release_engine_commands(&mut held, &bus);
+
+        let played = recv_deck_update(&mut updates);
+        assert!(played.playing && played.track_id.is_some());
+        let unloaded = recv_deck_update(&mut updates);
+        assert!(!unloaded.playing && unloaded.track_id.is_none());
+    }
+
+    #[test]
+    fn delayed_unload_cannot_remove_a_reloaded_track() {
+        for restart in [false, true] {
+            let (bus, mut transport, _library) = null_transport();
+            load_short_tone(&transport);
+            let mut held = hold_engine_commands(&mut transport);
+            transport.unload(0).unwrap();
+            if restart {
+                transport.restart(profile_config(2)).unwrap();
+            }
+            load_short_tone(&transport);
+            let mut updates = evt_subscriber(&bus);
+            transport.play(0).unwrap();
+            release_engine_commands(&mut held, &bus);
+
+            let played = recv_deck_update(&mut updates);
+            assert!(
+                played.playing && played.track_id.is_some(),
+                "restart: {restart}"
+            );
+        }
     }
 
     #[cfg(feature = "stems")]

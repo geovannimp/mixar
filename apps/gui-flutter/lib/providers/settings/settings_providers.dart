@@ -108,8 +108,8 @@ final crossfaderDisabledProvider = Provider<bool>((ref) {
 
 /// Progress and result of the live capability benchmark.
 ///
-/// The host keeps the verdict for this session. The state also tracks the model
-/// while the user changes the draft selection.
+/// Progress and errors belong to the current run; completed capabilities
+/// are kept separately for each model.
 class RealtimeStemsBenchmarkRun {
   const new({
     this.model,
@@ -117,7 +117,7 @@ class RealtimeStemsBenchmarkRun {
     this.completed = 0,
     this.total = 0,
     this.error,
-    this.capability,
+    this.capabilities = const {},
   });
 
   final String? model;
@@ -125,7 +125,7 @@ class RealtimeStemsBenchmarkRun {
   final int completed;
   final int total;
   final String? error;
-  final RealtimeStemsCapability? capability;
+  final Map<String, RealtimeStemsCapability> capabilities;
 
   double? get fraction => total <= 0 ? null : (completed / total).clamp(0, 1);
 }
@@ -153,7 +153,15 @@ class RealtimeStemsBenchmark extends Notifier<RealtimeStemsBenchmarkRun> {
       return;
     }
     final generation = ++_generation;
-    state = RealtimeStemsBenchmarkRun(model: model, running: true);
+    final previous = state.capabilities;
+    final capabilities = previous.containsKey(model)
+        ? UnmodifiableMapView({...previous}..remove(model))
+        : previous;
+    state = RealtimeStemsBenchmarkRun(
+      model: model,
+      running: true,
+      capabilities: capabilities,
+    );
     try {
       final settings = await ref.read(settingsTransportProvider.future);
       if (_generation != generation) {
@@ -165,13 +173,19 @@ class RealtimeStemsBenchmark extends Notifier<RealtimeStemsBenchmarkRun> {
         if (_generation != generation) {
           return;
         }
-        final terminal = progress.capability != null || progress.error != null;
+        final capability = progress.capability;
+        final terminal = capability != null || progress.error != null;
         state = RealtimeStemsBenchmarkRun(
           model: progress.model,
           running: !terminal,
           completed: progress.completed,
           total: progress.total,
-          capability: progress.capability,
+          capabilities: capability == null
+              ? capabilities
+              : UnmodifiableMapView({
+                  ...capabilities,
+                  capability.model: capability,
+                }),
           error: progress.error,
         );
         if (terminal) {
@@ -182,11 +196,16 @@ class RealtimeStemsBenchmark extends Notifier<RealtimeStemsBenchmarkRun> {
         state = RealtimeStemsBenchmarkRun(
           model: model,
           error: 'Benchmark ended without a result',
+          capabilities: capabilities,
         );
       }
     } on Object catch (error) {
       if (_generation == generation) {
-        state = RealtimeStemsBenchmarkRun(model: model, error: '$error');
+        state = RealtimeStemsBenchmarkRun(
+          model: model,
+          error: '$error',
+          capabilities: capabilities,
+        );
       }
     }
   }

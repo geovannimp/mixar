@@ -76,7 +76,9 @@ Future<void> _pumpPanel(
                 completed: ((fraction ?? 0) * 100).round(),
                 total: fraction == null ? 0 : 100,
                 error: benchmarkError,
-                capability: capability,
+                capabilities: capability == null
+                    ? const {}
+                    : {capability.model: capability},
               ),
               realtimeModels:
                   realtimeModels ?? const [kDefaultRealtimeStemsModel],

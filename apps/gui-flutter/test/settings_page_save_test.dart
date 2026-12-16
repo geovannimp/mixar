@@ -14,7 +14,9 @@ import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_audio_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
@@ -43,6 +45,63 @@ Future<void> _pumpSettingsPage(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Finder _runBenchmarkButton(AppLocalizations l10n) =>
+    find.widgetWithText(AppButton, l10n.settingsMixerRealtimeStemsRunBenchmark);
+
+Finder _realtimeStemsSwitch(AppLocalizations l10n) => find.descendant(
+  of: find.widgetWithText(
+    SettingsSectionCard,
+    l10n.settingsMixerRealtimeStemsTitle,
+  ),
+  matching: find.byType(SettingsHeaderSwitch),
+);
+
+Future<void> _selectRealtimeModel(WidgetTester tester, String model) async {
+  final mixer = tester.widget<SettingsMixerPanel>(
+    find.byType(SettingsMixerPanel),
+  );
+  mixer.onChanged(copyAppSettings(mixer.draft, realtimeStemsModel: model));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _passBenchmark(
+  WidgetTester tester,
+  FakeSettingsTransport settings,
+  AppLocalizations l10n,
+  String model,
+) async {
+  settings.benchmarkEvents = Stream.value(
+    RealtimeStemsBenchmarkProgress(
+      model: model,
+      completed: 4,
+      total: 4,
+      capability: RealtimeStemsCapability(
+        model: model,
+        ep: model == kDefaultRealtimeStemsModel ? 'cpu' : 'webgpu',
+        avgUnitMs: 10,
+        realtime: 2,
+        units: 4,
+        modelSha: 'model-sha',
+        allowed: true,
+      ),
+    ),
+  );
+  final run = _runBenchmarkButton(l10n);
+  await tester.ensureVisible(run);
+  await tester.pumpAndSettle();
+  await tester.tap(run);
+  await tester.pumpAndSettle();
+  _expectBenchmarkReady(tester, l10n);
+}
+
+void _expectBenchmarkReady(WidgetTester tester, AppLocalizations l10n) {
+  expect(find.text(l10n.settingsMixerRealtimeStemsDeviceReady), findsOneWidget);
+  expect(
+    tester.widget<SettingsHeaderSwitch>(_realtimeStemsSwitch(l10n)).enabled,
+    isTrue,
+  );
 }
 
 class _ModelStorage extends FakeLibraryTransport {
@@ -255,6 +314,95 @@ void main() {
     expect(settings.benchmarkModels, ['htdemucs_mixxx_v1']);
   }, semanticsEnabled: false);
 
+  for (final first in kRealtimeStemModels) {
+    testWidgets('keeps both passing benchmarks when $first runs first', (
+      tester,
+    ) async {
+      final second = kRealtimeStemModels.singleWhere((model) => model != first);
+      final baseline = copyAppSettings(
+        defaultAppSettings(),
+        realtimeStemsModel: first,
+      );
+      final settings = FakeSettingsTransport(baseline);
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      await _pumpSettingsPage(
+        tester,
+        overrides: [
+          settingsTransportProvider.overrideWith((_) async => settings),
+          appSettingsProvider.overrideWith((_) async => baseline),
+          realtimeStemModelsProvider.overrideWith((_) => kRealtimeStemModels),
+        ],
+        initialSection: SettingsSection.mixer,
+      );
+
+      await _passBenchmark(tester, settings, l10n, first);
+      await _selectRealtimeModel(tester, second);
+      expect(_realtimeStemsSwitch(l10n), findsNothing);
+      await _passBenchmark(tester, settings, l10n, second);
+
+      await _selectRealtimeModel(tester, first);
+      _expectBenchmarkReady(tester, l10n);
+      await _selectRealtimeModel(tester, second);
+      _expectBenchmarkReady(tester, l10n);
+    }, semanticsEnabled: false);
+  }
+
+  testWidgets('rerunning a model drops only its own result even on error', (
+    tester,
+  ) async {
+    const stemgen = kDefaultRealtimeStemsModel;
+    const htdemucs = 'htdemucs_mixxx_v1';
+    final baseline = defaultAppSettings();
+    final settings = FakeSettingsTransport(baseline);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpSettingsPage(
+      tester,
+      overrides: [
+        settingsTransportProvider.overrideWith((_) async => settings),
+        appSettingsProvider.overrideWith((_) async => baseline),
+        realtimeStemModelsProvider.overrideWith((_) => kRealtimeStemModels),
+      ],
+      initialSection: SettingsSection.mixer,
+    );
+    await _passBenchmark(tester, settings, l10n, stemgen);
+    await _selectRealtimeModel(tester, htdemucs);
+    await _passBenchmark(tester, settings, l10n, htdemucs);
+
+    final events = StreamController<RealtimeStemsBenchmarkProgress>();
+    settings.benchmarkEvents = events.stream;
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SettingsMixerPanel)),
+    );
+    unawaited(
+      container.read(realtimeStemsBenchmarkProvider.notifier).run(htdemucs),
+    );
+    await tester.pumpAndSettle();
+    events.add(
+      const RealtimeStemsBenchmarkProgress(
+        model: htdemucs,
+        completed: 2,
+        total: 4,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_realtimeStemsSwitch(l10n), findsNothing);
+    expect(find.textContaining('50%'), findsOneWidget);
+
+    await _selectRealtimeModel(tester, stemgen);
+    _expectBenchmarkReady(tester, l10n);
+    expect(find.textContaining('50%'), findsNothing);
+
+    events.addError(StateError('WebGPU session unavailable'));
+    unawaited(events.close());
+    await tester.pumpAndSettle();
+    _expectBenchmarkReady(tester, l10n);
+    expect(find.textContaining('WebGPU session unavailable'), findsNothing);
+
+    await _selectRealtimeModel(tester, htdemucs);
+    expect(find.textContaining('WebGPU session unavailable'), findsOneWidget);
+    expect(_realtimeStemsSwitch(l10n), findsNothing);
+  }, semanticsEnabled: false);
+
   testWidgets('benchmark feedback follows the model that was measured', (
     tester,
   ) async {
@@ -325,29 +473,15 @@ void main() {
     expect(failure, findsOneWidget);
   }, semanticsEnabled: false);
 
-  testWidgets('clearing the stem model allows a new benchmark', (tester) async {
-    const model = 'htdemucs_mixxx_v1';
+  testWidgets('clearing the stem models discards both passing benchmarks', (
+    tester,
+  ) async {
+    const htdemucs = 'htdemucs_mixxx_v1';
     final baseline = copyAppSettings(
       defaultAppSettings(),
-      realtimeStemsModel: model,
+      realtimeStemsModel: htdemucs,
     );
-    final settings = FakeSettingsTransport(baseline)
-      ..benchmarkEvents = Stream.value(
-        const RealtimeStemsBenchmarkProgress(
-          model: model,
-          completed: 4,
-          total: 4,
-          capability: RealtimeStemsCapability(
-            model: model,
-            ep: 'webgpu',
-            avgUnitMs: 900,
-            realtime: 6,
-            units: 4,
-            modelSha: 'model-sha',
-            allowed: true,
-          ),
-        ),
-      );
+    final settings = FakeSettingsTransport(baseline);
     final l10n = lookupAppLocalizations(const Locale('en'));
     await _pumpSettingsPage(
       tester,
@@ -360,19 +494,11 @@ void main() {
       initialSection: SettingsSection.mixer,
     );
 
-    final run = find.widgetWithText(
-      AppButton,
-      l10n.settingsMixerRealtimeStemsRunBenchmark,
-    );
-    await tester.ensureVisible(run);
-    await tester.pumpAndSettle();
-    await tester.tap(run);
-    await tester.pumpAndSettle();
-    expect(
-      find.text(l10n.settingsMixerRealtimeStemsDeviceReady),
-      findsOneWidget,
-    );
-    expect(run, findsNothing);
+    final run = _runBenchmarkButton(l10n);
+    await _selectRealtimeModel(tester, kDefaultRealtimeStemsModel);
+    await _passBenchmark(tester, settings, l10n, kDefaultRealtimeStemsModel);
+    await _selectRealtimeModel(tester, htdemucs);
+    await _passBenchmark(tester, settings, l10n, htdemucs);
 
     Future<void> pick(SettingsSection section) async {
       await tester.tap(
@@ -406,6 +532,11 @@ void main() {
     await pick(SettingsSection.mixer);
     expect(find.text(l10n.settingsMixerRealtimeStemsDeviceReady), findsNothing);
     expect(run, findsOneWidget);
+    expect(_realtimeStemsSwitch(l10n), findsNothing);
+    await _selectRealtimeModel(tester, kDefaultRealtimeStemsModel);
+    expect(find.text(l10n.settingsMixerRealtimeStemsDeviceReady), findsNothing);
+    expect(run, findsOneWidget);
+    expect(_realtimeStemsSwitch(l10n), findsNothing);
   }, semanticsEnabled: false);
 
   testWidgets('adopts audio outputs saved outside the page', (tester) async {

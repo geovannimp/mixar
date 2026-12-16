@@ -74,7 +74,7 @@ class SettingsMixerPanel extends StatelessWidget {
     final selectedRun = benchmark.model == draft.realtimeStemsModel
         ? benchmark
         : null;
-    final matchingCapability = selectedRun?.capability;
+    final matchingCapability = benchmark.capabilities[draft.realtimeStemsModel];
     final running = selectedRun?.running ?? false;
     // Live stems stay gated on the measurement whenever the probe is wired:
     // the switch replaces the benchmark action only after a passing run.

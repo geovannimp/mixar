@@ -349,7 +349,6 @@ pub fn benchmark_htdemucs_live(
     });
     let ring = Arc::new(LiveStemRing::new(SAMPLE_RATE, DEFAULT_LIVE_STEM_CAPACITY));
     ring.set_playhead(0);
-    let target_frames = u64::from(windows) * CHUNK_STRIDE as u64;
 
     let started = Instant::now();
     let deadline = started + HTDEMUCS_BENCH_TIMEOUT;
@@ -361,61 +360,83 @@ pub fn benchmark_htdemucs_live(
     )
     .context("start HTDemucs live producer for benchmark")?;
 
-    let result = (|| -> Result<HtDemucsBenchmark> {
-        let mut first_ready_ms: Option<f64> = None;
-        let mut last_end = 0u64;
-        let mut reported = 0u32;
-        let elapsed = loop {
-            if ring.is_closed() {
-                bail!("HTDemucs live benchmark: ring closed before completing {windows} windows");
+    wait_for_htdemucs_benchmark(
+        separator,
+        &ring,
+        started,
+        deadline,
+        windows,
+        on_progress,
+        ep,
+    )
+}
+
+fn wait_for_htdemucs_benchmark(
+    separator: crate::LiveSeparator,
+    ring: &LiveStemRing,
+    started: Instant,
+    deadline: Instant,
+    windows: u32,
+    on_progress: Option<&dyn Fn(u32, u32)>,
+    ep: &'static str,
+) -> Result<HtDemucsBenchmark> {
+    let target_frames = u64::from(windows) * CHUNK_STRIDE as u64;
+
+    let mut first_ready_ms: Option<f64> = None;
+    let mut last_end = 0u64;
+    let mut reported = 0u32;
+    let elapsed = loop {
+        if ring.is_closed() {
+            separator.join();
+            bail!("HTDemucs live benchmark: ring closed before completing {windows} windows");
+        }
+        if let Some((_, end)) = ring.coverage() {
+            let finished = (end >= target_frames).then(|| started.elapsed());
+            if first_ready_ms.is_none() {
+                let first = finished.unwrap_or_else(|| started.elapsed());
+                first_ready_ms = Some(first.as_secs_f64() * 1000.0);
             }
-            if let Some((_, end)) = ring.coverage() {
-                let finished = (end >= target_frames).then(|| started.elapsed());
-                if first_ready_ms.is_none() {
-                    let first = finished.unwrap_or_else(|| started.elapsed());
-                    first_ready_ms = Some(first.as_secs_f64() * 1000.0);
-                }
-                if end > last_end {
-                    last_end = end;
-                    ring.set_playhead(end.saturating_sub(1));
-                }
-                let completed = ((last_end / CHUNK_STRIDE as u64) as u32).min(windows);
-                if completed > reported {
-                    reported = completed;
-                    if let Some(progress) = on_progress {
-                        progress(reported, windows);
-                    }
-                }
-                if let Some(elapsed) = finished {
-                    break elapsed;
+            if end > last_end {
+                last_end = end;
+                ring.set_playhead(end.saturating_sub(1));
+            }
+            let completed = ((last_end / CHUNK_STRIDE as u64) as u32).min(windows);
+            if completed > reported {
+                reported = completed;
+                if let Some(progress) = on_progress {
+                    progress(reported, windows);
                 }
             }
-            if Instant::now() >= deadline {
-                bail!(
-                    "HTDemucs live benchmark timed out after {} ms at {} of {windows} windows",
-                    started.elapsed().as_millis(),
-                    reported
-                );
+            if let Some(elapsed) = finished {
+                break elapsed;
             }
-            std::thread::sleep(HTDEMUCS_BENCH_POLL);
-        };
-        let elapsed_seconds = elapsed.as_secs_f64();
-        let audio_seconds = target_frames as f64 / SAMPLE_RATE as f64;
-        Ok(HtDemucsBenchmark {
-            avg_window_ms: elapsed_seconds * 1000.0 / f64::from(windows),
-            realtime: if elapsed_seconds > 0.0 {
-                audio_seconds / elapsed_seconds
-            } else {
-                0.0
-            },
-            windows,
-            first_ready_ms: first_ready_ms.unwrap_or(0.0),
-            ep,
-        })
-    })();
+        }
+        if Instant::now() >= deadline {
+            // Drop requests stop but does not wait for an in-flight ONNX call.
+            drop(separator);
+            bail!(
+                "HTDemucs live benchmark timed out after {} ms at {} of {windows} windows",
+                started.elapsed().as_millis(),
+                reported
+            );
+        }
+        std::thread::sleep(HTDEMUCS_BENCH_POLL);
+    };
 
     separator.join();
-    result
+    let elapsed_seconds = elapsed.as_secs_f64();
+    let audio_seconds = target_frames as f64 / SAMPLE_RATE as f64;
+    Ok(HtDemucsBenchmark {
+        avg_window_ms: elapsed_seconds * 1000.0 / f64::from(windows),
+        realtime: if elapsed_seconds > 0.0 {
+            audio_seconds / elapsed_seconds
+        } else {
+            0.0
+        },
+        windows,
+        first_ready_ms: first_ready_ms.unwrap_or(0.0),
+        ep,
+    })
 }
 
 #[cfg(test)]
@@ -545,5 +566,48 @@ mod tests {
             message.contains("windows") && message.contains("not accessed"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn htdemucs_benchmark_times_out_without_waiting_for_in_flight_inference() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::mpsc;
+
+        let ring = Arc::new(LiveStemRing::new(SAMPLE_RATE, DEFAULT_LIVE_STEM_CAPACITY));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (release, in_flight) = mpsc::channel();
+        let (exited, stopped) = mpsc::channel();
+        let worker_stop = Arc::clone(&stop);
+        let worker = std::thread::spawn(move || {
+            in_flight.recv().expect("release the simulated inference");
+            exited.send(worker_stop.load(Ordering::Acquire)).unwrap();
+        });
+        let separator = crate::LiveSeparator::from_parts(stop, Arc::clone(&ring), worker);
+        std::thread::scope(|scope| {
+            let (result_tx, result_rx) = mpsc::channel();
+            let ring = &ring;
+            scope.spawn(move || {
+                let started = Instant::now();
+                let result = wait_for_htdemucs_benchmark(
+                    separator,
+                    ring,
+                    started,
+                    started,
+                    1,
+                    None,
+                    crate::WEBGPU_EP_LABEL,
+                );
+                result_tx.send(result).unwrap();
+            });
+            let result = result_rx.recv_timeout(Duration::from_secs(1));
+            // Always release the worker, including when a regression joins it.
+            release.send(()).unwrap();
+            assert!(stopped.recv_timeout(Duration::from_secs(1)).unwrap());
+            let error = result
+                .expect("deadline should return before inference finishes")
+                .expect_err("benchmark should time out");
+            assert!(error.to_string().contains("timed out"));
+            assert!(ring.is_closed());
+        });
     }
 }

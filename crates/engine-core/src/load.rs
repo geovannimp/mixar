@@ -61,6 +61,7 @@ impl Engine {
             control.apply_loaded_metadata(track_id, track_path, &metadata);
         }
         drop(dsp);
+        self.mark_deck_loaded(deck_id);
         self.push_deck_stem_eq_flag(deck_id);
         self.hydrate_hot_cues(deck_id)?;
         self.hydrate_beat_grid(deck_id)?;
@@ -127,6 +128,7 @@ impl Engine {
             control.apply_source_load(&prepared.source, track_id);
         }
         drop(dsp);
+        self.mark_deck_loaded(deck_id);
         self.push_deck_stem_eq_flag(deck_id);
         self.hydrate_hot_cues(deck_id)?;
         self.hydrate_beat_grid(deck_id)?;
