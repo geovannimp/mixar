@@ -1,22 +1,28 @@
-//! Realtime Stems capability probe.
+//! Realtime Stems capability probes.
 //!
-//! Runs the StemgenRT graph on the CPU execution provider and reports how much
-//! real time one 128-frame hop costs. The live producer is untouched: this only
-//! loads a private session and measures forward passes, so it can run while the
-//! engine is playing (never on the audio callback).
+//! The StemgenRT probe runs the graph on the CPU execution provider and reports
+//! how much real time one 128-frame hop costs. The HTDemucs probe exercises the
+//! real live producer on a preloaded WebGPU session and reports first-window
+//! and sustained-window timing. Both load private sessions/measured producers
+//! off the audio callback so they can run while the engine is playing.
 //!
-//! The numbers feed the settings gate: live stems stay CPU-only, and a machine
-//! is only offered the feature when this probe reaches realtime with margin.
+//! The numbers feed the settings gate: a machine is offered a live model only
+//! when that model's probe reaches realtime with margin (and HTDemucs requires
+//! WebGPU).
 
+use std::f32::consts::TAU;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
+use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::infer::{CHUNK_STRIDE, SAMPLE_RATE};
 use crate::stemgen;
 
 /// Nearest-rank latency summary of a set of per-chunk timings.
@@ -270,6 +276,145 @@ pub fn benchmark_stemgen(
     stemgen::benchmark(weights, hops, warmup, on_progress)
 }
 
+/// HTDemucs stride windows timed by the default live probe.
+pub const HTDEMUCS_BENCH_WINDOWS: u32 = 4;
+
+/// Poll interval while watching the benchmark's live ring.
+const HTDEMUCS_BENCH_POLL: Duration = Duration::from_millis(2);
+
+/// Wall-clock cap for the real-producer HTDemucs benchmark.
+const HTDEMUCS_BENCH_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Measured cost of the real HTDemucs live producer on WebGPU.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HtDemucsBenchmark {
+    /// Mean wall time of one stride window.
+    pub avg_window_ms: f64,
+    /// Audio covered divided by wall time (`> 1` beats realtime).
+    pub realtime: f64,
+    /// Timed stride windows.
+    pub windows: u32,
+    /// Time from producer start to the first published window.
+    pub first_ready_ms: f64,
+    /// Winning execution-provider label (always `webgpu` on success).
+    pub ep: &'static str,
+}
+
+/// Benchmark the real HTDemucs live producer on the WebGPU EP.
+///
+/// Preloads the session before starting the timer, then feeds deterministic
+/// stereo PCM through the production producer, advancing the ring playhead as
+/// coverage grows. Refuses to time a CPU fallback. `on_progress(completed,
+/// total)` reports completed stride windows.
+pub fn benchmark_htdemucs_live(
+    weights: &Path,
+    windows: u32,
+    on_progress: Option<&dyn Fn(u32, u32)>,
+) -> Result<HtDemucsBenchmark> {
+    if windows == 0 {
+        bail!("HTDemucs live benchmark requires windows > 0 (got 0); model was not accessed");
+    }
+
+    let ep = crate::preload_session(weights).with_context(|| {
+        format!(
+            "preload HTDemucs session for live benchmark: {}",
+            weights.display()
+        )
+    })?;
+    if ep != crate::WEBGPU_EP_LABEL {
+        bail!(
+            "HTDemucs live benchmark requires the '{}' EP (got '{ep}'); refusing to time a CPU fallback",
+            crate::WEBGPU_EP_LABEL
+        );
+    }
+
+    let frames = windows as usize * CHUNK_STRIDE;
+    let mut pcm = Vec::with_capacity(frames * 2);
+    for index in 0..frames {
+        let t = index as f32 / SAMPLE_RATE as f32;
+        let beat = f32::from(u8::from((t * 2.0) % 1.0 < 0.08));
+        let sample = (t * 110.0 * TAU).sin() * 0.2 + (t * 330.0 * TAU).sin() * 0.05 + beat * 0.1;
+        pcm.push(sample);
+        pcm.push(sample * 0.8);
+    }
+
+    let audio = Arc::new(LoadedAudio {
+        samples: pcm,
+        sample_rate: SAMPLE_RATE,
+        channels: 2,
+        source_id: "htdemucs-live-benchmark".into(),
+    });
+    let ring = Arc::new(LiveStemRing::new(SAMPLE_RATE, DEFAULT_LIVE_STEM_CAPACITY));
+    ring.set_playhead(0);
+    let target_frames = u64::from(windows) * CHUNK_STRIDE as u64;
+
+    let started = Instant::now();
+    let deadline = started + HTDEMUCS_BENCH_TIMEOUT;
+    let separator = crate::start_live_separator_on_ep(
+        weights.to_path_buf(),
+        audio,
+        Arc::clone(&ring),
+        crate::WEBGPU_EP_LABEL,
+    )
+    .context("start HTDemucs live producer for benchmark")?;
+
+    let result = (|| -> Result<HtDemucsBenchmark> {
+        let mut first_ready_ms: Option<f64> = None;
+        let mut last_end = 0u64;
+        let mut reported = 0u32;
+        loop {
+            if ring.is_closed() {
+                bail!("HTDemucs live benchmark: ring closed before completing {windows} windows");
+            }
+            if let Some((_, end)) = ring.coverage() {
+                if first_ready_ms.is_none() {
+                    first_ready_ms = Some(started.elapsed().as_secs_f64() * 1000.0);
+                }
+                if end > last_end {
+                    last_end = end;
+                    ring.set_playhead(end.saturating_sub(1));
+                }
+                let completed = ((last_end / CHUNK_STRIDE as u64) as u32).min(windows);
+                if completed > reported {
+                    reported = completed;
+                    if let Some(progress) = on_progress {
+                        progress(reported, windows);
+                    }
+                }
+                if last_end >= target_frames {
+                    break;
+                }
+            }
+            if Instant::now() >= deadline {
+                bail!(
+                    "HTDemucs live benchmark timed out after {} ms at {} of {windows} windows",
+                    started.elapsed().as_millis(),
+                    reported
+                );
+            }
+            std::thread::sleep(HTDEMUCS_BENCH_POLL);
+        }
+
+        let elapsed = started.elapsed();
+        let elapsed_seconds = elapsed.as_secs_f64();
+        let audio_seconds = target_frames as f64 / SAMPLE_RATE as f64;
+        Ok(HtDemucsBenchmark {
+            avg_window_ms: elapsed_seconds * 1000.0 / f64::from(windows),
+            realtime: if elapsed_seconds > 0.0 {
+                audio_seconds / elapsed_seconds
+            } else {
+                0.0
+            },
+            windows,
+            first_ready_ms: first_ready_ms.unwrap_or(0.0),
+            ep,
+        })
+    })();
+
+    separator.join();
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -376,5 +521,14 @@ mod tests {
         assert_eq!(realtime_multiple(-1.0), 0.0);
         assert_eq!(realtime_multiple(f64::NAN), 0.0);
         assert_eq!(realtime_multiple(f64::INFINITY), 0.0);
+    }
+
+    #[test]
+    fn htdemucs_benchmark_rejects_zero_windows_before_touching_model() {
+        let error = benchmark_htdemucs_live(Path::new("/nonexistent"), 0, None)
+            .expect_err("zero windows must fail");
+        let message = error.to_string();
+        assert!(message.contains("windows"), "{message}");
+        assert!(message.contains("model"), "{message}");
     }
 }

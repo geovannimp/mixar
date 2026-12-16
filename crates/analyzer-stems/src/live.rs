@@ -99,6 +99,28 @@ pub fn start_live_separator(
     audio: Arc<LoadedAudio>,
     ring: Arc<LiveStemRing>,
 ) -> Result<LiveSeparator> {
+    spawn_live_separator(weights, audio, ring, None)
+}
+
+/// Start separating `audio` into `ring` only when the session EP is `required_ep`.
+///
+/// The producer thread preloads the session first and closes the ring without
+/// publishing anything if preload fails or another EP won the cascade.
+pub fn start_live_separator_on_ep(
+    weights: PathBuf,
+    audio: Arc<LoadedAudio>,
+    ring: Arc<LiveStemRing>,
+    required_ep: &'static str,
+) -> Result<LiveSeparator> {
+    spawn_live_separator(weights, audio, ring, Some(required_ep))
+}
+
+fn spawn_live_separator(
+    weights: PathBuf,
+    audio: Arc<LoadedAudio>,
+    ring: Arc<LiveStemRing>,
+    required_ep: Option<&'static str>,
+) -> Result<LiveSeparator> {
     if audio.channels != 2 {
         bail!(
             "live stems require interleaved stereo (got {} channels)",
@@ -122,7 +144,7 @@ pub fn start_live_separator(
         .name("stems-live".into())
         .spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                run(&weights, &audio, &thread_ring, &thread_stop);
+                run(&weights, &audio, &thread_ring, &thread_stop, required_ep);
             }));
             if let Err(payload) = result {
                 let message = payload
@@ -143,7 +165,37 @@ pub fn start_live_separator(
     })
 }
 
-fn run(weights: &Path, audio: &LoadedAudio, ring: &LiveStemRing, stop: &AtomicBool) {
+fn run(
+    weights: &Path,
+    audio: &LoadedAudio,
+    ring: &LiveStemRing,
+    stop: &AtomicBool,
+    required_ep: Option<&'static str>,
+) {
+    if let Some(required_ep) = required_ep {
+        match crate::preload_session(weights) {
+            Ok(ep) if ep == required_ep => {}
+            Ok(ep) => {
+                warn!(
+                    expected = required_ep,
+                    actual = ep,
+                    "live stems: session EP does not match required EP; refusing to start"
+                );
+                ring.close();
+                return;
+            }
+            Err(err) => {
+                warn!(
+                    required_ep,
+                    error = %format!("{err:#}"),
+                    "live stems: session preload failed; refusing to start"
+                );
+                ring.close();
+                return;
+            }
+        }
+    }
+
     let resampled;
     let pcm: &[f32] = if audio.sample_rate == SAMPLE_RATE {
         &audio.samples
