@@ -3,27 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/core/utils/silky_scroll_glide.dart';
+import 'package:gui_flutter/widgets/mixer/pads/pad_face_spacing.dart';
 import 'package:silky_scroll/silky_scroll.dart';
 
 /// Shared spacing for the pad grid, its cells, and the panel header.
 const kPadSpacing = 8.0;
 const _kPadMinRow = 24.0;
 const _kPadMinWidth = 24.0;
-
-/// Grid-wide pad face inset, so a one-pixel column or row difference cannot
-/// switch neighbouring pads to a different padding tier.
-class PadFaceSpacing extends InheritedWidget {
-  const new({required this.padding, required super.child, super.key});
-
-  final double padding;
-
-  static double? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PadFaceSpacing>()?.padding;
-
-  @override
-  bool updateShouldNotify(PadFaceSpacing oldWidget) =>
-      padding != oldWidget.padding;
-}
 
 /// Column widths and the three inter-column gaps, in whole device pixels.
 ///
