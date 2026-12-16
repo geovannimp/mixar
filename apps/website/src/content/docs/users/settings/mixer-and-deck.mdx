@@ -48,11 +48,20 @@ Card subtitle: "Where sampler hits enter the signal path, relative to the channe
 
 ## Mixer → Realtime Stems
 
-Card description: "Separates tracks without cached stems while they play. Tracks with offline stems always take priority." Under it the card adds **Not recommended.** and "Quality is lower and it uses a CPU core."
+Card description: "Separates tracks without cached stems while they play. Tracks with offline stems always take priority." The warning below it depends on the selected model.
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Realtime Stems** | header switch | on / off | off | Separates tracks that have no stem cache while they play. |
+| **Realtime model** | select | **StemgenRT (CPU)** / **HTDemucs (GPU)** | StemgenRT (CPU) | Only desktop builds with WebGPU support offer HTDemucs (GPU) and show this control. Turn off Realtime Stems to change the model. |
+| **Realtime Stems** | header switch | on / off | off | Separates tracks that have no stem cache while they play. Requires a passing benchmark for the selected model. |
+
+**StemgenRT (CPU)** is the default: it is not recommended over offline stems, quality is lower, and it uses a CPU core. It downloads its small model on first use.
+
+**HTDemucs (GPU)** matches offline HTDemucs quality. It uses the GPU and about 1 GB of memory. It is available on desktop builds with WebGPU support. If WebGPU or the model is unavailable, the deck plays the original mix without a CPU fallback. Deck load never downloads the ~304 MB model. Run **Generate stems** with HTDemucs or use **Run benchmark** to download it.
+
+**Run benchmark** measures the selected model. It must beat realtime with margin to qualify, and HTDemucs must use WebGPU. The result applies to one live producer. It does not qualify simultaneous decks or concurrent offline stem generation.
+
+The saved switch stays on across restarts. A failed benchmark keeps new loads on the original mix for as long as that failure is the current result.
 
 Offline stems always win, so turning this on never changes a track that already has a stem cache. What separation costs and where the files go: [Generate stems](/docs/users/stems/generate).
 

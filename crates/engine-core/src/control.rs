@@ -734,7 +734,10 @@ fn dispatch_cmd(command: &Command, engine: &EngineHandle) -> Result<CmdOutcome> 
             eng.seek_deck(id, *position_ms)?;
             Ok(CmdOutcome::DeckUpdated(id))
         }),
-        Command::Unload(bus_api::Unload { deck }) => deck_cmd(*deck, engine, |eng, id| {
+        Command::Unload(bus_api::Unload { deck, epoch }) => deck_cmd(*deck, engine, |eng, id| {
+            if eng.deck_load_epoch(id) != Some(*epoch) {
+                return Ok(CmdOutcome::Silent);
+            }
             eng.unload_deck(id)?;
             Ok(CmdOutcome::DeckUpdated(id))
         }),

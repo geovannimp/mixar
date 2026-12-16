@@ -337,7 +337,7 @@ fn all_commands() -> Vec<Command> {
             position_ms: 0,
         }
         .into(),
-        bus_api::Unload { deck: 0 }.into(),
+        bus_api::Unload { deck: 0, epoch: 1 }.into(),
         bus_api::SetVolume {
             deck: 0,
             volume: 0.5,

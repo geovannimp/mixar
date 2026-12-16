@@ -782,11 +782,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Separates tracks without cached stems while they play. Tracks with offline stems always take priority.';
 
   @override
+  String get settingsMixerRealtimeStemsModel => 'Realtime model';
+
+  @override
+  String get settingsMixerRealtimeStemsModelStemgen => 'StemgenRT (CPU)';
+
+  @override
+  String get settingsMixerRealtimeStemsModelHtdemucs => 'HTDemucs (GPU)';
+
+  @override
   String get settingsMixerRealtimeStemsNotRecommended => 'Not recommended.';
 
   @override
   String get settingsMixerRealtimeStemsWarning =>
       'Quality is lower and it uses a CPU core.';
+
+  @override
+  String get settingsMixerRealtimeStemsHtdemucsWarning =>
+      'Quality matches offline HTDemucs, but it uses the GPU and about 1 GB of memory.';
 
   @override
   String get settingsMixerRealtimeStemsDeviceReady =>
@@ -1299,7 +1312,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsStorageClearModelBody =>
-      'Deletes downloaded stem separation models. They will re-download when needed.';
+      'Deletes downloaded stem separation models and resets Realtime Stems benchmark results.';
 
   @override
   String get settingsStorageClearModelOk => 'Stem model cleared';

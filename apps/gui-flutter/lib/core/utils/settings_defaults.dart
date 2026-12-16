@@ -12,6 +12,11 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 const kStemModels = ['htdemucs_mixxx_v1', 'scnet_int8_v1'];
 const kDefaultStemModel = 'htdemucs_mixxx_v1';
 
+/// Live separation models (must match analyzer-stems). The host build catalog
+/// decides which ones a given binary actually offers.
+const kRealtimeStemModels = ['stemgenrt_v1', 'htdemucs_mixxx_v1'];
+const kDefaultRealtimeStemsModel = 'stemgenrt_v1';
+
 /// SCNet overlap choices offered in the UI; 50% (Fast) is the default.
 const kStemsScnetOverlaps = ['75', '50'];
 const kDefaultStemsScnetOverlap = '50';
@@ -212,6 +217,7 @@ AppSettings defaultAppSettings() {
     stemsModel: kDefaultStemModel,
     stemsScnetOverlap: kDefaultStemsScnetOverlap,
     realtimeStems: false,
+    realtimeStemsModel: kDefaultRealtimeStemsModel,
     uiLanguage: UiLanguageSetting.system,
     theme: ThemeSetting.system,
     accentPalette: AccentPaletteSetting.teal,
@@ -239,6 +245,7 @@ AppSettings normalizeAppSettings(AppSettings settings) {
   if (banks.length > numDecks) {
     banks.removeRange(numDecks, banks.length);
   }
+  final realtimeModel = settings.realtimeStemsModel.trim();
   return copyAppSettings(
     settings,
     targetLufs: target,
@@ -259,6 +266,9 @@ AppSettings normalizeAppSettings(AppSettings settings) {
     stemsScnetOverlap: kStemsScnetOverlaps.contains(settings.stemsScnetOverlap)
         ? settings.stemsScnetOverlap
         : kDefaultStemsScnetOverlap,
+    realtimeStemsModel: kRealtimeStemModels.contains(realtimeModel)
+        ? realtimeModel
+        : kDefaultRealtimeStemsModel,
     libraryRowFields: _dedupeFields(settings.libraryRowFields),
   );
 }
@@ -362,6 +372,7 @@ AppSettings copyAppSettings(
   String? stemsModel,
   String? stemsScnetOverlap,
   bool? realtimeStems,
+  String? realtimeStemsModel,
   UiLanguageSetting? uiLanguage,
   ThemeSetting? theme,
   AccentPaletteSetting? accentPalette,
@@ -439,6 +450,7 @@ AppSettings copyAppSettings(
     stemsModel: stemsModel ?? base.stemsModel,
     stemsScnetOverlap: stemsScnetOverlap ?? base.stemsScnetOverlap,
     realtimeStems: realtimeStems ?? base.realtimeStems,
+    realtimeStemsModel: realtimeStemsModel ?? base.realtimeStemsModel,
     uiLanguage: uiLanguage ?? base.uiLanguage,
     theme: theme ?? base.theme,
     accentPalette: accentPalette ?? base.accentPalette,
@@ -506,6 +518,7 @@ bool appSettingsDirty(AppSettings draft, AppSettings baseline) {
       draft.stemsModel != baseline.stemsModel ||
       draft.stemsScnetOverlap != baseline.stemsScnetOverlap ||
       draft.realtimeStems != baseline.realtimeStems ||
+      draft.realtimeStemsModel != baseline.realtimeStemsModel ||
       draft.uiLanguage != baseline.uiLanguage ||
       draft.theme != baseline.theme ||
       draft.accentPalette != baseline.accentPalette ||

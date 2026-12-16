@@ -10,6 +10,7 @@ use bus_api::Command;
 use bus_api::ExitLoop;
 use bus_api::LoopIn;
 use bus_api::LoopOut;
+use bus_api::Play;
 use bus_api::Seek;
 use bus_api::SetAutoLoop;
 use bus_api::SetCuePoint;
@@ -798,7 +799,10 @@ fn unload_clears_duration() {
     let mut evt = session.subscribe_evt_all("test").expect("sub");
 
     session
-        .publish_cmd(Command::Unload(Unload { deck: 0 }))
+        .with_engine(|engine| {
+            let epoch = engine.deck_load_epoch(0).expect("deck epoch");
+            session.publish_cmd(Command::Unload(Unload { deck: 0, epoch }))
+        })
         .expect("unload");
     let update = recv_updated(&mut evt);
     assert!(update.duration_ms.is_none());
@@ -808,6 +812,27 @@ fn unload_clears_duration() {
     );
     assert!(update.active_loop.is_none());
     assert!(update.pending_loop_in_ms.is_none());
+}
+
+#[test]
+fn delayed_unload_does_not_clear_a_newer_load_track() {
+    let session = null_session_loaded();
+    let mut evt = session.subscribe_evt_all("test").expect("sub");
+
+    // Hold the engine lock across the enqueue and replacement so dispatch
+    // cannot run until both tracks have committed.
+    session
+        .with_engine(|engine| {
+            let epoch = engine.deck_load_epoch(0).expect("deck epoch");
+            session.publish_cmd(Command::Unload(Unload { deck: 0, epoch }))?;
+            engine.load_track(0, source_with_bpm("replacement.wav", 110.0))?;
+            session.publish_cmd(Command::Play(Play { deck: 0 }))
+        })
+        .expect("queue unload and play around replacement");
+
+    let update = recv_updated(&mut evt);
+    assert!(update.playing);
+    assert_eq!(update.track_id.as_deref(), Some("replacement.wav"));
 }
 
 /// Two decks at 120 BPM and phase 0, both loaded and ready to play.

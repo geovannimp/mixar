@@ -967,3 +967,134 @@ second. All timed blocks missed both the 1.0× and 1.5× budgets in every row
 - Raw artifacts (not committed): `target/android-matrix/matrix.jsonl` and
   `target/android-matrix/thermal-cpu-2deck-b8-t4-1200s-kQvMxn8O.csv`.
 
+## E09 desktop HTDemucs GPU live profile (2026-12-16)
+
+Optional desktop WebGPU Realtime Stems backend wired behind the per-model
+setting and benchmark gate. StemgenRT remains the default CPU live model and
+the Android cascade unchanged; offline HTDemucs/SCNet generation, cache
+identity, and `.stem.mp4` format are untouched.
+
+Environment: Linux x86-64, Ryzen 7 5700X, RTX 3060 Ti, local cached model
+`htdemucs_mixxx_v1-db37d131.onnx` (304,413,278 bytes) under
+`/home/geovanni/.local/share/top.mixar.app/models`, ORT 2.0.0-rc.14 WebGPU EP,
+`RUSTC_WRAPPER=''`, `scripts/patch-crates.sh` applied. `MIXAR_STEMS_ORT_EP=webgpu`
+was set for the bench; `--features webgpu` was used for analyzer-stems tests.
+The only runtime chatter besides test output was WebGPU's
+`maxDynamicUniformBuffersPerPipelineLayout` / `maxDynamicStorageBuffersPerPipelineLayout`
+clamp warnings. All runs below passed; no CPU fallback was timed or used.
+
+### Real-model ignored tests
+
+```bash
+MIXAR_STEMS_MODEL_DIR=/home/geovanni/.local/share/top.mixar.app/models \
+RUSTC_WRAPPER='' cargo nextest run -p analyzer-stems \
+  --manifest-path crates/Cargo.toml --features webgpu \
+  --test htdemucs_live_probe --run-ignored=only --no-capture
+
+MIXAR_STEMS_MODEL_DIR=/home/geovanni/.local/share/top.mixar.app/models \
+RUSTC_WRAPPER='' cargo nextest run -p analyzer-stems \
+  --manifest-path crates/Cargo.toml --features webgpu \
+  --test live_split_matches_offline --run-ignored=only --no-capture
+```
+
+| test | result | wall |
+|---|---|---|
+| `htdemucs_live_probe_reports_webgpu` | pass (EP asserted `webgpu`, finite positive timings) | 5.45 s |
+| `live_windows_match_offline_split` | pass (live ring bit-identical to offline, initial window) | 9.54 s |
+| `live_seek_uses_offline_chunk_grid` | pass (post-seek epoch bit-identical to offline) | 19.31 s |
+
+The probe test asserts invariants without printing timings; the same
+`benchmark_htdemucs_live(weights, 4, None)` measured with a throwaway example
+(removed after the run):
+
+```text
+ep=webgpu windows=4 first_ready_ms=917.4 avg_window_ms=914.3 realtime_x=6.398
+```
+
+### Sustained live benchmark (release, session preloaded)
+
+```bash
+cd crates && cargo build --release -p analyzer-stems --manifest-path Cargo.toml \
+  --features webgpu --example bench_split
+LD_LIBRARY_PATH=target/release:target/release/examples MIXAR_STEMS_ORT_EP=webgpu \
+  ./target/release/examples/bench_split \
+  --audio "../samples/Z8phyR - Nameless Elegy (Second Mix) (Mastered with Aurora at 57pct).wav" \
+  --models-root /home/geovanni/.local/share/top.mixar.app/models \
+  --live --preload --seconds 120 --experiment E09 \
+  --label e09-htdemucs-webgpu-live --device "RTX 3060 Ti"
+```
+
+```text
+audio=... duration_s=120.00 rate=44100 frames=5292000 ep=Some("webgpu")
+preload ep=webgpu ms=2612
+live coverage_poll_ms count=20 min=879.8 p50=905.1 p95=910.3 max=920.5
+live first_window_ms=910 total_ms=18971 audio_s=120.00 realtime_x=6.325 model_end_frames=5292000
+```
+
+| measurement | value |
+|---|---|
+| EP | `webgpu` |
+| session preload (excluded from live timer) | 2 612 ms |
+| first live window after preload | 910 ms (probe: 917.4 ms) |
+| sustained 120 s live | 18 971 ms, **6.325× RT** (probe 4 windows: 6.398×) |
+| window cadence | p50 905.1 ms |
+
+Compared with the historical run above (preloaded first window 861 ms, 120 s
+live 18 711 ms / 6.413×), this is within host noise. First-window caveat: these
+figures exclude session load; a cold session load adds ~2.6 s on this host, so
+the host preloads a cached HTDemucs session in the background at engine
+start/restart when the setting is enabled and HTDemucs is selected. Deck load
+never downloads the ~304 MB model; a missing model or non-WebGPU EP leaves the
+deck on the dry mix.
+
+Gates run on the same head (2026-12-16):
+
+- `cargo fmt --manifest-path crates/Cargo.toml --all -- --check`: clean.
+- `cargo clippy --manifest-path crates/Cargo.toml -p analyzer-stems -p host_flutter --all-targets -- -D warnings`: clean (only the existing future-incompat notice for `proc-macro-error2`).
+- `cargo nextest run --manifest-path crates/Cargo.toml -p analyzer-stems -p host_flutter`: 292 passed, 9 skipped (ignored real-model/smoke tests).
+- Flutter: `flutter analyze` 0 errors/warnings (204 pre-existing infos); `dart format --output=none --set-exit-if-changed lib test` 0 changed; full `flutter test` 1495 passed.
+
+### E09 final review: guarded WebGPU probe, parity, seek, and cancellation
+
+Run on an NVIDIA GeForce RTX 3060 Ti (driver `595.112.07`) with the cached
+304,413,278-byte HTDemucs model. From the repository root:
+
+```sh
+MIXAR_STEMS_MODEL_DIR=/home/geovanni/.local/share/top.mixar.app/models \
+MIXAR_STEMS_ORT_EP=webgpu RUSTC_WRAPPER='' \
+cargo nextest run --manifest-path crates/Cargo.toml --release -p analyzer-stems \
+  --features webgpu --run-ignored=only --no-capture --test-threads 1 \
+  -E 'test(htdemucs_live_probe_reports_webgpu) + test(live_windows_match_offline_split) + test(live_seek_uses_offline_chunk_grid) + test(guarded_htdemucs_measures_seek_and_inflight_cancel)'
+```
+
+Output excerpt:
+
+```text
+Warning: maxDynamicUniformBuffersPerPipelineLayout artificially reduced from 507904 to 16 to fit dynamic offset allocation limit.
+Warning: maxDynamicStorageBuffersPerPipelineLayout artificially reduced from 507904 to 16 to fit dynamic offset allocation limit.
+ep=webgpu seek_to_coverage_ms=4675.7 inflight_stop_to_join_ms=1555.5
+        PASS [  14.022s] (1/4) analyzer-stems session::tests::guarded_htdemucs_measures_seek_and_inflight_cancel
+ep=webgpu windows=4 first_ready_ms=1563.8 avg_window_ms=1562.9 realtime_x=3.743
+        PASS [  10.603s] (2/4) analyzer-stems::htdemucs_live_probe htdemucs_live_probe_reports_webgpu
+offline and guarded live session EP: webgpu
+        PASS [  17.840s] (3/4) analyzer-stems::live_split_matches_offline live_seek_uses_offline_chunk_grid
+offline and guarded live session EP: webgpu
+        PASS [   7.351s] (4/4) analyzer-stems::live_split_matches_offline live_windows_match_offline_split
+     Summary [  49.820s] 4 tests run: 4 passed, 103 skipped
+```
+
+Both parity tests assert WebGPU when it is forced and use the guarded separator
+for live inference.
+
+The seek test times a forward jump of five strides plus 2,000 frames until the
+ring covers both frames needed for interpolation. This includes any previous
+in-flight chunk, seek context, and the first post-seek window. It then seeks
+backward, waits for an in-flight session lease after the ring resets, and
+measures `stop()` through worker join. The ring is closed with no stale
+coverage when join returns.
+
+The four-window probe cleared the 1.1× sustained realtime gate. Its 1.56 s
+first window missed the roughly 1 s target, and this run's 3.743× was lower
+than the earlier 6.398× measurement above. These are single-run observations,
+not a controlled performance comparison. They qualify one producer only; the
+tests did not measure concurrent decks or concurrent offline generation.

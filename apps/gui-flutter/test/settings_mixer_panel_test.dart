@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart'
     show CrossfaderBehaviorSetting;
 import 'package:gui_flutter/src/rust/api/settings.dart';
@@ -9,6 +10,7 @@ import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
+import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -17,11 +19,16 @@ import 'package:material_ui/material_ui.dart';
 import 'support/mixar_material_app.dart';
 
 /// A session measurement with the margin the host applies.
-RealtimeStemsCapability _capability(double realtime) {
+RealtimeStemsCapability _capability(
+  double realtime, {
+  String model = kDefaultRealtimeStemsModel,
+}) {
   return RealtimeStemsCapability(
-    avgHopMs: 2.9 / realtime,
+    model: model,
+    ep: model == 'htdemucs_mixxx_v1' ? 'webgpu' : 'cpu',
+    avgUnitMs: 2.9 / realtime,
     realtime: realtime,
-    hops: 100,
+    units: 100,
     modelSha: 'model-sha',
     allowed: realtime >= 1.1,
   );
@@ -47,11 +54,13 @@ Future<void> _pumpPanel(
   required List<AppSettings> changed,
   AppSettings? draft,
   RealtimeStemsCapability? capability,
+  List<String>? realtimeModels,
   bool running = false,
   double? fraction,
   String? benchmarkError,
   VoidCallback? onRunBenchmark,
 }) async {
+  final settings = draft ?? defaultAppSettings();
   await tester.pumpWidget(
     ProviderScope(
       child: mixarTestMaterialApp(
@@ -59,12 +68,20 @@ Future<void> _pumpPanel(
         home: Scaffold(
           body: SingleChildScrollView(
             child: SettingsMixerPanel(
-              draft: draft ?? defaultAppSettings(),
+              draft: settings,
               onChanged: changed.add,
-              capability: capability,
-              benchmarkRunning: running,
-              benchmarkFraction: fraction,
-              benchmarkError: benchmarkError,
+              benchmark: RealtimeStemsBenchmarkRun(
+                model: capability?.model ?? settings.realtimeStemsModel,
+                running: running,
+                completed: ((fraction ?? 0) * 100).round(),
+                total: fraction == null ? 0 : 100,
+                error: benchmarkError,
+                capabilities: capability == null
+                    ? const {}
+                    : {capability.model: capability},
+              ),
+              realtimeModels:
+                  realtimeModels ?? const [kDefaultRealtimeStemsModel],
               onRunBenchmark: onRunBenchmark,
             ),
           ),
@@ -146,12 +163,13 @@ void main() {
     tester,
   ) async {
     final changed = <AppSettings>[];
+    var reruns = 0;
     final l10n = lookupAppLocalizations(const Locale('en'));
     await _pumpPanel(
       tester,
       changed: changed,
       capability: _capability(0.97),
-      onRunBenchmark: () {},
+      onRunBenchmark: () => reruns++,
     );
 
     expect(_realtimeSwitch(), findsNothing);
@@ -165,8 +183,11 @@ void main() {
       findsOneWidget,
     );
 
+    await tester.ensureVisible(_benchmarkButton());
+    await tester.pumpAndSettle();
     await tester.tap(_benchmarkButton());
     await tester.pumpAndSettle();
+    expect(reruns, 1);
     expect(
       changed,
       isEmpty,
@@ -361,5 +382,147 @@ void main() {
       find.byType(SettingsSegmentedChoice<MixerMetersSetting>),
     );
     expect(meters.value, MixerMetersSetting.none);
+  }, semanticsEnabled: false);
+
+  testWidgets('the model selector appears with two models and emits changes', (
+    tester,
+  ) async {
+    final changed = <AppSettings>[];
+    await _pumpPanel(
+      tester,
+      changed: changed,
+      realtimeModels: kRealtimeStemModels,
+    );
+
+    final selectFinder = find.byType(SettingsSelect<String>);
+    expect(selectFinder, findsOneWidget);
+    final select = tester.widget<SettingsSelect<String>>(selectFinder);
+    expect(select.value, kDefaultRealtimeStemsModel);
+    expect(select.options, kRealtimeStemModels);
+    expect(select.enabled, isTrue);
+    expect(find.text('StemgenRT (CPU)'), findsOneWidget);
+
+    await tester.ensureVisible(selectFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(selectFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HTDemucs (GPU)').last);
+    await tester.pumpAndSettle();
+
+    expect(changed.last.realtimeStemsModel, 'htdemucs_mixxx_v1');
+  }, semanticsEnabled: false);
+
+  testWidgets('the model selector is hidden when only one model is offered', (
+    tester,
+  ) async {
+    await _pumpPanel(
+      tester,
+      changed: [],
+      realtimeModels: const [kDefaultRealtimeStemsModel],
+    );
+
+    expect(find.byType(SettingsSelect<String>), findsNothing);
+    expect(find.text('StemgenRT (CPU)'), findsNothing);
+    expect(find.text('HTDemucs (GPU)'), findsNothing);
+  }, semanticsEnabled: false);
+
+  testWidgets('HTDemucs shows the GPU/memory warning instead of CPU copy', (
+    tester,
+  ) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpPanel(
+      tester,
+      changed: [],
+      draft: copyAppSettings(
+        defaultAppSettings(),
+        realtimeStemsModel: 'htdemucs_mixxx_v1',
+      ),
+      realtimeModels: kRealtimeStemModels,
+    );
+
+    final description = find.textContaining(
+      'Tracks with offline stems always take priority.',
+    );
+    expect(description, findsOneWidget);
+    final text = tester.widget<Text>(description);
+    final plain = text.textSpan!.toPlainText();
+    expect(plain, contains(l10n.settingsMixerRealtimeStemsHtdemucsWarning));
+    expect(plain, isNot(contains(l10n.settingsMixerRealtimeStemsWarning)));
+    expect(
+      plain,
+      isNot(contains(l10n.settingsMixerRealtimeStemsNotRecommended)),
+    );
+    expect(find.text('HTDemucs (GPU)'), findsOneWidget);
+  }, semanticsEnabled: false);
+
+  testWidgets(
+    'a capability for the other model neither enables nor reads ready',
+    (tester) async {
+      final changed = <AppSettings>[];
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      await _pumpPanel(
+        tester,
+        changed: changed,
+        realtimeModels: kRealtimeStemModels,
+        capability: _capability(1.42, model: 'htdemucs_mixxx_v1'),
+        onRunBenchmark: () {},
+      );
+
+      expect(_realtimeSwitch(), findsNothing);
+      expect(
+        find.text(l10n.settingsMixerRealtimeStemsDeviceReady),
+        findsNothing,
+      );
+      expect(find.byIcon(LucideIcons.badgeCheck), findsNothing);
+      expect(_benchmarkButton(), findsOneWidget);
+      expect(
+        find.text(l10n.settingsMixerRealtimeStemsRunBenchmark),
+        findsOneWidget,
+      );
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets('the model selector is disabled while realtime stems is on', (
+    tester,
+  ) async {
+    await _pumpPanel(
+      tester,
+      changed: [],
+      draft: copyAppSettings(defaultAppSettings(), realtimeStems: true),
+      realtimeModels: kRealtimeStemModels,
+      onRunBenchmark: () {},
+    );
+
+    final select = tester.widget<SettingsSelect<String>>(
+      find.byType(SettingsSelect<String>),
+    );
+    expect(select.enabled, isFalse);
+  }, semanticsEnabled: false);
+
+  testWidgets('the benchmark action still fires for HTDemucs', (tester) async {
+    var runs = 0;
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpPanel(
+      tester,
+      changed: [],
+      draft: copyAppSettings(
+        defaultAppSettings(),
+        realtimeStemsModel: 'htdemucs_mixxx_v1',
+      ),
+      realtimeModels: kRealtimeStemModels,
+      onRunBenchmark: () => runs++,
+    );
+
+    final button = _benchmarkButton();
+    expect(button, findsOneWidget);
+    expect(
+      find.text(l10n.settingsMixerRealtimeStemsRunBenchmark),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    expect(runs, 1);
   }, semanticsEnabled: false);
 }

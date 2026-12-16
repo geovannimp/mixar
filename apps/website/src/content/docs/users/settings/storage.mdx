@@ -31,9 +31,11 @@ Each **Clear** confirms first, then acts:
 | Button | Dialog and body | Toast |
 | --- | --- | --- |
 | Stem cache **Clear** | **Clear stem cache?** "Deletes generated stem files for all tracks. Original library audio is not touched." | "Stem cache cleared" |
-| Stem model **Clear** | **Clear stem model cache?** "Deletes downloaded stem separation models. They will re-download when needed." | "Stem model cleared" |
+| Stem model **Clear** | **Clear stem model cache?** "Deletes downloaded stem separation models and resets Realtime Stems benchmark results." | "Stem model cleared" |
 | Waveform **Clear** | **Clear waveform cache?** "Deletes cached waveform overviews. They regenerate when you open a track." | "Waveform cache cleared" |
 
 A failure reads "Clear failed" with the error. The buttons are disabled while a clear is running and until the usage figures have loaded.
+
+To restore HTDemucs for live use, run **Generate stems** with HTDemucs or run its benchmark again. Turn off **Realtime Stems** in **Mixer** to show **Run benchmark**.
 
 Clearing never touches your audio files. Stems have to be separated again and models downloaded again, and waveforms rebuild the next time you open a track. What each cache holds: [Storage](/docs/users/stems/storage).

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
@@ -251,7 +252,13 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
                         : () => _confirmClear(
                             title: l10n.settingsStorageClearModelTitle,
                             body: l10n.settingsStorageClearModelBody,
-                            clear: (t) => t.clearModelCache(),
+                            clear: (transport) async {
+                              final benchmark = ref.read(
+                                realtimeStemsBenchmarkProvider.notifier,
+                              );
+                              await transport.clearModelCache();
+                              benchmark.clearResult();
+                            },
                             okTitle: l10n.settingsStorageClearModelOk,
                           ),
                   ),

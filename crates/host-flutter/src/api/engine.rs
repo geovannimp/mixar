@@ -88,7 +88,13 @@ use crate::api::bus::DeckChrome;
 use crate::api::history_worker::HistoryWorker;
 use crate::api::library::LibraryTransport;
 #[cfg(feature = "stems")]
-use crate::api::settings::settings_realtime_stems_enabled;
+use crate::api::settings::settings_live_realtime_stems_model;
+#[cfg(all(
+    feature = "stems",
+    feature = "stems-webgpu",
+    not(target_os = "android")
+))]
+use crate::api::settings::REALTIME_STEMS_MODEL_HTDEMUCS;
 use crate::api::settings::{settings_engine_config, settings_host_runtime, JogModeSetting};
 use crate::bridge::BridgeResult;
 
@@ -230,10 +236,6 @@ pub struct EngineTransport {
     /// Live producers per deck; replacing or dropping one stops it.
     #[cfg(feature = "stems")]
     live_separators: Arc<Mutex<Vec<Option<analyzer_stems::LiveSeparator>>>>,
-    /// Serializes first-use StemgenRT downloads so two deck loads cannot race
-    /// on the same `.part` file.
-    #[cfg(feature = "stems")]
-    stemgen_download_lock: Arc<Mutex<()>>,
     /// The null backend is used by headless tests and offline tools; keep the
     /// live filter (and its model download) out of that path.
     #[cfg(feature = "stems")]
@@ -247,8 +249,8 @@ impl Drop for EngineTransport {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         history.take();
-        self.clear_live_producers();
         if let Ok(mut guard) = self.engine.lock() {
+            self.retire_deck_loads();
             if let Some(engine) = guard.as_mut() {
                 let _ = engine.stop();
             }
@@ -326,27 +328,23 @@ impl EngineTransport {
             #[cfg(feature = "stems")]
             live_separators: Arc::new(Mutex::new((0..MAX_DECKS).map(|_| None).collect())),
             #[cfg(feature = "stems")]
-            stemgen_download_lock: Arc::new(Mutex::new(())),
-            #[cfg(feature = "stems")]
             live_stems_enabled,
         };
         if let Ok((target, top, outer)) = settings_host_runtime() {
             let _ = transport.apply_host_settings(target, top, outer);
         }
+        transport.preload_htdemucs_live_session();
         Ok(transport)
     }
 
     /// Stop, rebuild, and start the engine with a new config (settings save).
     #[flutter_rust_bridge::frb(ignore)]
     pub fn restart(&self, config: EngineConfig) -> Result<(), String> {
-        for generation in self.deck_load_generation.iter() {
-            generation.fetch_add(1, Ordering::AcqRel);
-        }
-        self.clear_live_producers();
         let mut guard = self
             .engine
             .lock()
             .map_err(|_| "engine lock poisoned".to_string())?;
+        self.retire_deck_loads();
         if let Some(engine) = guard.as_mut() {
             engine.stop().bridge()?;
         }
@@ -370,6 +368,7 @@ impl EngineTransport {
                 }
                 // Hydrate every deck of the new profile, including empty ones.
                 self.publish_current_status();
+                self.preload_htdemucs_live_session();
                 Ok(())
             }
             Err(err) => {
@@ -461,6 +460,7 @@ impl EngineTransport {
             .engine
             .lock()
             .map_err(|_| "engine lock poisoned".to_string())?;
+        self.retire_deck_loads();
         let Some(engine) = guard.as_mut() else {
             return Ok(());
         };
@@ -792,9 +792,13 @@ impl EngineTransport {
     #[cfg(not(feature = "stems"))]
     fn stop_live_producer(&self, _deck_id: u16) {}
 
-    /// Stop every live stem producer (drop / restart).
-    #[cfg(feature = "stems")]
-    fn clear_live_producers(&self) {
+    // The engine lock must be held, just as it is when load_prepared commits a
+    // deck load. Invalidate workers before taking the live slots lock.
+    fn retire_deck_loads(&self) {
+        for generation in self.deck_load_generation.iter() {
+            generation.fetch_add(1, Ordering::AcqRel);
+        }
+        #[cfg(feature = "stems")]
         if let Ok(mut live) = self.live_separators.lock() {
             for slot in live.iter_mut() {
                 slot.take();
@@ -802,16 +806,28 @@ impl EngineTransport {
         }
     }
 
-    #[cfg(not(feature = "stems"))]
-    fn clear_live_producers(&self) {}
-
     pub fn unload(&self, deck_id: u16) -> Result<(), String> {
-        if usize::from(deck_id) >= self.deck_count.load(Ordering::Acquire) {
-            return Err(format!("Invalid deck ID: {deck_id}"));
-        }
-        // Drop the producer + its ring before the deck unload closes coverage.
+        let deck = usize::from(deck_id);
+        let guard = self
+            .engine
+            .lock()
+            .map_err(|_| "engine lock poisoned".to_string())?;
+        let engine = guard
+            .as_ref()
+            .ok_or_else(|| "engine not available".to_string())?;
+        let epoch = engine
+            .deck_load_epoch(deck)
+            .ok_or_else(|| format!("Invalid deck ID: {deck_id}"))?;
+        // Invalidate any in-flight live worker for the old load so it cannot
+        // install a producer after the deck is unloaded.
+        self.deck_load_generation[deck].fetch_add(1, Ordering::AcqRel);
         self.stop_live_producer(deck_id);
-        self.publish_cmd(Command::Unload(Unload { deck: deck_id }))
+        // Enqueue behind any preceding Play; the epoch prevents it from
+        // clearing a track that commits before the worker handles it.
+        self.publish_cmd(Command::Unload(Unload {
+            deck: deck_id,
+            epoch,
+        }))
     }
 
     pub fn set_auto_loop(&self, deck_id: u16, beats: f32) -> Result<(), String> {
@@ -1156,14 +1172,184 @@ impl EngineTransport {
             && self.deck_load_generation[idx].load(Ordering::Acquire) == generation
     }
 
-    /// Opportunistically separate the loaded track on the fly when no cache
-    /// exists. The StemgenRT graph is a causal 128-sample-hop filter: the deck
-    /// mixes its four stems before the channel gain/EQ strip, and keeps playing
-    /// the dry mix until the producer publishes coverage.
+    /// Local path of the cached HTDemucs model.
     ///
-    /// The model is downloaded in the background on first use. The deck is
-    /// attached to an empty ring immediately, so this call never blocks on the
-    /// network; `stems_ready` flips when the producer publishes its first hop.
+    /// Never downloads: a missing artifact simply yields `None`.
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn cached_htdemucs_weights(models_root: &Path) -> Option<std::path::PathBuf> {
+        analyzer_stems::cached_model(models_root, analyzer_stems::DEFAULT_MODEL)
+            .ok()
+            .flatten()
+            .map(|handle| handle.local_path)
+    }
+
+    /// Best-effort background preload of a cached HTDemucs session.
+    ///
+    /// Only desktop WebGPU builds with HTDemucs selected and the artifact
+    /// already on disk spawn a worker; it never blocks engine start/restart and
+    /// never downloads.
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn preload_htdemucs_live_session(&self) {
+        if !self.live_stems_enabled
+            || settings_live_realtime_stems_model() != Some(REALTIME_STEMS_MODEL_HTDEMUCS)
+        {
+            return;
+        }
+        let Some(weights) = Self::cached_htdemucs_weights(&self.models_root) else {
+            return;
+        };
+        let spawned = std::thread::Builder::new()
+            .name("htdemucs-preload".into())
+            .spawn(move || {
+                if settings_live_realtime_stems_model() != Some(REALTIME_STEMS_MODEL_HTDEMUCS) {
+                    return;
+                }
+                match analyzer_stems::preload_session(&weights) {
+                    Ok(ep) if ep == analyzer_stems::WEBGPU_EP_LABEL => {
+                        tracing::info!(ep, "HTDemucs live: session preloaded");
+                    }
+                    Ok(ep) => {
+                        tracing::warn!(
+                            ep,
+                            expected = analyzer_stems::WEBGPU_EP_LABEL,
+                            "HTDemucs live: preloaded session EP is not WebGPU"
+                        );
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            error = %format!("{err:#}"),
+                            "HTDemucs live: session preload failed"
+                        );
+                    }
+                }
+            });
+        if let Err(err) = spawned {
+            tracing::warn!(error = %err, "HTDemucs live: preload worker failed to spawn");
+        }
+    }
+
+    #[cfg(not(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    )))]
+    fn preload_htdemucs_live_session(&self) {}
+
+    /// Start HTDemucs live on the cached model when the session EP is WebGPU.
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    fn start_live_htdemucs_stems(
+        &self,
+        deck: usize,
+        audio: Arc<audio_core::LoadedAudio>,
+        engine: &mut Engine,
+        generation: u64,
+    ) {
+        let Some(weights) = Self::cached_htdemucs_weights(&self.models_root) else {
+            tracing::warn!(
+                deck,
+                "HTDemucs live: model is not cached; playing the dry mix"
+            );
+            return;
+        };
+        let Some(ring) = Self::attach_live_stems_ring(deck, engine) else {
+            return;
+        };
+        let live = Arc::clone(&self.live_separators);
+        let generations = Arc::clone(&self.deck_load_generation);
+        let spawned = std::thread::Builder::new()
+            .name("htdemucs-live".into())
+            .spawn(move || {
+                let is_current = || {
+                    generations[deck].load(Ordering::Acquire) == generation
+                        && settings_live_realtime_stems_model()
+                            == Some(REALTIME_STEMS_MODEL_HTDEMUCS)
+                };
+                if !is_current() {
+                    tracing::debug!(deck, "HTDemucs live: load superseded before preload");
+                    return;
+                }
+                match analyzer_stems::preload_session(&weights) {
+                    Ok(ep) if ep == analyzer_stems::WEBGPU_EP_LABEL => {}
+                    Ok(ep) => {
+                        tracing::warn!(
+                            deck,
+                            ep,
+                            expected = analyzer_stems::WEBGPU_EP_LABEL,
+                            "HTDemucs live: session EP is not WebGPU; playing the dry mix"
+                        );
+                        return;
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            deck,
+                            error = %format!("{err:#}"),
+                            "HTDemucs live: session preload failed; playing the dry mix"
+                        );
+                        return;
+                    }
+                }
+                if !is_current() {
+                    tracing::debug!(deck, "HTDemucs live: load superseded after preload");
+                    return;
+                }
+                match analyzer_stems::start_live_separator_on_ep(
+                    weights,
+                    audio,
+                    ring,
+                    analyzer_stems::WEBGPU_EP_LABEL,
+                ) {
+                    Ok(separator) => {
+                        if let Ok(mut live) = live.lock() {
+                            // Retirement invalidates the generation before
+                            // clearing the slot under this same lock.
+                            if is_current() {
+                                live[deck] = Some(separator);
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            deck,
+                            error = %err,
+                            "HTDemucs live: producer failed to start"
+                        );
+                    }
+                }
+            });
+        if let Err(err) = spawned {
+            tracing::warn!(deck, error = %err, "HTDemucs live: worker failed to spawn");
+        }
+    }
+
+    #[cfg(feature = "stems")]
+    fn attach_live_stems_ring(
+        deck: usize,
+        engine: &mut Engine,
+    ) -> Option<Arc<audio_core::LiveStemRing>> {
+        let ring = Arc::new(audio_core::LiveStemRing::new(
+            analyzer_stems::STEM_SAMPLE_RATE,
+            audio_core::DEFAULT_LIVE_STEM_CAPACITY,
+        ));
+        if let Err(err) = engine.attach_live_deck_stems(deck, Arc::clone(&ring)) {
+            tracing::warn!(deck, error = %err, "live stems: attach failed");
+            return None;
+        }
+        Some(ring)
+    }
+
+    /// Separate a loaded track without cached or native stems, when opted in.
     #[cfg(feature = "stems")]
     fn start_live_stems(
         &self,
@@ -1172,21 +1358,24 @@ impl EngineTransport {
         engine: &mut Engine,
         generation: u64,
     ) {
-        if !self.live_stems_enabled
-            || !settings_realtime_stems_enabled()
-            || audio.channels != 2
-            || audio.sample_rate == 0
-        {
+        if !self.live_stems_enabled || audio.channels != 2 || audio.sample_rate == 0 {
             return;
         }
-        let ring = Arc::new(audio_core::LiveStemRing::new(
-            analyzer_stems::STEM_SAMPLE_RATE,
-            audio_core::DEFAULT_LIVE_STEM_CAPACITY,
-        ));
-        if let Err(err) = engine.attach_live_deck_stems(deck, Arc::clone(&ring)) {
-            tracing::warn!(deck, error = %err, "live stems: attach failed");
+        let Some(model) = settings_live_realtime_stems_model() else {
+            return;
+        };
+        #[cfg(all(
+            feature = "stems",
+            feature = "stems-webgpu",
+            not(target_os = "android")
+        ))]
+        if model == REALTIME_STEMS_MODEL_HTDEMUCS {
+            self.start_live_htdemucs_stems(deck, audio, engine, generation);
             return;
         }
+        let Some(ring) = Self::attach_live_stems_ring(deck, engine) else {
+            return;
+        };
 
         let cached = analyzer_stems::cached_model(&self.models_root, analyzer_stems::STEMGEN_MODEL)
             .ok()
@@ -1195,9 +1384,7 @@ impl EngineTransport {
             match analyzer_stems::start_stemgen_live_separator(handle.local_path, audio, ring) {
                 Ok(separator) => {
                     if let Ok(mut live) = self.live_separators.lock() {
-                        if let Some(previous) = live[deck].replace(separator) {
-                            previous.stop();
-                        }
+                        live[deck] = Some(separator);
                     }
                 }
                 Err(err) => {
@@ -1212,15 +1399,12 @@ impl EngineTransport {
         let models_root = self.models_root.clone();
         let live = Arc::clone(&self.live_separators);
         let generations = Arc::clone(&self.deck_load_generation);
-        let download_lock = Arc::clone(&self.stemgen_download_lock);
-        let thread_audio = Arc::clone(&audio);
-        let thread_ring = Arc::clone(&ring);
         let spawned = std::thread::Builder::new()
             .name("stemgen-model".into())
             .spawn(move || {
-                let _download_guard = match download_lock.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
+                let is_current = || {
+                    generations[deck].load(Ordering::Acquire) == generation
+                        && settings_live_realtime_stems_model() == Some(model)
                 };
                 if let Err(err) =
                     analyzer_stems::ensure_model(&models_root, analyzer_stems::STEMGEN_MODEL)
@@ -1228,9 +1412,7 @@ impl EngineTransport {
                     tracing::warn!(deck, error = %err, "StemgenRT live: model download failed");
                     return;
                 }
-                if generations[deck].load(Ordering::Acquire) != generation
-                    || !settings_realtime_stems_enabled()
-                {
+                if !is_current() {
                     return;
                 }
                 let Ok(Some(handle)) =
@@ -1238,23 +1420,11 @@ impl EngineTransport {
                 else {
                     return;
                 };
-                match analyzer_stems::start_stemgen_live_separator(
-                    handle.local_path,
-                    thread_audio,
-                    thread_ring,
-                ) {
+                match analyzer_stems::start_stemgen_live_separator(handle.local_path, audio, ring) {
                     Ok(separator) => {
-                        // The deck may have been replaced while the producer
-                        // thread was starting. Never install a stale epoch.
-                        if generations[deck].load(Ordering::Acquire) != generation
-                            || !settings_realtime_stems_enabled()
-                        {
-                            separator.stop();
-                            return;
-                        }
                         if let Ok(mut live) = live.lock() {
-                            if let Some(previous) = live[deck].replace(separator) {
-                                previous.stop();
+                            if is_current() {
+                                live[deck] = Some(separator);
                             }
                         }
                     }
@@ -1291,9 +1461,7 @@ impl EngineTransport {
         generation: u64,
     ) -> Result<(), String> {
         let stems = prepared.stems.take();
-        // No cached stems: attach the live StemgenRT filter. It is independent
-        // of offline stem generation and runs on the CPU, so it also works on
-        // machines without a GPU EP.
+        // A track with cached or native stems never needs a live producer.
         let live_audio = stems.is_none().then(|| Arc::clone(&prepared.audio));
         let snap = {
             let mut guard = self
@@ -1468,6 +1636,44 @@ mod tests {
         bus.bus().subscribe_evt("test").unwrap()
     }
 
+    fn recv_deck_update(rx: &mut event_bus::Subscriber<Arc<Event>>) -> DeckUpdated {
+        loop {
+            let event = rx
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .expect("deck update");
+            match Arc::unwrap_or_clone(event) {
+                Event::DeckUpdated(update) if update.deck == 0 => return update,
+                Event::Error(error) => panic!("{}", error.message),
+                _ => {}
+            }
+        }
+    }
+
+    fn load_short_tone(transport: &EngineTransport) {
+        let track =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/fixtures/short-tone.wav");
+        transport
+            .load_path(0, track.to_string_lossy().into_owned())
+            .unwrap();
+    }
+
+    fn hold_engine_commands(transport: &mut EngineTransport) -> event_bus::Subscriber<Command> {
+        // Keep host commands queued until the test releases them to the real worker.
+        transport.bus = EventBus::new();
+        transport
+            .bus
+            .subscribe_cmd(bus_api::CommandTarget::Engine, "held")
+            .unwrap()
+    }
+
+    fn release_engine_commands(held: &mut event_bus::Subscriber<Command>, bus: &BusTransport) {
+        let bus = bus.bus();
+        while let Some(command) = held.try_recv().unwrap() {
+            bus.publish_cmd(command).unwrap();
+        }
+    }
+
     fn recv_status(rx: &mut event_bus::Subscriber<Arc<Event>>) -> bus_api::EngineStatus {
         loop {
             let event = rx
@@ -1545,5 +1751,131 @@ mod tests {
             .expect("deck D snapshot");
         assert_eq!(deck.top_jog_mode, JogMode::Ignore);
         assert_eq!(deck.outer_jog_mode, JogMode::Vinyl);
+    }
+
+    #[test]
+    fn unload_invalidates_in_flight_deck_load() {
+        let (_bus, transport, _library) = null_transport();
+        let generation = transport.begin_deck_load(0).unwrap();
+        assert!(transport.is_current_deck_load(0, generation));
+        transport.unload(0).unwrap();
+        assert!(!transport.is_current_deck_load(0, generation));
+    }
+
+    #[test]
+    fn play_queued_before_unload_runs_first() {
+        let (bus, mut transport, _library) = null_transport();
+        load_short_tone(&transport);
+        let mut held = hold_engine_commands(&mut transport);
+        let mut updates = evt_subscriber(&bus);
+
+        transport.play(0).unwrap();
+        transport.unload(0).unwrap();
+        release_engine_commands(&mut held, &bus);
+
+        let played = recv_deck_update(&mut updates);
+        assert!(played.playing && played.track_id.is_some());
+        let unloaded = recv_deck_update(&mut updates);
+        assert!(!unloaded.playing && unloaded.track_id.is_none());
+    }
+
+    #[test]
+    fn delayed_unload_cannot_remove_a_reloaded_track() {
+        for restart in [false, true] {
+            let (bus, mut transport, _library) = null_transport();
+            load_short_tone(&transport);
+            let mut held = hold_engine_commands(&mut transport);
+            transport.unload(0).unwrap();
+            if restart {
+                transport.restart(profile_config(2)).unwrap();
+            }
+            load_short_tone(&transport);
+            let mut updates = evt_subscriber(&bus);
+            transport.play(0).unwrap();
+            release_engine_commands(&mut held, &bus);
+
+            let played = recv_deck_update(&mut updates);
+            assert!(
+                played.playing && played.track_id.is_some(),
+                "restart: {restart}"
+            );
+        }
+    }
+
+    #[cfg(feature = "stems")]
+    #[test]
+    fn restart_retires_a_live_slot_committed_while_waiting_for_engine() {
+        let (_bus, transport, _library) = null_transport();
+        let engine_guard = transport.engine.lock().unwrap();
+        let separator = || {
+            // An empty track never opens ONNX. The real handle still owns a
+            // ring and occupies the same slot as a pending/live producer.
+            let rate = analyzer_stems::STEM_SAMPLE_RATE;
+            analyzer_stems::start_live_separator(
+                std::path::PathBuf::new(),
+                Arc::new(audio_core::LoadedAudio {
+                    samples: Vec::new(),
+                    sample_rate: rate,
+                    channels: 2,
+                    source_id: "restart-order".into(),
+                }),
+                Arc::new(audio_core::LiveStemRing::new(rate, 1 << 19)),
+            )
+            .unwrap()
+        };
+        transport.live_separators.lock().unwrap()[0] = Some(separator());
+
+        std::thread::scope(|scope| {
+            let (entered, restarting) = std::sync::mpsc::sync_channel(0);
+            let transport = &transport;
+            let restart = scope.spawn(move || {
+                entered.send(()).unwrap();
+                transport.restart(profile_config(2)).unwrap();
+            });
+            restarting.recv_timeout(Duration::from_secs(3)).unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_millis(100);
+            while transport.live_separators.lock().unwrap()[0].is_some()
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::yield_now();
+            }
+            // Simulate the last part of load_prepared: the load owns the engine
+            // lock and can commit a producer while restart is waiting for it.
+            transport.begin_deck_load(0).unwrap();
+            transport.live_separators.lock().unwrap()[0] = Some(separator());
+            drop(engine_guard);
+            restart.join().unwrap();
+        });
+
+        assert!(transport.live_separators.lock().unwrap()[0].is_none());
+    }
+
+    #[cfg(all(
+        feature = "stems",
+        feature = "stems-webgpu",
+        not(target_os = "android")
+    ))]
+    #[test]
+    fn missing_htdemucs_weights_leave_the_loaded_deck_dry() {
+        let (_bus, mut transport, _library) = null_transport();
+        let models = tempfile::tempdir().unwrap();
+        transport.models_root = models.path().to_path_buf();
+        let track =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/fixtures/short-tone.wav");
+        let prepared =
+            LibraryManager::prepare_file_path_for_playback(transport.library.as_ref(), &track)
+                .unwrap();
+        let audio = Arc::clone(&prepared.audio);
+        let generation = transport.begin_deck_load(0).unwrap();
+        let mut guard = transport.engine.lock().unwrap();
+        let engine = guard.as_mut().unwrap();
+        engine.load_prepared_track(0, prepared).unwrap();
+
+        transport.start_live_htdemucs_stems(0, audio, engine, generation);
+
+        let deck = engine.deck_snapshot(0).unwrap();
+        assert!(deck.duration_ms.is_some());
+        assert!(!deck.stems_live);
+        assert!(!deck.stems_ready);
     }
 }

@@ -789,11 +789,24 @@ class AppLocalizationsPt extends AppLocalizations {
       'Separa faixas sem cache de stems durante a reprodução. Faixas com stems offline têm sempre prioridade.';
 
   @override
+  String get settingsMixerRealtimeStemsModel => 'Modelo em tempo real';
+
+  @override
+  String get settingsMixerRealtimeStemsModelStemgen => 'StemgenRT (CPU)';
+
+  @override
+  String get settingsMixerRealtimeStemsModelHtdemucs => 'HTDemucs (GPU)';
+
+  @override
   String get settingsMixerRealtimeStemsNotRecommended => 'Não recomendado.';
 
   @override
   String get settingsMixerRealtimeStemsWarning =>
       'A qualidade é menor e usa um núcleo de CPU.';
+
+  @override
+  String get settingsMixerRealtimeStemsHtdemucsWarning =>
+      'A qualidade equivale ao HTDemucs offline, mas usa a GPU e cerca de 1 GB de memória.';
 
   @override
   String get settingsMixerRealtimeStemsDeviceReady =>
@@ -1318,7 +1331,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsStorageClearModelBody =>
-      'Apaga modelos de separação de stems baixados. Eles serão baixados de novo quando necessário.';
+      'Apaga os modelos de separação de stems baixados e limpa os resultados dos testes de Stems em tempo real.';
 
   @override
   String get settingsStorageClearModelOk => 'Modelo de stems limpo';

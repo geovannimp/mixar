@@ -78,7 +78,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -889513612;
+  int get rustContentHash => -1035230895;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -893,6 +893,7 @@ abstract class RustLibApi extends BaseApi {
   Stream<RealtimeStemsBenchmarkProgress>
   crateApiSettingsSettingsTransportBenchmarkRealtimeStems({
     required SettingsTransport that,
+    required String model,
   });
 
   Future<AppSettings>
@@ -906,11 +907,6 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<SettingsTransport> crateApiSettingsSettingsTransportOpen();
-
-  Future<RealtimeStemsCapability?>
-  crateApiSettingsSettingsTransportRealtimeStemsCapability({
-    required SettingsTransport that,
-  });
 
   Future<AppSettings> crateApiSettingsSettingsTransportSaveSettings({
     required SettingsTransport that,
@@ -971,6 +967,8 @@ abstract class RustLibApi extends BaseApi {
   Future<MixxxImportPreview> crateApiLibraryMixxxImportPreview({
     required String dbPath,
   });
+
+  List<String> crateApiSettingsRealtimeStemModels();
 
   Future<String?> crateApiLibraryRekordboxDefaultDatabasePath();
 
@@ -6699,6 +6697,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Stream<RealtimeStemsBenchmarkProgress>
   crateApiSettingsSettingsTransportBenchmarkRealtimeStems({
     required SettingsTransport that,
+    required String model,
   }) {
     final sink = RustStreamSink<RealtimeStemsBenchmarkProgress>();
     unawaited(
@@ -6710,6 +6709,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               that,
               serializer,
             );
+            sse_encode_String(model, serializer);
             sse_encode_StreamSink_realtime_stems_benchmark_progress_Sse(
               sink,
               serializer,
@@ -6727,7 +6727,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           ),
           constMeta:
               kCrateApiSettingsSettingsTransportBenchmarkRealtimeStemsConstMeta,
-          argValues: [that, sink],
+          argValues: [that, model, sink],
           apiImpl: this,
         ),
       ),
@@ -6739,7 +6739,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiSettingsSettingsTransportBenchmarkRealtimeStemsConstMeta =>
       const TaskConstMeta(
         debugName: "SettingsTransport_benchmark_realtime_stems",
-        argNames: ["that", "sink"],
+        argNames: ["that", "model", "sink"],
       );
 
   @override
@@ -6848,46 +6848,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "SettingsTransport_open", argNames: []);
 
   @override
-  Future<RealtimeStemsCapability?>
-  crateApiSettingsSettingsTransportRealtimeStemsCapability({
-    required SettingsTransport that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSettingsTransport(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 145,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_opt_box_autoadd_realtime_stems_capability,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta:
-            kCrateApiSettingsSettingsTransportRealtimeStemsCapabilityConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiSettingsSettingsTransportRealtimeStemsCapabilityConstMeta =>
-      const TaskConstMeta(
-        debugName: "SettingsTransport_realtime_stems_capability",
-        argNames: ["that"],
-      );
-
-  @override
   Future<AppSettings> crateApiSettingsSettingsTransportSaveSettings({
     required SettingsTransport that,
     required AppSettings settings,
@@ -6904,7 +6864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 146,
+            funcId: 145,
             port: port_,
           );
         },
@@ -6946,7 +6906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 147,
+            funcId: 146,
             port: port_,
           );
         },
@@ -6978,7 +6938,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 149,
+            funcId: 148,
             port: port_,
           );
         },
@@ -7008,7 +6968,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 150,
+            funcId: 149,
           )!;
         },
         codec: SseCodec(
@@ -7037,7 +6997,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 151,
+            funcId: 150,
             port: port_,
           );
         },
@@ -7064,7 +7024,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 152,
+            funcId: 151,
             port: port_,
           );
         },
@@ -7091,7 +7051,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 153,
+            funcId: 152,
           )!;
         },
         codec: SseCodec(
@@ -7117,7 +7077,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 154,
+            funcId: 153,
             port: port_,
           );
         },
@@ -7147,7 +7107,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 155,
+            funcId: 154,
             port: port_,
           );
         },
@@ -7182,7 +7142,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 156,
+            funcId: 155,
             port: port_,
           );
         },
@@ -7212,7 +7172,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 157,
+            funcId: 156,
             port: port_,
           );
         },
@@ -7239,7 +7199,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 158,
+            funcId: 157,
             port: port_,
           );
         },
@@ -7269,7 +7229,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 159,
+            funcId: 158,
             port: port_,
           );
         },
@@ -7300,7 +7260,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 160,
+            funcId: 159,
             port: port_,
           );
         },
@@ -7331,7 +7291,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 161,
+            funcId: 160,
             port: port_,
           );
         },
@@ -7361,7 +7321,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 162,
+            funcId: 161,
             port: port_,
           );
         },
@@ -7391,7 +7351,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 163,
+            funcId: 162,
             port: port_,
           );
         },
@@ -7418,7 +7378,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 164,
+            funcId: 163,
             port: port_,
           );
         },
@@ -7445,7 +7405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 165,
+            funcId: 164,
             port: port_,
           );
         },
@@ -7475,7 +7435,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 166,
+            funcId: 165,
             port: port_,
           );
         },
@@ -7508,7 +7468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 167,
+            funcId: 166,
             port: port_,
           );
         },
@@ -7528,6 +7488,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "mixxx_import_preview",
         argNames: ["dbPath"],
       );
+
+  @override
+  List<String> crateApiSettingsRealtimeStemModels() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 167,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSettingsRealtimeStemModelsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSettingsRealtimeStemModelsConstMeta =>
+      const TaskConstMeta(debugName: "realtime_stem_models", argNames: []);
 
   @override
   Future<String?> crateApiLibraryRekordboxDefaultDatabasePath() {
@@ -8024,8 +8010,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppSettings dco_decode_app_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 66)
-      throw Exception('unexpected arr length: expect 66 but see ${arr.length}');
+    if (arr.length != 67)
+      throw Exception('unexpected arr length: expect 67 but see ${arr.length}');
     return AppSettings(
       bufferSize: dco_decode_u_32(arr[0]),
       resamplerQuality: dco_decode_String(arr[1]),
@@ -8082,18 +8068,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       stemsModel: dco_decode_String(arr[51]),
       stemsScnetOverlap: dco_decode_String(arr[52]),
       realtimeStems: dco_decode_bool(arr[53]),
-      uiLanguage: dco_decode_ui_language_setting(arr[54]),
-      theme: dco_decode_theme_setting(arr[55]),
-      accentPalette: dco_decode_accent_palette_setting(arr[56]),
-      libraryDrawerEnabled: dco_decode_bool(arr[57]),
-      libraryDrawerSide: dco_decode_library_drawer_side_setting(arr[58]),
-      waveformPosition: dco_decode_waveform_position_setting(arr[59]),
-      showWaveform: dco_decode_bool(arr[60]),
-      showMixer: dco_decode_bool(arr[61]),
-      showFxBar: dco_decode_bool(arr[62]),
-      showCrossfader: dco_decode_bool(arr[63]),
-      analyticsEnabled: dco_decode_bool(arr[64]),
-      onboardingCompleted: dco_decode_bool(arr[65]),
+      realtimeStemsModel: dco_decode_String(arr[54]),
+      uiLanguage: dco_decode_ui_language_setting(arr[55]),
+      theme: dco_decode_theme_setting(arr[56]),
+      accentPalette: dco_decode_accent_palette_setting(arr[57]),
+      libraryDrawerEnabled: dco_decode_bool(arr[58]),
+      libraryDrawerSide: dco_decode_library_drawer_side_setting(arr[59]),
+      waveformPosition: dco_decode_waveform_position_setting(arr[60]),
+      showWaveform: dco_decode_bool(arr[61]),
+      showMixer: dco_decode_bool(arr[62]),
+      showFxBar: dco_decode_bool(arr[63]),
+      showCrossfader: dco_decode_bool(arr[64]),
+      analyticsEnabled: dco_decode_bool(arr[65]),
+      onboardingCompleted: dco_decode_bool(arr[66]),
     );
   }
 
@@ -9906,11 +9893,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return RealtimeStemsBenchmarkProgress(
-      completed: dco_decode_u_32(arr[0]),
-      total: dco_decode_u_32(arr[1]),
+      model: dco_decode_String(arr[0]),
+      completed: dco_decode_u_32(arr[1]),
+      total: dco_decode_u_32(arr[2]),
+      capability: dco_decode_opt_box_autoadd_realtime_stems_capability(arr[3]),
+      error: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -9918,14 +9908,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RealtimeStemsCapability dco_decode_realtime_stems_capability(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return RealtimeStemsCapability(
-      avgHopMs: dco_decode_f_64(arr[0]),
-      realtime: dco_decode_f_64(arr[1]),
-      hops: dco_decode_u_32(arr[2]),
-      modelSha: dco_decode_String(arr[3]),
-      allowed: dco_decode_bool(arr[4]),
+      model: dco_decode_String(arr[0]),
+      ep: dco_decode_String(arr[1]),
+      avgUnitMs: dco_decode_f_64(arr[2]),
+      realtime: dco_decode_f_64(arr[3]),
+      units: dco_decode_u_32(arr[4]),
+      modelSha: dco_decode_String(arr[5]),
+      allowed: dco_decode_bool(arr[6]),
     );
   }
 
@@ -10614,6 +10606,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_stemsModel = sse_decode_String(deserializer);
     var var_stemsScnetOverlap = sse_decode_String(deserializer);
     var var_realtimeStems = sse_decode_bool(deserializer);
+    var var_realtimeStemsModel = sse_decode_String(deserializer);
     var var_uiLanguage = sse_decode_ui_language_setting(deserializer);
     var var_theme = sse_decode_theme_setting(deserializer);
     var var_accentPalette = sse_decode_accent_palette_setting(deserializer);
@@ -10685,6 +10678,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       stemsModel: var_stemsModel,
       stemsScnetOverlap: var_stemsScnetOverlap,
       realtimeStems: var_realtimeStems,
+      realtimeStemsModel: var_realtimeStemsModel,
       uiLanguage: var_uiLanguage,
       theme: var_theme,
       accentPalette: var_accentPalette,
@@ -13087,11 +13081,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_model = sse_decode_String(deserializer);
     var var_completed = sse_decode_u_32(deserializer);
     var var_total = sse_decode_u_32(deserializer);
+    var var_capability = sse_decode_opt_box_autoadd_realtime_stems_capability(
+      deserializer,
+    );
+    var var_error = sse_decode_opt_String(deserializer);
     return RealtimeStemsBenchmarkProgress(
+      model: var_model,
       completed: var_completed,
       total: var_total,
+      capability: var_capability,
+      error: var_error,
     );
   }
 
@@ -13100,15 +13102,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_avgHopMs = sse_decode_f_64(deserializer);
+    var var_model = sse_decode_String(deserializer);
+    var var_ep = sse_decode_String(deserializer);
+    var var_avgUnitMs = sse_decode_f_64(deserializer);
     var var_realtime = sse_decode_f_64(deserializer);
-    var var_hops = sse_decode_u_32(deserializer);
+    var var_units = sse_decode_u_32(deserializer);
     var var_modelSha = sse_decode_String(deserializer);
     var var_allowed = sse_decode_bool(deserializer);
     return RealtimeStemsCapability(
-      avgHopMs: var_avgHopMs,
+      model: var_model,
+      ep: var_ep,
+      avgUnitMs: var_avgUnitMs,
       realtime: var_realtime,
-      hops: var_hops,
+      units: var_units,
       modelSha: var_modelSha,
       allowed: var_allowed,
     );
@@ -13871,6 +13877,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.stemsModel, serializer);
     sse_encode_String(self.stemsScnetOverlap, serializer);
     sse_encode_bool(self.realtimeStems, serializer);
+    sse_encode_String(self.realtimeStemsModel, serializer);
     sse_encode_ui_language_setting(self.uiLanguage, serializer);
     sse_encode_theme_setting(self.theme, serializer);
     sse_encode_accent_palette_setting(self.accentPalette, serializer);
@@ -15899,8 +15906,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.model, serializer);
     sse_encode_u_32(self.completed, serializer);
     sse_encode_u_32(self.total, serializer);
+    sse_encode_opt_box_autoadd_realtime_stems_capability(
+      self.capability,
+      serializer,
+    );
+    sse_encode_opt_String(self.error, serializer);
   }
 
   @protected
@@ -15909,9 +15922,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_f_64(self.avgHopMs, serializer);
+    sse_encode_String(self.model, serializer);
+    sse_encode_String(self.ep, serializer);
+    sse_encode_f_64(self.avgUnitMs, serializer);
     sse_encode_f_64(self.realtime, serializer);
-    sse_encode_u_32(self.hops, serializer);
+    sse_encode_u_32(self.units, serializer);
     sse_encode_String(self.modelSha, serializer);
     sse_encode_bool(self.allowed, serializer);
   }
@@ -17038,7 +17053,7 @@ class LibraryTransportImpl extends RustOpaque implements LibraryTransport {
         tagWriteBack: tagWriteBack,
       );
 
-  /// Wipe the Mixar-owned ONNX model cache directory.
+  /// Wipe the Mixar-owned ONNX models and invalidate their live benchmarks.
   Future<void> clearModelCache() => RustLib.instance.api
       .crateApiLibraryLibraryTransportClearModelCache(that: this);
 
@@ -17415,20 +17430,25 @@ class SettingsTransportImpl extends RustOpaque implements SettingsTransport {
         .rust_arc_decrement_strong_count_SettingsTransportPtr,
   );
 
-  /// Measure this device's StemgenRT hop cost on the CPU EP.
+  /// Measure this device's live separation cost for `model`.
   ///
-  /// Ensures the model is on disk first (downloading it if needed), then runs
-  /// a warm-up plus `DEFAULT_BENCH_HOPS` timed hops on a private CPU session.
-  /// It never starts the live producer and never touches playback state, and
-  /// it runs on the FRB worker thread rather than the audio callback.
+  /// StemgenRT times hops on the CPU EP; HTDemucs (desktop WebGPU builds
+  /// only) times real stride windows on the WebGPU EP and never falls back to
+  /// CPU. Ensures the requested model is on disk first (downloading it if
+  /// needed), then runs the probe on a private session. It never starts the
+  /// deck's live producer and never touches playback state, and it runs on
+  /// the FRB worker thread rather than the audio callback.
   ///
-  /// `sink` receives hop progress; when the stream completes, the result is
-  /// available from [`Self::realtime_stems_capability`]. Nothing is persisted:
-  /// the verdict lives for this session, and a newer run replaces it.
-  Stream<RealtimeStemsBenchmarkProgress> benchmarkRealtimeStems() => RustLib
-      .instance
-      .api
-      .crateApiSettingsSettingsTransportBenchmarkRealtimeStems(that: this);
+  /// The stream itself delivers the terminal measurement or error. Nothing
+  /// is persisted; a new attempt supersedes the previous verdict for that
+  /// model as soon as it starts.
+  Stream<RealtimeStemsBenchmarkProgress> benchmarkRealtimeStems({
+    required String model,
+  }) => RustLib.instance.api
+      .crateApiSettingsSettingsTransportBenchmarkRealtimeStems(
+        that: this,
+        model: model,
+      );
 
   /// Clear the live override only when [mapping_id] still owns it.
   ///
@@ -17445,15 +17465,6 @@ class SettingsTransportImpl extends RustOpaque implements SettingsTransport {
   /// Current session settings (schema-validated).
   Future<AppSettings> getSettings() => RustLib.instance.api
       .crateApiSettingsSettingsTransportGetSettings(that: this);
-
-  /// Latest device benchmark for this session.
-  ///
-  /// `None` until the probe has run; the result is not persisted, so every
-  /// launch starts unmeasured.
-  Future<RealtimeStemsCapability?> realtimeStemsCapability() => RustLib
-      .instance
-      .api
-      .crateApiSettingsSettingsTransportRealtimeStemsCapability(that: this);
 
   /// Apply settings. Does not restart the engine or update the library —
   /// callers apply those separately (mirrors Flutter `saveAppSettings`).

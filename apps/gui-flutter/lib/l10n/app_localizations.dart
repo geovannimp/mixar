@@ -1491,6 +1491,24 @@ abstract class AppLocalizations {
   /// **'Separates tracks without cached stems while they play. Tracks with offline stems always take priority.'**
   String get settingsMixerRealtimeStemsDescription;
 
+  /// No description provided for @settingsMixerRealtimeStemsModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Realtime model'**
+  String get settingsMixerRealtimeStemsModel;
+
+  /// No description provided for @settingsMixerRealtimeStemsModelStemgen.
+  ///
+  /// In en, this message translates to:
+  /// **'StemgenRT (CPU)'**
+  String get settingsMixerRealtimeStemsModelStemgen;
+
+  /// No description provided for @settingsMixerRealtimeStemsModelHtdemucs.
+  ///
+  /// In en, this message translates to:
+  /// **'HTDemucs (GPU)'**
+  String get settingsMixerRealtimeStemsModelHtdemucs;
+
   /// No description provided for @settingsMixerRealtimeStemsNotRecommended.
   ///
   /// In en, this message translates to:
@@ -1502,6 +1520,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quality is lower and it uses a CPU core.'**
   String get settingsMixerRealtimeStemsWarning;
+
+  /// No description provided for @settingsMixerRealtimeStemsHtdemucsWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality matches offline HTDemucs, but it uses the GPU and about 1 GB of memory.'**
+  String get settingsMixerRealtimeStemsHtdemucsWarning;
 
   /// No description provided for @settingsMixerRealtimeStemsDeviceReady.
   ///
@@ -2394,7 +2418,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsStorageClearModelBody.
   ///
   /// In en, this message translates to:
-  /// **'Deletes downloaded stem separation models. They will re-download when needed.'**
+  /// **'Deletes downloaded stem separation models and resets Realtime Stems benchmark results.'**
   String get settingsStorageClearModelBody;
 
   /// No description provided for @settingsStorageClearModelOk.

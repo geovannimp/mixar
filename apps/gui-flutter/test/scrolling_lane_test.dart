@@ -871,7 +871,7 @@ void main() {
     await _releaseWithGatedTouchOff(tester, engine, gesture);
     expect(engine.commands.last, ('touch', 0, 0));
 
-    container.read(engineUiProvider.notifier).clearDeck(0);
+    container.read(engineUiProvider.notifier).apply(deckUpdatedEvent());
     await tester.pump();
     engine.touchOffGate!.complete();
     await tester.pump();
@@ -1001,7 +1001,7 @@ void main() {
 
     // The second turn queues behind the gated one, then the track goes away.
     await _dragBy(tester, gesture, -10);
-    container.read(engineUiProvider.notifier).clearDeck(0);
+    container.read(engineUiProvider.notifier).apply(deckUpdatedEvent());
     await tester.pump();
 
     engine.turnGate!.complete();
@@ -1035,7 +1035,7 @@ void main() {
     final second = await tester.startGesture(center);
     await tester.pump();
     await _dragBy(tester, second, -10);
-    container.read(engineUiProvider.notifier).clearDeck(0);
+    container.read(engineUiProvider.notifier).apply(deckUpdatedEvent());
     await tester.pump();
 
     engine.touchOnGate!.complete();
