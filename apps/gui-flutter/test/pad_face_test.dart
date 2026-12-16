@@ -42,4 +42,35 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('pad inset follows the 16 px and 40 px tiers', (tester) async {
+    for (final (size, inset) in const [
+      (Size(15, 60), 0.0),
+      (Size(16, 60), 3.0),
+      (Size(39, 60), 3.0),
+      (Size(60, 39), 3.0),
+      (Size(40, 60), 8.0),
+    ]) {
+      await _pumpFace(tester, size);
+      final padding = tester
+          .widget<Padding>(
+            find
+                .descendant(
+                  of: find.byType(PadFace),
+                  matching: find.byType(Padding),
+                )
+                .first,
+          )
+          .padding;
+      expect(padding, EdgeInsets.all(inset), reason: '$size');
+    }
+  });
+
+  testWidgets('the caption hides below 16 px of usable width', (tester) async {
+    await _pumpFace(tester, const Size(22, 60));
+    expect(find.text(_caption), findsOneWidget);
+
+    await _pumpFace(tester, const Size(21, 60));
+    expect(find.text(_caption), findsNothing);
+  });
 }

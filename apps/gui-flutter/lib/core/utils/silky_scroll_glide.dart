@@ -5,7 +5,7 @@ import 'package:silky_scroll/silky_scroll.dart';
 
 /// Stops a `SilkyScroll`'s in-flight wheel glide without moving the viewport.
 ///
-/// silky_scroll 2.6.4 exposes no public cancellation API, so its private State
+/// silky_scroll 2.7.0 exposes no public cancellation API, so its private State
 /// is reached through the public `silkyScrollState` field. That state's
 /// `cancelSilkyScroll()` stops the ticker; without it, a glide can keep
 /// jumping the controller after a keyboard jump, `ensureVisible`, or a
@@ -14,7 +14,7 @@ import 'package:silky_scroll/silky_scroll.dart';
 /// The key may sit on `SilkyScroll` itself or on one of the preset widgets,
 /// which are stateless wrappers around it.
 ///
-/// Keep the dependency on 2.6.x. If upstream removes the field, the error is
+/// Keep the dependency on 2.7.x. If upstream removes the field, the error is
 /// swallowed and the glide settles normally instead of crashing the scroll.
 void cancelSilkyGlide(GlobalKey key) {
   final state = key.currentState ?? _silkyStateBelow(key.currentContext);
@@ -113,7 +113,7 @@ void recoverSilkyBounds(GlobalKey key) {
   final state = key.currentState ?? _silkyStateBelow(key.currentContext);
   if (state == null) return;
   try {
-    // silky_scroll 2.6.4 keeps its state on the private State.
+    // silky_scroll 2.7.0 keeps its state on the private State.
     final dynamic silkyState = (state as dynamic).silkyScrollState;
     // The client controller is exposed on that same internal state.
     final ScrollController? controller =
@@ -137,18 +137,18 @@ void recoverSilkyBounds(GlobalKey key) {
     // Upstream changed the internal state shape; leave the position alone.
     assert(() {
       debugPrint(
-        'silky_scroll 2.6.4 bounds-recovery adapter failed; '
+        'silky_scroll 2.7.0 bounds-recovery adapter failed; '
         'the glide is left to settle on its own.',
       );
       return true;
-    }(), 'silky_scroll bounds recovery no longer matches 2.6.4');
+    }(), 'silky_scroll bounds recovery no longer matches 2.7.0');
   }
 }
 
 void _cancelSilkyState(State? state) {
   if (state == null) return;
   try {
-    // silky_scroll 2.6.4 keeps its cancellable state on the private State.
+    // silky_scroll 2.7.0 keeps its cancellable state on the private State.
     final dynamic silkyState = (state as dynamic).silkyScrollState;
     // The state is only reachable dynamically.
     // ignore: avoid_dynamic_calls
@@ -160,11 +160,11 @@ void _cancelSilkyState(State? state) {
     // Upstream changed the internal state shape; let the glide finish.
     assert(() {
       debugPrint(
-        'silky_scroll 2.6.4 cancellation adapter failed; '
+        'silky_scroll 2.7.0 cancellation adapter failed; '
         'the glide is left running.',
       );
       return true;
-    }(), 'silky_scroll cancellation no longer matches 2.6.4');
+    }(), 'silky_scroll cancellation no longer matches 2.7.0');
   }
 }
 

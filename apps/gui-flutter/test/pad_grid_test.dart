@@ -172,31 +172,39 @@ void main() {
   });
 
   testWidgets('neighbouring pads share one face padding tier', (tester) async {
-    await pumpGrid(
-      tester,
-      size: const Size(197, 120),
-      inset: 8,
-      children: [
-        for (var i = 0; i < 8; i++) PadFace(action: 'CUE', label: Text('$i')),
-      ],
-    );
+    for (final (size, inset, facePadding) in const [
+      (Size(400, 200), 0.0, 8.0),
+      (Size(197, 120), 8.0, 3.0),
+      (Size(60, 200), 0.0, 0.0),
+    ]) {
+      await pumpGrid(
+        tester,
+        size: size,
+        inset: inset,
+        children: [
+          for (var i = 0; i < 8; i++) PadFace(action: 'CUE', label: Text('$i')),
+        ],
+      );
 
-    // 197 - 16 inset = 181 px: columns are 40/39/39/39. All four must share
-    // the compact tier instead of only the first keeping 8 px padding.
-    final paddings = [
-      for (var i = 0; i < 4; i++)
-        tester
-            .widget<Padding>(
-              find
-                  .descendant(
-                    of: find.byType(PadFace).at(i),
-                    matching: find.byType(Padding),
-                  )
-                  .first,
-            )
-            .padding,
-    ];
-    expect(paddings, everyElement(const EdgeInsets.all(3)));
+      final paddings = [
+        for (var i = 0; i < 4; i++)
+          tester
+              .widget<Padding>(
+                find
+                    .descendant(
+                      of: find.byType(PadFace).at(i),
+                      matching: find.byType(Padding),
+                    )
+                    .first,
+              )
+              .padding,
+      ];
+      expect(
+        paddings,
+        everyElement(EdgeInsets.all(facePadding)),
+        reason: '$size',
+      );
+    }
   });
 
   testWidgets('neighbouring pads share header visibility', (tester) async {
