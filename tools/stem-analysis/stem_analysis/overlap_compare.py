@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .dump_layout import MANIFEST_FILENAME, MIX_FILENAME, RATE_FILENAME, stem_filename
 from .masks import NI_ORDER
 from .metrics import sdr_db, si_snr_db
 from .sweep import load_dump
@@ -30,10 +31,10 @@ DEFAULT_HEAD_SECONDS = 11.0
 DEFAULT_CHUNK_FRAMES = 485_100
 BOUNDARY_RADIUS_FRAMES = 32
 DUMP_INPUT_FILES = (
-    "manifest.json",
-    "rate",
-    "mix.f32",
-    *(f"stem{i}.f32" for i in range(len(NI_ORDER))),
+    MANIFEST_FILENAME,
+    RATE_FILENAME,
+    MIX_FILENAME,
+    *(stem_filename(i) for i in range(len(NI_ORDER))),
 )
 
 
@@ -73,7 +74,7 @@ def _finite(value):
 
 
 def _read_manifest(dump: Path) -> tuple[dict, str]:
-    path = dump / "manifest.json"
+    path = dump / MANIFEST_FILENAME
     try:
         raw = path.read_bytes()
     except OSError as exc:

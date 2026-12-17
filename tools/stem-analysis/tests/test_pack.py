@@ -48,6 +48,12 @@ def test_zero_bits_rejects_nonzero_coefficients(value):
         pack_masks(np.array([0, value, 0]), 0)
 
 
+@pytest.mark.parametrize("value", [1.5, -0.5])
+def test_pack_rejects_fractional_coefficients(value):
+    with pytest.raises(ValueError, match="coefficients must be integers"):
+        pack_masks(np.array([[value], [0.0], [0.0]]), 4)
+
+
 def test_compress_without_level_is_identity():
     payload = b"stem-analysis" * 10
     assert compress(payload, None) == payload

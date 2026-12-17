@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from .bands import band_edges, interpolate_bands, to_band_powers
+from .dump_layout import MANIFEST_FILENAME, MIX_FILENAME, RATE_FILENAME, stem_filename
 from .masks import NI_ORDER, _normalise_masks, _shared_power, reconstruct
 from .metrics import sdr_db, si_snr_db
 from .pack import (
@@ -142,15 +143,17 @@ def _read_f32(path: Path, frames: int, digest: str) -> np.ndarray:
     if not data or len(data) % 8:
         raise ValueError(f"{path} does not contain non-empty interleaved stereo float32")
     if len(data) // 8 != frames:
-        raise ValueError(f"{path} has {len(data) // 8} frames but manifest.json declares {frames}")
+        raise ValueError(
+            f"{path} has {len(data) // 8} frames but {MANIFEST_FILENAME} declares {frames}"
+        )
     if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f"{path} SHA-256 does not match manifest.json (stale dump)")
+        raise ValueError(f"{path} SHA-256 does not match {MANIFEST_FILENAME} (stale dump)")
     return np.frombuffer(data, dtype="<f4").reshape(-1, 2)
 
 
 def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int, dict]:
     """Read and verify one dump generation, returning its row provenance."""
-    manifest_path = dump / "manifest.json"
+    manifest_path = dump / MANIFEST_FILENAME
     try:
         manifest_bytes = manifest_path.read_bytes()
         manifest = json.loads(manifest_bytes)
@@ -165,7 +168,7 @@ def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int, dict]:
     if type(frames) is not int or frames <= 0:
         raise ValueError(f"{manifest_path} frames must be a positive integer")
 
-    rate_path = dump / "rate"
+    rate_path = dump / RATE_FILENAME
     try:
         rate_text = rate_path.read_text(encoding="utf-8").strip()
     except FileNotFoundError as exc:
@@ -193,9 +196,10 @@ def load_dump(dump: Path) -> tuple[np.ndarray, list[np.ndarray], int, dict]:
             raise ValueError(f"{manifest_path} {field} must be a string or null")
         teacher[f"teacher_{field}"] = value
 
-    mix = _read_f32(dump / "mix.f32", frames, mix_hash)
+    mix = _read_f32(dump / MIX_FILENAME, frames, mix_hash)
     stems = [
-        _read_f32(dump / f"stem{i}.f32", frames, digest) for i, digest in enumerate(stem_hashes)
+        _read_f32(dump / stem_filename(i), frames, digest)
+        for i, digest in enumerate(stem_hashes)
     ]
     return mix, stems, DUMP_RATE, teacher
 
@@ -217,6 +221,15 @@ def _keep_every(mask_rate_hz: float | None, frame_rate_hz: float) -> int:
     if mask_rate_hz is None:
         return 1
     return max(1, int(round(frame_rate_hz / mask_rate_hz)))
+
+
+def _to_bands(
+    values: np.ndarray,
+    bands: int,
+    n_bins: int,
+    edges: np.ndarray,
+) -> np.ndarray:
+    return values if bands == n_bins else to_band_powers(values, edges)
 
 
 def _encode_masks(
@@ -401,12 +414,8 @@ def main(argv=None) -> int:
             source_power = powers[mask_mode]
             source_silence = silences[mask_mode]
             for bands, edges in band_configs:
-                band_power = source_power if bands == n_bins else to_band_powers(source_power, edges)
-                band_silence = (
-                    source_silence
-                    if bands == n_bins
-                    else to_band_powers(source_silence, edges)
-                )
+                band_power = _to_bands(source_power, bands, n_bins, edges)
+                band_silence = _to_bands(source_silence, bands, n_bins, edges)
                 band_masks = _normalise_masks(band_power, band_silence)
                 if not np.isfinite(band_masks).all():
                     print(

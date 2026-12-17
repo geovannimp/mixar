@@ -16,15 +16,15 @@ def band_edges(n_bins: int, bands: int, mode: str = "log") -> np.ndarray:
         raise ValueError("n_bins and bands must be positive")
     if bands > n_bins:
         raise ValueError(f"{bands} bands cannot cover {n_bins} bins")
+    if mode not in ("log", "linear"):
+        raise ValueError(f"unknown band edge mode {mode!r}")
     if bands == n_bins:
         return np.arange(n_bins + 1, dtype=np.int64)
 
     if mode == "log":
         weights = np.diff(np.geomspace(1.0, n_bins + 1.0, bands + 1))
-    elif mode == "linear":
-        weights = np.ones(bands, dtype=np.float64)
     else:
-        raise ValueError(f"unknown band edge mode {mode!r}")
+        weights = np.ones(bands, dtype=np.float64)
 
     share = weights * ((n_bins - bands) / weights.sum())
     floors = np.floor(share).astype(np.int64)

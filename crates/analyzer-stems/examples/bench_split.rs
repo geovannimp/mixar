@@ -35,7 +35,9 @@ use sha2::{Digest, Sha256};
 
 #[path = "support/dump_manifest.rs"]
 mod dump_manifest;
-use dump_manifest::{DumpManifest, DUMP_MANIFEST_FILE, DUMP_SCHEMA};
+use dump_manifest::{
+    dump_stem_file, DumpManifest, DUMP_MANIFEST_FILE, DUMP_MIX_FILE, DUMP_RATE_FILE, DUMP_SCHEMA,
+};
 
 struct Args {
     audio: PathBuf,
@@ -359,7 +361,7 @@ fn dump_outputs(
     let mut stems_sha256 = std::array::from_fn(|_| String::new());
     for (i, (stem, hash)) in stems.iter().zip(&mut stems_sha256).enumerate() {
         let data = bytemuck_f32(stem);
-        let path = dir.join(format!("stem{i}.f32"));
+        let path = dir.join(dump_stem_file(i));
         std::fs::write(&path, &data).with_context(|| format!("write {}", path.display()))?;
         bytes += data.len() as u64;
         *hash = hex::encode(Sha256::digest(&data));
@@ -370,12 +372,12 @@ fn dump_outputs(
     bytes += stem_list.len() as u64;
 
     let mix_data = bytemuck_f32(mix);
-    let mix_path = dir.join("mix.f32");
+    let mix_path = dir.join(DUMP_MIX_FILE);
     std::fs::write(&mix_path, &mix_data)
         .with_context(|| format!("write {}", mix_path.display()))?;
     bytes += mix_data.len() as u64;
     let rate = STEM_SAMPLE_RATE.to_string();
-    std::fs::write(dir.join("rate"), &rate)?;
+    std::fs::write(dir.join(DUMP_RATE_FILE), &rate)?;
     bytes += rate.len() as u64;
     println!(
         "dump={} samples={} rate={}",

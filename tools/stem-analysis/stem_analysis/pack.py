@@ -17,8 +17,17 @@ def pack_masks(coeffs: np.ndarray, bits: int) -> bytes:
     if bits < 0 or bits > 15:
         raise ValueError("bits must be in 0..15")
     limit = (1 << bits) - 1
-    if coeffs.size and not (0 <= coeffs.min() and coeffs.max() <= limit):
-        raise ValueError(f"coefficients must be in 0..{limit}")
+    if coeffs.size:
+        if not np.issubdtype(coeffs.dtype, np.number):
+            raise ValueError("coefficients must be numeric")
+        if not np.all(np.isfinite(coeffs)):
+            raise ValueError(f"coefficients must be finite and in 0..{limit}")
+        if not np.issubdtype(coeffs.dtype, np.integer) and not np.all(
+            coeffs == np.floor(coeffs)
+        ):
+            raise ValueError("coefficients must be integers")
+        if not (0 <= coeffs.min() and coeffs.max() <= limit):
+            raise ValueError(f"coefficients must be in 0..{limit}")
     if bits == 0:
         return b""
 

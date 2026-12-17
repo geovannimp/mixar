@@ -2,7 +2,7 @@
 //!
 //! Reads a `bench_split --dump` directory (a mixture and four matching stereo
 //! `f32` stems at 44.1 kHz). For every bitrate it resamples each stem to 48 kHz,
-//! encodes and decodes Ogg Opus, then measures payload bytes, timing and
+//! encodes and decodes Ogg Opus, then measures Ogg bytes, timing and
 //! SDR / SI-SNR. Encoding is CELT-only with the codec's single 120-sample
 //! delay (see [`encode_celt_ogg_opus`]). Frame counts are at 48 kHz and
 //! `scored_frames` excludes 100 ms from each end of the common decoded
@@ -32,7 +32,9 @@ use sha2::{Digest, Sha256};
 
 #[path = "support/dump_manifest.rs"]
 mod dump_manifest;
-use dump_manifest::{DumpManifest, DUMP_MANIFEST_FILE, DUMP_SCHEMA};
+use dump_manifest::{
+    dump_stem_file, DumpManifest, DUMP_MANIFEST_FILE, DUMP_MIX_FILE, DUMP_RATE_FILE, DUMP_SCHEMA,
+};
 
 const EXPERIMENT: &str = "E05";
 /// `bench_split --dump` sample rate.
@@ -164,7 +166,7 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
 
     let mut encode = Duration::ZERO;
     let mut decode = Duration::ZERO;
-    let mut payload_bytes = 0usize;
+    let mut ogg_bytes = 0usize;
     let mut codec_frames = None;
     let mut sdr = Vec::with_capacity(STEMS);
     let mut si_snr = Vec::with_capacity(STEMS);
@@ -177,7 +179,7 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
         let bytes = encode_celt_ogg_opus(&teacher48, 2, bitrate)
             .with_context(|| format!("encode stem{i} at {bitrate} bps"))?;
         encode += started.elapsed();
-        payload_bytes += bytes.len();
+        ogg_bytes += bytes.len();
 
         let path = dir.join(format!("stem{i}.ogg"));
         std::fs::write(&path, &bytes).with_context(|| format!("write {}", path.display()))?;
@@ -189,14 +191,9 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
 
         let (trimmed, pad_frames) = trim_celt_decode(&teacher48, &decoded)
             .with_context(|| format!("align decoded stem{i}"))?;
-        let (reference, estimate, _, lost_frames) = score_interval(&teacher48, trimmed)
+        let (reference, estimate, _, _) = score_interval(&teacher48, trimmed)
             .with_context(|| format!("score decoded stem{i}"))?;
-        let frames = (
-            decoded.len() / 2,
-            pad_frames,
-            lost_frames,
-            reference.len() / 2,
-        );
+        let frames = (decoded.len() / 2, pad_frames, reference.len() / 2);
         if let Some(previous) = codec_frames {
             if frames != previous {
                 bail!("Opus decoded length for stem{i} differs from stem0");
@@ -208,8 +205,7 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
         si_snr.push(metric(si_snr_db(reference, estimate)));
     }
 
-    let (decoded_frames, pad_frames, lost_frames, scored_frames) =
-        codec_frames.expect("four teacher stems");
+    let (decoded_frames, pad_frames, scored_frames) = codec_frames.expect("four teacher stems");
     let audio_seconds = (dump.stems[0].len() / 2) as f64 / f64::from(DUMP_RATE);
     let decode_seconds = decode.as_secs_f64();
     Ok(json!({
@@ -225,15 +221,14 @@ fn run_bitrate(bitrate: u32, dump: &Dump, args: &Args) -> Result<Value> {
         "stems": STEMS,
         "decoded_frames": decoded_frames,
         "pad_frames": pad_frames,
-        "lost_frames": lost_frames,
         "scored_frames": scored_frames,
         "audio_seconds": metric(Some(audio_seconds)),
         "encode_ms": metric(Some(encode.as_secs_f64() * 1e3)),
         "decode_ms": metric(Some(decode_seconds * 1e3)),
         "decode_rtf": metric(Some(decode_seconds / audio_seconds)),
         "decode_rtf_per_stem": metric(Some(decode_seconds / (audio_seconds * STEMS as f64))),
-        "payload_bytes": payload_bytes,
-        "mb_per_5min": metric(Some(payload_bytes as f64 / audio_seconds * 300.0 / 1e6)),
+        "ogg_bytes": ogg_bytes,
+        "mb_per_5min": metric(Some(ogg_bytes as f64 / audio_seconds * 300.0 / 1e6)),
         "sdr_db_by_stem": sdr,
         "si_snr_db_by_stem": si_snr,
     }))
@@ -311,7 +306,7 @@ fn read_dump(dir: &Path, mix_frames: Option<usize>) -> Result<Dump> {
             manifest_path.display()
         );
     }
-    let rate_path = dir.join("rate");
+    let rate_path = dir.join(DUMP_RATE_FILE);
     let rate = std::fs::read_to_string(&rate_path)
         .with_context(|| format!("read {}", rate_path.display()))?;
     if rate.trim() != "44100" {
@@ -324,7 +319,7 @@ fn read_dump(dir: &Path, mix_frames: Option<usize>) -> Result<Dump> {
             rate_path.display()
         );
     }
-    let mix_path = dir.join("mix.f32");
+    let mix_path = dir.join(DUMP_MIX_FILE);
     let mix =
         std::fs::metadata(&mix_path).with_context(|| format!("read {}", mix_path.display()))?;
     if !mix.is_file() {
@@ -341,7 +336,7 @@ fn read_dump(dir: &Path, mix_frames: Option<usize>) -> Result<Dump> {
         mix_frames.map_or(manifest.frames, |frames| frames.min(manifest.frames)) * FRAME_BYTES;
     let mut stems = Vec::with_capacity(STEMS);
     for (i, stem_hash) in manifest.stems_sha256.iter().enumerate() {
-        let path = dir.join(format!("stem{i}.f32"));
+        let path = dir.join(dump_stem_file(i));
         let bytes = std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
         check_frames(&path, bytes.len() as u64, manifest.frames)?;
         check_hash(&path, &hex::encode(Sha256::digest(&bytes)), stem_hash)?;
@@ -542,8 +537,9 @@ fn metric(value: Option<f64>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::{
-        encode_celt_ogg_opus, read_dump, run_bitrate, score_interval, sdr_db, si_snr_db,
-        trim_celt_decode, trim_pcm, validate_bitrates, Args, MAX_OPUS_LENGTH_DELTA, STEMS,
+        dump_stem_file, encode_celt_ogg_opus, read_dump, run_bitrate, score_interval, sdr_db,
+        si_snr_db, trim_celt_decode, trim_pcm, validate_bitrates, Args, DUMP_MANIFEST_FILE,
+        DUMP_MIX_FILE, DUMP_RATE_FILE, MAX_OPUS_LENGTH_DELTA, STEMS,
     };
     use ruopus::decode_ogg_opus;
     use sha2::{Digest, Sha256};
@@ -551,10 +547,10 @@ mod tests {
     fn write_pcm_dump(dir: &std::path::Path, bytes: &[u8]) {
         use serde_json::json;
 
-        std::fs::write(dir.join("rate"), "44100\n").expect("write rate");
-        std::fs::write(dir.join("mix.f32"), bytes).expect("write mix");
+        std::fs::write(dir.join(DUMP_RATE_FILE), "44100\n").expect("write rate");
+        std::fs::write(dir.join(DUMP_MIX_FILE), bytes).expect("write mix");
         for i in 0..STEMS {
-            std::fs::write(dir.join(format!("stem{i}.f32")), bytes).expect("write stem");
+            std::fs::write(dir.join(dump_stem_file(i)), bytes).expect("write stem");
         }
         let digest = hex::encode(Sha256::digest(bytes));
         let stem_hashes = [&digest; STEMS];
@@ -575,7 +571,7 @@ mod tests {
             "stems_sha256": stem_hashes,
         });
         std::fs::write(
-            dir.join("manifest.json"),
+            dir.join(DUMP_MANIFEST_FILE),
             serde_json::to_vec(&manifest).expect("serialize manifest"),
         )
         .expect("write manifest");
@@ -741,8 +737,6 @@ mod tests {
         write_pcm_dump(&args.dump, &bytes);
         let dump = read_dump(&args.dump, None).expect("valid Opus fixture");
         let row = run_bitrate(32_000, &dump, &args).expect("Opus control row");
-        let lost = row["lost_frames"].as_u64().expect("lost_frames");
-        assert_eq!(lost, 0, "CELT-only coding never loses pre-skip frames");
         let decoded = row["decoded_frames"].as_u64().expect("decoded_frames");
         let pad = row["pad_frames"].as_u64().expect("pad_frames");
         assert_eq!(decoded - pad, 960 * 12);
@@ -797,8 +791,8 @@ mod tests {
         let estimate = [4.5, 2.5, 3.5, 1.5];
         let shifted = estimate.map(|sample| sample + 8.0);
         let expected = 10.0 * 4.0_f64.log10();
-        for estimate in [&estimate, &shifted] {
-            assert!((si_snr_db(&reference, estimate).expect("SI-SNR") - expected).abs() < 1e-12);
+        for candidate in [&estimate, &shifted] {
+            assert!((si_snr_db(&reference, candidate).expect("SI-SNR") - expected).abs() < 1e-12);
         }
         assert!(sdr_db(&reference, &shifted) < sdr_db(&reference, &estimate));
     }
@@ -918,7 +912,6 @@ mod tests {
         let pad = row["pad_frames"].as_u64().expect("pad_frames");
         let decoded = row["decoded_frames"].as_u64().expect("decoded_frames");
         assert!(pad > 0, "expected decoded padding: {row}");
-        assert_eq!(row["lost_frames"].as_u64(), Some(0));
         assert_eq!(decoded - pad, 48_480);
         assert!(row["scored_frames"].as_u64().expect("scored_frames") > 0);
     }

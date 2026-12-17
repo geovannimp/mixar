@@ -127,7 +127,7 @@ pub struct BenchRecord {
     pub device: Option<String>,
     /// Execution provider label.
     pub ep: Option<String>,
-    /// ORT intra-op threads, when overridden.
+    /// ORT intra-op threads (`OMP_NUM_THREADS` too on OpenMP builds), when overridden.
     pub threads: Option<u32>,
     /// Effective SCNet overlap percentage, if applicable.
     pub overlap_percent: Option<u8>,

@@ -19,6 +19,8 @@ def test_band_edges_linear_and_full_resolution():
         band_edges(4, 8)
     with pytest.raises(ValueError):
         band_edges(8, 4, mode="mel")
+    with pytest.raises(ValueError):
+        band_edges(16, 16, mode="mel")
 
 
 def test_band_powers_sum_each_bin_interval():

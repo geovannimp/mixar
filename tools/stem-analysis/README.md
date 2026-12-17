@@ -178,9 +178,9 @@ on stderr and leave any existing `--out` file untouched.
 
 ## E05 Opus control
 
-For `bench_cache`, `payload_bytes` is the total on-disk size of the four Ogg
-Opus files. This size includes the Ogg headers. `lost_frames` stays `0` for
-the fixed CELT path. The field can flag frame loss from other encoders.
+For `bench_cache`, `ogg_bytes` is the total on-disk size of the four Ogg
+Opus files, including headers and tags; `mb_per_5min` extrapolates that
+storage size. The fixed CELT path reports its decoded padding in `pad_frames`.
 
 ## Tests
 
