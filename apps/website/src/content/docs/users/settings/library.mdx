@@ -7,7 +7,7 @@ order: 604
 
 **Settings → Library** ("Offline analysis, metadata, and list display.") holds the preferences that shape how tracks are analyzed. They also decide how metadata reads in the table and on a deck. The same preferences control how the table is drawn and what a generated stem cache looks like.
 
-**Save** writes these preferences and restarts the audio engine when it is running. The **Visible fields** checkboxes are the exception. They change the draft and take effect on **Save**, and a save that only changes them skips the restart.
+**Save** writes these preferences and restarts the audio engine when it is running. The **Visible fields** checkboxes are the exception. They change the draft and take effect on **Save**, and a save that only changes them skips the restart. Changing only **SCNet overlap** also skips the restart: the save applies the library preference without an audio restart (no audible interruption), while other audio settings still restart.
 
 ## Analysis
 
@@ -98,9 +98,10 @@ Card subtitle: "Model and codec used when writing separated stem caches."
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | **Stem model** | select | **HTDemucs** / **SCNet (int8)** | HTDemucs | Separator used when writing a stem cache. |
+| **SCNet overlap** | select | **High quality (75%)** / **Fast (50%)** | High quality (75%) | Segment overlap for SCNet separation; shown only when **Stem model** is **SCNet (int8)**. |
 | **Stem format** | select | **Opus (160 kbps)** / **FLAC (lossless)** | Opus (160 kbps) | Codec of the cache file it writes. |
 
-The model is the separator used by [Generate stems](/docs/users/stems/generate). The format is the codec of the cache file it writes.
+The model is the separator used by [Generate stems](/docs/users/stems/generate). The format is the codec of the cache file it writes. **SCNet overlap** only appears for SCNet: **Fast (50%)** runs about twice as fast, while **High quality (75%)** stays the default. HTDemucs ignores this setting. Changing the overlap makes existing SCNet caches stale, so Mixar regenerates them the next time you generate.
 
 ## Importing another library
 

@@ -9,10 +9,7 @@
 use std::f32::consts::TAU;
 use std::path::PathBuf;
 
-use analyzer_stems::{
-    resolve_model, separate_scnet_interleaved, separate_with_model, ScnetConfig, SCNET_MODEL,
-    STEM_NAMES,
-};
+use analyzer_stems::{resolve_model, separate_with_model, ScnetConfig, SCNET_MODEL, STEM_NAMES};
 
 #[test]
 #[ignore = "downloads SCNet int8 ONNX (~12.9MB) and runs ort inference"]
@@ -42,6 +39,7 @@ fn split_short_synthetic_pcm_with_scnet() {
         short_pcm,
         sample_rate,
         None,
+        None,
     )
     .expect("split");
 
@@ -57,11 +55,12 @@ fn split_short_synthetic_pcm_with_scnet() {
     }
 
     let completed_chunks = std::cell::Cell::new(0);
-    let (overlap_stems, _) = separate_scnet_interleaved(
+    let (overlap_stems, _) = separate_with_model(
+        SCNET_MODEL,
         &handle.local_path,
         &pcm,
         sample_rate,
-        ScnetConfig::from_overlap_percent(50).expect("config"),
+        Some(ScnetConfig::from_overlap_percent(50).expect("config")),
         Some(&|completed, _| completed_chunks.set(completed)),
     )
     .expect("overlap split");

@@ -60,7 +60,10 @@ pub use library_core::{
     WritableLibrary, SOURCE_ANALYSIS, SOURCE_IMPORT, SOURCE_MANUAL,
 };
 
-pub use bus::{LibraryBus, LibraryBuses, DEFAULT_STEMS_MODEL, SCNET_STEMS_MODEL, STEM_MODELS};
+pub use bus::{
+    normalize_scnet_overlap, LibraryBus, LibraryBuses, StemSettings, DEFAULT_SCNET_OVERLAP,
+    DEFAULT_STEMS_MODEL, SCNET_OVERLAPS, SCNET_STEMS_MODEL, STEM_MODELS,
+};
 pub use deck_data::{
     delete_hot_cue, delete_loop, list_hot_cues, list_loops, save_hot_cue, save_loop, HotCueRecord,
     LoopRecord,

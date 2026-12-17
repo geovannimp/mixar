@@ -318,6 +318,36 @@ void main() {
     );
   });
 
+  test('stemsScnetOverlap defaults high and normalizes unknown values', () {
+    final baseline = defaultAppSettings();
+    expect(kStemsScnetOverlaps, ['75', '50']);
+    expect(kDefaultStemsScnetOverlap, '75');
+    expect(baseline.stemsScnetOverlap, '75');
+
+    final fast = copyAppSettings(baseline, stemsScnetOverlap: '50');
+    expect(fast.stemsScnetOverlap, '50');
+    expect(normalizeAppSettings(fast).stemsScnetOverlap, '50');
+    expect(
+      normalizeAppSettings(
+        copyAppSettings(baseline, stemsScnetOverlap: 'garbage'),
+      ).stemsScnetOverlap,
+      '75',
+    );
+    expect(
+      normalizeAppSettings(copyAppSettings(baseline, stemsScnetOverlap: ''))
+          .stemsScnetOverlap,
+      '75',
+    );
+    expect(appSettingsDirty(fast, baseline), isTrue);
+    expect(
+      appSettingsDirty(
+        copyAppSettings(baseline, stemsScnetOverlap: '75'),
+        baseline,
+      ),
+      isFalse,
+    );
+  });
+
   test('tagWriteBack defaults off and is dirty when changed', () {
     final baseline = defaultAppSettings();
     expect(baseline.tagWriteBack, isFalse);

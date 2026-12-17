@@ -11,7 +11,7 @@ Mixar caches generated stems as a single NI-compatible `.stem.mp4`. User Stem fi
 
 | Topic | Choice |
 |-------|--------|
-| Cache format | Single `{stems_root}/{fnv64(track_id)}.stem.mp4` |
+| Cache format | Single NI-compatible `.stem.mp4` per track; each generation is written to a hidden `.staging/` sibling as a unique `*.stem.mp4` |
 | User Stem files | Open in place; never Demucs; never write Mixar cache |
 | When stems are prepared | Early only (Generate stems / library worker). **No** ensure or hot-swap on deck load |
 | Deck load if cache missing | Play original only; Stems pads inert |
@@ -32,7 +32,9 @@ Mixar caches generated stems as a single NI-compatible `.stem.mp4`. User Stem fi
 
 ## Cache and database
 
-**Filesystem (generated):** `{app_support}/stems/{fnv64(track_id)}.stem.mp4`
+**Filesystem (generated):** `{app_support}/stems/.staging/<unique>.stem.mp4`
+
+Generated caches are written to the hidden `{stems_root}/.staging/` sibling as a unique per-generation `*.stem.mp4`. The `track_stem` row switches to that path only after the encode succeeds, and the previous cache file is removed only after the row commit. User-facing NI `.stem.mp4` files are unchanged: they stay where they are and are opened in place.
 
 **`track_stem` (generated cache only):**
 
@@ -51,7 +53,7 @@ Native library Stem tracks: **no** `track_stem` row; prepare opens `source_ref` 
 ```text
 GenerateStems action / library worker
   └─ source is normal audio (not a Stem file)
-        └─ Demucs → mux consistent .stem.mp4 → track_stem.path
+        └─ Demucs → mux consistent .stem.mp4 into .staging/ → commit track_stem.path → remove old file
 ```
 
 Prepare resolution is summarized in the [overview](/docs/developers/stems).
@@ -70,7 +72,8 @@ Prepare resolution is summarized in the [overview](/docs/developers/stems).
 
 - Corrupt cache `.stem.mp4`: drop/invalidate row; fall back to original on prepare.
 - Corrupt **native** Stem source: fail loudly (toast / prepare error); do not Demucs.
-- Ensure writes to temp then rename; failed temp deleted; no partial DB row on failure.
+- Generate writes a unique `*.stem.mp4` into hidden `.staging/`; the DB row switches to it only after encode succeeds, failed encode/commit paths delete their own staged file immediately, and the old cache file is removed only after the row commit; no partial DB row on failure.
+- Crash leftovers remain in `.staging/`; Sync cache preserves in-flight generations and referenced caches, and reclaims staged files older than one hour (removing `.staging/` once empty).
 - Codec inside a user Stem that Symphonia cannot decode: error; no silent fallback to Demucs.
 - Clear cache while in use: best-effort delete (see [Storage & models](/docs/developers/stems/storage-and-models)).
 

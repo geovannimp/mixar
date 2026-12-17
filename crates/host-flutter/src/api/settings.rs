@@ -880,6 +880,14 @@ pub struct AppSettings {
     /// Offline separation model id (`htdemucs_mixxx_v1` | `scnet_int8_v1`).
     #[serde(default = "default_stems_model")]
     pub stems_model: String,
+    /// SCNet segment overlap (`"75"` default | `"50"` fast). A null,
+    /// non-string or unrecognized value defaults only this field instead of
+    /// rejecting the whole settings file.
+    #[serde(
+        default = "default_stems_scnet_overlap",
+        deserialize_with = "deserialize_stems_scnet_overlap"
+    )]
+    pub stems_scnet_overlap: String,
     /// Live separation fallback for tracks without cached stems. Offline
     /// stems always take priority; quality is lower and it uses a CPU core.
     ///
@@ -963,6 +971,7 @@ struct SettingsHost {
     dim_played_tracks: bool,
     stems_format: String,
     stems_model: String,
+    stems_scnet_overlap: String,
     realtime_stems: bool,
     /// Last CPU benchmark backing the Realtime Stems gate.
     realtime_capability: Option<RealtimeStemsCapability>,
@@ -1017,6 +1026,7 @@ impl Default for SettingsHost {
             dim_played_tracks: default_dim_played_tracks(),
             stems_format: default_stems_format(),
             stems_model: default_stems_model(),
+            stems_scnet_overlap: default_stems_scnet_overlap(),
             realtime_stems: false,
             realtime_capability: None,
             ui_language: UiLanguageSetting::default(),
@@ -1065,6 +1075,27 @@ fn default_stems_format() -> String {
 
 fn default_stems_model() -> String {
     library::DEFAULT_STEMS_MODEL.into()
+}
+
+fn default_stems_scnet_overlap() -> String {
+    library::DEFAULT_SCNET_OVERLAP.into()
+}
+
+fn normalize_stems_scnet_overlap(v: &str) -> String {
+    library::normalize_scnet_overlap(v.trim()).into()
+}
+
+fn deserialize_stems_scnet_overlap<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(match value {
+        serde_json::Value::String(raw) => normalize_stems_scnet_overlap(&raw),
+        _ => default_stems_scnet_overlap(),
+    })
 }
 
 fn normalize_stems_model(model: &str) -> String {
@@ -1264,6 +1295,7 @@ fn parse_settings(mut settings: AppSettings) -> Result<AppSettings, String> {
 
     settings.stems_format = normalize_stems_format(&settings.stems_format);
     settings.stems_model = normalize_stems_model(&settings.stems_model);
+    settings.stems_scnet_overlap = normalize_stems_scnet_overlap(&settings.stems_scnet_overlap);
 
     // Preset aliases ("Constant Power") are accepted on the way in but always
     // stored as canonical snake_case. An unknown id is coerced to the equal-power
@@ -1470,6 +1502,7 @@ fn settings_from_host(host: &SettingsHost) -> AppSettings {
         dim_played_tracks: host.dim_played_tracks,
         stems_format: host.stems_format.clone(),
         stems_model: host.stems_model.clone(),
+        stems_scnet_overlap: host.stems_scnet_overlap.clone(),
         realtime_stems: host.realtime_stems,
         ui_language: host.ui_language,
         theme: host.theme,
@@ -1557,6 +1590,7 @@ fn apply_to_host(host: &mut SettingsHost, settings: AppSettings) -> Result<(), S
     host.dim_played_tracks = settings.dim_played_tracks;
     host.stems_format = settings.stems_format;
     host.stems_model = settings.stems_model;
+    host.stems_scnet_overlap = settings.stems_scnet_overlap;
     // The opt-in is a preference. It is gated when it is turned on
     // (`save_settings`), not on every load, so a restart keeps the feature on
     // without prompting for another benchmark.
@@ -1862,6 +1896,7 @@ mod tests {
         assert_eq!(parsed.mixer_meters, MixerMetersSetting::Mono);
         assert_eq!(parsed.stems_format, "opus");
         assert_eq!(parsed.stems_model, library::DEFAULT_STEMS_MODEL);
+        assert_eq!(parsed.stems_scnet_overlap, library::DEFAULT_SCNET_OVERLAP);
         assert!(!parsed.realtime_stems);
         assert!(parsed.waveform_gain_eq_shaping);
     }
@@ -2091,6 +2126,78 @@ mod tests {
         let settings: AppSettings = serde_json::from_value(value).expect("parse");
         let normalized = parse_settings(settings).expect("normalize");
         assert_eq!(normalized.stems_model, library::DEFAULT_STEMS_MODEL);
+    }
+
+    #[test]
+    fn invalid_stems_scnet_overlap_does_not_discard_other_settings() {
+        for raw in [serde_json::Value::Null, serde_json::json!(12345)] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let path = dir.path().join("settings.json");
+            let mut value = serde_json::to_value(sample_settings()).expect("json");
+            let object = value.as_object_mut().expect("object");
+            object.insert("analytics_enabled".into(), serde_json::json!(true));
+            object.insert("stems_scnet_overlap".into(), raw.clone());
+            std::fs::write(&path, serde_json::to_vec(&value).expect("write")).expect("disk");
+
+            let host = load_host(&path);
+            let restored = settings_from_host(&host);
+            assert!(
+                restored.analytics_enabled,
+                "raw {raw:?} kept other settings"
+            );
+            assert_eq!(
+                restored.stems_scnet_overlap,
+                library::DEFAULT_SCNET_OVERLAP,
+                "raw {raw:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn fast_scnet_overlap_round_trips_through_save_settings() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("settings.json");
+        let transport = SettingsTransport {
+            host: Arc::new(Mutex::new(SettingsHost {
+                persist_path: Some(path.clone()),
+                ..SettingsHost::default()
+            })),
+        };
+        let mut settings = sample_settings();
+        settings.stems_scnet_overlap = "50".into();
+        let saved = transport.save_settings(settings).expect("save");
+        assert_eq!(saved.stems_scnet_overlap, "50");
+
+        let reopened = settings_from_host(&load_host(&path));
+        assert_eq!(reopened.stems_scnet_overlap, "50");
+    }
+
+    #[test]
+    fn missing_or_unknown_stems_scnet_overlap_defaults_75() {
+        let mut value = serde_json::to_value(sample_settings()).expect("json");
+        value
+            .as_object_mut()
+            .expect("object")
+            .remove("stems_scnet_overlap");
+        let settings: AppSettings = serde_json::from_value(value).expect("parse");
+        assert_eq!(settings.stems_scnet_overlap, library::DEFAULT_SCNET_OVERLAP);
+
+        for (raw, expected) in [
+            ("50", "50"),
+            (" 50 ", "50"),
+            ("75", "75"),
+            ("25", "75"),
+            ("abc", "75"),
+        ] {
+            let mut value = serde_json::to_value(sample_settings()).expect("json");
+            value
+                .as_object_mut()
+                .expect("object")
+                .insert("stems_scnet_overlap".into(), serde_json::json!(raw));
+            let settings: AppSettings = serde_json::from_value(value).expect("parse");
+            let normalized = parse_settings(settings).expect("normalize");
+            assert_eq!(normalized.stems_scnet_overlap, expected, "raw {raw:?}");
+        }
     }
 
     #[test]

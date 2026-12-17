@@ -1049,17 +1049,18 @@ impl LibraryTransport {
         self.buses.clone()
     }
 
-    /// Apply library analysis duration, stem format/model, and tag write-back.
+    /// Apply library analysis duration, stem format/model/overlap, and tag write-back.
     pub fn apply_library_settings(
         &self,
         analysis_duration: LibraryAnalysisDurationSetting,
         stems_format: String,
         stems_model: String,
+        stems_scnet_overlap: String,
         tag_write_back: bool,
     ) -> Result<(), String> {
         self.buses.set_analysis_duration(analysis_duration.into());
-        self.buses.set_stems_format(stems_format);
-        self.buses.set_stems_model(stems_model);
+        self.buses
+            .set_stems_settings(stems_format, stems_model, stems_scnet_overlap);
         let mut lib = self
             .library
             .lock()
@@ -1629,19 +1630,23 @@ mod tests {
                 LibraryAnalysisDurationSetting::Fast,
                 "opus".into(),
                 "scnet_int8_v1".into(),
+                "50".into(),
                 false,
             )
             .unwrap();
         assert_eq!(transport.buses.stems_model(), "scnet_int8_v1");
+        assert_eq!(transport.buses.stems_scnet_overlap(), "50");
         transport
             .apply_library_settings(
                 LibraryAnalysisDurationSetting::Fast,
                 "opus".into(),
                 "bogus".into(),
+                "75".into(),
                 false,
             )
             .unwrap();
         assert_eq!(transport.buses.stems_model(), "htdemucs_mixxx_v1");
+        assert_eq!(transport.buses.stems_scnet_overlap(), "75");
     }
 
     #[test]

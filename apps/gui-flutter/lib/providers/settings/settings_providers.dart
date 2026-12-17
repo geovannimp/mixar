@@ -245,6 +245,7 @@ final librarySettingsBootstrapProvider = Provider<void>((ref) {
         ),
         stemsFormat: settings.value.stemsFormat,
         stemsModel: settings.value.stemsModel,
+        stemsScnetOverlap: settings.value.stemsScnetOverlap,
         tagWriteBack: settings.value.tagWriteBack,
       ),
     );
@@ -355,6 +356,9 @@ Future<SaveAppSettingsResult> saveAppSettings(
       libraryDrawerSide: previous.libraryDrawerSide,
       mixerMeters: previous.mixerMeters,
       alwaysSwitchAudioDeviceIds: previous.alwaysSwitchAudioDeviceIds,
+      // SCNet overlap is a library/cache-only preference: it only changes
+      // which caches are generated, never deck audio in the running engine.
+      stemsScnetOverlap: previous.stemsScnetOverlap,
     ),
     previous,
   );
@@ -390,8 +394,25 @@ Future<SaveAppSettingsResult> saveAppSettings(
     }
   }
   if (viewOnly) {
+    String? applyError;
+    if (normalized.stemsScnetOverlap != previous.stemsScnetOverlap) {
+      try {
+        final library = await read(libraryTransportProvider.future);
+        await library.applyLibrarySettings(
+          analysisDuration: _libraryAnalysisDuration(
+            normalized.analysisDuration,
+          ),
+          stemsFormat: normalized.stemsFormat,
+          stemsModel: normalized.stemsModel,
+          stemsScnetOverlap: normalized.stemsScnetOverlap,
+          tagWriteBack: normalized.tagWriteBack,
+        );
+      } catch (e) {
+        applyError = '$e';
+      }
+    }
     invalidate(appSettingsProvider);
-    return SaveAppSettingsResult(saved: saved);
+    return SaveAppSettingsResult(saved: saved, applyError: applyError);
   }
   final library = await read(libraryTransportProvider.future);
   invalidate(appSettingsProvider);
@@ -406,6 +427,7 @@ Future<SaveAppSettingsResult> saveAppSettings(
       analysisDuration: _libraryAnalysisDuration(normalized.analysisDuration),
       stemsFormat: normalized.stemsFormat,
       stemsModel: normalized.stemsModel,
+      stemsScnetOverlap: normalized.stemsScnetOverlap,
       tagWriteBack: normalized.tagWriteBack,
     );
     await library.applyHistorySettings(
