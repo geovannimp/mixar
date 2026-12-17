@@ -123,8 +123,9 @@ fn parse_ep_label(name: &str) -> Option<&'static str> {
         "nnapi" | "nnapiexecutionprovider" => Some(NNAPI_EP_LABEL),
         "xnnpack" | "xnnpackexecutionprovider" => Some(XNNPACK_EP_LABEL),
         "qnn" | "qnnexecutionprovider" => Some(QNN_EP_LABEL),
-        // Recognized for cache/env docs; not compiled in (no joint ORT EP binary
-        // with webgpu — enabling these as cargo features breaks `--all-features`).
+        // The following labels are recognized for cache/env docs; not compiled
+        // in (no joint ORT EP binary with webgpu — enabling these as cargo
+        // features breaks `--all-features`).
         "cuda" | "cudaexecutionprovider" => Some("cuda"),
         "tensorrt" | "tensorrtexecutionprovider" => Some("tensorrt"),
         "tensorrt_rtx" | "nvtensorrtrtxexecutionprovider" | "nvrtx" => Some("tensorrt_rtx"),
@@ -404,6 +405,15 @@ mod tests {
         assert_eq!(ep_label("DmlExecutionProvider"), "directml");
         assert_eq!(ep_label("NvTensorRTRTXExecutionProvider"), "tensorrt_rtx");
         assert_eq!(ep_label("QnnExecutionProvider"), "qnn");
+    }
+
+    #[test]
+    fn probe_only_labels_are_not_forceable() {
+        for label in [ACL_EP_LABEL, TVM_EP_LABEL, AZURE_EP_LABEL] {
+            assert_eq!(ep_label(label), CPU_EP_LABEL);
+            assert_eq!(ep_label(&format!("{label}ExecutionProvider")), CPU_EP_LABEL);
+            assert!(ep_entry(label).is_none());
+        }
     }
 
     #[test]

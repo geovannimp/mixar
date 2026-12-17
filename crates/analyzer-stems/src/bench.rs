@@ -257,8 +257,10 @@ pub fn realtime_multiple(avg_hop_ms: f64) -> f64 {
 /// Benchmark a StemgenRT artifact already on disk.
 ///
 /// `weights` must exist; this never downloads and never starts the live
-/// producer. `on_progress(completed, total)` fires after every hop, warm-up
-/// included, so a caller can surface a progress bar.
+/// producer. `on_progress(completed, total)` fires once per inference block
+/// (the production unrolled runner reports N hops at a time, so counts advance
+/// by the block size; warm-up is included) so a caller can surface a progress
+/// bar. Reading, unrolling, and loading the graph emit no progress event.
 pub fn benchmark_stemgen(
     weights: &Path,
     hops: u32,
