@@ -21,10 +21,10 @@ Your library tracks and music folders are never modified by generate or clear. O
 | Setting | Values | Default | Applies to |
 | --- | --- | --- | --- |
 | **Stem model** | HTDemucs or SCNet int8 | HTDemucs | New generated caches |
-| **SCNet overlap** | High quality (75%) or Fast (50%) | High quality (75%) | New SCNet caches; HTDemucs ignores it |
+| **SCNet overlap** | High quality (75%) or Fast (50%) | Fast (50%) | New SCNet caches; HTDemucs ignores it |
 | **Stem format** | Opus or FLAC | Opus | New generated caches |
 
-All three settings are under **Settings → Library**. Changing the model or format makes older generated files stale, so Mixar regenerates them the next time you generate. Existing caches stay playable until then. The overlap setting only applies to SCNet: for SCNet with non-default overlap, the cache identity becomes `scnet_int8_v1@50`, while 75% keeps `scnet_int8_v1` (so existing SCNet caches remain valid). Only SCNet caches generated with a different overlap miss and regenerate; HTDemucs ignores the setting. Live stems ignore these settings: Realtime Stems always uses the StemgenRT model.
+All three settings are under **Settings → Library**. Changing the model or format makes older generated files stale, so Mixar regenerates them the next time you generate. Existing caches stay playable until then. The overlap setting only applies to SCNet: **Fast (50%)** is the default and uses the cache identity `scnet_int8_v1@50`, while the legacy **High quality (75%)** cache identity stays `scnet_int8_v1` (so existing High quality caches remain valid). Only SCNet caches generated with a different overlap miss and regenerate; HTDemucs ignores the setting. Live stems ignore these settings: Realtime Stems always uses the StemgenRT model.
 
 ## Clean stems and free space
 
