@@ -29,10 +29,21 @@ class SettingsLibraryPanel extends StatelessWidget {
   static String _normalizedStemsModel(String model) =>
       kStemModels.contains(model) ? model : kDefaultStemModel;
 
+  static String _normalizedStemsScnetOverlap(String overlap) =>
+      kStemsScnetOverlaps.contains(overlap)
+      ? overlap
+      : kDefaultStemsScnetOverlap;
+
   static String _stemsModelLabel(String model) => switch (model) {
     'scnet_int8_v1' => 'SCNet (int8)',
     _ => 'HTDemucs',
   };
+
+  static String _stemsScnetOverlapLabel(AppLocalizations l10n, String value) =>
+      switch (value) {
+        '50' => l10n.settingsLibraryStemOverlapFast,
+        _ => l10n.settingsLibraryStemOverlapHigh,
+      };
 
   static String _keyDisplayLabel(
     AppLocalizations l10n,
@@ -233,6 +244,20 @@ class SettingsLibraryPanel extends StatelessWidget {
                       onChanged(copyAppSettings(draft, stemsModel: v)),
                 ),
               ),
+              if (_normalizedStemsModel(draft.stemsModel) == 'scnet_int8_v1')
+                SettingsField(
+                  label: l10n.settingsLibraryStemOverlap,
+                  child: SettingsSelect<String>(
+                    dialogTitle: l10n.settingsLibraryStemOverlap,
+                    value: _normalizedStemsScnetOverlap(
+                      draft.stemsScnetOverlap,
+                    ),
+                    options: kStemsScnetOverlaps,
+                    labelBuilder: (v) => _stemsScnetOverlapLabel(l10n, v),
+                    onChanged: (v) =>
+                        onChanged(copyAppSettings(draft, stemsScnetOverlap: v)),
+                  ),
+                ),
               SettingsField(
                 label: l10n.settingsLibraryStemFormat,
                 child: SettingsSelect<String>(

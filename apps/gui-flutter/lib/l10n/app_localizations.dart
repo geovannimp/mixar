@@ -2151,6 +2151,24 @@ abstract class AppLocalizations {
   /// **'Stem model'**
   String get settingsLibraryStemModel;
 
+  /// No description provided for @settingsLibraryStemOverlap.
+  ///
+  /// In en, this message translates to:
+  /// **'SCNet overlap'**
+  String get settingsLibraryStemOverlap;
+
+  /// No description provided for @settingsLibraryStemOverlapHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High quality (75%)'**
+  String get settingsLibraryStemOverlapHigh;
+
+  /// No description provided for @settingsLibraryStemOverlapFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast (50%)'**
+  String get settingsLibraryStemOverlapFast;
+
   /// No description provided for @settingsLibraryStemOpus.
   ///
   /// In en, this message translates to:

@@ -271,6 +271,7 @@ class FakeLibraryTransport implements LibraryTransport {
     required LibraryAnalysisDurationSetting analysisDuration,
     required String stemsFormat,
     required String stemsModel,
+    required String stemsScnetOverlap,
     required bool tagWriteBack,
   }) async {}
 

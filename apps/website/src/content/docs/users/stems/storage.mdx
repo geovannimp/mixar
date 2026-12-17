@@ -10,7 +10,7 @@ order: 804
 | What | Where | Notes |
 | --- | --- | --- |
 | **Native NI Stem** | Your original `.stem.mp4` on disk | Opened in place; Mixar does not duplicate it into the stem cache. See [Native NI Stem files](/docs/users/stems/native-ni). |
-| **Generated stems** | Mixar app support → `stems/` | One `.stem.mp4` per track, managed by Mixar. Not written next to your music files. |
+| **Generated stems** | Mixar app support → `stems/.staging/` | Normally one active cache `.stem.mp4` per track, managed by Mixar. `.staging/` may hold multiple generation-suffixed leftovers after crashes until Sync or Clear reclaims them; the library database row points at exactly one active path. Not written next to your music files. |
 | **Live stems** | Memory only (per loaded deck) | Generated on the fly only when **Settings → Mixer → Realtime Stems** is on, and the track has no cache and no native Stem layers; never written to disk. |
 | **Separation model** | Mixar app support → `models/` | Downloaded on first [Generate stems](/docs/users/stems/generate), plus the Realtime Stems model on first live use; shared by all jobs. |
 
@@ -21,9 +21,10 @@ Your library tracks and music folders are never modified by generate or clear. O
 | Setting | Values | Default | Applies to |
 | --- | --- | --- | --- |
 | **Stem model** | HTDemucs or SCNet int8 | HTDemucs | New generated caches |
+| **SCNet overlap** | High quality (75%) or Fast (50%) | High quality (75%) | New SCNet caches; HTDemucs ignores it |
 | **Stem format** | Opus or FLAC | Opus | New generated caches |
 
-Both settings are under **Settings → Library**. Changing either makes older generated files stale, so Mixar regenerates them the next time you generate. Existing caches stay playable until then. Live stems ignore these settings: Realtime Stems always uses the StemgenRT model.
+All three settings are under **Settings → Library**. Changing the model or format makes older generated files stale, so Mixar regenerates them the next time you generate. Existing caches stay playable until then. The overlap setting only applies to SCNet: for SCNet with non-default overlap, the cache identity becomes `scnet_int8_v1@50`, while 75% keeps `scnet_int8_v1` (so existing SCNet caches remain valid). Only SCNet caches generated with a different overlap miss and regenerate; HTDemucs ignores the setting. Live stems ignore these settings: Realtime Stems always uses the StemgenRT model.
 
 ## Clean stems and free space
 
@@ -37,7 +38,7 @@ Open **Settings → Storage**. The overview shows how much space Mixar is using,
 | Action | Removes | Keeps |
 | --- | --- | --- |
 | **Clear stem cache** | All generated stem files and their library links | Original audio and native NI Stem files in your music folders |
-| **Sync stem cache** | Orphan cache files not listed in the library database; database rows whose files are missing | Referenced caches and original audio |
+| **Sync stem cache** | Orphan cache files not listed in the library database (skips the hidden `.staging/` folder); database rows whose files are missing | Referenced caches and original audio |
 | **Clear stem model** | Every downloaded model: HTDemucs and/or SCNet, plus the Realtime Stems model | Generated stem files |
 
 **Clear stem cache** asks for confirmation in the dialog. Afterward, Stems pads stay disabled on those tracks until you [generate](/docs/users/stems/generate) again (or load a native Stem).

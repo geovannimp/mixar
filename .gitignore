@@ -123,7 +123,8 @@ docs/superpowers/
 .worktrees/
 
 # Local tool installs (leftover betterhook, etc.)
-/tools/
+/tools/*
+!/tools/stem-analysis/
 
 # Local npm / temp caches (disk-quota workarounds)
 .tmp/

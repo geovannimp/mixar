@@ -369,8 +369,10 @@ fn handle_generate_stems(
 fn run_stem_ensure_job(library: &Arc<Mutex<LibraryManager>>, buses: &LibraryBuses, track_id: &str) {
     let stems_root = buses.stems_root();
     let models_root = buses.models_root();
-    let format = buses.stems_format();
-    let model = buses.stems_model();
+    let stem_settings = buses.stems_settings();
+    let format = stem_settings.format;
+    let model = stem_settings.model;
+    let scnet_overlap = stem_settings.scnet_overlap;
     let track_id_for_cb = track_id.to_string();
     let buses_cb = buses.clone();
     let progress: crate::StemProgressFn = Arc::new(move |phase, fraction| {
@@ -390,6 +392,7 @@ fn run_stem_ensure_job(library: &Arc<Mutex<LibraryManager>>, buses: &LibraryBuse
         &models_root,
         &format,
         &model,
+        &scnet_overlap,
         Some(progress),
     );
     match result {

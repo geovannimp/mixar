@@ -5289,6 +5289,7 @@ fn wire__crate__api__library__LibraryTransport_apply_library_settings_impl(
                 );
             let api_stems_format = <String>::sse_decode(&mut deserializer);
             let api_stems_model = <String>::sse_decode(&mut deserializer);
+            let api_stems_scnet_overlap = <String>::sse_decode(&mut deserializer);
             let api_tag_write_back = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -5312,6 +5313,7 @@ fn wire__crate__api__library__LibraryTransport_apply_library_settings_impl(
                         api_analysis_duration,
                         api_stems_format,
                         api_stems_model,
+                        api_stems_scnet_overlap,
                         api_tag_write_back,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -9582,6 +9584,7 @@ impl SseDecode for crate::api::settings::AppSettings {
         let mut var_dimPlayedTracks = <bool>::sse_decode(deserializer);
         let mut var_stemsFormat = <String>::sse_decode(deserializer);
         let mut var_stemsModel = <String>::sse_decode(deserializer);
+        let mut var_stemsScnetOverlap = <String>::sse_decode(deserializer);
         let mut var_realtimeStems = <bool>::sse_decode(deserializer);
         let mut var_uiLanguage =
             <crate::api::settings::UiLanguageSetting>::sse_decode(deserializer);
@@ -9652,6 +9655,7 @@ impl SseDecode for crate::api::settings::AppSettings {
             dim_played_tracks: var_dimPlayedTracks,
             stems_format: var_stemsFormat,
             stems_model: var_stemsModel,
+            stems_scnet_overlap: var_stemsScnetOverlap,
             realtime_stems: var_realtimeStems,
             ui_language: var_uiLanguage,
             theme: var_theme,
@@ -13702,6 +13706,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::settings::AppSettings {
             self.dim_played_tracks.into_into_dart().into_dart(),
             self.stems_format.into_into_dart().into_dart(),
             self.stems_model.into_into_dart().into_dart(),
+            self.stems_scnet_overlap.into_into_dart().into_dart(),
             self.realtime_stems.into_into_dart().into_dart(),
             self.ui_language.into_into_dart().into_dart(),
             self.theme.into_into_dart().into_dart(),
@@ -16562,6 +16567,7 @@ impl SseEncode for crate::api::settings::AppSettings {
         <bool>::sse_encode(self.dim_played_tracks, serializer);
         <String>::sse_encode(self.stems_format, serializer);
         <String>::sse_encode(self.stems_model, serializer);
+        <String>::sse_encode(self.stems_scnet_overlap, serializer);
         <bool>::sse_encode(self.realtime_stems, serializer);
         <crate::api::settings::UiLanguageSetting>::sse_encode(self.ui_language, serializer);
         <crate::api::settings::ThemeSetting>::sse_encode(self.theme, serializer);

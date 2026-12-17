@@ -1164,6 +1164,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLibraryStemModel => 'Stem model';
 
   @override
+  String get settingsLibraryStemOverlap => 'SCNet overlap';
+
+  @override
+  String get settingsLibraryStemOverlapHigh => 'High quality (75%)';
+
+  @override
+  String get settingsLibraryStemOverlapFast => 'Fast (50%)';
+
+  @override
   String get settingsLibraryStemOpus => 'Opus (160 kbps)';
 
   @override

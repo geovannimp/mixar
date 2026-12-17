@@ -32,6 +32,52 @@ pub const DEFAULT_STEMS_MODEL: &str = "htdemucs_mixxx_v1";
 pub const SCNET_STEMS_MODEL: &str = "scnet_int8_v1";
 /// Built-in separation models selectable from Settings → Library.
 pub const STEM_MODELS: [&str; 2] = [DEFAULT_STEMS_MODEL, SCNET_STEMS_MODEL];
+/// Default SCNet segment overlap percentage (High quality).
+pub const DEFAULT_SCNET_OVERLAP: &str = "75";
+/// Accepted SCNet overlap percentages: High quality (75%) and Fast (50%).
+pub const SCNET_OVERLAPS: [&str; 2] = ["75", "50"];
+
+/// Normalize a requested SCNet overlap to an accepted value; unknown → 75.
+pub fn normalize_scnet_overlap(overlap: &str) -> &'static str {
+    let overlap = overlap.trim();
+    if overlap == SCNET_OVERLAPS[1] {
+        SCNET_OVERLAPS[1]
+    } else {
+        SCNET_OVERLAPS[0]
+    }
+}
+
+fn normalize_stems_format(format: &str) -> String {
+    match format {
+        "flac" => "flac".to_string(),
+        _ => "opus".to_string(),
+    }
+}
+
+fn normalize_stems_model(model: &str) -> String {
+    match model {
+        SCNET_STEMS_MODEL => SCNET_STEMS_MODEL.to_string(),
+        _ => DEFAULT_STEMS_MODEL.to_string(),
+    }
+}
+
+/// One atomic snapshot of the offline stem generation settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StemSettings {
+    pub format: String,
+    pub model: String,
+    pub scnet_overlap: String,
+}
+
+impl Default for StemSettings {
+    fn default() -> Self {
+        Self {
+            format: "opus".to_string(),
+            model: DEFAULT_STEMS_MODEL.to_string(),
+            scnet_overlap: normalize_scnet_overlap(DEFAULT_SCNET_OVERLAP).to_string(),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct LibraryBuses {
@@ -39,8 +85,7 @@ pub struct LibraryBuses {
     analysis_duration: Arc<Mutex<AnalysisDurationMode>>,
     /// Silence threshold (dBFS) cue detection uses for load-time analysis.
     cue_threshold_db: Arc<Mutex<f32>>,
-    stems_format: Arc<Mutex<String>>,
-    stems_model: Arc<Mutex<String>>,
+    stems_settings: Arc<Mutex<StemSettings>>,
     stems_root: Arc<Mutex<std::path::PathBuf>>,
     models_root: Arc<Mutex<std::path::PathBuf>>,
     /// Serial stem-job queue. `GenerateStems` cmds enqueue a track id here and a
@@ -63,8 +108,7 @@ impl LibraryBuses {
             buses: bus,
             analysis_duration: Arc::new(Mutex::new(AnalysisDurationMode::default())),
             cue_threshold_db: Arc::new(Mutex::new(library_core::DEFAULT_CUE_THRESHOLD_DB)),
-            stems_format: Arc::new(Mutex::new(String::from("opus"))),
-            stems_model: Arc::new(Mutex::new(DEFAULT_STEMS_MODEL.to_string())),
+            stems_settings: Arc::new(Mutex::new(StemSettings::default())),
             stems_root: Arc::new(Mutex::new(std::path::PathBuf::from("stems"))),
             models_root: Arc::new(Mutex::new(std::path::PathBuf::from("models"))),
             stem_queue: Arc::new(Mutex::new(None)),
@@ -160,24 +204,55 @@ impl LibraryBuses {
             .unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Replace all three stem settings as one atomic snapshot.
+    pub fn set_stems_settings(
+        &self,
+        format: impl Into<String>,
+        model: impl Into<String>,
+        scnet_overlap: impl Into<String>,
+    ) {
+        let format = format.into();
+        let model = model.into();
+        let overlap = scnet_overlap.into();
+        let next = StemSettings {
+            format: normalize_stems_format(&format),
+            model: normalize_stems_model(&model),
+            scnet_overlap: normalize_scnet_overlap(&overlap).to_string(),
+        };
+        *self
+            .stems_settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = next;
+    }
+
     /// Stem cache codec (`opus` | `flac`). AAC is normalized to opus until encode ships.
     pub fn set_stems_format(&self, format: impl Into<String>) {
         let format = format.into();
-        let normalized = match format.as_str() {
-            "flac" => "flac".to_string(),
-            _ => "opus".to_string(),
-        };
-        *self.stems_format.lock().unwrap_or_else(|e| e.into_inner()) = normalized;
+        let normalized = normalize_stems_format(&format);
+        self.stems_settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .format = normalized;
     }
 
     /// Separation model id (`htdemucs_mixxx_v1` | `scnet_int8_v1`).
     pub fn set_stems_model(&self, model: impl Into<String>) {
         let model = model.into();
-        let normalized = match model.as_str() {
-            SCNET_STEMS_MODEL => SCNET_STEMS_MODEL.to_string(),
-            _ => DEFAULT_STEMS_MODEL.to_string(),
-        };
-        *self.stems_model.lock().unwrap_or_else(|e| e.into_inner()) = normalized;
+        let normalized = normalize_stems_model(&model);
+        self.stems_settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .model = normalized;
+    }
+
+    /// SCNet segment overlap (`"75"` default | `"50"` fast).
+    pub fn set_stems_scnet_overlap(&self, overlap: impl Into<String>) {
+        let overlap = overlap.into();
+        let normalized = normalize_scnet_overlap(&overlap).to_string();
+        self.stems_settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .scnet_overlap = normalized;
     }
 
     /// Root directory for stem caches (`{root}/{fnv64(track_id)}/`).
@@ -190,20 +265,27 @@ impl LibraryBuses {
         *self.models_root.lock().unwrap_or_else(|e| e.into_inner()) = root;
     }
 
-    /// Current stem cache codec (`opus` | `flac`).
-    pub fn stems_format(&self) -> String {
-        self.stems_format
+    /// Consistent snapshot of format, model and SCNet overlap.
+    pub fn stems_settings(&self) -> StemSettings {
+        self.stems_settings
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
 
+    /// Current stem cache codec (`opus` | `flac`).
+    pub fn stems_format(&self) -> String {
+        self.stems_settings().format
+    }
+
     /// Current separation model id.
     pub fn stems_model(&self) -> String {
-        self.stems_model
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.stems_settings().model
+    }
+
+    /// Current SCNet segment overlap (`"75"` | `"50"`).
+    pub fn stems_scnet_overlap(&self) -> String {
+        self.stems_settings().scnet_overlap
     }
 
     /// Clone of the configured stems root.
@@ -287,6 +369,18 @@ mod tests {
     }
 
     #[test]
+    fn stems_scnet_overlap_defaults_and_normalizes() {
+        let buses = LibraryBuses::new();
+        assert_eq!(buses.stems_scnet_overlap(), "75");
+        buses.set_stems_scnet_overlap("50");
+        assert_eq!(buses.stems_scnet_overlap(), "50");
+        buses.set_stems_scnet_overlap("25");
+        assert_eq!(buses.stems_scnet_overlap(), "75");
+        buses.set_stems_scnet_overlap("abc");
+        assert_eq!(buses.stems_scnet_overlap(), "75");
+    }
+
+    #[test]
     fn stems_model_defaults_and_normalizes() {
         let buses = LibraryBuses::new();
         assert_eq!(buses.stems_model(), DEFAULT_STEMS_MODEL);
@@ -294,6 +388,54 @@ mod tests {
         assert_eq!(buses.stems_model(), SCNET_STEMS_MODEL);
         buses.set_stems_model("unknown");
         assert_eq!(buses.stems_model(), DEFAULT_STEMS_MODEL);
+    }
+
+    #[test]
+    fn stems_settings_snapshot_never_mixes_old_and_new_values() {
+        let buses = LibraryBuses::new();
+        assert_eq!(
+            buses.stems_settings(),
+            StemSettings {
+                format: "opus".into(),
+                model: DEFAULT_STEMS_MODEL.into(),
+                scnet_overlap: "75".into(),
+            }
+        );
+        let saw_partial = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let reader = {
+            let buses = buses.clone();
+            let saw_partial = Arc::clone(&saw_partial);
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let snapshot = buses.stems_settings();
+                    let matches_old = snapshot.format == "opus"
+                        && snapshot.model == DEFAULT_STEMS_MODEL
+                        && snapshot.scnet_overlap == "75";
+                    let matches_new = snapshot.format == "flac"
+                        && snapshot.model == SCNET_STEMS_MODEL
+                        && snapshot.scnet_overlap == "50";
+                    if !matches_old && !matches_new {
+                        saw_partial.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+            })
+        };
+        for _ in 0..500 {
+            buses.set_stems_settings("flac", SCNET_STEMS_MODEL, "50");
+            let snapshot = buses.stems_settings();
+            assert!(snapshot.format == "flac");
+            assert!(snapshot.model == SCNET_STEMS_MODEL);
+            assert!(snapshot.scnet_overlap == "50");
+            buses.set_stems_settings("opus", DEFAULT_STEMS_MODEL, "75");
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        reader.join().expect("reader thread");
+        assert!(
+            !saw_partial.load(std::sync::atomic::Ordering::Relaxed),
+            "a reader observed a mixed snapshot"
+        );
     }
 
     #[test]

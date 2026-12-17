@@ -63,6 +63,7 @@ fn analyze_writes_the_library_bpm_and_key_into_the_file() {
             LibraryAnalysisDurationSetting::Fast,
             "opus".into(),
             "htdemucs_mixxx_v1".into(),
+            "75".into(),
             true,
         )
         .unwrap();
@@ -97,6 +98,7 @@ fn analyze_leaves_the_file_alone_without_opt_in() {
             LibraryAnalysisDurationSetting::Fast,
             "opus".into(),
             "htdemucs_mixxx_v1".into(),
+            "75".into(),
             false,
         )
         .unwrap();

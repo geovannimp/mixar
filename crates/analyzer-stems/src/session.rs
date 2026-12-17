@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -48,6 +49,43 @@ pub(crate) fn environment() -> Result<&'static Environment> {
 
 /// Fixed HTDemucs segment length (samples per channel @ 44.1 kHz).
 pub const SEGMENT_SAMPLES: usize = 343_980;
+
+/// Requested ORT intra-op thread count for sessions created after the setter
+/// call; `0` means "use the ORT default".
+static ORT_INTRA_THREADS: AtomicUsize = AtomicUsize::new(0);
+
+/// Largest intra-op thread count accepted by the setter.
+///
+/// ORT narrows the count to a signed 32-bit integer, so a larger request (for
+/// example `u32::MAX`) would silently become `-1`, i.e. the default pool.
+const MAX_ORT_INTRA_THREADS: usize = 1024;
+
+/// Override the ORT intra-op thread count for benchmark sessions.
+///
+/// Experimental process-global hook: it only affects sessions created *after*
+/// this call, so callers must set it before the first separation. `None`
+/// restores the ORT default; `Some(n)` must be in `1..=MAX_ORT_INTRA_THREADS`.
+/// OpenMP builds use `OMP_NUM_THREADS` instead. Set it before ORT initializes,
+/// as `bench_split` does at startup.
+pub fn set_ort_intra_threads(threads: Option<usize>) -> Result<()> {
+    let value = match threads {
+        None => 0,
+        Some(count) if (1..=MAX_ORT_INTRA_THREADS).contains(&count) => count,
+        Some(count) => {
+            bail!("ORT intra-op thread count must be in 1..={MAX_ORT_INTRA_THREADS}, got {count}")
+        }
+    };
+    ORT_INTRA_THREADS.store(value, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Current intra-op override, if any.
+pub(crate) fn ort_intra_threads() -> Option<usize> {
+    match ORT_INTRA_THREADS.load(Ordering::Relaxed) {
+        0 => None,
+        count => Some(count),
+    }
+}
 
 struct LoadedSession {
     session: Session,
@@ -166,6 +204,11 @@ fn try_commit(path: &Path, label: &str, ep: ort::ep::ExecutionProviderDispatch) 
     builder = builder
         .with_optimization_level(GraphOptimizationLevel::Level3)
         .map_err(|err| anyhow!("ort optimization level: {err}"))?;
+    if let Some(threads) = ort_intra_threads() {
+        builder = builder
+            .with_intra_threads(threads)
+            .map_err(|err| anyhow!("ort intra threads {threads}: {err}"))?;
+    }
     builder = builder
         .with_execution_providers([ep])
         .map_err(|err| anyhow!("ort register EP '{label}': {err}"))?;
@@ -213,4 +256,29 @@ fn probe_session(session: &mut Session, input_name: &str) -> Result<()> {
         .run(ort::inputs![input_name => tensor])
         .context("ort probe run")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intra_thread_override_sets_clears_and_rejects_out_of_range() {
+        // One test owns the process-global override so parallel tests cannot
+        // interleave writes to it.
+        set_ort_intra_threads(Some(4)).expect("four threads");
+        assert_eq!(ort_intra_threads(), Some(4));
+        for count in [0usize, u32::MAX as usize] {
+            let error = set_ort_intra_threads(Some(count)).expect_err("out-of-range count");
+            let message = error.to_string();
+            assert!(
+                message.contains("1..=1024") && message.contains(&count.to_string()),
+                "{message}"
+            );
+        }
+        // Rejections leave the previous override untouched.
+        assert_eq!(ort_intra_threads(), Some(4));
+        set_ort_intra_threads(None).expect("clear");
+        assert_eq!(ort_intra_threads(), None);
+    }
 }

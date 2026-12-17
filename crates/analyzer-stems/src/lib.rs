@@ -17,7 +17,9 @@ mod stemgen;
 mod window;
 
 pub use bench::{
-    benchmark_stemgen, HopBenchmark, DEFAULT_BENCH_HOPS, HOP_BUDGET_MS, HOP_FRAMES, WARMUP_HOPS,
+    append_jsonl, benchmark_stemgen, detect_git_sha, latency_stats, parse_vm_hwm_kib, peak_rss_mib,
+    sha256_file_hex, BenchRecord, HopBenchmark, LatencyStats, DEFAULT_BENCH_HOPS, HOP_BUDGET_MS,
+    HOP_FRAMES, WARMUP_HOPS,
 };
 
 pub use ep::{
@@ -26,7 +28,7 @@ pub use ep::{
     CPU_EP_LABEL, FORCE_EP_ENV, NNAPI_EP_LABEL, QNN_EP_LABEL, TVM_EP_LABEL, WEBGPU_EP_LABEL,
     XNNPACK_EP_LABEL,
 };
-pub use session::{ANDROID_ORT_DYLIB, ORT_DYLIB_PATH_ENV};
+pub use session::{set_ort_intra_threads, ANDROID_ORT_DYLIB, ORT_DYLIB_PATH_ENV};
 pub use stemgen::{
     intra_threads_for, live_intra_threads, STEMGEN_AUDIO_INPUT, STEMGEN_STATE_OUTPUT_PREFIX,
 };
@@ -60,10 +62,17 @@ pub fn separate_with_model(
     weights: &std::path::Path,
     pcm: &[f32],
     sample_rate: u32,
+    scnet_config: Option<ScnetConfig>,
     on_progress: Option<&dyn Fn(usize, usize)>,
 ) -> anyhow::Result<([Vec<f32>; 4], &'static str)> {
     match separation_model(model_name) {
-        SeparationModel::ScNet => scnet::separate(weights, pcm, sample_rate, on_progress),
+        SeparationModel::ScNet => scnet::separate_scnet_interleaved(
+            weights,
+            pcm,
+            sample_rate,
+            scnet_config.unwrap_or(ScnetConfig::DEFAULT),
+            on_progress,
+        ),
         SeparationModel::HtDemucs => {
             infer::separate_interleaved(weights, pcm, sample_rate, on_progress)
         }
@@ -85,6 +94,8 @@ pub use manifest::{
     builtin_manifest, cached_model, ensure_from_manifest, ensure_model, resolve_model, Artifact,
     ModelHandle, ModelManifest, DEFAULT_MODEL, SCNET_MODEL, STEMGEN_MODEL, STEM_MODELS,
 };
+
+pub use scnet::{separate_scnet_interleaved, ScnetConfig};
 
 pub use resample_pcm::resample_interleaved_stereo;
 
