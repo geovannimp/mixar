@@ -298,7 +298,7 @@ def test_read_wav_stereo_bounds_chunks_by_declared_riff_length(tmp_path):
     oversized = bytearray(raw)
     struct.pack_into("<I", oversized, data_pos + 4, size + 8)
     bad = tmp_path / "oversized.wav"
-    bad.write_bytes(bytes(oversized))
+    bad.write_bytes(bytes(oversized) + b"\0" * 8)
     with pytest.raises(ValueError, match="truncated|RIFF"):
         ground_truth.read_wav_stereo(bad)
 

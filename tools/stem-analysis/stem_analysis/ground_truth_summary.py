@@ -211,7 +211,9 @@ def summarize_rows(rows: list[dict]) -> dict:
                         low_value = low_rows[track]["sdr"][name]
                         high_value = high_rows[track]["sdr"][name]
                         if low_value is not None and high_value is not None:
-                            deltas.append(low_value - high_value)
+                            delta = low_value - high_value
+                            if math.isfinite(delta):
+                                deltas.append(delta)
                     pair_stems[name] = {"median_delta_db": _median(deltas)}
                 worst_deltas = []
                 drops = []
@@ -220,12 +222,16 @@ def summarize_rows(rows: list[dict]) -> dict:
                     high_worst = _worst_stem(high_rows[track])
                     if low_worst is None or high_worst is None:
                         continue
-                    worst_deltas.append(low_worst - high_worst)
+                    worst_delta = low_worst - high_worst
+                    if math.isfinite(worst_delta):
+                        worst_deltas.append(worst_delta)
                     for name in NI_ORDER:
                         low_value = low_rows[track]["sdr"][name]
                         high_value = high_rows[track]["sdr"][name]
                         if low_value is not None and high_value is not None:
-                            drops.append(high_value - low_value)
+                            drop = high_value - low_value
+                            if math.isfinite(drop):
+                                drops.append(drop)
                 pairs.append(
                     {
                         "model": model,

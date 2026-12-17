@@ -182,11 +182,12 @@ hop is 128 / 44 100 = 2.90 ms.
 ### Android build prerequisites and push layout (2026-12-15)
 
 The Android examples build against Android NDK 28.2.13676358
-(`$ANDROID_HOME=/home/geovanni/Android/sdk`) with the API 29 aarch64 clang
-linker and C/AR toolchain:
+(`ANDROID_HOME`, defaulting to `$HOME/Android/sdk`) with the API 29 aarch64
+clang linker and C/AR toolchain:
 
 ```bash
-export NDK_BIN=/home/geovanni/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/sdk}"
+export NDK_BIN="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
 export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android29-clang"
 export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android29-clang"
@@ -199,6 +200,7 @@ ONNX Runtime library alongside the binary:
 ```bash
 adb push crates/target/aarch64-linux-android/release/examples/bench_split /data/local/tmp/bench_split_new
 adb push /path/to/bench30.wav /data/local/tmp/bench30.wav
+adb shell mkdir -p /data/local/tmp/models
 adb push ~/.local/share/top.mixar.app/models/scnet_int8_v1-98228931.onnx /data/local/tmp/models/
 adb push /path/to/libonnxruntime.so /data/local/tmp/libonnxruntime.so
 ```
@@ -598,7 +600,9 @@ OUT="$(mktemp -d /tmp/musdb-eval.XXXXXX)"
 export MIXAR_STEMS_ORT_EP=cpu
 (cd crates && cargo build --release -p analyzer-stems --example bench_split)
 
-for track in $(ls "$MUSDB"); do
+for track_dir in "$MUSDB"/*; do
+  [ -d "$track_dir" ] || continue
+  track="${track_dir##*/}"
   for variant in scnet75 scnet50 htdemucs; do
     case "$variant" in
       scnet75) model=scnet_int8_v1; overlap=(--scnet-overlap 75) ;;
