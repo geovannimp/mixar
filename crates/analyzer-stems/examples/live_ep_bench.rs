@@ -383,8 +383,14 @@ fn main() -> Result<()> {
 
     for ep in selected {
         let label = ep.label;
-        run_scenario_ep(&args, &unrolled, ep, &provenance)
-            .with_context(|| format!("scenario ep={label}"))?;
+        let result = run_scenario_ep(&args, &unrolled, ep, &provenance)
+            .with_context(|| format!("scenario ep={label}"));
+        if let Err(error) = result {
+            if !args.ep.is_empty() {
+                return Err(error);
+            }
+            println!("ep={label} available=true failed: {error:#}");
+        }
     }
     Ok(())
 }

@@ -864,7 +864,8 @@ Measure one- and two-deck StemgenRT throughput, a seek inference proxy, and
 optional thermal behavior on an ARM64 device. Apply the CPAL patch described
 above before you build. On the host, install `adb`, `flock`, and `python3`.
 The driver builds the release `live_ep_bench` example with Android NDK
-`28.2.13676358` (`ANDROID_HOME`, default `/home/geovanni/Android/sdk`).
+`28.2.13676358`. Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to the Android SDK
+containing that NDK.
 
 `ORT_DYLIB` can name a host library or a file on the device. The default
 device path is `/data/local/tmp/libonnxruntime.so`. Pass the adb serial as

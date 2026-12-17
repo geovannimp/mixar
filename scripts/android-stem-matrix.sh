@@ -109,7 +109,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/home/geovanni/Android/sdk}}"
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [[ -z "$SDK" ]]; then
+  echo "error: set ANDROID_HOME or ANDROID_SDK_ROOT to the Android SDK" >&2
+  exit 1
+fi
 NDK_BIN="$SDK/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
 if [[ ! -x "$NDK_BIN/aarch64-linux-android29-clang" ]]; then
   echo "error: Android NDK $NDK_VERSION clang not found at $NDK_BIN (set ANDROID_HOME)" >&2
