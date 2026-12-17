@@ -181,6 +181,10 @@ hop is 128 / 44 100 = 2.90 ms.
 
 ### Android build prerequisites and push layout (2026-12-15)
 
+Before the first build, run `mise run rust-patch` (the task in `mise.toml`)
+or `bash scripts/patch-crates.sh` from the repository root. Run it again after
+`cargo clean` to restore the patched CPAL source.
+
 The Android examples build against Android NDK 28.2.13676358
 (`ANDROID_HOME`, defaulting to `$HOME/Android/sdk`) with the API 29 aarch64
 clang linker and C/AR toolchain:
@@ -853,3 +857,123 @@ and N=4 (10.12 ms), so the device result does not show an N=8 p95 gain; the
 keep decision is based on desktop results. Desktop load/RSS are measured;
 Android load/RSS remain unverified. The unroll is transparent: dependency-free
 in-memory wire-level transform, same weights, no manifest or storage change.
+
+## Wave 6 — Android device matrix (2026-12-17)
+
+Measure one- and two-deck StemgenRT throughput, a seek inference proxy, and
+optional thermal behavior on an ARM64 device. Apply the CPAL patch described
+above before you build. On the host, install `adb`, `flock`, and `python3`.
+The driver builds the release `live_ep_bench` example with Android NDK
+`28.2.13676358`. Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to the Android SDK
+containing that NDK.
+
+`ORT_DYLIB` can name a host library or a file on the device. The default
+device path is `/data/local/tmp/libonnxruntime.so`. Pass the adb serial as
+`[device]` or attach just one device. The driver locks the host output
+directory and stages each run in its own `/data/local/tmp/mixar-matrix-*`
+directory.
+
+```bash
+scripts/android-stem-matrix.sh <model.onnx> [device]
+# Optional 20-minute thermal soak (wall-clock seconds, sampled every 30 s):
+MIXAR_THERMAL_SECONDS=1200 scripts/android-stem-matrix.sh <model.onnx> [device]
+```
+
+The driver validates each scenario's single JSONL row before it appends the row
+to `target/android-matrix/matrix.jsonl`. If transfer or validation fails, the
+run stops and the uncollected row stays on the device. The bench rejects
+invalid flags and unavailable requested EPs before it reads the model.
+
+Scenario list (`--experiment E01.6`):
+
+- CPU, 1 deck: threads 1/2/4 × block 1/8, 6000 hops each.
+- XNNPACK, 1 deck: block 8, default threads, 6000 hops.
+- CPU, 2 decks: threads 2/4 × block 8, 6000 hops per deck.
+- XNNPACK, 2 decks: block 8, default threads, 6000 hops per deck.
+- CPU, 1 deck seek proxy: threads 4, block 8, 2000 hops, 3 probes.
+- Thermal: CPU, 2 decks, block 8, threads 4, `--seconds` with no hop cap.
+  Set `MIXAR_THERMAL_SECONDS` to a value in `1..=3600`. The driver samples at
+  launch and every 30 s while the bench runs. It writes
+  `target/android-matrix/thermal-cpu-2deck-b8-t4-<seconds>s-<run-id>.csv`.
+  Each thermal zone, battery reading and CPU frequency has its own column.
+  `NA` means a reading is unavailable. A thermal row must have
+  `stop_reason: "duration"` to be appended.
+
+For direct benchmark runs, pass a hop count or let it default to 300.
+With `--seconds`, the benchmark has no hop cap unless you pass one.
+Use `--threads N` to set threads without a positional hop count.
+`requested_hops` is the hop limit before rounding up to whole blocks, or
+`null` when uncapped. `requested_seconds` is `null` for a hop-only run.
+The benchmark lets an in-flight block finish at the deadline. The row reports
+`stop_reason: "hops"` if any deck reaches its cap before the deadline.
+
+The timed window starts after all decks warm up and ends when the last deck
+stops timing. The top-level latency and realtime fields report the worst deck
+for each metric. `timed_hops` is the minimum completed hop count across decks.
+See `per_deck` for exact counts. `aggregate_realtime` divides the total source
+seconds processed across all decks by this shared wall time.
+
+The benchmark uses synthetic input and does not measure audio-callback
+underruns. `realtime_p50` and `realtime_p95` are source seconds processed per
+wall second. Compare them with the requested `source_speed` of 1.0 or 1.5.
+`deadline_misses`, `deadline_misses_1_0x` and `deadline_misses_1_5x` count
+timed blocks over the requested, 1.0× and 1.5× budgets, respectively. All
+three counts use the same unpaced samples and sum misses across decks.
+
+The single-deck `reset_replay_block_proxy` measures the model reset, the
+production 2 s replay window rounded up to whole blocks, and one more block.
+It omits the production ring reset and publication, so it does not measure
+full seek recovery.
+
+Each row records `experiment`, `device`, `git_sha`, and the SHA-256 of the
+original model bytes in `model_sha256`. `ort_dylib_sha256` identifies the
+Android runtime file from `ORT_DYLIB_PATH` if it is readable. `threads` and
+`per_deck[].threads` report ORT intra-op threads per deck (one for XNNPACK).
+`peak_rss_mib` is the process high-water mark. Use one EP per process for
+memory comparisons. Do not commit audio or model artifacts.
+
+### SM-P619 device matrix results (2026-12-17)
+
+Device: Samsung Galaxy Tab S6 Lite (LTE), `SM-P619`, Android 14, `arm64-v8a`,
+8 cores, 3.6 GB RAM (serial `RX2W6001FBF`). Model:
+`stemgenrt_v1-0a49388d.onnx` (sha256 `0a49388d…`); ORT Android AAR runtime
+sha256 `8005a741…`; commit `e418af37`. All rows use CPU unless marked
+XNNPACK; `realtime_p95` and `aggregate_realtime` are source seconds per wall
+second. All timed blocks missed both the 1.0× and 1.5× budgets in every row
+(`deadline_misses == deadline_misses_1_0x == deadline_misses_1_5x`).
+
+| scenario | block | timed hops | avg ms/hop | p95 ms/hop | realtime p95 | aggregate RT | peak RSS MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CPU 1 deck, t1 | 1 | 6000 | 10.07 | 10.41 | 0.28× | 0.29× | 145 |
+| CPU 1 deck, t1 | 8 | 6000 | 9.14 | 9.26 | 0.31× | 0.32× | 166 |
+| CPU 1 deck, t2 | 1 | 6000 | 9.79 | 9.98 | 0.29× | 0.30× | 145 |
+| CPU 1 deck, t2 | 8 | 6000 | 9.21 | 9.31 | 0.31× | 0.32× | 166 |
+| CPU 1 deck, t4 | 1 | 6000 | 10.33 | 11.08 | 0.26× | 0.28× | 146 |
+| CPU 1 deck, t4 | 8 | 6000 | 10.78 | 11.15 | 0.26× | 0.27× | 166 |
+| XNNPACK 1 deck, t1 | 8 | 6000 | 10.62 | 10.79 | 0.27× | 0.27× | 345 |
+| CPU 2 decks, t2 | 8 | 6000/deck | 17.60 (worst) | 33.91 | 0.086× | 0.33× | 238 |
+| CPU 2 decks, t4 | 8 | 6000/deck | 21.56 (worst) | 26.84 | 0.108× | 0.27× | 238 |
+| XNNPACK 2 decks, t1 | 8 | 6000/deck | 12.39 (worst) | 12.71 | 0.23× | 0.47× | 600 |
+
+- **Qualification: not viable for live stems on this device.** One deck is
+  ~0.26–0.32× realtime at 1× (and lower at 1.5×); two decks aggregate at most
+  0.47×, far below the ≥4× gate. Peak process RSS is 145–600 MiB depending on
+  EP/decks. Audio-callback underruns were not measured.
+- **Seek proxy** (CPU 1 deck, t4, block 8, 3 probes, reset + production 2 s
+  replay + one block; omits ring reset/publication): p50 **15 180 ms**, p95
+  **19 199 ms**, versus the 2 s target. This is a proxy, not production seek
+  recovery.
+- **Thermal soak** (CPU 2 decks, block 8, t4, `MIXAR_THERMAL_SECONDS=1200`):
+  the trace has 35 samples at 0–1151 s. Hottest thermal zones rose to
+  **83.5 °C**; battery temperature 34.0 → 36.1 °C, current −209 → −991 mA,
+  voltage 3.624 → 3.426 V; CPU `scaling_cur_freq` stayed at 1.843 GHz for the
+  two big cores and 1.805 GHz for the rest. **No completed thermal JSONL row**:
+  adb lost the device at 1151 s of 1200 s, before the row could be fetched; the
+  trace is partial and `thermal.csv` was not appended to `matrix.jsonl`.
+- **Offline SCNet** (prior same-device run, 2026-12-15, 30 s WAV, `--threads 4`,
+  `scnet_int8_v1`, unchanged by Waves 5–6): 75 % overlap 242.45 s / **0.124×**,
+  50 % overlap 108.85 s / **0.276×**; chunk p50 14.23 s / 13.43 s. SCNet stays
+  offline-only on this device.
+- Raw artifacts (not committed): `target/android-matrix/matrix.jsonl` and
+  `target/android-matrix/thermal-cpu-2deck-b8-t4-1200s-kQvMxn8O.csv`.
+
