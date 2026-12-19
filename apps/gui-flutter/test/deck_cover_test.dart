@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,16 @@ const _deckId = 0;
 class _InFlightLoad extends DeckLoadInFlight {
   @override
   Map<int, int> build() => const {_deckId: 1};
+}
+
+class _HeldUnload extends FakeEngineTransport {
+  final acknowledged = Completer<void>();
+
+  @override
+  Future<void> unload({required int deckId}) async {
+    await super.unload(deckId: deckId);
+    await acknowledged.future;
+  }
 }
 
 /// Engine snapshot with `_deckId` loaded — the cover's loaded state.
@@ -167,8 +179,39 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(engine.unloads, [_deckId]);
+    expect(find.byIcon(LucideIcons.eject), findsOneWidget);
+    _container(tester)
+        .read(engineUiProvider.notifier)
+        .apply(deckUpdatedEvent());
+    await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.eject), findsNothing);
     expect(find.byIcon(LucideIcons.plus), findsOneWidget);
+  });
+
+  testWidgets('an unload acknowledgement does not hide a replacement track', (
+    tester,
+  ) async {
+    final engine = _HeldUnload();
+    await _pump(tester, loaded: true, engine: engine);
+    await tester.tap(find.byType(DeckCover));
+    await tester.pumpAndSettle();
+    expect(engine.unloads, [_deckId]);
+
+    _container(tester)
+        .read(engineUiProvider.notifier)
+        .apply(
+          deckUpdatedEvent(
+            update: deckUpdated(
+              trackPath: '/music/replacement.wav',
+              trackId: 'replacement',
+              durationMs: 180000,
+            ),
+          ),
+        );
+    engine.acknowledged.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(LucideIcons.eject), findsOneWidget);
   });
 
   testWidgets('a playing deck asks before it is unloaded', (tester) async {
@@ -184,6 +227,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(engine.unloads, [_deckId]);
+    _container(tester)
+        .read(engineUiProvider.notifier)
+        .apply(deckUpdatedEvent());
+    await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.plus), findsOneWidget);
   });
 

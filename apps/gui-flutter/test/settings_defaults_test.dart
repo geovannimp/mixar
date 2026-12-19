@@ -289,6 +289,43 @@ void main() {
     );
   });
 
+  test(
+    'realtime stems model defaults to StemgenRT and is dirty when changed',
+    () {
+      final baseline = defaultAppSettings();
+      expect(kRealtimeStemModels, ['stemgenrt_v1', 'htdemucs_mixxx_v1']);
+      expect(kDefaultRealtimeStemsModel, 'stemgenrt_v1');
+      expect(baseline.realtimeStemsModel, kDefaultRealtimeStemsModel);
+
+      final htdemucs = copyAppSettings(
+        baseline,
+        realtimeStemsModel: 'htdemucs_mixxx_v1',
+      );
+      expect(appSettingsDirty(htdemucs, baseline), isTrue);
+      expect(
+        normalizeAppSettings(htdemucs).realtimeStemsModel,
+        'htdemucs_mixxx_v1',
+      );
+
+      final unknown = copyAppSettings(baseline, realtimeStemsModel: 'bogus');
+      expect(
+        normalizeAppSettings(unknown).realtimeStemsModel,
+        kDefaultRealtimeStemsModel,
+      );
+    },
+  );
+
+  test('padded HTDemucs keeps the explicit realtime model and opt-in', () {
+    final settings = copyAppSettings(
+      defaultAppSettings(),
+      realtimeStems: true,
+      realtimeStemsModel: ' htdemucs_mixxx_v1 ',
+    );
+    final normalized = normalizeAppSettings(settings);
+    expect(normalized.realtimeStemsModel, 'htdemucs_mixxx_v1');
+    expect(normalized.realtimeStems, isTrue);
+  });
+
   test('stemsFormat defaults opus and dirty when changed', () {
     final baseline = defaultAppSettings();
     expect(baseline.stemsFormat, 'opus');

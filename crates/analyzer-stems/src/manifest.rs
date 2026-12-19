@@ -1,6 +1,10 @@
 //! Mixar-owned model manifest, download, and path safety.
 
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
 
 use anyhow::{anyhow, Context, Result};
 use reqwest::blocking::Client;
@@ -151,42 +155,104 @@ pub fn resolve_model(
 pub fn ensure_from_manifest(models_root: &Path, manifest: &ModelManifest) -> Result<ModelHandle> {
     let artifact = manifest.resolve_primary_artifact()?;
 
-    std::fs::create_dir_all(models_root)
-        .with_context(|| format!("create models root {}", models_root.display()))?;
-
     let local_path = artifact_path(models_root, manifest, &artifact.file, &artifact.sha256)?;
+    let (root, generation) = {
+        let cache = model_cache();
+        std::fs::create_dir_all(models_root)
+            .with_context(|| format!("create models root {}", models_root.display()))?;
+        let root = models_root
+            .canonicalize()
+            .with_context(|| format!("resolve models root {}", models_root.display()))?;
+        let generation = cache.generation(&root);
+        (root, generation)
+    };
+    let path = root.join(
+        local_path
+            .file_name()
+            .expect("artifact path has a filename"),
+    );
+    // A post-clear retry must not share a lock or staging file with a stalled download.
+    let tmp = path.with_extension(format!("part.{generation}"));
+    let install = install_lock(tmp.clone());
+    let _guard = install.lock().unwrap_or_else(|err| err.into_inner());
 
-    let need_download = !matches!(verify_sha256(&local_path, &artifact.sha256), Ok(true));
-    if need_download {
-        let client = http_client()?;
-        let tmp = local_path.with_extension("part");
-        download_file(&client, &artifact.url, &tmp)?;
-        if !verify_sha256(&tmp, &artifact.sha256)? {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(anyhow!(
-                "checksum mismatch for stem model {}",
-                local_path.display()
-            ));
+    // A resolver that waited for the install lock must not restart a pre-clear download.
+    let cached = {
+        let cache = model_cache();
+        cache.require_generation(&root, generation)?;
+        path.is_file().then(|| cache.verified.contains(&path))
+    };
+    match cached {
+        Some(true) => {}
+        Some(false) if matches!(hash_matches(&path, &artifact.sha256), Ok(true)) => {
+            let mut cache = model_cache();
+            cache.require_generation(&root, generation)?;
+            cache.verified.insert(path);
         }
-        if artifact.size_bytes > 0 {
-            let size = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
-            if size != artifact.size_bytes {
-                eprintln!(
-                    "stem model size mismatch for {}, expected {} bytes, got {}",
-                    local_path.display(),
-                    artifact.size_bytes,
-                    size
-                );
-            }
-        }
-        std::fs::rename(&tmp, &local_path)
-            .with_context(|| format!("rename to {}", local_path.display()))?;
+        _ => install_artifact(&root, generation, path, &tmp, artifact)?,
     }
 
     Ok(ModelHandle {
         manifest: manifest.clone(),
         local_path,
     })
+}
+
+#[derive(Default)]
+struct ModelCache {
+    generations: HashMap<PathBuf, u64>,
+    staging: HashMap<PathBuf, File>,
+    verified: HashSet<PathBuf>,
+}
+
+impl ModelCache {
+    fn generation(&self, root: &Path) -> u64 {
+        self.generations.get(root).copied().unwrap_or_default()
+    }
+
+    fn require_generation(&self, root: &Path, generation: u64) -> Result<()> {
+        if self.generation(root) != generation {
+            return Err(anyhow!(CACHE_CLEARED));
+        }
+        Ok(())
+    }
+}
+
+const CACHE_CLEARED: &str = "stem model download aborted: model cache was cleared";
+static MODEL_CACHE: LazyLock<Mutex<ModelCache>> =
+    LazyLock::new(|| Mutex::new(ModelCache::default()));
+
+fn model_cache() -> MutexGuard<'static, ModelCache> {
+    MODEL_CACHE.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+/// Run the cache wipe without racing staging creation or installation.
+///
+/// Any resolver already running for this root will discard its download.
+pub fn with_model_cache_clear<T>(models_root: &Path, clear: impl FnOnce() -> T) -> T {
+    let mut cache = model_cache();
+    if let Ok(root) = models_root.canonicalize() {
+        *cache.generations.entry(root.clone()).or_default() += 1;
+        // Close in-flight file handles before removing the directory, including on Windows.
+        cache.staging.retain(|path, _| path.parent() != Some(&root));
+        cache.verified.retain(|path| path.parent() != Some(&root));
+    }
+    clear()
+}
+
+type InstallLocks = HashMap<PathBuf, Weak<Mutex<()>>>;
+static INSTALL_LOCKS: LazyLock<Mutex<InstallLocks>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn install_lock(path: PathBuf) -> Arc<Mutex<()>> {
+    // Only resolvers that share a staging file need to serialize.
+    let mut locks = INSTALL_LOCKS.lock().unwrap_or_else(|err| err.into_inner());
+    locks.retain(|_, lock| lock.strong_count() != 0);
+    if let Some(lock) = locks.get(&path).and_then(Weak::upgrade) {
+        return lock;
+    }
+    let lock = Arc::new(Mutex::new(()));
+    locks.insert(path, Arc::downgrade(&lock));
+    lock
 }
 
 fn fetch_manifest(url: &str) -> Result<ModelManifest> {
@@ -212,55 +278,104 @@ fn http_client() -> Result<Client> {
         .context("create HTTP client")
 }
 
-fn download_file(client: &Client, url: &str, dest: &Path) -> Result<()> {
-    let mut resp = client
+fn install_artifact(
+    root: &Path,
+    generation: u64,
+    path: PathBuf,
+    tmp: &Path,
+    artifact: &Artifact,
+) -> Result<()> {
+    let download = download_file(root, generation, tmp, &artifact.url);
+    let mut cache = model_cache();
+    let installed = (|| {
+        cache.require_generation(root, generation)?;
+        let (size, sha256) = download?;
+        if !sha256.eq_ignore_ascii_case(&artifact.sha256) {
+            return Err(anyhow!(
+                "checksum mismatch for stem model {}",
+                path.display()
+            ));
+        }
+        if artifact.size_bytes > 0 && size != artifact.size_bytes {
+            eprintln!(
+                "stem model size mismatch for {}, expected {} bytes, got {}",
+                path.display(),
+                artifact.size_bytes,
+                size
+            );
+        }
+        let file = cache.staging.remove(tmp).expect("opened staging file");
+        file.sync_all()
+            .with_context(|| format!("sync {}", tmp.display()))?;
+        drop(file);
+        std::fs::rename(tmp, &path).with_context(|| format!("rename to {}", path.display()))?;
+        cache.verified.insert(path);
+        Ok(())
+    })();
+    if installed.is_err() {
+        cache.staging.remove(tmp);
+        let _ = std::fs::remove_file(tmp);
+    }
+    installed
+}
+
+fn download_file(root: &Path, generation: u64, dest: &Path, url: &str) -> Result<(u64, String)> {
+    let mut resp = http_client()?
         .get(url)
         .send()
         .with_context(|| format!("download {url}"))?
         .error_for_status()
         .with_context(|| format!("download HTTP status for {url}"))?;
-    let mut f =
-        std::fs::File::create(dest).with_context(|| format!("create {}", dest.display()))?;
-    resp.copy_to(&mut f)
+    {
+        let mut cache = model_cache();
+        cache.require_generation(root, generation)?;
+        let file = File::create(dest).with_context(|| format!("create {}", dest.display()))?;
+        cache.staging.insert(dest.to_path_buf(), file);
+    }
+    let mut staging = StagedDownload {
+        path: dest,
+        sha256: Sha256::new(),
+    };
+    let size = resp
+        .copy_to(&mut staging)
         .with_context(|| format!("read download body for {url}"))?;
-    f.sync_all()
-        .with_context(|| format!("sync {}", dest.display()))?;
-    Ok(())
+    Ok((size, hex::encode(staging.sha256.finalize())))
 }
 
-fn verify_sha256(path: &Path, expected: &str) -> Result<bool> {
-    if !path.is_file() {
-        return Ok(false);
+struct StagedDownload<'a> {
+    path: &'a Path,
+    sha256: Sha256,
+}
+
+impl StagedDownload<'_> {
+    fn with_file<T>(&self, f: impl FnOnce(&mut File) -> io::Result<T>) -> io::Result<T> {
+        let mut cache = model_cache();
+        f(cache
+            .staging
+            .get_mut(self.path)
+            .ok_or_else(|| io::Error::other(CACHE_CLEARED))?)
     }
-    // shortcut: process-level skip after first OK — assumes models_root is
-    // immutable for the process lifetime. Upgrade: mtime/inode check if
-    // Storage clear can race a live session.
-    {
-        let cache =
-            VERIFIED_SHA256.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
-        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.contains(path) {
-            return Ok(true);
-        }
+}
+
+impl Write for StagedDownload<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let written = self.with_file(|file| file.write(bytes))?;
+        self.sha256.update(&bytes[..written]);
+        Ok(written)
     }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.with_file(Write::flush)
+    }
+}
+
+fn hash_matches(path: &Path, expected: &str) -> Result<bool> {
     let mut f = std::fs::File::open(path).with_context(|| format!("read {}", path.display()))?;
     let mut hasher = Sha256::new();
     std::io::copy(&mut f, &mut hasher).with_context(|| format!("hash {}", path.display()))?;
     let hash = hex::encode(hasher.finalize());
-    let ok = hash.eq_ignore_ascii_case(expected);
-    if ok {
-        let cache =
-            VERIFIED_SHA256.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
-        cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(path.to_path_buf());
-    }
-    Ok(ok)
+    Ok(hash.eq_ignore_ascii_case(expected))
 }
-
-static VERIFIED_SHA256: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> =
-    std::sync::OnceLock::new();
 
 fn artifact_path(
     models_root: &Path,
@@ -333,6 +448,8 @@ fn safe_sha_prefix(sha256: &str) -> Result<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::{TcpListener, TcpStream};
+    use std::time::{Duration, Instant};
 
     fn manifest_from_json(json: &str) -> ModelManifest {
         serde_json::from_str(json).expect("manifest json")
@@ -425,6 +542,161 @@ mod tests {
         assert_eq!(handle.local_path, expected);
         assert!(handle.local_path.starts_with(root.path()));
         assert_eq!(std::fs::read(&handle.local_path).unwrap(), content);
+    }
+
+    fn download_manifest(listener: &TcpListener) -> ModelManifest {
+        let url = format!("http://{}/m.onnx", listener.local_addr().unwrap());
+        manifest_from_json(&format!(
+            r#"{{
+              "name": "shared",
+              "sample_rate": 44100,
+              "artifacts": [{{
+                "file": "m.onnx",
+                "sha256": "4777239d151b012185acba78386c96c57c777c1998d5cda9ea917c1a19153cde",
+                "size_bytes": 16,
+                "url": "{url}"
+              }}]
+            }}"#
+        ))
+    }
+
+    fn accept_before(listener: &TcpListener, deadline: Instant) -> Option<TcpStream> {
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => return Some(stream),
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return None;
+                    }
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(err) => panic!("accept: {err}"),
+            }
+        }
+    }
+
+    #[test]
+    fn concurrent_resolvers_download_one_artifact() {
+        let root = tempfile::tempdir().expect("models root");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("local server");
+        listener
+            .set_nonblocking(true)
+            .expect("nonblocking listener");
+        let manifest = download_manifest(&listener);
+
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| ensure_from_manifest(root.path(), &manifest));
+            let mut response = accept_before(&listener, Instant::now() + Duration::from_secs(3))
+                .expect("first request");
+            let second = scope.spawn(|| ensure_from_manifest(root.path(), &manifest));
+            // Hold the first response until the concurrent resolver has had
+            // a chance to observe the cache miss.
+            let duplicate = accept_before(&listener, Instant::now() + Duration::from_millis(250));
+            if let Some(mut extra) = duplicate.as_ref() {
+                let _ = extra.write_all(b"HTTP/1.1 409 Conflict\r\nContent-Length: 0\r\n\r\n");
+            }
+            response
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\nmixar-test-model")
+                .expect("serve artifact");
+            for resolved in [first.join().unwrap(), second.join().unwrap()] {
+                let handle = resolved.expect("both callers must resolve the artifact");
+                assert_eq!(
+                    std::fs::read(handle.local_path).unwrap(),
+                    b"mixar-test-model"
+                );
+            }
+            assert!(
+                duplicate.is_none(),
+                "the cache miss triggered two downloads"
+            );
+        });
+    }
+
+    #[test]
+    fn retry_after_cache_clear_does_not_wait_for_old_download() {
+        use std::sync::mpsc;
+
+        const MODEL: &[u8] = b"mixar-test-model";
+        let timeout = Duration::from_secs(3);
+        // Finish in both orders: the retry must be able to install before the old
+        // request ends, and old cleanup must also be safe during retry staging.
+        for retry_finishes_first in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let manifest = download_manifest(&listener);
+            let manifest = &manifest;
+            let pause_at_body = |response: &mut TcpStream| {
+                response
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\n")
+                    .unwrap();
+                let deadline = Instant::now() + timeout;
+                while root.read_dir().unwrap().next().is_none() {
+                    assert!(Instant::now() < deadline, "no in-flight staging file");
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            };
+
+            std::thread::scope(|scope| {
+                // Close the listener and response sockets before joining workers on failure.
+                let listener = listener;
+                let old = scope.spawn(move || ensure_from_manifest(root, manifest));
+                let mut old_response = accept_before(&listener, Instant::now() + timeout)
+                    .expect("initial download request");
+                pause_at_body(&mut old_response);
+
+                let (cleared, clear_result) = mpsc::channel();
+                scope.spawn(move || {
+                    let result = with_model_cache_clear(root, || {
+                        std::fs::remove_dir_all(root)?;
+                        std::fs::create_dir(root)
+                    });
+                    let _ = cleared.send(result);
+                });
+                clear_result
+                    .recv_timeout(timeout)
+                    .expect("clear must not wait for the old download")
+                    .unwrap();
+                assert!(root.read_dir().unwrap().next().is_none());
+
+                let (resolved, retry_result) = mpsc::channel();
+                scope.spawn(move || {
+                    let _ = resolved.send(ensure_from_manifest(root, manifest));
+                });
+                let mut new_response = accept_before(&listener, Instant::now() + timeout)
+                    .expect("retry must request the artifact while the old download is stalled");
+                pause_at_body(&mut new_response);
+
+                let finish_old = || {
+                    old_response.write_all(MODEL).unwrap();
+                    drop(old_response);
+                    let error = old.join().unwrap().expect_err("cleared download must fail");
+                    assert!(
+                        error.to_string().contains("model cache was cleared"),
+                        "{error:#}"
+                    );
+                };
+                let finish_retry = || {
+                    new_response.write_all(MODEL).unwrap();
+                    drop(new_response);
+                    retry_result
+                        .recv_timeout(timeout)
+                        .expect("retry must finish without waiting for the old download")
+                        .expect("retry must install the artifact")
+                };
+                let handle = if retry_finishes_first {
+                    let handle = finish_retry();
+                    finish_old();
+                    handle
+                } else {
+                    finish_old();
+                    finish_retry()
+                };
+                assert_eq!(std::fs::read(handle.local_path).unwrap(), MODEL);
+                assert_eq!(root.read_dir().unwrap().count(), 1, "staging files remain");
+            });
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@ import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_colors.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_checkbox.dart';
@@ -24,16 +25,25 @@ class SettingsMixerPanel extends StatelessWidget {
   const new({
     required this.draft,
     required this.onChanged,
-    this.capability,
-    this.benchmarkRunning = false,
-    this.benchmarkFraction,
-    this.benchmarkError,
+    this.benchmark = const RealtimeStemsBenchmarkRun(),
+    this.realtimeModels = const [kDefaultRealtimeStemsModel],
     this.onRunBenchmark,
     super.key,
   });
 
   final AppSettings draft;
   final ValueChanged<AppSettings> onChanged;
+
+  /// Live models the host build can benchmark and run; the selector appears
+  /// only when more than one is offered.
+  final List<String> realtimeModels;
+
+  static String _realtimeModelLabel(AppLocalizations l10n, String model) =>
+      switch (model) {
+        'stemgenrt_v1' => l10n.settingsMixerRealtimeStemsModelStemgen,
+        'htdemucs_mixxx_v1' => l10n.settingsMixerRealtimeStemsModelHtdemucs,
+        _ => model,
+      };
 
   static String _metersLabel(AppLocalizations l10n, MixerMetersSetting value) =>
       switch (value) {
@@ -51,13 +61,7 @@ class SettingsMixerPanel extends StatelessWidget {
     MixerMetersSetting.stereo => l10n.settingsLayoutMixerMetersStereoSubtitle,
   };
 
-  /// Last measured CPU capability; `null` until this device has run a probe.
-  final RealtimeStemsCapability? capability;
-  final bool benchmarkRunning;
-
-  /// 0…1 while [benchmarkRunning]; `null` hides the percentage.
-  final double? benchmarkFraction;
-  final String? benchmarkError;
+  final RealtimeStemsBenchmarkRun benchmark;
 
   /// Runs the probe. When omitted the capability gate is inactive (widgets
   /// mounted without the settings page, e.g. focused panel tests).
@@ -67,24 +71,59 @@ class SettingsMixerPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = context.theme;
-    final capability = this.capability;
+    final selectedRun = benchmark.model == draft.realtimeStemsModel
+        ? benchmark
+        : null;
+    final matchingCapability = benchmark.capabilities[draft.realtimeStemsModel];
+    final running = selectedRun?.running ?? false;
     // Live stems stay gated on the measurement whenever the probe is wired:
     // the switch replaces the benchmark action only after a passing run.
     final gated = onRunBenchmark != null;
-    final passed = !benchmarkRunning && (capability?.allowed ?? false);
+    final passed = !running && (matchingCapability?.allowed ?? false);
     // Once the feature is on there is nothing left to verify: keep the switch
     // and drop both the benchmark action and every status badge. Enabling is
     // gated when the switch is turned on, not on every launch.
     final enabled = draft.realtimeStems;
+    final htdemucs = draft.realtimeStemsModel == 'htdemucs_mixxx_v1';
+
+    final modelSelector = realtimeModels.length > 1
+        ? SettingsField(
+            label: l10n.settingsMixerRealtimeStemsModel,
+            child: SettingsSelect<String>(
+              dialogTitle: l10n.settingsMixerRealtimeStemsModel,
+              value: draft.realtimeStemsModel,
+              options: realtimeModels,
+              enabled: !enabled,
+              labelBuilder: (model) => _realtimeModelLabel(l10n, model),
+              onChanged: (model) =>
+                  onChanged(copyAppSettings(draft, realtimeStemsModel: model)),
+            ),
+          )
+        : null;
 
     final status = enabled
         ? null
         : _status(
             l10n: l10n,
-            capability: capability,
-            running: benchmarkRunning,
-            error: benchmarkError,
+            capability: matchingCapability,
+            running: running,
+            error: selectedRun?.error,
             theme: theme,
+          );
+
+    final body = modelSelector == null
+        ? (status == null ? null : _CapabilityBadge(status: status))
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              modelSelector,
+              if (status != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _CapabilityBadge(status: status),
+                ),
+            ],
           );
 
     return SettingsSectionBody(
@@ -226,11 +265,17 @@ class SettingsMixerPanel extends StatelessWidget {
             TextSpan(
               children: [
                 TextSpan(text: l10n.settingsMixerRealtimeStemsDescription),
-                TextSpan(
-                  text: '\n${l10n.settingsMixerRealtimeStemsNotRecommended}',
-                  style: style.copyWith(fontWeight: FontWeight.w700),
-                ),
-                TextSpan(text: ' ${l10n.settingsMixerRealtimeStemsWarning}'),
+                if (htdemucs)
+                  TextSpan(
+                    text: '\n${l10n.settingsMixerRealtimeStemsHtdemucsWarning}',
+                  )
+                else ...[
+                  TextSpan(
+                    text: '\n${l10n.settingsMixerRealtimeStemsNotRecommended}',
+                    style: style.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: ' ${l10n.settingsMixerRealtimeStemsWarning}'),
+                ],
               ],
             ),
             style: style,
@@ -244,12 +289,12 @@ class SettingsMixerPanel extends StatelessWidget {
                 )
               : _BenchmarkAction(
                   l10n: l10n,
-                  capability: capability,
-                  running: benchmarkRunning,
-                  fraction: benchmarkFraction,
-                  onRun: onRunBenchmark,
+                  capability: matchingCapability,
+                  running: running,
+                  fraction: selectedRun?.fraction,
+                  onRun: benchmark.running ? null : onRunBenchmark,
                 ),
-          child: status == null ? null : _CapabilityBadge(status: status),
+          child: body,
         ),
       ],
     );

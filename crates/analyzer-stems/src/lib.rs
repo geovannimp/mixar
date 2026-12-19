@@ -18,9 +18,10 @@ mod stemgen_multi;
 mod window;
 
 pub use bench::{
-    append_jsonl, benchmark_stemgen, detect_git_sha, latency_stats, parse_vm_hwm_kib, peak_rss_mib,
-    sha256_file_hex, BenchRecord, HopBenchmark, LatencyStats, DEFAULT_BENCH_HOPS, HOP_BUDGET_MS,
-    HOP_FRAMES, WARMUP_HOPS,
+    append_jsonl, benchmark_htdemucs_live, benchmark_stemgen, detect_git_sha, latency_stats,
+    parse_vm_hwm_kib, peak_rss_mib, sha256_file_hex, BenchRecord, HopBenchmark, HtDemucsBenchmark,
+    LatencyStats, DEFAULT_BENCH_HOPS, HOP_BUDGET_MS, HOP_FRAMES, HTDEMUCS_BENCH_WINDOWS,
+    WARMUP_HOPS,
 };
 
 pub use ep::{
@@ -84,7 +85,7 @@ pub fn separate_with_model(
     }
 }
 
-pub use live::{start_live_separator, LiveSeparator};
+pub use live::{start_live_separator, start_live_separator_on_ep, LiveSeparator};
 
 /// Start the StemgenRT streaming producer (CPU, 128-sample hops).
 pub fn start_stemgen_live_separator(
@@ -96,8 +97,9 @@ pub fn start_stemgen_live_separator(
 }
 
 pub use manifest::{
-    builtin_manifest, cached_model, ensure_from_manifest, ensure_model, resolve_model, Artifact,
-    ModelHandle, ModelManifest, DEFAULT_MODEL, SCNET_MODEL, STEMGEN_MODEL, STEM_MODELS,
+    builtin_manifest, cached_model, ensure_from_manifest, ensure_model, resolve_model,
+    with_model_cache_clear, Artifact, ModelHandle, ModelManifest, DEFAULT_MODEL, SCNET_MODEL,
+    STEMGEN_MODEL, STEM_MODELS,
 };
 
 pub use scnet::{separate_scnet_interleaved, ScnetConfig};

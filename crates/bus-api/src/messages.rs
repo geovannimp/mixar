@@ -49,6 +49,8 @@ pub struct Seek {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unload {
     pub deck: u16,
+    /// The deck load this command was requested against.
+    pub epoch: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]

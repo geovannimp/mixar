@@ -45,7 +45,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -889513612;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1035230895;
 
 // Section: executor
 
@@ -7659,6 +7659,7 @@ fn wire__crate__api__settings__SettingsTransport_benchmark_realtime_stems_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SettingsTransport>,
             >>::sse_decode(&mut deserializer);
+            let api_model = <String>::sse_decode(&mut deserializer);
             let api_sink = <StreamSink<
                 crate::api::settings::RealtimeStemsBenchmarkProgress,
                 flutter_rust_bridge::for_generated::SseCodec,
@@ -7683,6 +7684,7 @@ fn wire__crate__api__settings__SettingsTransport_benchmark_realtime_stems_impl(
                     let output_ok =
                         crate::api::settings::SettingsTransport::benchmark_realtime_stems(
                             &*api_that_guard,
+                            api_model,
                             api_sink,
                         )?;
                     std::result::Result::Ok(output_ok)
@@ -7821,58 +7823,6 @@ fn wire__crate__api__settings__SettingsTransport_open_impl(
             move |context| {
                 transform_result_sse::<_, ()>((move || {
                     let output_ok = Ok::<_, ()>(crate::api::settings::SettingsTransport::open())?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
-fn wire__crate__api__settings__SettingsTransport_realtime_stems_capability_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "SettingsTransport_realtime_stems_capability",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SettingsTransport>,
-            >>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, String>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::settings::SettingsTransport::realtime_stems_capability(
-                            &*api_that_guard,
-                        )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -8607,6 +8557,35 @@ fn wire__crate__api__library__mixxx_import_preview_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__settings__realtime_stem_models_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "realtime_stem_models",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::settings::realtime_stem_models())?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -9586,6 +9565,7 @@ impl SseDecode for crate::api::settings::AppSettings {
         let mut var_stemsModel = <String>::sse_decode(deserializer);
         let mut var_stemsScnetOverlap = <String>::sse_decode(deserializer);
         let mut var_realtimeStems = <bool>::sse_decode(deserializer);
+        let mut var_realtimeStemsModel = <String>::sse_decode(deserializer);
         let mut var_uiLanguage =
             <crate::api::settings::UiLanguageSetting>::sse_decode(deserializer);
         let mut var_theme = <crate::api::settings::ThemeSetting>::sse_decode(deserializer);
@@ -9657,6 +9637,7 @@ impl SseDecode for crate::api::settings::AppSettings {
             stems_model: var_stemsModel,
             stems_scnet_overlap: var_stemsScnetOverlap,
             realtime_stems: var_realtimeStems,
+            realtime_stems_model: var_realtimeStemsModel,
             ui_language: var_uiLanguage,
             theme: var_theme,
             accent_palette: var_accentPalette,
@@ -12005,11 +11986,18 @@ impl SseDecode for crate::api::event_mirrors::PadMode {
 impl SseDecode for crate::api::settings::RealtimeStemsBenchmarkProgress {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_model = <String>::sse_decode(deserializer);
         let mut var_completed = <u32>::sse_decode(deserializer);
         let mut var_total = <u32>::sse_decode(deserializer);
+        let mut var_capability =
+            <Option<crate::api::settings::RealtimeStemsCapability>>::sse_decode(deserializer);
+        let mut var_error = <Option<String>>::sse_decode(deserializer);
         return crate::api::settings::RealtimeStemsBenchmarkProgress {
+            model: var_model,
             completed: var_completed,
             total: var_total,
+            capability: var_capability,
+            error: var_error,
         };
     }
 }
@@ -12017,15 +12005,19 @@ impl SseDecode for crate::api::settings::RealtimeStemsBenchmarkProgress {
 impl SseDecode for crate::api::settings::RealtimeStemsCapability {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_avgHopMs = <f64>::sse_decode(deserializer);
+        let mut var_model = <String>::sse_decode(deserializer);
+        let mut var_ep = <String>::sse_decode(deserializer);
+        let mut var_avgUnitMs = <f64>::sse_decode(deserializer);
         let mut var_realtime = <f64>::sse_decode(deserializer);
-        let mut var_hops = <u32>::sse_decode(deserializer);
+        let mut var_units = <u32>::sse_decode(deserializer);
         let mut var_modelSha = <String>::sse_decode(deserializer);
         let mut var_allowed = <bool>::sse_decode(deserializer);
         return crate::api::settings::RealtimeStemsCapability {
-            avg_hop_ms: var_avgHopMs,
+            model: var_model,
+            ep: var_ep,
+            avg_unit_ms: var_avgUnitMs,
             realtime: var_realtime,
-            hops: var_hops,
+            units: var_units,
             model_sha: var_modelSha,
             allowed: var_allowed,
         };
@@ -13293,107 +13285,101 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        145 => wire__crate__api__settings__SettingsTransport_realtime_stems_capability_impl(
+        145 => wire__crate__api__settings__SettingsTransport_save_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        146 => wire__crate__api__settings__SettingsTransport_save_settings_impl(
+        146 => wire__crate__api__settings__SettingsTransport_set_controller_audio_override_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        147 => wire__crate__api__settings__SettingsTransport_set_controller_audio_override_impl(
+        148 => wire__crate__api__settings__accent_palette_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        149 => wire__crate__api__settings__accent_palette_setting_default_impl(
+        150 => wire__crate__api__fs_browser__browse_fs_directory_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        151 => wire__crate__api__fs_browser__browse_fs_directory_impl(
+        151 => wire__crate__api__settings__bus_channel_mode_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        152 => wire__crate__api__settings__bus_channel_mode_default_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        154 => {
+        153 => {
             wire__crate__api__controller__detect_controllers_impl(port, ptr, rust_vec_len, data_len)
         }
-        155 => wire__crate__api__curve_editor__export_virtualdj_curve_impl(
+        154 => wire__crate__api__curve_editor__export_virtualdj_curve_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        156 => wire__crate__api__curve_editor__import_virtualdj_curve_impl(
+        155 => wire__crate__api__curve_editor__import_virtualdj_curve_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        157 => wire__crate__api__meta__init_app_impl(port, ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__settings__key_color_mode_setting_default_impl(
+        156 => wire__crate__api__meta__init_app_impl(port, ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__settings__key_color_mode_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        159 => wire__crate__api__settings__key_display_mode_setting_default_impl(
+        158 => wire__crate__api__settings__key_display_mode_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        160 => wire__crate__api__settings__library_drawer_side_setting_default_impl(
+        159 => wire__crate__api__settings__library_drawer_side_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        161 => wire__crate__api__settings__library_row_density_setting_default_impl(
+        160 => wire__crate__api__settings__library_row_density_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        162 => wire__crate__api__library__library_track_summary_default_impl(
+        161 => wire__crate__api__library__library_track_summary_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        163 => {
+        162 => {
             wire__crate__api__fs_browser__list_fs_volumes_impl(port, ptr, rust_vec_len, data_len)
         }
-        164 => {
+        163 => {
             wire__crate__api__engine__list_output_devices_impl(port, ptr, rust_vec_len, data_len)
         }
-        165 => wire__crate__api__settings__mixer_meters_setting_default_impl(
+        164 => wire__crate__api__settings__mixer_meters_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        166 => wire__crate__api__library__mixxx_default_database_path_impl(
+        165 => wire__crate__api__library__mixxx_default_database_path_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        167 => {
+        166 => {
             wire__crate__api__library__mixxx_import_preview_impl(port, ptr, rust_vec_len, data_len)
         }
         168 => wire__crate__api__library__rekordbox_default_database_path_impl(
@@ -13445,10 +13431,11 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        150 => wire__crate__api__meta__app_display_name_impl(ptr, rust_vec_len, data_len),
-        153 => {
+        149 => wire__crate__api__meta__app_display_name_impl(ptr, rust_vec_len, data_len),
+        152 => {
             wire__crate__api__settings__crossfader_preset_options_impl(ptr, rust_vec_len, data_len)
         }
+        167 => wire__crate__api__settings__realtime_stem_models_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -13708,6 +13695,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::settings::AppSettings {
             self.stems_model.into_into_dart().into_dart(),
             self.stems_scnet_overlap.into_into_dart().into_dart(),
             self.realtime_stems.into_into_dart().into_dart(),
+            self.realtime_stems_model.into_into_dart().into_dart(),
             self.ui_language.into_into_dart().into_dart(),
             self.theme.into_into_dart().into_dart(),
             self.accent_palette.into_into_dart().into_dart(),
@@ -15691,8 +15679,11 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::event_mirrors::Pad
 impl flutter_rust_bridge::IntoDart for crate::api::settings::RealtimeStemsBenchmarkProgress {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.model.into_into_dart().into_dart(),
             self.completed.into_into_dart().into_dart(),
             self.total.into_into_dart().into_dart(),
+            self.capability.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15712,9 +15703,11 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::settings::RealtimeStemsBenchm
 impl flutter_rust_bridge::IntoDart for crate::api::settings::RealtimeStemsCapability {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.avg_hop_ms.into_into_dart().into_dart(),
+            self.model.into_into_dart().into_dart(),
+            self.ep.into_into_dart().into_dart(),
+            self.avg_unit_ms.into_into_dart().into_dart(),
             self.realtime.into_into_dart().into_dart(),
-            self.hops.into_into_dart().into_dart(),
+            self.units.into_into_dart().into_dart(),
             self.model_sha.into_into_dart().into_dart(),
             self.allowed.into_into_dart().into_dart(),
         ]
@@ -16569,6 +16562,7 @@ impl SseEncode for crate::api::settings::AppSettings {
         <String>::sse_encode(self.stems_model, serializer);
         <String>::sse_encode(self.stems_scnet_overlap, serializer);
         <bool>::sse_encode(self.realtime_stems, serializer);
+        <String>::sse_encode(self.realtime_stems_model, serializer);
         <crate::api::settings::UiLanguageSetting>::sse_encode(self.ui_language, serializer);
         <crate::api::settings::ThemeSetting>::sse_encode(self.theme, serializer);
         <crate::api::settings::AccentPaletteSetting>::sse_encode(self.accent_palette, serializer);
@@ -18356,17 +18350,25 @@ impl SseEncode for crate::api::event_mirrors::PadMode {
 impl SseEncode for crate::api::settings::RealtimeStemsBenchmarkProgress {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.model, serializer);
         <u32>::sse_encode(self.completed, serializer);
         <u32>::sse_encode(self.total, serializer);
+        <Option<crate::api::settings::RealtimeStemsCapability>>::sse_encode(
+            self.capability,
+            serializer,
+        );
+        <Option<String>>::sse_encode(self.error, serializer);
     }
 }
 
 impl SseEncode for crate::api::settings::RealtimeStemsCapability {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <f64>::sse_encode(self.avg_hop_ms, serializer);
+        <String>::sse_encode(self.model, serializer);
+        <String>::sse_encode(self.ep, serializer);
+        <f64>::sse_encode(self.avg_unit_ms, serializer);
         <f64>::sse_encode(self.realtime, serializer);
-        <u32>::sse_encode(self.hops, serializer);
+        <u32>::sse_encode(self.units, serializer);
         <String>::sse_encode(self.model_sha, serializer);
         <bool>::sse_encode(self.allowed, serializer);
     }

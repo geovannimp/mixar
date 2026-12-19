@@ -270,6 +270,7 @@ pub struct _Seek {
 #[flutter_rust_bridge::frb(mirror(Unload))]
 pub struct _Unload {
     pub deck: u16,
+    pub epoch: u64,
 }
 
 #[flutter_rust_bridge::frb(mirror(SetVolume))]

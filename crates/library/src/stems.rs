@@ -786,17 +786,27 @@ fn sync_stem_cache_with_db_stale_after(
 
 /// Wipe `models_root` and recreate empty.
 pub fn clear_model_cache(models_root: &Path) -> Result<()> {
-    if models_root.exists() {
-        std::fs::remove_dir_all(models_root).map_err(|e| LibraryError::Backend {
+    let wipe = || {
+        if models_root.exists() {
+            std::fs::remove_dir_all(models_root).map_err(|e| LibraryError::Backend {
+                backend: "stems",
+                message: format!("clear model cache: {e}"),
+            })?;
+        }
+        std::fs::create_dir_all(models_root).map_err(|e| LibraryError::Backend {
             backend: "stems",
-            message: format!("clear model cache: {e}"),
+            message: format!("recreate models root: {e}"),
         })?;
+        Ok(())
+    };
+    #[cfg(feature = "stems")]
+    {
+        analyzer_stems::with_model_cache_clear(models_root, wipe)
     }
-    std::fs::create_dir_all(models_root).map_err(|e| LibraryError::Backend {
-        backend: "stems",
-        message: format!("recreate models root: {e}"),
-    })?;
-    Ok(())
+    #[cfg(not(feature = "stems"))]
+    {
+        wipe()
+    }
 }
 
 impl LibraryManager {
@@ -1090,6 +1100,84 @@ mod tests {
         clear_model_cache(&models).unwrap();
         assert!(models.is_dir());
         assert!(models.read_dir().unwrap().next().is_none());
+    }
+
+    #[cfg(feature = "stems")]
+    #[test]
+    fn clear_model_cache_aborts_in_flight_model_downloads() {
+        use std::io::{ErrorKind, Write};
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+        use std::time::Instant;
+
+        const CONTENT: &[u8] = b"mixar-test-model";
+        for hold_body in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let models = dir.path().join("models");
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let manifest = analyzer_stems::ModelManifest {
+                name: "delayed-model".into(),
+                sample_rate: 44_100,
+                artifacts: vec![analyzer_stems::Artifact {
+                    file: "m.onnx".into(),
+                    sha256: "4777239d151b012185acba78386c96c57c777c1998d5cda9ea917c1a19153cde"
+                        .into(),
+                    size_bytes: CONTENT.len() as u64,
+                    url: format!("http://{}/m.onnx", listener.local_addr().unwrap()),
+                    format: "onnx".into(),
+                }],
+            };
+            std::thread::scope(|scope| {
+                let download =
+                    scope.spawn(|| analyzer_stems::ensure_from_manifest(&models, &manifest));
+                let deadline = Instant::now() + Duration::from_secs(3);
+                let mut response = loop {
+                    match listener.accept() {
+                        Ok((response, _)) => break response,
+                        Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                            assert!(Instant::now() < deadline, "no download request");
+                            std::thread::sleep(Duration::from_millis(2));
+                        }
+                        Err(error) => panic!("accept download request: {error}"),
+                    }
+                };
+                if hold_body {
+                    response
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\n")
+                        .unwrap();
+                    let deadline = Instant::now() + Duration::from_secs(3);
+                    while models.read_dir().unwrap().next().is_none() {
+                        assert!(Instant::now() < deadline, "no in-flight staging file");
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                }
+
+                let (cleared, result) = mpsc::channel();
+                let models = &models;
+                scope.spawn(move || cleared.send(clear_model_cache(models)).unwrap());
+                let cleared = result.recv_timeout(Duration::from_secs(2));
+                // Release HTTP even if a regression makes clear wait on the download.
+                if !hold_body {
+                    response
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\n")
+                        .unwrap();
+                }
+                response.write_all(CONTENT).unwrap();
+                drop(response);
+
+                cleared.expect("clear must not wait on HTTP").unwrap();
+                let error = download
+                    .join()
+                    .unwrap()
+                    .expect_err("a download started before clear must not install");
+                assert!(
+                    error.to_string().contains("model cache was cleared"),
+                    "{error:#}"
+                );
+                assert!(models.read_dir().unwrap().next().is_none());
+            });
+        }
     }
 
     #[test]

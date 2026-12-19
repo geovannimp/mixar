@@ -29,12 +29,19 @@ class FakeSettingsTransport implements SettingsTransport {
     return stored;
   }
 
-  @override
-  Stream<RealtimeStemsBenchmarkProgress> benchmarkRealtimeStems() =>
-      const Stream<RealtimeStemsBenchmarkProgress>.empty();
+  /// Models passed to [benchmarkRealtimeStems], in call order.
+  final List<String> benchmarkModels = [];
+
+  Stream<RealtimeStemsBenchmarkProgress>? benchmarkEvents;
 
   @override
-  Future<RealtimeStemsCapability?> realtimeStemsCapability() async => null;
+  Stream<RealtimeStemsBenchmarkProgress> benchmarkRealtimeStems({
+    required String model,
+  }) {
+    benchmarkModels.add(model);
+    return benchmarkEvents ??
+        const Stream<RealtimeStemsBenchmarkProgress>.empty();
+  }
 
   @override
   Future<AppSettings> saveSettings({required AppSettings settings}) async {

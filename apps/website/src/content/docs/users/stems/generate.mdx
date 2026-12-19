@@ -49,13 +49,17 @@ Mixar queues stem generation for file tracks in that collection, one at a time. 
 
 ## Realtime stems on deck load
 
-With **Settings → Mixer → Realtime Stems** enabled, loading a track without a generated cache or native Stem layers starts live StemgenRT separation for that deck. The track begins playing immediately; the Stems pads switch on when the first hop is covered, and the deck crossfades from the original mix. Live stems are never written to disk, so they add no duplicate files. If separation falls behind or you seek outside the prepared window, the deck keeps playing the original mix until it catches up.
+With **Settings → Mixer → Realtime Stems** enabled, loading a track without a generated cache or native Stem layers starts live separation with the selected model for that deck. The track begins playing immediately; the Stems pads switch on when the first hop or window is covered, and the deck crossfades from the original mix. Live stems are never written to disk, so they add no duplicate files. If separation falls behind or you seek outside the prepared window, the deck keeps playing the original mix until it catches up.
 
-Realtime stems run on the CPU and use roughly one core per deck; a GPU is not required. They are a fallback for tracks without offline stems, not a replacement for them. Quality is lower, and **Generate stems** remains the way to get a persistent, instant-ready cache. The model downloads in the background on first use, and the setting is disabled by default.
+The default live model is **StemgenRT (CPU)**: it runs on the CPU, uses roughly one core per deck, and downloads its small model in the background on first use. A GPU is not required.
+
+Desktop builds with WebGPU support also offer **HTDemucs (GPU)** under **Settings → Mixer → Realtime Stems**. It matches offline HTDemucs quality. It uses the GPU and about 1 GB of memory, with no CPU fallback. Run **Generate stems** with HTDemucs or run its benchmark to download the ~304 MB model. Deck load never downloads it. If the model or WebGPU is unavailable, the deck plays the original mix. The benchmark qualifies one live producer. It does not qualify simultaneous decks or concurrent offline stem generation.
+
+Both live models are a fallback for tracks without offline stems, not a replacement for them. Quality is lower than offline stems (except HTDemucs live, which matches its offline output), and **Generate stems** remains the way to get a persistent, instant-ready cache. Live stems are never written to disk. The first window can take a few seconds while the model session loads; when HTDemucs is selected and its model is already cached, Mixar preloads the session in the background at engine start or restart so the first window is faster. The setting is disabled by default.
 
 ## When something goes wrong
 
-- **Pads disabled, no banner**: the track has no cache and Realtime Stems is off or its model has not downloaded yet. Enable it in Settings → Mixer, wait for the download, or generate stems or load a [native NI Stem file](/docs/users/stems/native-ni).
+- **Pads disabled, no banner**: the track has no cache and Realtime Stems is off, its model has not downloaded yet, or HTDemucs (GPU) is selected but its model is not cached or WebGPU is unavailable. Enable it in Settings → Mixer, or generate stems or load a [native NI Stem file](/docs/users/stems/native-ni).
 - **STEMS GENERATING…**: a job is in flight. Wait for it to finish; playback is unaffected.
 - **Disk full**: Mixar stops the write and shows an error toast. Free space, then generate again. BPM/key analysis already done for the track is kept.
 

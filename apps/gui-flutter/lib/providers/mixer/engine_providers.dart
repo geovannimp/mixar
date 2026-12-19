@@ -284,36 +284,6 @@ class EngineUi extends Notifier<EngineUiSnapshot> {
     state = state.copyWith(trackIds: next);
   }
 
-  /// Optimistic unload: drop everything that identifies a loaded track, so the
-  /// cover and the track-info card stop claiming a track before the engine's
-  /// own empty snapshot arrives. Mirrors what `DeckUpdated` with a null
-  /// duration clears.
-  void clearDeck(int deckId) {
-    final trackPaths = Map<int, String>.from(state.trackPaths)..remove(deckId);
-    final trackIds = Map<int, String>.from(state.trackIds)..remove(deckId);
-    final durations = Map<int, int>.from(state.durationMs)..remove(deckId);
-    final playing = Map<int, bool>.from(state.playing)..[deckId] = false;
-    final loudness = Map<int, double>.from(state.loudnessLufs)..remove(deckId);
-    final autoGain = Map<int, double>.from(state.autoGainDb)..remove(deckId);
-    final levels = Map<int, DeckLevels>.from(state.levels)
-      ..[deckId] = zeroDeckLevels;
-    state = state.copyWith(
-      trackPaths: trackPaths,
-      trackIds: trackIds,
-      durationMs: durations,
-      playing: playing,
-      loudnessLufs: loudness,
-      autoGainDb: autoGain,
-      levels: levels,
-      // An unloaded deck plays no stems, so the ST key must not stay armed
-      // until the engine's own DeckUpdated lands.
-      stemsAudible: Map<int, bool>.from(state.stemsAudible)..remove(deckId),
-      stemEqEnabled: Map<int, bool>.from(state.stemEqEnabled)..remove(deckId),
-    );
-    // An ST tap in flight must not resurrect the flag on the unloaded deck.
-    _invalidateOptimistic(OptimisticField.stemEq, deckId);
-  }
-
   void setJogTouching(int deckId, bool touching) {
     if (state.jogTouchingFor(deckId) == touching) {
       return;
@@ -1431,9 +1401,6 @@ Future<void> jogTurn(WidgetRef ref, int deckId, int delta) async {
 
 Future<void> unloadDeck(WidgetRef ref, int deckId) async {
   final engine = await ref.read(engineTransportProvider.future);
-  if (engine == null) {
-    return;
-  }
-  await engine.unload(deckId: deckId);
-  ref.read(engineUiProvider.notifier).clearDeck(deckId);
+  // The host only acknowledges enqueueing; a stale unload emits no update.
+  await engine?.unload(deckId: deckId);
 }

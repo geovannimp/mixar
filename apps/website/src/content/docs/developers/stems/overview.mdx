@@ -29,14 +29,32 @@ Prepare / load track
 
 ## Live separation
 
-When **Realtime Stems** is enabled in Settings and the track has neither a native `.stem.mp4` nor a valid generated cache, deck load starts a streaming separation model on a background CPU thread. It reads the decoded PCM, then runs the causal 128-sample-hop ONNX graph with its 13 recurrent states. The StemgenRT live graph is unrolled in memory at session load into an 8-hop static ONNX graph (same weights via a dependency-free wire-level transform; no derived download), with parity within ≤1e-6 to single-hop execution on the tested pinned model; the unroll adds a per-session build cost. See [`crates/analyzer-stems/PERF-RUN.md`](https://github.com/geovannimp/mixar/blob/main/crates/analyzer-stems/PERF-RUN.md) for load, throughput, and device measurements. Four-stem hops go into a 2^20-frame (≈23.8 s) `LiveStemRing` that the deck reads lock-free. The four stems are summed at the deck output, **before** the channel strip gain/EQ/filter chain. EQ and FX therefore process the stem mix as one signal.
+When **Realtime Stems** is enabled in Settings and the track has neither a native `.stem.mp4` nor a valid generated cache, deck load starts the selected live model on a background thread. **StemgenRT (CPU)** is the default and runs on every platform; **HTDemucs (GPU)** is an optional desktop profile that runs only on the WebGPU execution provider. Both publish four-stem hops into a 2^20-frame (≈23.8 s) `LiveStemRing` that the deck reads lock-free. The four stems are summed at the deck output, **before** the channel strip gain/EQ/filter chain, so EQ and FX process the stem mix as on cached stems.
+
+### StemgenRT (default, CPU)
+
+StemgenRT reads the decoded PCM, then runs the causal 128-sample-hop ONNX graph with its 13 recurrent states. The live graph is unrolled in memory at session load into an 8-hop static ONNX graph (same weights via a dependency-free wire-level transform; no derived download), with parity within ≤1e-6 to single-hop execution on the tested pinned model; the unroll adds a per-session build cost. One 1000-hop sweep measured ~10% desktop CPU and ~6% XNNPACK average-hop gain over N=1, with N=8 desktop short-run wall time of ~1.69 s for 10 hops versus 0.31 s at N=1 (not an isolated incremental graph cost; the build cost recurs per session; p95 figures are block times divided by N, not first-ready latency). The earlier ~0.9× real time figure on a Ryzen 7 5700X is historical (single-hop); with the default 8-hop unroll a single desktop sweep measured ~1.2× p50 and larger blocks did not improve p95 over N=8. See [`crates/analyzer-stems/PERF-RUN.md`](https://github.com/geovannimp/mixar/blob/main/crates/analyzer-stems/PERF-RUN.md) for load, throughput, and device measurements.
 
 - The first model use downloads the 32 MB ONNX in the background; the deck plays the main mix until coverage exists. Cached stems remain authoritative.
+- Android is CPU-only: the live path keeps the CPU execution provider, while Android stem generation is also CPU-only by product decision. StemgenRT quality is lower than offline separation and it uses a CPU core, so it remains **not recommended** over offline stems.
+
+### HTDemucs (GPU, desktop only)
+
+The optional HTDemucs live profile reuses the HTDemucs ONNX model and its chunk-grid / overlap math from offline separation, so live windows are bit-identical to offline output for the same session configuration and EP. It is exposed in settings only on desktop builds with the `stems-webgpu` feature; Android builds list StemgenRT only.
+
+- **WebGPU only, no CPU fallback.** The producer starts through `start_live_separator_on_ep(..., "webgpu")`, which preloads the session and closes the ring before any inference if the resulting EP is not WebGPU. The deck keeps playing the dry mix whenever WebGPU or the model is unavailable.
+- **Cached model only.** Deck load uses `cached_model` and never calls `ensure_model`, so the ~304 MB HTDemucs model is not downloaded automatically. Running the settings benchmark does ensure the model, and offline generation leaves it cached.
+- **Benchmark gate.** Enabling the switch requires a passing measurement for the selected model. `benchmark_htdemucs_live` times the real producer on the WebGPU EP over stride windows (first-ready and sustained throughput); the capability allows HTDemucs only when `ep == "webgpu"` and sustained speed clears the shared realtime margin (≥1.1×). Stale capabilities for another model do not enable it. StemgenRT is measured with `benchmark_stemgen` on the CPU EP.
+- **Background preload.** When Realtime Stems is enabled with HTDemucs selected and the model is already cached, engine start/restart spawns a best-effort `htdemucs-preload` worker that loads the session so the first live window does not pay the multi-second session load. It never blocks engine start/restart and never downloads.
+- **First-window caveat.** The benchmark excludes session preload from its timer, so its first-ready figure reflects a warm session; a cold session load adds roughly 2.6 s on the reference RTX 3060 Ti before the first live window. A cold failed or unsupported EP leaves the deck on the original mix.
+
+Shared live behavior:
+
 - No `.stem.mp4` is written: live playback adds **no file duplication**.
-- The deck crossfades from the main mix over 5 ms when a hop is covered; pads become ready when coverage exists.
-- Seeks outside the ring re-epoch the producer with a short warm-up. The model is stateful, so a seek starts from reconstructed context rather than an offline-parity cache. The deck falls back to the main mix until it catches up.
-- The live filter runs on the CPU. It is independent of the GPU EP used by offline HTDemucs generation. The explicit **Generate stems** path is unchanged.
-- The live model is separate from offline stem generation and is a fallback only when the track has neither a native `.stem.mp4` nor a valid generated cache. Tracks with offline stems always take priority. **Not recommended** over offline separation: quality is lower and it uses a CPU core.
+- The deck crossfades from the main mix over 5 ms when a hop or stride window is covered; pads become ready when coverage exists.
+- Seeks outside the ring re-epoch the producer with a short warm-up. StemgenRT is stateful, so a seek starts from reconstructed context rather than an offline-parity cache; HTDemucs re-epochs on the offline chunk grid with one context chunk to preserve parity. The deck falls back to the main mix until coverage catches up.
+- StemgenRT runs on the CPU independently of the GPU EP used by offline HTDemucs/SCNet generation; the optional HTDemucs live profile runs on WebGPU. The explicit **Generate stems** path is unchanged.
+- The live model is separate from offline stem generation and is a fallback only when the track has neither a native `.stem.mp4` nor a valid generated cache. Tracks with offline stems always take priority. **StemgenRT is not recommended** over offline separation: quality is lower and it uses a CPU core.
 
 ## App-support layout
 

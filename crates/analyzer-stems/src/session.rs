@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock, TryLockError};
 use std::time::Instant;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -113,22 +113,39 @@ pub fn with_session<R>(
     f: impl FnOnce(&mut Session, &'static str, &str, &str) -> Result<R>,
 ) -> Result<R> {
     let mut guard = slot().lock().unwrap_or_else(|e| e.into_inner());
-    if !guard.contains_key(onnx_path) {
-        // Load first so a failed graph does not destroy healthy sessions.
-        // Then enforce the bounded cache, evicting only after success.
-        let loaded = load_session(onnx_path)?;
-        if guard.len() >= MAX_CACHED_SESSIONS {
-            guard.clear();
-        }
-        guard.insert(onnx_path.to_path_buf(), loaded);
-    }
-    let loaded = guard.get_mut(onnx_path).expect("session just loaded");
+    let loaded = ensure_session(&mut guard, onnx_path)?;
     f(
         &mut loaded.session,
         loaded.ep_label,
         &loaded.input_name,
         &loaded.output_name,
     )
+}
+
+/// Preload for a benchmark only if no inference currently holds the session cache.
+pub(crate) fn try_preload_session(onnx_path: &Path) -> Result<Option<&'static str>> {
+    let mut guard = match slot().try_lock() {
+        Ok(guard) => guard,
+        Err(TryLockError::WouldBlock) => return Ok(None),
+        Err(TryLockError::Poisoned(error)) => error.into_inner(),
+    };
+    Ok(Some(ensure_session(&mut guard, onnx_path)?.ep_label))
+}
+
+fn ensure_session<'a>(
+    sessions: &'a mut HashMap<PathBuf, LoadedSession>,
+    onnx_path: &Path,
+) -> Result<&'a mut LoadedSession> {
+    if !sessions.contains_key(onnx_path) {
+        // Load first so a failed graph does not destroy healthy sessions.
+        // Then enforce the bounded cache, evicting only after success.
+        let loaded = load_session(onnx_path)?;
+        if sessions.len() >= MAX_CACHED_SESSIONS {
+            sessions.clear();
+        }
+        sessions.insert(onnx_path.to_path_buf(), loaded);
+    }
+    Ok(sessions.get_mut(onnx_path).expect("session just loaded"))
 }
 
 fn load_session(path: &Path) -> Result<LoadedSession> {
@@ -280,5 +297,115 @@ mod tests {
         assert_eq!(ort_intra_threads(), Some(4));
         set_ort_intra_threads(None).expect("clear");
         assert_eq!(ort_intra_threads(), None);
+    }
+
+    #[test]
+    fn htdemucs_benchmark_rejects_a_busy_session_without_loading_weights() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let dir = tempfile::tempdir().unwrap();
+        let weights = dir.path().join("missing.onnx");
+        let lease = slot().lock().unwrap();
+        let (completed, result) = mpsc::channel();
+        let retry = std::thread::spawn(move || {
+            completed
+                .send(crate::benchmark_htdemucs_live(&weights, 1, None))
+                .unwrap();
+        });
+        let outcome = result.recv_timeout(Duration::from_secs(1));
+        drop(lease);
+        retry.join().unwrap();
+
+        let error = outcome
+            .expect("benchmark must not wait for the inference lease")
+            .expect_err("a held inference lease must reject the benchmark");
+        assert!(error.to_string().contains("session busy"), "{error:#}");
+    }
+
+    #[cfg(feature = "webgpu")]
+    #[test]
+    #[ignore = "requires a locally cached HTDemucs ONNX model and a WebGPU device"]
+    fn guarded_htdemucs_measures_seek_and_inflight_cancel() {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        use audio_core::{LiveStemRing, LoadedAudio, DEFAULT_LIVE_STEM_CAPACITY};
+
+        let models = PathBuf::from(std::env::var_os("MIXAR_STEMS_MODEL_DIR").expect("model dir"));
+        let weights = crate::cached_model(&models, crate::DEFAULT_MODEL)
+            .expect("model path")
+            .expect("cached HTDemucs model")
+            .local_path;
+        assert_eq!(
+            crate::preload_session(&weights).unwrap(),
+            crate::WEBGPU_EP_LABEL
+        );
+
+        let stride = crate::infer::CHUNK_STRIDE;
+        let rate = crate::STEM_SAMPLE_RATE;
+        let ring = Arc::new(LiveStemRing::new(rate, DEFAULT_LIVE_STEM_CAPACITY));
+        let audio = Arc::new(LoadedAudio {
+            samples: vec![0.0; 7 * stride * 2],
+            sample_rate: rate,
+            channels: 2,
+            source_id: "guarded-seek-cancel".into(),
+        });
+        let separator = crate::start_live_separator_on_ep(
+            weights,
+            audio,
+            Arc::clone(&ring),
+            crate::WEBGPU_EP_LABEL,
+        )
+        .expect("start guarded producer");
+
+        let limit = Duration::from_secs(10);
+        let wait = |ready: &dyn Fn() -> bool, what| {
+            let deadline = Instant::now() + limit;
+            while !ready() {
+                assert!(!ring.is_closed(), "ring closed while waiting for {what}");
+                assert!(Instant::now() < deadline, "timed out waiting for {what}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        wait(&|| ring.covers_interpolated(0), "initial coverage");
+
+        let seek_frame = (5 * stride + 2_000) as u64;
+        let seek_at = Instant::now();
+        ring.set_playhead(seek_frame);
+        wait(
+            &|| ring.covers_interpolated(seek_frame),
+            "post-seek coverage",
+        );
+        let seek_ms = seek_at.elapsed().as_secs_f64() * 1000.0;
+
+        // A backward seek drops the old span before computing the context
+        // chunk. In this isolated test, only the guarded producer uses the
+        // preloaded session, so the held lease observes in-flight inference.
+        ring.set_playhead((stride + 2_000) as u64);
+        wait(
+            &|| {
+                ring.coverage().is_none()
+                    && matches!(slot().try_lock(), Err(TryLockError::WouldBlock))
+            },
+            "in-flight seek inference",
+        );
+        let stop_at = Instant::now();
+        separator.stop();
+        separator.join();
+        let cancel_elapsed = stop_at.elapsed();
+        assert!(
+            ring.is_closed() && ring.coverage().is_none(),
+            "stop must leave the deck dry"
+        );
+        assert!(
+            cancel_elapsed < limit,
+            "stop-to-join took {cancel_elapsed:?}"
+        );
+        println!(
+            "ep={} seek_to_coverage_ms={seek_ms:.1} inflight_stop_to_join_ms={:.1}",
+            crate::WEBGPU_EP_LABEL,
+            cancel_elapsed.as_secs_f64() * 1000.0,
+        );
     }
 }

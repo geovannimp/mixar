@@ -83,6 +83,22 @@ final realtimeStemsEnabledProvider = Provider<bool>((ref) {
   return settings?.realtimeStems ?? false;
 });
 
+/// Live models this build can benchmark and run, as reported by the host.
+///
+/// Falls back to StemgenRT only when the host catalog cannot be read (or is
+/// empty), so the selector stays hidden rather than offering an unbuilt model.
+final realtimeStemModelsProvider = Provider<List<String>>((ref) {
+  try {
+    final models = realtimeStemModels();
+    if (models.isNotEmpty) {
+      return models;
+    }
+  } on Object {
+    // Fall through to the safe default below.
+  }
+  return const [kDefaultRealtimeStemsModel];
+});
+
 /// Crossfader bypass flag: the mixer foot fader and its A/B assignment chips
 /// stay inert while this is on.
 final crossfaderDisabledProvider = Provider<bool>((ref) {
@@ -90,79 +106,107 @@ final crossfaderDisabledProvider = Provider<bool>((ref) {
   return settings?.crossfaderBehavior.disabled ?? false;
 });
 
-/// Progress and result of the CPU capability benchmark.
+/// Progress and result of the live capability benchmark.
 ///
-/// The capability is persisted by the host in app settings; this state carries
-/// the fresh result so the panel updates before the settings provider reloads.
+/// Progress and errors belong to the current run; completed capabilities
+/// are kept separately for each model.
 class RealtimeStemsBenchmarkRun {
   const new({
+    this.model,
     this.running = false,
     this.completed = 0,
     this.total = 0,
     this.error,
-    this.capability,
+    this.capabilities = const {},
   });
 
+  final String? model;
   final bool running;
   final int completed;
   final int total;
   final String? error;
-  final RealtimeStemsCapability? capability;
+  final Map<String, RealtimeStemsCapability> capabilities;
 
   double? get fraction => total <= 0 ? null : (completed / total).clamp(0, 1);
-
-  RealtimeStemsBenchmarkRun copyWith({
-    bool? running,
-    int? completed,
-    int? total,
-    String? error,
-    RealtimeStemsCapability? capability,
-  }) {
-    return RealtimeStemsBenchmarkRun(
-      running: running ?? this.running,
-      completed: completed ?? this.completed,
-      total: total ?? this.total,
-      error: error ?? this.error,
-      capability: capability ?? this.capability,
-    );
-  }
 }
 
-/// Runs the StemgenRT CPU probe and exposes its progress.
+/// Runs a model's live probe and exposes its progress.
 ///
 /// The probe runs off the audio thread, never starts the live producer, and
 /// only writes the host's benchmark cache. The Realtime Stems switch stays
-/// gated on the measured result.
+/// gated on the measured result for the selected model.
 class RealtimeStemsBenchmark extends Notifier<RealtimeStemsBenchmarkRun> {
+  int _generation = 0;
+
   @override
   RealtimeStemsBenchmarkRun build() => const RealtimeStemsBenchmarkRun();
 
-  Future<void> run() async {
+  /// Clearing the model cache also discards results from any earlier run.
+  void clearResult() {
+    _generation++;
+    state = const RealtimeStemsBenchmarkRun();
+  }
+
+  /// Runs the probe for [model].
+  Future<void> run(String model) async {
     if (state.running) {
       return;
     }
+    final generation = ++_generation;
+    final previous = state.capabilities;
+    final capabilities = previous.containsKey(model)
+        ? UnmodifiableMapView({...previous}..remove(model))
+        : previous;
     state = RealtimeStemsBenchmarkRun(
+      model: model,
       running: true,
-      capability: state.capability,
+      capabilities: capabilities,
     );
     try {
       final settings = await ref.read(settingsTransportProvider.future);
-      await for (final progress in settings.benchmarkRealtimeStems()) {
-        state = state.copyWith(
-          running: true,
+      if (_generation != generation) {
+        return;
+      }
+      await for (final progress in settings.benchmarkRealtimeStems(
+        model: model,
+      )) {
+        if (_generation != generation) {
+          return;
+        }
+        final capability = progress.capability;
+        final terminal = capability != null || progress.error != null;
+        state = RealtimeStemsBenchmarkRun(
+          model: progress.model,
+          running: !terminal,
           completed: progress.completed,
           total: progress.total,
+          capabilities: capability == null
+              ? capabilities
+              : UnmodifiableMapView({
+                  ...capabilities,
+                  capability.model: capability,
+                }),
+          error: progress.error,
+        );
+        if (terminal) {
+          return;
+        }
+      }
+      if (_generation == generation) {
+        state = RealtimeStemsBenchmarkRun(
+          model: model,
+          error: 'Benchmark ended without a result',
+          capabilities: capabilities,
         );
       }
-      final capability = await settings.realtimeStemsCapability();
-      // The host re-gates `realtime_stems` with the new measurement.
-      ref.invalidate(appSettingsProvider);
-      state = RealtimeStemsBenchmarkRun(capability: capability);
     } on Object catch (error) {
-      state = RealtimeStemsBenchmarkRun(
-        error: '$error',
-        capability: state.capability,
-      );
+      if (_generation == generation) {
+        state = RealtimeStemsBenchmarkRun(
+          model: model,
+          error: '$error',
+          capabilities: capabilities,
+        );
+      }
     }
   }
 }

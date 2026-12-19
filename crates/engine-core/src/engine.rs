@@ -18,9 +18,13 @@ use event_bus::EventBus;
 use event_bus::Subscriber;
 use library::{LibraryBus, LibraryManager};
 use rtrb::Producer;
-use std::sync::atomic::{AtomicU32, AtomicU64};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+
+// The worker can drain commands after a host replaces the Engine, so epochs
+// must not collide across engine instances.
+static NEXT_DECK_LOAD_EPOCH: AtomicU64 = AtomicU64::new(1);
 
 /// Cue point (ms) and optional loop region `(start, end)` for status mirroring.
 pub(crate) type DeckTransportState = (Option<i32>, Option<(i32, i32)>);
@@ -41,6 +45,7 @@ pub struct Engine {
     pub(crate) engine_buses: Option<EventBus<Command, Event>>,
     pub(crate) master_deck: usize,
     pub(crate) deck_control: Vec<DeckControlState>,
+    deck_load_epochs: Vec<u64>,
     /// Last published `stems_ready` per deck, so the tick emits one `Updated`
     /// when a live producer's first window lands.
     pub(crate) stems_ready_seen: Vec<bool>,
@@ -176,6 +181,7 @@ impl Engine {
                     ..Default::default()
                 })
                 .collect(),
+            deck_load_epochs: vec![NEXT_DECK_LOAD_EPOCH.fetch_add(1, Ordering::Relaxed); num_decks],
             stems_ready_seen: vec![false; num_decks],
             stems_audible_seen: vec![false; num_decks],
             soft_takeover: crate::soft_takeover::SoftTakeoverState::default(),
@@ -191,6 +197,15 @@ impl Engine {
             fader_start_state: FaderStartState::new(num_decks),
             fader_start_native: vec![false; num_decks],
         })
+    }
+
+    /// Epoch of the track (or initial empty state) an unload may act on.
+    pub fn deck_load_epoch(&self, deck_id: usize) -> Option<u64> {
+        self.deck_load_epochs.get(deck_id).copied()
+    }
+
+    pub(crate) fn mark_deck_loaded(&mut self, deck_id: usize) {
+        self.deck_load_epochs[deck_id] = NEXT_DECK_LOAD_EPOCH.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Attach the host-owned bus (a clone is stored on the engine).
