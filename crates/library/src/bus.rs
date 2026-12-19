@@ -42,8 +42,8 @@ pub const SCNET_OVERLAPS: [&str; 2] = ["75", "50"];
 /// Normalize a requested SCNet overlap to an accepted value; unknown → 50.
 pub fn normalize_scnet_overlap(overlap: &str) -> &'static str {
     let overlap = overlap.trim();
-    if overlap == "75" {
-        "75"
+    if overlap == LEGACY_SCNET_OVERLAP {
+        LEGACY_SCNET_OVERLAP
     } else {
         DEFAULT_SCNET_OVERLAP
     }

@@ -133,6 +133,19 @@ def test_max_drop_db_is_largest_matched_stem_loss():
     json.dumps(pair, allow_nan=False)
 
 
+def test_summarize_discards_non_finite_derived_deltas():
+    high = {"drums": 1e308, "bass": 1e308, "other": 1e308, "vocals": 1e308}
+    low = {"drums": -1e308, "bass": -1e308, "other": -1e308, "vocals": -1e308}
+    rows = [_row("A", 75, high), _row("A", 50, low)]
+    (pair,) = ground_truth_summary.summarize_rows(rows)["pairs"]
+    assert pair["max_drop_db"] is None
+    assert pair["median_worst_stem_delta_db"] is None
+    assert all(
+        stem["median_delta_db"] is None for stem in pair["stems"].values()
+    )
+    json.dumps(pair, allow_nan=False)
+
+
 def test_summarize_paired_deltas_median_across_multiple_matched_tracks_and_max_drop():
     rows = [
         _row("A", 75, {"drums": 10, "bass": 12, "other": 14, "vocals": 16}),

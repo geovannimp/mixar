@@ -383,8 +383,14 @@ fn main() -> Result<()> {
 
     for ep in selected {
         let label = ep.label;
-        run_scenario_ep(&args, &unrolled, ep, &provenance)
-            .with_context(|| format!("scenario ep={label}"))?;
+        let result = run_scenario_ep(&args, &unrolled, ep, &provenance)
+            .with_context(|| format!("scenario ep={label}"));
+        if let Err(error) = result {
+            if !args.ep.is_empty() {
+                return Err(error);
+            }
+            println!("ep={label} available=true failed: {error:#}");
+        }
     }
     Ok(())
 }
@@ -435,28 +441,63 @@ fn run_legacy(env: &Environment, args: &BenchArgs, unrolled: &[u8]) -> Result<()
     Ok(())
 }
 
-/// Every execution provider this build can name, built through the same
-/// production factory (`execution_provider`) as the app so registration failures
-/// are surfaced instead of silently falling back to CPU. On Android the full
-/// list is probed against the loaded runtime; entries this build cannot build
-/// print `available=false`. Desktop keeps the regular cascade (WebGPU/CPU).
+/// Every execution provider this build can name. On Android all candidates are
+/// probed with ORT's `is_available()`; app-forceable providers are built through
+/// the production factory (`execution_provider`) so registration failures are
+/// surfaced instead of silently falling back to CPU. Probe-only providers
+/// (ACL/TVM/Azure) are built directly for benchmark measurements and are never
+/// forceable through the app cascade. Entries the loaded runtime lacks print
+/// `available=false`. Desktop keeps the regular cascade (WebGPU/CPU).
 fn candidates() -> Vec<(&'static str, Option<ExecutionProviderDispatch>)> {
     #[cfg(target_os = "android")]
-    let labels = [
-        analyzer_stems::NNAPI_EP_LABEL,
-        analyzer_stems::XNNPACK_EP_LABEL,
-        analyzer_stems::ACL_EP_LABEL,
-        analyzer_stems::QNN_EP_LABEL,
-        analyzer_stems::TVM_EP_LABEL,
-        analyzer_stems::AZURE_EP_LABEL,
-        analyzer_stems::CPU_EP_LABEL,
-    ];
+    {
+        use ort::ep::ExecutionProvider as _;
+
+        macro_rules! probe {
+            ($ty:ident, $label:expr) => {{
+                let available = ort::ep::$ty::is_available().unwrap_or(false);
+                ($label, available.then(|| ort::ep::$ty::default().build()))
+            }};
+        }
+
+        let from_factory = |label: &'static str, available: bool| {
+            (
+                label,
+                available
+                    .then(|| analyzer_stems::execution_provider(label))
+                    .flatten(),
+            )
+        };
+
+        vec![
+            from_factory(
+                analyzer_stems::NNAPI_EP_LABEL,
+                ort::ep::NNAPI::is_available().unwrap_or(false),
+            ),
+            from_factory(
+                analyzer_stems::XNNPACK_EP_LABEL,
+                ort::ep::XNNPACK::is_available().unwrap_or(false),
+            ),
+            probe!(ACL, analyzer_stems::ACL_EP_LABEL),
+            from_factory(
+                analyzer_stems::QNN_EP_LABEL,
+                ort::ep::QNN::is_available().unwrap_or(false),
+            ),
+            probe!(TVM, analyzer_stems::TVM_EP_LABEL),
+            probe!(Azure, analyzer_stems::AZURE_EP_LABEL),
+            (
+                analyzer_stems::CPU_EP_LABEL,
+                analyzer_stems::execution_provider(analyzer_stems::CPU_EP_LABEL),
+            ),
+        ]
+    }
     #[cfg(not(target_os = "android"))]
-    let labels = preferred_ep_labels();
-    labels
-        .into_iter()
-        .map(|label| (label, analyzer_stems::execution_provider(label)))
-        .collect()
+    {
+        preferred_ep_labels()
+            .into_iter()
+            .map(|label| (label, analyzer_stems::execution_provider(label)))
+            .collect()
+    }
 }
 
 struct PreparedEp {
@@ -1148,7 +1189,8 @@ mod tests {
         );
         for bad in [0, MAX_STEMGEN_BLOCK_HOPS + 1] {
             let error = validate_block_hops(bad).expect_err("out of range");
-            assert!(error.to_string().contains("1..=64"), "{error}");
+            let expected = format!("1..={MAX_STEMGEN_BLOCK_HOPS}");
+            assert!(error.to_string().contains(&expected), "{error}");
         }
     }
 

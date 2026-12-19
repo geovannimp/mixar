@@ -147,8 +147,9 @@ pub struct RealtimeStemsCapability {
 /// Callbacks are block-granular for StemgenRT: the production runner executes
 /// an 8-hop block per inference, so `completed` advances by the block size
 /// (8, 16, …) rather than one hop at a time. The HTDemucs producer reports
-/// each completed stride window. Graph/session load happens before the first
-/// callback and emits no progress event.
+/// each completed stride window; warm-up hops/units are included in the
+/// completed/total counts for StemgenRT. Graph/session load happens before the
+/// first callback and emits no progress event.
 #[derive(Clone, Debug)]
 pub struct RealtimeStemsBenchmarkProgress {
     pub model: String,

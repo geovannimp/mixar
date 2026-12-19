@@ -186,11 +186,12 @@ or `bash scripts/patch-crates.sh` from the repository root. Run it again after
 `cargo clean` to restore the patched CPAL source.
 
 The Android examples build against Android NDK 28.2.13676358
-(`$ANDROID_HOME=/home/geovanni/Android/sdk`) with the API 29 aarch64 clang
-linker and C/AR toolchain:
+(`ANDROID_HOME`, defaulting to `$HOME/Android/sdk`) with the API 29 aarch64
+clang linker and C/AR toolchain:
 
 ```bash
-export NDK_BIN=/home/geovanni/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/sdk}"
+export NDK_BIN="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
 export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android29-clang"
 export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android29-clang"
@@ -203,6 +204,7 @@ ONNX Runtime library alongside the binary:
 ```bash
 adb push crates/target/aarch64-linux-android/release/examples/bench_split /data/local/tmp/bench_split_new
 adb push /path/to/bench30.wav /data/local/tmp/bench30.wav
+adb shell mkdir -p /data/local/tmp/models
 adb push ~/.local/share/top.mixar.app/models/scnet_int8_v1-98228931.onnx /data/local/tmp/models/
 adb push /path/to/libonnxruntime.so /data/local/tmp/libonnxruntime.so
 ```
@@ -602,7 +604,9 @@ OUT="$(mktemp -d /tmp/musdb-eval.XXXXXX)"
 export MIXAR_STEMS_ORT_EP=cpu
 (cd crates && cargo build --release -p analyzer-stems --example bench_split)
 
-for track in $(ls "$MUSDB"); do
+for track_dir in "$MUSDB"/*; do
+  [ -d "$track_dir" ] || continue
+  track="${track_dir##*/}"
   for variant in scnet75 scnet50 htdemucs; do
     case "$variant" in
       scnet75) model=scnet_int8_v1; overlap=(--scnet-overlap 75) ;;
@@ -746,9 +750,11 @@ production live default (`preferred_live_ep_cascade` is CPU-only).
 | 8 | NNAPI | 260.03 | — | — | 0.01× |
 
 On device XNNPACK is the useful label: N=8 improves average hop latency ~6%
-over N=1 (10.18 → 9.60 ms) and stays at ~0.30× realtime, still far below 1×.
-NNAPI remains ~20× slower; CPU N=4 was noisy. Device N=16/32/64 were not
-measured (N=16 hit the 600 s sweep timeout, N=32 not reached, N=64 not run).
+over N=1 (10.18 → 9.60 ms) but matches N=4's average (9.60 ms) and has worse
+p95 than both N=1 (10.42 → 10.53 ms) and N=4 (10.12 ms); all stay at ~0.30×
+realtime, still far below 1×. NNAPI remains ~20× slower; CPU N=4 was noisy.
+Device N=16/32/64 were not measured (N=16 hit the 600 s sweep timeout, N=32
+not reached, N=64 not run).
 
 ### Cold load and peak RSS (desktop, N=1 vs N=8)
 
@@ -777,16 +783,16 @@ desktop-only for these load/RSS figures and unverified on Android).
 | 8 | 1.69 s |
 | 16 | 3.83 s |
 | 32 | 10.24 s |
-| 64 | ~75 s (full 1000-hop process, startup/load dominated) |
 
 These are desktop short-run wall times for a 10-hop process (including model
 read, in-memory unroll and ORT session build), not isolated incremental graph
 cost. The earlier 1.69 s N=8 figure is comparable to 0.31 s at N=1 (the 3-run
 cold measurement above likewise ranged 1.46–1.71 s vs 0.31–0.32 s), and the cost
-recurs per session; N=64's ~75 s process was dominated by startup/graph load.
+recurs per session. N=64 was measured only in a separate full 1000-hop process
+(~75 s, startup/load dominated), not as a 10-hop wall time.
 The unroll is in memory from the downloaded base ONNX through a dependency-free
 wire-level transform; no derived artifact is downloaded or stored. First-load
-cost grows with N: N=8 adds over a second at session start, while N=16/32/64 add
+cost grows with N: N=8 adds over a second at session start, while N=16/32 add
 multi-second load cost for no measured desktop p95 improvement over N=8.
 
 ### Parity, tests, and command
@@ -818,7 +824,8 @@ MIXAR_STEMGEN_MODEL="$HOME/.local/share/top.mixar.app/models/stemgenrt_v1-0a4938
 Android NDK build, push, and run:
 
 ```bash
-export NDK_BIN=/home/geovanni/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$HOME/Android/sdk/ndk/28.2.13676358}"
+export NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android29-clang"
 export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android29-clang"
@@ -838,16 +845,18 @@ done
 ### Decision
 
 **Keep `DEFAULT_STEMGEN_BLOCK_HOPS = 8`** (constant already 8; no runtime or
-UI/env change). In single sweeps without a noise band, N=8 gives the best
-latency/load tradeoff: ~10% desktop CPU and ~6% XNNPACK device average-hop gain
-over N=1, parity within ≤1e-6 on the tested pinned model, and ~1.5–1.7 s
-desktop short-run wall (~0.31 s at N=1; load cost recurs per session). Larger
-blocks did not improve desktop p95 over N=8; N=16/32/64 add multi-second
-startup/graph-session load (N=64 process startup dominated at ~75 s) with no
-justified throughput gain, and device N=16/32/64 were not measured. Desktop
-load/RSS are measured; Android load/RSS remain unverified. The unroll is
-transparent: dependency-free in-memory wire-level transform, same weights, no
-manifest or storage change.
+UI/env change). Desktop evidence supports N=8: in single sweeps without a noise
+band it gives ~10% lower CPU average hop time than N=1, parity within ≤1e-6 on
+the tested pinned model, and ~1.5–1.7 s desktop short-run wall (~0.31 s at
+N=1; load cost recurs per session). Larger blocks did not improve desktop p95
+over N=8; N=16/32 add multi-second startup/graph-session load (N=64's ~75 s
+full-process run was startup dominated) with no justified throughput gain, and
+device N=16/32/64 were not measured. On the SM-P619 XNNPACK sweep, N=8's
+average matches N=4 and its p95 (10.53 ms) is worse than both N=1 (10.42 ms)
+and N=4 (10.12 ms), so the device result does not show an N=8 p95 gain; the
+keep decision is based on desktop results. Desktop load/RSS are measured;
+Android load/RSS remain unverified. The unroll is transparent: dependency-free
+in-memory wire-level transform, same weights, no manifest or storage change.
 
 ## Wave 6 — Android device matrix (2026-12-17)
 
@@ -855,7 +864,8 @@ Measure one- and two-deck StemgenRT throughput, a seek inference proxy, and
 optional thermal behavior on an ARM64 device. Apply the CPAL patch described
 above before you build. On the host, install `adb`, `flock`, and `python3`.
 The driver builds the release `live_ep_bench` example with Android NDK
-`28.2.13676358` (`ANDROID_HOME`, default `/home/geovanni/Android/sdk`).
+`28.2.13676358`. Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to the Android SDK
+containing that NDK.
 
 `ORT_DYLIB` can name a host library or a file on the device. The default
 device path is `/data/local/tmp/libonnxruntime.so`. Pass the adb serial as
