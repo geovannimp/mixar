@@ -414,8 +414,12 @@ void main() {
   test('a near-integer footprint seam does not skip texel 2048', () async {
     final peaks = _singlePeak(4096, 2048);
     // The seam's rounding can land on either side of the reviewer's exact
-    // offset depending on fragment-coordinate precision, so cover both sides.
-    for (final offsetX in const [-814.2981567382812, -814.2982]) {
+    // offset depending on fragment-coordinate precision, so cover all sides.
+    for (final offsetX in const [
+      -814.2981567382812,
+      -814.2982,
+      -814.2991943359375,
+    ]) {
       final raster = await _paintTransformed(
         peaks: peaks,
         size: const Size(2442, 100),
@@ -427,6 +431,24 @@ void main() {
       _expectOneFullHeightLowColumn(raster, 'offsetX $offsetX');
     }
   });
+
+  test(
+    'a near-integer seam does not skip texel 2048 at the production ratio',
+    () async {
+      final raster = await _paintTransformed(
+        peaks: _singlePeak(4096, 2048),
+        size: const Size(4096, 100),
+        offsetX: -814.2991943359375,
+        scaleX: 2442 / 4096,
+        devicePixelWidth: 2442,
+        raster: const Size(500, 100),
+      );
+      _expectOneFullHeightLowColumn(
+        raster,
+        'production ratio offsetX -814.2991943359375',
+      );
+    },
+  );
 
   test('channel gain and EQ scale bar height and band presence', () async {
     // Unity gain, flat EQ: the full 0.46 half-height.

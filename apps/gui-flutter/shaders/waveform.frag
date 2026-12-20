@@ -45,19 +45,17 @@ void main() {
     float texel = (s + 0.5) / uPeakCount;
     peak = texture(uPeaks, vec2(texel, 0.5));
   } else {
-    float left = s - 0.5 * uTexelsPerPixel;
-    float right = s + 0.5 * uTexelsPerPixel;
-    // Shared sub-texel slack keeps adjacent footprint bounds that meet on a
-    // texel boundary rounding to the same split index instead of skipping it.
-    float edgeSlack = 0.001 * uTexelsPerPixel;
-    int first = int(clamp(ceil(left - edgeSlack), 0.0, uPeakCount - 1.0));
-    int last = int(clamp(ceil(right - edgeSlack) - 1.0, 0.0, uPeakCount - 1.0));
+    // Derive both footprint bounds from the same physical pixel coordinate so
+    // adjacent columns round their shared seam split identically, avoiding a
+    // rounding mismatch between a column's right bound and the next one's left.
+    float pixel = p.x * (uDevicePixelWidth / uSize.x);
+    float left = (pixel - 0.5) * uTexelsPerPixel;
+    float right = (pixel + 0.5) * uTexelsPerPixel;
+    int first = int(clamp(ceil(left), 0.0, uPeakCount - 1.0));
+    int last = int(clamp(ceil(right) - 1.0, 0.0, uPeakCount - 1.0));
     // The first and last drawn columns absorb endpoint texels the half-open
-    // footprint or an undrawn edge sliver would otherwise drop. Compare in
-    // physical pixel space before mapping to texels so both sides round
-    // identically; the rasterizer owns the left edge exclusively and the right
-    // edge inclusively.
-    float pixel = frac * uDevicePixelWidth;
+    // footprint or an undrawn edge sliver would otherwise drop. The rasterizer
+    // owns the left edge exclusively and the right edge inclusively.
     if (pixel <= 1.0) {
       first = 0;
     }
