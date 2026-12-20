@@ -367,6 +367,22 @@ void main() {
     () => _expectSinglePeak64To16(peakIndex: 0, offsets: const [0.4995]),
   );
 
+  test(
+    'endpoint texel 0 stays in one column within the half-pixel window',
+    () => _expectSinglePeak64To16(
+      peakIndex: 0,
+      offsets: const [0.499995, 0.500005],
+    ),
+  );
+
+  test(
+    'endpoint texel 63 stays in one column within the half-pixel window',
+    () => _expectSinglePeak64To16(
+      peakIndex: 63,
+      offsets: const [0.499995, 0.500005],
+    ),
+  );
+
   test('a near-integer footprint seam does not skip texel 2048', () async {
     final peaks = _singlePeak(4096, 2048);
     // The seam's rounding can land on either side of the reviewer's exact

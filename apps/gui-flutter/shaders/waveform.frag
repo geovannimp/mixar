@@ -49,21 +49,16 @@ void main() {
     // Shared sub-texel slack keeps adjacent footprint bounds that meet on a
     // texel boundary rounding to the same split index instead of skipping it.
     float edgeSlack = 0.001 * uTexelsPerPixel;
-    // Endpoint absorption applies only to the first/last drawn column. Keep its
-    // tolerance far below the half-pixel offset at which the next column
-    // starts so that a just-inside boundary pixel cannot also absorb.
-    float endpointSlack = 0.00001 * uTexelsPerPixel;
     int first = int(clamp(ceil(left - edgeSlack), 0.0, uPeakCount - 1.0));
     int last = int(clamp(ceil(right - edgeSlack) - 1.0, 0.0, uPeakCount - 1.0));
     // The first and last drawn columns absorb endpoint texels the half-open
-    // footprint or an undrawn edge sliver would otherwise drop. The first
-    // includes its cell boundary; the last stays strict beyond the rounding
-    // slack so that boundary column is not duplicated when the right edge
-    // pixel is also drawn.
-    if (s <= uTexelsPerPixel + endpointSlack) {
+    // footprint or an undrawn edge sliver would otherwise drop. The rasterizer
+    // owns the left edge exclusively and the right edge inclusively, so the
+    // exact comparisons match the drawn columns without widening either end.
+    if (s <= uTexelsPerPixel) {
       first = 0;
     }
-    if (s > (uPeakCount - 1.0) - uTexelsPerPixel + endpointSlack) {
+    if (s > (uPeakCount - 1.0) - uTexelsPerPixel) {
       last = int(uPeakCount - 1.0);
     }
     peak = vec4(0.0);
