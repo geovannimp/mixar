@@ -74,7 +74,7 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
       children: [
         if (currentPath != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 4, 4, 8),
+            padding: const EdgeInsets.fromLTRB(10, 0, 4, 12),
             child: Row(
               children: [
                 const LibraryPaneLabel('Browse'),

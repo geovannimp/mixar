@@ -9,6 +9,9 @@ import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/screens/mixer_page.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/widgets/library/collections_pane.dart';
+import 'package:gui_flutter/widgets/library/drive_pane.dart';
+import 'package:gui_flutter/widgets/library/history_pane.dart';
 import 'package:gui_flutter/widgets/library/library_nav_row.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
@@ -51,6 +54,7 @@ void main() {
     required Widget child,
     List<LibraryCollectionSummary>? collections,
     bool settle = true,
+    List<Override> extra = const [],
   }) async {
     final theme = MixarThemeData.dark();
     tester.view.physicalSize = const Size(1200, 800);
@@ -60,7 +64,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: overrides(collections: collections),
+        overrides: [
+          ...overrides(collections: collections),
+          ...extra,
+        ],
         child: MaterialApp(
           theme: materialUiThemeFromMixar(theme),
           builder: mixarMaterialAppBuilder(theme),
@@ -192,18 +199,59 @@ void main() {
       reason: 'the field band must fill the header up to the bottom border',
     );
 
-    // Both header rows draw the same bottom border, so the rule reads as one
-    // continuous line across the split.
-    expect(
-      borderOf(tester, tabBar).bottom.color,
-      borderOf(tester, toolbar).bottom.color,
-      reason: 'the tabs and topbar bottom borders must match',
-    );
+    // The library tab bar paints no bottom hairline; the toolbar keeps its
+    // own.
+    expect(borderOf(tester, tabBar).bottom, BorderSide.none);
     expect(
       borderOf(tester, toolbar).bottom.width,
       MixarThemeData.dark().style.borderWidth,
       reason: 'the toolbar border uses the theme hairline width',
     );
+
+    // The selected tab indicator is a centered circle.
+    final indicator = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('m-tabs-indicator')),
+    );
+    final decoration = indicator.decoration as BoxDecoration;
+    expect(decoration.shape, BoxShape.circle);
+    expect(decoration.color, MixarThemeData.dark().colors.selection);
+  });
+
+  testWidgets('library sidebar pane headers shift padding under the tabs', (
+    tester,
+  ) async {
+    await pumpSized(
+      tester,
+      child: const LibraryPanel(),
+      extra: [
+        driveVolumesProvider.overrideWith((ref) async => const []),
+        driveListingProvider.overrideWith((ref) async => null),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LibraryPanel)),
+    );
+    container.read(driveCurrentPathProvider.notifier).set('/tmp/samples');
+    await tester.pumpAndSettle();
+
+    const shifted = EdgeInsets.fromLTRB(10, 0, 4, 12);
+    Finder rootPadding(Type pane) => find.descendant(
+      of: find.byType(pane),
+      matching: find.byWidgetPredicate(
+        (w) => w is Padding && w.padding == shifted,
+      ),
+    );
+    for (final (tab, pane) in [
+      (LibrarySourceTab.collections, CollectionsPane),
+      (LibrarySourceTab.drive, DrivePane),
+      (LibrarySourceTab.history, HistoryPane),
+    ]) {
+      container.read(librarySourceTabProvider.notifier).set(tab);
+      await tester.pumpAndSettle();
+      expect(rootPadding(pane), findsOneWidget);
+    }
   });
 
   testWidgets('a focus step moves the accent onto the sidebar cursor', (
