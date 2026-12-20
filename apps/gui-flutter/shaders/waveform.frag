@@ -46,8 +46,21 @@ void main() {
   } else {
     float left = s - 0.5 * uTexelsPerPixel;
     float right = s + 0.5 * uTexelsPerPixel;
-    int first = int(clamp(ceil(left), 0.0, uPeakCount - 1.0));
-    int last = int(clamp(ceil(right) - 1.0, 0.0, uPeakCount - 1.0));
+    // Shared sub-texel slack keeps adjacent footprint bounds that meet on a
+    // texel boundary rounding to the same split index instead of skipping it.
+    float edgeSlack = 0.001 * uTexelsPerPixel;
+    int first = int(clamp(ceil(left - edgeSlack), 0.0, uPeakCount - 1.0));
+    int last = int(clamp(ceil(right - edgeSlack) - 1.0, 0.0, uPeakCount - 1.0));
+    // The first and last drawn columns absorb endpoint texels the half-open
+    // footprint or an undrawn edge sliver would otherwise drop. The first
+    // includes its cell boundary; the last stays strict so that boundary
+    // column is not duplicated when the right edge pixel is also drawn.
+    if (s <= uTexelsPerPixel + edgeSlack) {
+      first = 0;
+    }
+    if (s > (uPeakCount - 1.0) - uTexelsPerPixel) {
+      last = int(uPeakCount - 1.0);
+    }
     peak = vec4(0.0);
     // SkSL requires constant loop bounds; uPeakCount is capped at 4096.
     for (int j = 0; j < 4096; j++) {

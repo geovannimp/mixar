@@ -132,6 +132,49 @@ Matcher _near(int r, int g, int b, {int tolerance = 0}) => predicate(
   'colour within $tolerance of ($r, $g, $b)',
 );
 
+List<SpectralPeak> _singlePeak(int count, int index) => [
+  for (var i = 0; i < count; i++)
+    if (i == index)
+      const SpectralPeak(low: 1, mid: 0, high: 0)
+    else
+      const SpectralPeak(low: 0, mid: 0, high: 0),
+];
+
+const _subpixelOffsets = [
+  0.0,
+  0.125,
+  0.25,
+  0.375,
+  0.5,
+  0.625,
+  0.75,
+  0.875,
+];
+
+bool _isNearLow((int, int, int) rgb, {int tolerance = 4}) =>
+    (rgb.$1 - _low.$1).abs() <= tolerance &&
+    (rgb.$2 - _low.$2).abs() <= tolerance &&
+    (rgb.$3 - _low.$3).abs() <= tolerance;
+
+/// Asserts exactly one column carries a full-height low bar: it matches the
+/// low colour at the lane centre and reaches row 4, the bar's top row.
+void _expectOneFullHeightLowColumn(_Raster raster, String reason) {
+  final columns = [
+    for (var x = 0; x < raster.width; x++)
+      if (_isNearLow(raster.rgb(x, 50))) x,
+  ];
+  expect(
+    columns,
+    hasLength(1),
+    reason: '$reason: expected exactly one full-height column, got $columns',
+  );
+  expect(
+    raster.rgb(columns.single, 4),
+    _near(_low.$1, _low.$2, _low.$3, tolerance: 4),
+    reason: '$reason: the bar must reach row 4',
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -288,16 +331,7 @@ void main() {
           else
             const SpectralPeak(low: 0, mid: 0, high: 0),
       ];
-      for (final offsetX in const [
-        0.0,
-        0.125,
-        0.25,
-        0.375,
-        0.5,
-        0.625,
-        0.75,
-        0.875,
-      ]) {
+      for (final offsetX in _subpixelOffsets) {
         final raster = await _paintTransformed(
           peaks: peaks,
           size: const Size(64, 100),
@@ -306,16 +340,63 @@ void main() {
           devicePixelWidth: 16,
           raster: const Size(18, 100),
         );
-        final row = [for (var x = 0; x < raster.width; x++) raster.rgb(x, 50)];
-        expect(
-          row,
-          anyElement(_near(_low.$1, _low.$2, _low.$3, tolerance: 4)),
-          reason:
-              'offsetX $offsetX: the peak must reach full height in a column',
-        );
+        _expectOneFullHeightLowColumn(raster, 'offsetX $offsetX');
       }
     },
   );
+
+  test(
+    'endpoint texel 0 stays at full height across subpixel scroll positions',
+    () async {
+      final peaks = _singlePeak(64, 0);
+      for (final offsetX in _subpixelOffsets) {
+        final raster = await _paintTransformed(
+          peaks: peaks,
+          size: const Size(64, 100),
+          offsetX: offsetX,
+          scaleX: 16 / 64,
+          devicePixelWidth: 16,
+          raster: const Size(18, 100),
+        );
+        _expectOneFullHeightLowColumn(raster, 'texel 0 offsetX $offsetX');
+      }
+    },
+  );
+
+  test(
+    'endpoint texel 63 stays at full height across subpixel scroll positions',
+    () async {
+      final peaks = _singlePeak(64, 63);
+      for (final offsetX in _subpixelOffsets) {
+        final raster = await _paintTransformed(
+          peaks: peaks,
+          size: const Size(64, 100),
+          offsetX: offsetX,
+          scaleX: 16 / 64,
+          devicePixelWidth: 16,
+          raster: const Size(18, 100),
+        );
+        _expectOneFullHeightLowColumn(raster, 'texel 63 offsetX $offsetX');
+      }
+    },
+  );
+
+  test('a near-integer footprint seam does not skip texel 2048', () async {
+    final peaks = _singlePeak(4096, 2048);
+    // The seam's rounding can land on either side of the reviewer's exact
+    // offset depending on fragment-coordinate precision, so cover both sides.
+    for (final offsetX in const [-814.2981567382812, -814.2982]) {
+      final raster = await _paintTransformed(
+        peaks: peaks,
+        size: const Size(2442, 100),
+        offsetX: offsetX,
+        scaleX: 1,
+        devicePixelWidth: 2442,
+        raster: const Size(500, 100),
+      );
+      _expectOneFullHeightLowColumn(raster, 'offsetX $offsetX');
+    }
+  });
 
   test('channel gain and EQ scale bar height and band presence', () async {
     // Unity gain, flat EQ: the full 0.46 half-height.
