@@ -66,6 +66,47 @@ Future<_Raster> _paint({
   }
 }
 
+/// Paints the shader at a subpixel translation and scale, rasterising into a
+/// separate physical pixel grid. [offsetX] is applied outside [scaleX], so it
+/// is a physical-pixel translation of the scaled quad.
+Future<_Raster> _paintTransformed({
+  required List<SpectralPeak> peaks,
+  required Size size,
+  required double offsetX,
+  required double scaleX,
+  required double devicePixelWidth,
+  required Size raster,
+  Color background = _background,
+  WaveformDisplayMode mode = WaveformDisplayMode.rgb,
+  double gain = 1,
+  WaveformBandGain bandGain = flatWaveformBandGain,
+}) async {
+  final texture = peaks.isEmpty ? null : await encodeWaveformTexture(peaks);
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder, Offset.zero & raster)
+    ..translate(offsetX, 0)
+    ..scale(scaleX, 1);
+  WaveformShaderPainter(
+    texture: texture,
+    background: background,
+    mode: mode,
+    gain: gain,
+    bandGain: bandGain,
+    devicePixelWidth: devicePixelWidth,
+  ).paint(canvas, size);
+  final picture = recorder.endRecording();
+  try {
+    return await _rasterPicture(
+      picture,
+      width: raster.width.toInt(),
+      height: raster.height.toInt(),
+    );
+  } finally {
+    picture.dispose();
+    texture?.dispose();
+  }
+}
+
 const size100 = Size(4, 100);
 
 Future<_Raster> _rasterPicture(
@@ -230,6 +271,49 @@ void main() {
       expect(columns.last.$3, greaterThan(columns.last.$1));
       expect(columns.first, isNot(_low), reason: 'left edge is interpolated');
       expect(columns.last, isNot(_high), reason: 'right edge is interpolated');
+    },
+  );
+
+  test(
+    'a one-texel peak stays at full height across subpixel scroll positions',
+    () async {
+      // 64 source buckets drawn into 16 physical pixels, so each pixel covers
+      // several texels. The lone full-height peak at texel 32 must survive
+      // every subpixel translation instead of being attenuated or missed by
+      // one tap.
+      final peaks = [
+        for (var i = 0; i < 64; i++)
+          if (i == 32)
+            const SpectralPeak(low: 1, mid: 0, high: 0)
+          else
+            const SpectralPeak(low: 0, mid: 0, high: 0),
+      ];
+      for (final offsetX in const [
+        0.0,
+        0.125,
+        0.25,
+        0.375,
+        0.5,
+        0.625,
+        0.75,
+        0.875,
+      ]) {
+        final raster = await _paintTransformed(
+          peaks: peaks,
+          size: const Size(64, 100),
+          offsetX: offsetX,
+          scaleX: 16 / 64,
+          devicePixelWidth: 16,
+          raster: const Size(18, 100),
+        );
+        final row = [for (var x = 0; x < raster.width; x++) raster.rgb(x, 50)];
+        expect(
+          row,
+          anyElement(_near(_low.$1, _low.$2, _low.$3, tolerance: 4)),
+          reason:
+              'offsetX $offsetX: the peak must reach full height in a column',
+        );
+      }
     },
   );
 
