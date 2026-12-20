@@ -114,16 +114,28 @@ class WaveformShaderPainter extends CustomPainter {
       (devicePixelOrigin == null) != (oldDelegate.devicePixelOrigin == null);
 }
 
-/// Logical global top-left of the render object behind [context].
+/// Global logical origin and local +X axis of the render box behind [context].
 ///
-/// Painters evaluate this at paint time so a Flow-translated strip sees its
-/// current subpixel position without rebuilding its widget tree.
-Offset globalPaintOrigin(BuildContext context) {
+/// The axis includes ancestor rotations (the vertical waveform lane rotates
+/// the lane by three quarter turns), while translations applied to children by
+/// a [Flow] delegate are not part of this render object's transform.
+({Offset origin, Offset xAxis}) globalPaintFrame(BuildContext context) {
   final renderObject = context.findRenderObject();
   if (renderObject is RenderBox &&
       renderObject.attached &&
       renderObject.hasSize) {
-    return renderObject.localToGlobal(Offset.zero);
+    final origin = renderObject.localToGlobal(Offset.zero);
+    return (
+      origin: origin,
+      xAxis: renderObject.localToGlobal(const Offset(1, 0)) - origin,
+    );
   }
-  return Offset.zero;
+  return (origin: Offset.zero, xAxis: const Offset(1, 0));
 }
+
+/// Logical global top-left of the render object behind [context].
+///
+/// Painters evaluate this at paint time so a Flow-translated strip sees its
+/// current subpixel position without rebuilding its widget tree.
+Offset globalPaintOrigin(BuildContext context) =>
+    globalPaintFrame(context).origin;

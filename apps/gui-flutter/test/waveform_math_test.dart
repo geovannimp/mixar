@@ -465,6 +465,64 @@ void main() {
     expect(snapPx(1.4, 2), 1.5);
   });
 
+  test(
+    'beatGridSnapDelta snaps a horizontal lane grid to a physical pixel',
+    () {
+      final delta = beatGridSnapDelta(
+        viewportOrigin: const Offset(100.25, 20),
+        xAxis: const Offset(1, 0),
+        gridLocalX: 10.2,
+        dpr: 1,
+      );
+      expect(100.25 + (10.2 + delta) * 1, closeTo(110.0, 1e-9));
+    },
+  );
+
+  test('beatGridSnapDelta follows the rotated vertical lane axis', () {
+    final delta = beatGridSnapDelta(
+      viewportOrigin: const Offset(500, 700.4),
+      xAxis: const Offset(0, -1),
+      gridLocalX: 10.2,
+      dpr: 1,
+    );
+    expect(700.4 - (10.2 + delta), closeTo(690.0, 1e-9));
+  });
+
+  test('beatGridSnapDelta handles the opposite vertical axis and DPR 2', () {
+    final vertical = beatGridSnapDelta(
+      viewportOrigin: const Offset(0, 20),
+      xAxis: const Offset(0, 1),
+      gridLocalX: 10.3,
+      dpr: 1,
+    );
+    expect(20 + (10.3 + vertical), closeTo(30.0, 1e-9));
+
+    final horizontal = beatGridSnapDelta(
+      viewportOrigin: Offset.zero,
+      xAxis: const Offset(1, 0),
+      gridLocalX: 10.3,
+      dpr: 2,
+    );
+    expect((10.3 + horizontal) * 2, closeTo(21.0, 1e-9));
+  });
+
+  test(
+    'beatGridSnapDelta tracks current scroll position, not a stale frame',
+    () {
+      double snap(double gridLocalX) => beatGridSnapDelta(
+        viewportOrigin: const Offset(100.25, 20),
+        xAxis: const Offset(1, 0),
+        gridLocalX: gridLocalX,
+        dpr: 1,
+      );
+      final atStart = snap(10.2);
+      final atEnd = snap(10.7);
+      expect(atStart, isNot(closeTo(atEnd, 1e-9)));
+      expect(100.25 + (10.2 + atStart), closeTo(110.0, 1e-9));
+      expect(100.25 + (10.7 + atEnd), closeTo(111.0, 1e-9));
+    },
+  );
+
   test('stripTranslateX keeps the playhead at the viewport center', () {
     const width = 1920.0;
     const pxPerMs = 0.08;

@@ -611,6 +611,7 @@ class _ScrollingLaneState extends ConsumerState<ScrollingLane> {
                           visibleSpanMs: visibleSpanMs,
                           height: height,
                           pxPerMs: pxPerMs,
+                          viewportWidth: width,
                           playhead: _displayTicks,
                           displayMs: () => _displayMs(durationMs),
                           dpr: dpr,
@@ -1016,6 +1017,7 @@ class _LaneStrip extends ConsumerWidget {
     required this.visibleSpanMs,
     required this.height,
     required this.pxPerMs,
+    required this.viewportWidth,
     required this.playhead,
     required this.displayMs,
     required this.dpr,
@@ -1028,6 +1030,7 @@ class _LaneStrip extends ConsumerWidget {
   final int visibleSpanMs;
   final double height;
   final double pxPerMs;
+  final double viewportWidth;
   final Listenable playhead;
   final double Function() displayMs;
   final double dpr;
@@ -1176,11 +1179,19 @@ class _LaneStrip extends ConsumerWidget {
                   width: gridWidth.toDouble(),
                   child: RepaintBoundary(
                     child: Builder(
-                      builder: (context) => CustomPaint(
+                      builder: (_) => CustomPaint(
                         painter: _BeatGridPicturePainter(
                           picture: beatGrid,
                           devicePixelRatio: dpr,
-                          devicePixelOrigin: () => globalPaintOrigin(context),
+                          viewportOrigin: () =>
+                              globalPaintFrame(context).origin,
+                          viewportXAxis: () =>
+                              globalPaintFrame(context).xAxis,
+                          displayMs: displayMs,
+                          originMs: stripOrigin,
+                          viewportWidth: viewportWidth,
+                          pxPerMs: pxPerMs,
+                          beatGridLeft: beatGridLeft,
                           playhead: playhead,
                         ),
                       ),
@@ -1341,24 +1352,50 @@ class _BeatGridPicturePainter extends CustomPainter {
   new({
     required this.picture,
     required this.devicePixelRatio,
-    required this.devicePixelOrigin,
+    required this.viewportOrigin,
+    required this.viewportXAxis,
+    required this.displayMs,
+    required this.originMs,
+    required this.viewportWidth,
+    required this.pxPerMs,
+    required this.beatGridLeft,
     required Listenable playhead,
   }) : super(repaint: playhead);
 
   final Picture picture;
   final double devicePixelRatio;
-  final Offset Function() devicePixelOrigin;
+  final Offset Function() viewportOrigin;
+  final Offset Function() viewportXAxis;
+  final double Function() displayMs;
+  final int originMs;
+  final double viewportWidth;
+  final double pxPerMs;
+  final double beatGridLeft;
 
   @override
   void paint(Canvas canvas, Size size) {
     // Snap the picture's 1-px filled rect marks to physical pixel edges so
     // Impeller does not split them across two pixels while the strip slides
-    // fractionally.
-    final physicalOrigin = devicePixelOrigin().dx * devicePixelRatio;
-    final deltaLogical =
-        (physicalOrigin.roundToDouble() - physicalOrigin) / devicePixelRatio;
-    canvas.save();
-    canvas.translate(deltaLogical, 0);
+    // fractionally. Use the current scroll target Flow will paint this frame:
+    // reading a Flow child's transform here can see the previous frame because
+    // dirty boundaries paint deepest first. The viewport render object's frame
+    // excludes that translation and carries the vertical lane rotation, so the
+    // local-X correction follows the screen timeline axis for both lanes.
+    final flowX = stripTranslateX(
+      positionMs: displayMs(),
+      originMs: originMs,
+      viewportWidth: viewportWidth,
+      pxPerMs: pxPerMs,
+    );
+    final delta = beatGridSnapDelta(
+      viewportOrigin: viewportOrigin(),
+      xAxis: viewportXAxis(),
+      gridLocalX: flowX + beatGridLeft,
+      dpr: devicePixelRatio,
+    );
+    canvas
+      ..save()
+      ..translate(delta, 0);
     _paintStripPictures(canvas, size, [picture]);
     canvas.restore();
   }
@@ -1366,5 +1403,9 @@ class _BeatGridPicturePainter extends CustomPainter {
   @override
   bool shouldRepaint(_BeatGridPicturePainter oldDelegate) =>
       !identical(picture, oldDelegate.picture) ||
-      devicePixelRatio != oldDelegate.devicePixelRatio;
+      devicePixelRatio != oldDelegate.devicePixelRatio ||
+      originMs != oldDelegate.originMs ||
+      viewportWidth != oldDelegate.viewportWidth ||
+      pxPerMs != oldDelegate.pxPerMs ||
+      beatGridLeft != oldDelegate.beatGridLeft;
 }
