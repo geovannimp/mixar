@@ -14,6 +14,7 @@ uniform vec2 uSize;        // picture size in px
 uniform float uPeakCount;  // uPeaks width, >= 1
 uniform float uTexelsPerPixel; // peak texels covered by one device pixel along x
 uniform float uDevicePixelWidth; // quad width in physical pixels along x
+uniform float uDevicePixelPhase; // fractional physical-pixel x of the quad's left edge
 uniform float uMode;       // 0.0 RGB, 1.0 Filtered
 uniform vec4 uBackground;  // lane fill (opaque)
 uniform vec4 uLowColor;
@@ -48,9 +49,17 @@ void main() {
     // Derive both footprint bounds from the same physical pixel coordinate so
     // adjacent columns round their shared seam split identically, avoiding a
     // rounding mismatch between a column's right bound and the next one's left.
-    float pixel = p.x * (uDevicePixelWidth / uSize.x);
-    float left = (pixel - 0.5) * uTexelsPerPixel;
-    float right = (pixel + 0.5) * uTexelsPerPixel;
+    float pixelScale = uDevicePixelWidth / uSize.x;
+    float pixel = p.x * pixelScale;
+    // Device-pixel coordinate since the quad's left edge. Fragment centers sit
+    // on half integers here, so floor() is the shared device-pixel boundary
+    // index for this column. Adjacent columns evaluate the same boundary
+    // expression with the same integer and phase, so their shared seam split
+    // is bit-identical instead of rounding to either side independently.
+    float deviceX = uDevicePixelPhase + pixel;
+    float boundary = floor(deviceX);
+    float left = (boundary - uDevicePixelPhase) * uTexelsPerPixel;
+    float right = (boundary + 1.0 - uDevicePixelPhase) * uTexelsPerPixel;
     int first = int(clamp(ceil(left), 0.0, uPeakCount - 1.0));
     int last = int(clamp(ceil(right) - 1.0, 0.0, uPeakCount - 1.0));
     // The first and last drawn columns absorb endpoint texels the half-open

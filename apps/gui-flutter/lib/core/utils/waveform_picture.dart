@@ -16,6 +16,8 @@ class WaveformShaderPainter extends CustomPainter {
     this.gain = 1,
     this.bandGain = flatWaveformBandGain,
     this.devicePixelWidth,
+    this.devicePixelRatio = 1,
+    this.devicePixelOrigin,
   });
 
   /// Bucket texture for exactly the pixels this painter covers.
@@ -33,6 +35,15 @@ class WaveformShaderPainter extends CustomPainter {
   /// and the device pixel ratio. `null` means a 1:1 raster and falls back to
   /// `size.width`.
   final double? devicePixelWidth;
+
+  /// Device pixel ratio used to convert [devicePixelOrigin] to physical pixels.
+  final double devicePixelRatio;
+
+  /// Global logical top-left of the painted quad, evaluated at paint time.
+  ///
+  /// A strip moved by a [Flow] delegate reports its current subpixel
+  /// position here; null means the quad starts at the physical origin.
+  final Offset Function()? devicePixelOrigin;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -56,6 +67,10 @@ class WaveformShaderPainter extends CustomPainter {
         : 0.0;
     shader.getUniformFloat('uTexelsPerPixel').set(texelsPerPixel);
     shader.getUniformFloat('uDevicePixelWidth').set(targetWidth);
+    final origin = devicePixelOrigin?.call();
+    final physicalLeft = (origin?.dx ?? 0.0) * devicePixelRatio;
+    final phase = physicalLeft - physicalLeft.floorToDouble();
+    shader.getUniformFloat('uDevicePixelPhase').set(phase);
     shader
         .getUniformFloat('uMode')
         .set(mode == WaveformDisplayMode.filtered ? 1.0 : 0.0);
@@ -94,5 +109,21 @@ class WaveformShaderPainter extends CustomPainter {
       mode != oldDelegate.mode ||
       gain != oldDelegate.gain ||
       bandGain != oldDelegate.bandGain ||
-      devicePixelWidth != oldDelegate.devicePixelWidth;
+      devicePixelWidth != oldDelegate.devicePixelWidth ||
+      devicePixelRatio != oldDelegate.devicePixelRatio ||
+      (devicePixelOrigin == null) != (oldDelegate.devicePixelOrigin == null);
+}
+
+/// Logical global top-left of the render object behind [context].
+///
+/// Painters evaluate this at paint time so a Flow-translated strip sees its
+/// current subpixel position without rebuilding its widget tree.
+Offset globalPaintOrigin(BuildContext context) {
+  final renderObject = context.findRenderObject();
+  if (renderObject is RenderBox &&
+      renderObject.attached &&
+      renderObject.hasSize) {
+    return renderObject.localToGlobal(Offset.zero);
+  }
+  return Offset.zero;
 }

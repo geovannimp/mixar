@@ -93,6 +93,7 @@ Future<_Raster> _paintTransformed({
     gain: gain,
     bandGain: bandGain,
     devicePixelWidth: devicePixelWidth,
+    devicePixelOrigin: () => Offset(offsetX, 0),
   ).paint(canvas, size);
   final picture = recorder.endRecording();
   try {
@@ -449,6 +450,27 @@ void main() {
       );
     },
   );
+
+  test('a 4096-to-2047.5 seam does not duplicate texel 2047', () async {
+    final raster = await _paintTransformed(
+      peaks: _singlePeak(4096, 2047),
+      size: const Size(4096, 100),
+      offsetX: 0.49996,
+      scaleX: 2047.5 / 4096,
+      devicePixelWidth: 2047.5,
+      raster: const Size(2048, 100),
+    );
+    expect(
+      _isNearLow(raster.rgb(1023, 50)),
+      isTrue,
+      reason: 'column 1023 owns texel 2047',
+    );
+    expect(
+      raster.rgb(1024, 50),
+      _bg,
+      reason: 'column 1024 must not duplicate texel 2047',
+    );
+  });
 
   test('channel gain and EQ scale bar height and band presence', () async {
     // Unity gain, flat EQ: the full 0.46 half-height.

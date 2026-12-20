@@ -73,12 +73,16 @@ class OverviewStrip extends ConsumerWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      CustomPaint(
-                        painter: WaveformShaderPainter(
-                          texture: texture,
-                          background: theme.colors.waveformBackground,
-                          mode: mode,
-                          devicePixelWidth: width * dpr,
+                      Builder(
+                        builder: (context) => CustomPaint(
+                          painter: WaveformShaderPainter(
+                            texture: texture,
+                            background: theme.colors.waveformBackground,
+                            mode: mode,
+                            devicePixelWidth: width * dpr,
+                            devicePixelRatio: dpr,
+                            devicePixelOrigin: () => globalPaintOrigin(context),
+                          ),
                         ),
                       ),
                       if (durationMs > 0 && width > 0)

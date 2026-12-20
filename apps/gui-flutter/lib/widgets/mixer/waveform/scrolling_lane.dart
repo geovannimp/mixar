@@ -1165,6 +1165,8 @@ class _LaneStrip extends ConsumerWidget {
                     strip: strip,
                     height: height,
                     devicePixelWidth: displayWidth * dpr,
+                    devicePixelRatio: dpr,
+                    playhead: playhead,
                   ),
                 ),
               ),
@@ -1205,12 +1207,16 @@ class _StripWaveform extends ConsumerWidget {
     required this.strip,
     required this.height,
     required this.devicePixelWidth,
+    required this.devicePixelRatio,
+    required this.playhead,
   });
 
   final int deckId;
   final WaveformStrip strip;
   final double height;
   final double devicePixelWidth;
+  final double devicePixelRatio;
+  final Listenable playhead;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1222,16 +1228,21 @@ class _StripWaveform extends ConsumerWidget {
     return SizedBox(
       width: strip.widthPx.toDouble(),
       height: height,
-      child: CustomPaint(
-        painter: _WaveformPainter(
-          strip: strip,
-          background: context.theme.colors.waveformBackground,
-          mode: ref.watch(waveformDisplayModeProvider),
-          gain: gains.gain,
-          bandGain: gains.bandGain,
-          devicePixelWidth: devicePixelWidth,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _WaveformPainter(
+            strip: strip,
+            background: context.theme.colors.waveformBackground,
+            mode: ref.watch(waveformDisplayModeProvider),
+            gain: gains.gain,
+            bandGain: gains.bandGain,
+            devicePixelWidth: devicePixelWidth,
+            devicePixelRatio: devicePixelRatio,
+            devicePixelOrigin: () => globalPaintOrigin(context),
+            repaint: playhead,
+          ),
+          size: Size(strip.widthPx.toDouble(), height),
         ),
-        size: Size(strip.widthPx.toDouble(), height),
       ),
     );
   }
@@ -1283,7 +1294,10 @@ class _WaveformPainter extends CustomPainter {
     required this.gain,
     required this.bandGain,
     required this.devicePixelWidth,
-  });
+    required this.devicePixelRatio,
+    required this.devicePixelOrigin,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
 
   final WaveformStrip strip;
   final Color background;
@@ -1291,6 +1305,8 @@ class _WaveformPainter extends CustomPainter {
   final double gain;
   final WaveformBandGain bandGain;
   final double devicePixelWidth;
+  final double devicePixelRatio;
+  final Offset Function() devicePixelOrigin;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1311,6 +1327,8 @@ class _WaveformPainter extends CustomPainter {
       gain: gain,
       bandGain: bandGain,
       devicePixelWidth: devicePixelWidth,
+      devicePixelRatio: devicePixelRatio,
+      devicePixelOrigin: devicePixelOrigin,
     ).paint(canvas, Size(strip.widthPx.toDouble(), laneHeight));
     canvas.restore();
   }
@@ -1322,7 +1340,8 @@ class _WaveformPainter extends CustomPainter {
       mode != oldDelegate.mode ||
       gain != oldDelegate.gain ||
       bandGain != oldDelegate.bandGain ||
-      devicePixelWidth != oldDelegate.devicePixelWidth;
+      devicePixelWidth != oldDelegate.devicePixelWidth ||
+      devicePixelRatio != oldDelegate.devicePixelRatio;
 }
 
 /// Replays the recorded tempo bars at the window they were recorded for.
