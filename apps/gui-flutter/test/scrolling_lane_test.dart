@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/engine_ui.dart';
@@ -46,6 +50,16 @@ Future<WaveformStrip> _strip() async => WaveformStrip(
   heightPx: _stripHeightPx,
   texture: await encodeWaveformTexture(const [
     SpectralPeak(low: 0.4, mid: 0.2, high: 0.1),
+  ]),
+);
+
+Future<WaveformStrip> _flatStrip() async => WaveformStrip(
+  originMs: 0,
+  spanMs: _durationMs,
+  widthPx: _stripWidthPx,
+  heightPx: _stripHeightPx,
+  texture: await encodeWaveformTexture(const [
+    SpectralPeak(low: 0, mid: 0, high: 0),
   ]),
 );
 
@@ -271,6 +285,9 @@ Future<ProviderContainer> _pumpLane(
   FakeEngineTransport? engine,
   BeatGridData? beatGrid,
   BeatGridData? Function(String trackId)? beatGridFor,
+  Key? captureKey,
+  ValueListenable<Offset>? laneOffset,
+  String? label = 'A',
 }) async {
   debugOverrideDesktopWindow = false;
   addTearDown(() => debugOverrideDesktopWindow = null);
@@ -278,6 +295,23 @@ Future<ProviderContainer> _pumpLane(
   // Encoding the peak texture awaits real engine futures, which only advance
   // outside the widget test's fake clock.
   await _installFixedStrip(tester, strip);
+
+  Widget lane = SizedBox(
+    width: _viewportWidth,
+    height: _viewportHeight,
+    child: ScrollingLane(deckId: 0, label: label),
+  );
+  if (laneOffset != null) {
+    lane = ValueListenableBuilder<Offset>(
+      valueListenable: laneOffset,
+      builder: (_, offset, child) =>
+          Transform.translate(offset: offset, child: child),
+      child: lane,
+    );
+  }
+  if (captureKey != null) {
+    lane = RepaintBoundary(key: captureKey, child: lane);
+  }
 
   final theme = MixarThemeData.dark();
   await tester.pumpWidget(
@@ -305,13 +339,7 @@ Future<ProviderContainer> _pumpLane(
       child: MaterialApp(
         theme: materialUiThemeFromMixar(theme),
         builder: mixarMaterialAppBuilder(theme),
-        home: const Scaffold(
-          body: SizedBox(
-            width: _viewportWidth,
-            height: _viewportHeight,
-            child: ScrollingLane(deckId: 0, label: 'A'),
-          ),
-        ),
+        home: Scaffold(body: lane),
       ),
     ),
   );
@@ -2356,6 +2384,109 @@ void main() {
 
     expect(gridPaintFinder(), findsNothing);
   });
+
+  testWidgets('grid repaints its pixel snap when the lane moves', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final captureKey = GlobalKey();
+    final laneOffset = ValueNotifier<Offset>(Offset.zero);
+    addTearDown(laneOffset.dispose);
+    await _pumpLane(
+      tester,
+      playing: false,
+      strip: _flatStrip,
+      beatGrid: segmentedBeatGrid(),
+      captureKey: captureKey,
+      laneOffset: laneOffset,
+      label: null,
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final baseline = await _captureLane(tester, captureKey);
+    final width = _viewportWidth.toInt();
+    final height = _viewportHeight.toInt();
+    int offsetOf(int x, int y) => (y * width + x) * 4;
+
+    // The lane center carries the playhead line, which moves with the lane
+    // rather than snapping, so keep it out of the grid comparison.
+    bool comparableX(int x) =>
+        x >= 4 && x < width - 4 && (x < 185 || x > 214);
+
+    // A 0.4 px move rounds back to the same physical grid pixel: every grid
+    // mark and antialiased phase arrow must be pixel-identical to baseline.
+    laneOffset.value = const Offset(0.4, 0);
+    await tester.pump();
+    await tester.pump();
+    final moved4 = await _captureLane(tester, captureKey);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        if (!comparableX(x)) {
+          continue;
+        }
+        final i = offsetOf(x, y);
+        for (var c = 0; c < 4; c++) {
+          expect(
+            moved4[i + c],
+            baseline[i + c],
+            reason: 'grid pixel ($x, $y) changed after a 0.4 px lane move',
+          );
+        }
+      }
+    }
+
+    // A 0.6 px move crosses the rounding boundary: the snapped grid moves by
+    // exactly one physical pixel relative to baseline.
+    laneOffset.value = const Offset(0.6, 0);
+    await tester.pump();
+    await tester.pump();
+    final moved6 = await _captureLane(tester, captureKey);
+    var shiftedDifferences = 0;
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width - 1; x++) {
+        if (!comparableX(x) || !comparableX(x + 1)) {
+          continue;
+        }
+        final from = offsetOf(x, y);
+        final to = offsetOf(x + 1, y);
+        for (var c = 0; c < 4; c++) {
+          expect(
+            moved6[to + c],
+            baseline[from + c],
+            reason:
+                'grid pixel ($x, $y) did not shift one px after a 0.6 px move',
+          );
+        }
+        if (baseline[from] != moved6[from] ||
+            baseline[from + 1] != moved6[from + 1] ||
+            baseline[from + 2] != moved6[from + 2]) {
+          shiftedDifferences++;
+        }
+      }
+    }
+    expect(
+      shiftedDifferences,
+      greaterThan(0),
+      reason: 'the snapped grid must visibly move one pixel at 0.6 px',
+    );
+  });
+}
+
+Future<Uint8List> _captureLane(WidgetTester tester, GlobalKey key) async {
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final bytes = await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final data = await image.toByteData();
+    image.dispose();
+    return data!.buffer.asUint8List();
+  });
+  return bytes!;
 }
 
 List<WaveformSection> _sections(WidgetTester tester) {
