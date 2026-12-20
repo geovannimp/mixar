@@ -102,6 +102,11 @@ class _PadGridState extends State<PadGrid> {
           (availableHeight - kPadSpacing) / 2,
         );
         final aspectRatio = cellWidth / rowHeight;
+        // Keep the thumb inside the wider outer inset so it never covers the
+        // pads; right-rail decks carry that outer inset on the leading edge.
+        final scrollbarOrientation = leading > trailing
+            ? ScrollbarOrientation.left
+            : ScrollbarOrientation.right;
         // Pads fire on pointer-down, so only wheel/thumb scrolling is safe.
         return SilkyGlideHandoff(
           scrollKey: _silkyKey,
@@ -112,6 +117,7 @@ class _PadGridState extends State<PadGrid> {
               controller: _controller,
               thumbVisibility: true,
               interactive: true,
+              scrollbarOrientation: scrollbarOrientation,
               child: SilkyGridView.count(
                 key: _silkyKey,
                 controller: _controller,

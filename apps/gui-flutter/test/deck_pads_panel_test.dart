@@ -373,14 +373,80 @@ void main() {
     final select = selectRect(tester);
     final gear = gearRect(tester);
     final firstPad = tester.getRect(find.byType(PadButton).first);
+    final lastPad = tester.getRect(find.byType(PadButton).at(3));
     const leading = 5 / 1.3;
-    const trailing = 16 / 1.3;
+    const trailing = 15 / 1.3;
     const gap = 10 / 1.3;
 
     expect(select.left - panel.left, closeTo(leading, 0.01));
     expect(panel.right - gear.right, closeTo(trailing, 0.01));
     expect(gear.left - select.right, closeTo(gap, 0.01));
     expect(firstPad.left, closeTo(select.left, 0.01));
+    expect(lastPad.right, closeTo(gear.right, 0.01));
+    // The asymmetric split shares one snapped total: 20 physical pixels, as
+    // the symmetric 8 px insets did before the rail-side shift.
+    expect(
+      ((select.left - panel.left) + (panel.right - gear.right)) * 1.3,
+      closeTo(20, 0.01),
+    );
+  });
+
+  testWidgets('short right-rail grid keeps its scrollbar in the outer inset', (
+    tester,
+  ) async {
+    await pumpPanel(
+      tester,
+      hasTrack: true,
+      railOnRight: true,
+      size: const Size(360, 90),
+    );
+    expect(tester.takeException(), isNull);
+    final scroll = gridScrollable(tester, of: find.byType(HotCuePads));
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+
+    final rawScrollbar = find.descendant(
+      of: find.byType(DeckPadsPanel),
+      matching: find.byType(RawScrollbar),
+    );
+    expect(rawScrollbar, findsOneWidget);
+    expect(
+      tester.widget<RawScrollbar>(rawScrollbar).scrollbarOrientation,
+      ScrollbarOrientation.left,
+    );
+
+    final customPaint = find.descendant(
+      of: rawScrollbar,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.foregroundPainter is ScrollbarPainter,
+      ),
+    );
+    expect(customPaint, findsOneWidget);
+    final painter =
+        tester.widget<CustomPaint>(customPaint).foregroundPainter!
+            as ScrollbarPainter;
+    final bar = tester.getRect(customPaint);
+    // The thumb sits on the wide leading inset instead of the 4 px rail side.
+    expect(
+      painter.hitTestOnlyThumbInteractive(
+        const Offset(3, 9),
+        PointerDeviceKind.mouse,
+      ),
+      isTrue,
+    );
+    expect(
+      painter.hitTestOnlyThumbInteractive(
+        Offset(bar.width - 3, 9),
+        PointerDeviceKind.mouse,
+      ),
+      isFalse,
+    );
+    final firstPad = tester.getRect(find.byType(PadButton).first);
+    final lastPad = tester.getRect(find.byType(PadButton).at(3));
+    expect(firstPad.left, closeTo(bar.left + 12, 0.5));
+    expect(bar.left + 6, lessThanOrEqualTo(firstPad.left));
+    expect(lastPad.right, closeTo(bar.right - 4, 0.5));
   });
 
   testWidgets('a narrow pane keeps the pads flush with the header', (

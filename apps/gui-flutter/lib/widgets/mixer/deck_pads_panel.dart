@@ -43,17 +43,15 @@ const _kMinHeaderWithGear = 72.0;
 /// Widest-mode horizontal inset on the side that holds the performance rail.
 const _kRailInset = 4.0;
 
-/// Widest-mode horizontal inset on the outer side away from the rail.
-const _kOuterInset = 12.0;
-
 /// Snaps a padding value to the device pixel grid.
-double _snapInset(double value, double dpr) => (value * dpr).round() / dpr;
+double _snapInset(double value, double dpr) => (value * dpr).floor() / dpr;
 
 /// Horizontal insets shared by the mode header and the pad grid.
 ///
 /// Once the pane is wide enough for the full-size header controls, content
 /// sits closer to the rail side and leaves more room on the outer edge. A
-/// narrow pane stays flush on both sides.
+/// narrow pane stays flush on both sides. The total horizontal inset is snapped
+/// once so the asymmetric split shares one device-pixel budget.
 ({double leading, double trailing}) _horizontalInsets({
   required double width,
   required bool railOnRight,
@@ -63,7 +61,8 @@ double _snapInset(double value, double dpr) => (value * dpr).round() / dpr;
     return (leading: 0.0, trailing: 0.0);
   }
   final rail = _snapInset(_kRailInset, dpr);
-  final outer = _snapInset(_kOuterInset, dpr);
+  final total = _snapInset(kPadSpacing * 2, dpr);
+  final outer = total - rail;
   return railOnRight
       ? (leading: outer, trailing: rail)
       : (leading: rail, trailing: outer);
