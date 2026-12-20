@@ -391,6 +391,35 @@ void main() {
     );
   });
 
+  testWidgets('header and grid keep spacing at a fractional pixel ratio', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1.2;
+    addTearDown(tester.view.reset);
+    await pumpPanel(tester, hasTrack: true, padMode: PadMode.sampler);
+    final panel = panelRect(tester);
+    final select = selectRect(tester);
+    final gear = gearRect(tester);
+    final firstPad = tester.getRect(find.byType(PadButton).first);
+
+    expect(
+      (select.top - panel.top) * 1.2,
+      closeTo(10, 0.01),
+      reason: 'vertical inset stays 10 physical px',
+    );
+    expect(
+      (gear.left - select.right) * 1.2,
+      closeTo(10, 0.01),
+      reason: 'header gap stays 10 physical px',
+    );
+    expect(
+      ((select.left - panel.left) + (panel.right - gear.right)) * 1.2,
+      closeTo(20, 0.01),
+      reason: 'horizontal total stays 20 physical px',
+    );
+    expect(firstPad.left, closeTo(select.left, 0.01));
+  });
+
   testWidgets('short right-rail grid keeps its scrollbar in the outer inset', (
     tester,
   ) async {
