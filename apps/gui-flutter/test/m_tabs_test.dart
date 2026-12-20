@@ -182,6 +182,27 @@ void main() {
     expect(tester.getSize(find.byKey(kMTabBarKey)).height, kMTabBarMinHeight);
   });
 
+  testWidgets('expanded selected chip defaults to a rounded square', (
+    tester,
+  ) async {
+    await pumpTabs(
+      tester,
+      children: const [
+        MTabEntry(label: Text('A'), child: Text('pane-a')),
+        MTabEntry(label: Text('B'), child: Text('pane-b')),
+      ],
+    );
+
+    final theme = MixarThemeData.dark();
+    final indicator = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('m-tabs-indicator')),
+    );
+    final decoration = indicator.decoration as BoxDecoration;
+    expect(decoration.shape, BoxShape.rectangle);
+    expect(decoration.borderRadius, theme.style.borderRadius.md);
+    expect(decoration.color, theme.colors.selection);
+  });
+
   testWidgets('vertical tab bar paints a hairline on the trailing edge', (
     tester,
   ) async {

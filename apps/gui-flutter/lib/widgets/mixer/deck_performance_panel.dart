@@ -114,6 +114,8 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
         direction: Axis.vertical,
         expands: true,
         verticalBarWidth: 48,
+        verticalBarBorder: false,
+        circularIndicator: true,
         // Preview panels keep MTabs' internal state; a real deck mirrors the
         // selection into [deckPerformanceModeProvider].
         index: deckId == null ? null : _selectedIndex,

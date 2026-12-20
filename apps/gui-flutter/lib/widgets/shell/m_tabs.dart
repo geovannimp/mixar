@@ -28,6 +28,8 @@ class MTabs extends StatefulWidget {
     this.barBottomBorder,
     this.verticalBarWidth,
     this.verticalBarOnRight = false,
+    this.verticalBarBorder = true,
+    this.circularIndicator = false,
     super.key,
   }) : assert(children.length > 0, 'Must provide at least 1 tab.');
 
@@ -56,6 +58,15 @@ class MTabs extends StatefulWidget {
   /// Places a [Axis.vertical] tab bar on the physical right edge of the content
   /// instead of the leading edge. Ignored for horizontal tabs.
   final bool verticalBarOnRight;
+
+  /// Whether a [Axis.vertical] tab bar paints its trailing hairline. Turn off
+  /// for a rail that blends into its pane. Horizontal bottom borders are
+  /// unaffected.
+  final bool verticalBarBorder;
+
+  /// Paints the expanded selected indicator as a centered circle instead of the
+  /// full-slot rounded square.
+  final bool circularIndicator;
 
   @override
   State<MTabs> createState() => _MTabsState();
@@ -110,6 +121,8 @@ class _MTabsState extends State<MTabs> {
       theme: theme,
       barBottomBorder: widget.barBottomBorder,
       verticalBarOnRight: widget.verticalBarOnRight,
+      verticalBarBorder: widget.verticalBarBorder,
+      circularIndicator: widget.circularIndicator,
     );
     final stack = IndexedStack(
       index: current,

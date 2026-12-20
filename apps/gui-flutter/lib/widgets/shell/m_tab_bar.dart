@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_header.dart';
 import 'package:gui_flutter/widgets/shell/m_tabs.dart';
@@ -14,6 +16,8 @@ class MTabBar extends StatelessWidget {
     super.key,
     this.barBottomBorder,
     this.verticalBarOnRight = false,
+    this.verticalBarBorder = true,
+    this.circularIndicator = false,
   });
 
   final Axis direction;
@@ -27,6 +31,13 @@ class MTabBar extends StatelessWidget {
   /// A vertical bar paints its hairline on the left when the rail sits on the
   /// right of the content.
   final bool verticalBarOnRight;
+
+  /// Whether a vertical bar paints its trailing hairline at all.
+  final bool verticalBarBorder;
+
+  /// Paints the expanded selected indicator as a centered circle instead of the
+  /// full-slot rounded square.
+  final bool circularIndicator;
 
   static const _slideDuration = Duration(milliseconds: 300);
 
@@ -69,14 +80,38 @@ class MTabBar extends StatelessWidget {
                   child: FractionallySizedBox(
                     widthFactor: horizontal ? 1 / children.length : 1,
                     heightFactor: horizontal ? 1 : 1 / children.length,
-                    child: DecoratedBox(
-                      key: const ValueKey('m-tabs-indicator'),
-                      decoration: BoxDecoration(
-                        // Soft teal — same [selection] as library rows / menus.
-                        color: theme.colors.selection,
-                        borderRadius: theme.style.borderRadius.md,
-                      ),
-                    ),
+                    child: circularIndicator
+                        ? LayoutBuilder(
+                            builder: (context, constraints) {
+                              final shortest = math.min(
+                                constraints.maxWidth,
+                                constraints.maxHeight,
+                              );
+                              final diameter = math
+                                  .min(kMTabHeaderMinSize, shortest - 8)
+                                  .clamp(0.0, double.infinity);
+                              return Center(
+                                child: SizedBox.square(
+                                  dimension: diameter,
+                                  child: DecoratedBox(
+                                    key: const ValueKey('m-tabs-indicator'),
+                                    decoration: BoxDecoration(
+                                      color: theme.colors.selection,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                        : DecoratedBox(
+                            key: const ValueKey('m-tabs-indicator'),
+                            decoration: BoxDecoration(
+                              // Soft teal — same [selection] as library rows / menus.
+                              color: theme.colors.selection,
+                              borderRadius: theme.style.borderRadius.md,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -100,8 +135,12 @@ class MTabBar extends StatelessWidget {
     // of the bar's alignment contract, so a wider side would misalign the rows.
     final bottom = barBottomBorder?.copyWith(width: theme.style.borderWidth);
     final border = Border(
-      right: horizontal || verticalBarOnRight ? BorderSide.none : hairline,
-      left: horizontal || !verticalBarOnRight ? BorderSide.none : hairline,
+      right: !verticalBarBorder || horizontal || verticalBarOnRight
+          ? BorderSide.none
+          : hairline,
+      left: !verticalBarBorder || horizontal || !verticalBarOnRight
+          ? BorderSide.none
+          : hairline,
       bottom: horizontal ? (bottom ?? BorderSide.none) : BorderSide.none,
     );
     // Foreground so the hairline stays above the selected chip instead of
