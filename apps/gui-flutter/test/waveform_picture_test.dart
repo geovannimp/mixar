@@ -175,6 +175,27 @@ void _expectOneFullHeightLowColumn(_Raster raster, String reason) {
   );
 }
 
+/// Paints an isolated peak at [peakIndex] in the 64-bucket strip drawn into 16
+/// physical pixels (so each pixel covers several texels) at each of [offsets]
+/// translations, asserting exactly one full-height low column per offset.
+Future<void> _expectSinglePeak64To16({
+  required int peakIndex,
+  required Iterable<double> offsets,
+}) async {
+  final peaks = _singlePeak(64, peakIndex);
+  for (final offsetX in offsets) {
+    final raster = await _paintTransformed(
+      peaks: peaks,
+      size: const Size(64, 100),
+      offsetX: offsetX,
+      scaleX: 16 / 64,
+      devicePixelWidth: 16,
+      raster: const Size(18, 100),
+    );
+    _expectOneFullHeightLowColumn(raster, 'texel $peakIndex offsetX $offsetX');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -319,66 +340,31 @@ void main() {
 
   test(
     'a one-texel peak stays at full height across subpixel scroll positions',
-    () async {
-      // 64 source buckets drawn into 16 physical pixels, so each pixel covers
-      // several texels. The lone full-height peak at texel 32 must survive
-      // every subpixel translation instead of being attenuated or missed by
-      // one tap.
-      final peaks = [
-        for (var i = 0; i < 64; i++)
-          if (i == 32)
-            const SpectralPeak(low: 1, mid: 0, high: 0)
-          else
-            const SpectralPeak(low: 0, mid: 0, high: 0),
-      ];
-      for (final offsetX in _subpixelOffsets) {
-        final raster = await _paintTransformed(
-          peaks: peaks,
-          size: const Size(64, 100),
-          offsetX: offsetX,
-          scaleX: 16 / 64,
-          devicePixelWidth: 16,
-          raster: const Size(18, 100),
-        );
-        _expectOneFullHeightLowColumn(raster, 'offsetX $offsetX');
-      }
-    },
+    () => _expectSinglePeak64To16(
+      peakIndex: 32,
+      offsets: _subpixelOffsets,
+    ),
   );
 
   test(
     'endpoint texel 0 stays at full height across subpixel scroll positions',
-    () async {
-      final peaks = _singlePeak(64, 0);
-      for (final offsetX in _subpixelOffsets) {
-        final raster = await _paintTransformed(
-          peaks: peaks,
-          size: const Size(64, 100),
-          offsetX: offsetX,
-          scaleX: 16 / 64,
-          devicePixelWidth: 16,
-          raster: const Size(18, 100),
-        );
-        _expectOneFullHeightLowColumn(raster, 'texel 0 offsetX $offsetX');
-      }
-    },
+    () => _expectSinglePeak64To16(
+      peakIndex: 0,
+      offsets: _subpixelOffsets,
+    ),
   );
 
   test(
     'endpoint texel 63 stays at full height across subpixel scroll positions',
-    () async {
-      final peaks = _singlePeak(64, 63);
-      for (final offsetX in _subpixelOffsets) {
-        final raster = await _paintTransformed(
-          peaks: peaks,
-          size: const Size(64, 100),
-          offsetX: offsetX,
-          scaleX: 16 / 64,
-          devicePixelWidth: 16,
-          raster: const Size(18, 100),
-        );
-        _expectOneFullHeightLowColumn(raster, 'texel 63 offsetX $offsetX');
-      }
-    },
+    () => _expectSinglePeak64To16(
+      peakIndex: 63,
+      offsets: _subpixelOffsets,
+    ),
+  );
+
+  test(
+    'endpoint texel 0 is not duplicated just below half-pixel scroll',
+    () => _expectSinglePeak64To16(peakIndex: 0, offsets: const [0.4995]),
   );
 
   test('a near-integer footprint seam does not skip texel 2048', () async {
