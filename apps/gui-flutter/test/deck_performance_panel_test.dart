@@ -5,6 +5,7 @@ import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/widgets/mixer/deck_pads_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_bar.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_header.dart';
@@ -180,6 +181,24 @@ void main() {
     final rail = tester.getRect(find.byKey(kMTabBarKey));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     expect(rail.center.dx, greaterThan(select.center.dx));
+
+    final pads = tester.getRect(find.byType(DeckPadsPanel));
+    expect(select.left - pads.left, closeTo(12, 0.5));
+    expect(pads.right - select.right, closeTo(4, 0.5));
+  });
+
+  testWidgets('preview pad insets follow the accent rail side', (tester) async {
+    await pumpPanel(tester, size: const Size(370, 250));
+    var pads = tester.getRect(find.byType(DeckPadsPanel));
+    var select = tester.getRect(find.byType(MixarSelect<PadMode>));
+    expect(select.left - pads.left, closeTo(4, 0.5));
+    expect(pads.right - select.right, closeTo(12, 0.5));
+
+    await pumpPanel(tester, size: const Size(370, 250), accent: DeckAccent.b);
+    pads = tester.getRect(find.byType(DeckPadsPanel));
+    select = tester.getRect(find.byType(MixarSelect<PadMode>));
+    expect(select.left - pads.left, closeTo(12, 0.5));
+    expect(pads.right - select.right, closeTo(4, 0.5));
   });
 
   testWidgets('Grid tab stacks and stays reachable in the narrow deck slot', (

@@ -103,6 +103,10 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
     final theme = context.theme;
 
     final radius = theme.style.borderRadius.md;
+    // Right-hand decks (B, D) mirror the rail; previews pick the same side
+    // from their accent.
+    final railOnRight =
+        deckId?.isOdd ?? (accent == DeckAccent.b || accent == DeckAccent.d);
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -122,8 +126,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
         onChange: deckId == null ? null : _select,
         // Right-hand decks (B, D) mirror the rail; previews pick the same
         // side from their accent.
-        verticalBarOnRight:
-            deckId?.isOdd ?? (accent == DeckAccent.b || accent == DeckAccent.d),
+        verticalBarOnRight: railOnRight,
         children: [
           for (final mode in kDeckPerformanceModes)
             MTabEntry(
@@ -148,6 +151,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
+                          railOnRight: railOnRight,
                         )
                       : DeckPadsPanel(
                           padMode: PadMode.hotCue,
@@ -173,6 +177,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
+                          railOnRight: railOnRight,
                         ),
                 DeckPerformanceMode.loop =>
                   deckId != null
@@ -181,6 +186,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
+                          railOnRight: railOnRight,
                         )
                       : DeckLoopPanel(
                           loopActive: false,
@@ -193,6 +199,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
+                          railOnRight: railOnRight,
                         ),
                 DeckPerformanceMode.grid =>
                   deckId != null
@@ -201,6 +208,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
+                          railOnRight: railOnRight,
                         )
                       : DeckGridPanel(
                           bpm: null,
@@ -213,6 +221,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           hasTrack: hasTrack,
                           disabled: disabled,
                           bordered: false,
+                          railOnRight: railOnRight,
                         ),
                 DeckPerformanceMode.jog =>
                   deckId != null

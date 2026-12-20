@@ -52,6 +52,7 @@ void main() {
     required bool hasTrack,
     bool disabled = false,
     bool bordered = true,
+    bool railOnRight = false,
     Size size = const Size(360, 320),
     SelectStyleSetting selectStyle = SelectStyleSetting.auto,
     PadMode padMode = PadMode.hotCue,
@@ -139,6 +140,7 @@ void main() {
                     hasTrack: hasTrack,
                     disabled: disabled,
                     bordered: bordered,
+                    railOnRight: railOnRight,
                   ),
                 );
               },
@@ -150,20 +152,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Geometry the header shares at every width: the select starts `inset`
-  /// from the panel, the gear ends `inset` from it, and `gap` separates them.
+  /// Geometry the header shares at every width: the select starts `leading`
+  /// from the panel, the gear ends `trailing` from it, and `gap` separates
+  /// them. Wide panes leave 4 near the rail and 12 on the outer side.
   void expectHeaderLayout(
     WidgetTester tester, {
     required Rect panel,
     required Rect select,
     required Rect gear,
-    double inset = 8,
+    double leading = 4,
+    double trailing = 12,
     double gap = 8,
     Size gearSize = const Size(32, 32),
   }) {
     expect(gear.size, gearSize);
-    expect(select.left - panel.left, inset);
-    expect(panel.right - gear.right, inset);
+    expect(select.left - panel.left, leading);
+    expect(panel.right - gear.right, trailing);
     expect(gear.left - select.right, gap);
     expect(gear.center.dy, moreOrLessEquals(select.center.dy, epsilon: 0.5));
   }
@@ -332,14 +336,32 @@ void main() {
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
     final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // The header and grid share one 8 px spacing: the select clears the panel's
-    // top and sides, the pads line up with it and clear the bottom, and the
-    // grid's top inset leaves the same 8 px below the header.
+    // The header and grid share one asymmetric horizontal inset: 4 px beside
+    // the left rail and 12 px on the outer side. The grid's top inset leaves
+    // the 8 px gap below the header, and the bottom stays 8 px.
     expect(select.top, closeTo(panel.top + 8, 0.5));
     expect(firstPad.top, closeTo(select.bottom + 8, 0.5));
     expect(firstPad.left, closeTo(select.left, 0.5));
     expect(lastPad.right, closeTo(select.right, 0.5));
-    expect(firstPad.left, closeTo(panel.left + 8, 0.5));
+    expect(firstPad.left, closeTo(panel.left + 4, 0.5));
+    expect(lastPad.right, closeTo(panel.right - 12, 0.5));
+    expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
+  });
+
+  testWidgets('right-rail pad grid mirrors the header insets', (tester) async {
+    await pumpPanel(tester, hasTrack: true, railOnRight: true);
+    final panel = tester.getRect(find.byType(DeckPadsPanel));
+    final select = tester.getRect(find.byType(MixarSelect<PadMode>));
+    final firstPad = tester.getRect(find.byType(PadButton).first);
+    final lastPad = tester.getRect(find.byType(PadButton).at(3));
+    final bottomPad = tester.getRect(find.byType(PadButton).at(7));
+
+    // 12 px on the outer (left) side and 4 px beside the right rail.
+    expect(select.left - panel.left, closeTo(12, 0.5));
+    expect(panel.right - select.right, closeTo(4, 0.5));
+    expect(firstPad.left, closeTo(panel.left + 12, 0.5));
+    expect(lastPad.right, closeTo(panel.right - 4, 0.5));
+    expect(firstPad.top, closeTo(select.bottom + 8, 0.5));
     expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
   });
 
@@ -351,11 +373,13 @@ void main() {
     final select = selectRect(tester);
     final gear = gearRect(tester);
     final firstPad = tester.getRect(find.byType(PadButton).first);
-    const inset = 10 / 1.3;
+    const leading = 5 / 1.3;
+    const trailing = 16 / 1.3;
+    const gap = 10 / 1.3;
 
-    expect(select.left - panel.left, closeTo(inset, 0.01));
-    expect(panel.right - gear.right, closeTo(inset, 0.01));
-    expect(gear.left - select.right, closeTo(inset, 0.01));
+    expect(select.left - panel.left, closeTo(leading, 0.01));
+    expect(panel.right - gear.right, closeTo(trailing, 0.01));
+    expect(gear.left - select.right, closeTo(gap, 0.01));
     expect(firstPad.left, closeTo(select.left, 0.01));
   });
 
@@ -574,7 +598,8 @@ void main() {
       panel: panelRect(tester),
       select: selectRect(tester),
       gear: gearRect(tester),
-      inset: 0,
+      leading: 0,
+      trailing: 0,
       gap: 4,
       gearSize: const Size(24, 24),
     );
@@ -587,7 +612,7 @@ void main() {
   testWidgets('the header narrows in steps and drops the gear at its floor', (
     tester,
   ) async {
-    // 112 px: the wide tier keeps the eight-pixel insets and 32 px gear.
+    // 112 px: the wide tier keeps the asymmetric insets and 32 px gear.
     await pumpPanel(
       tester,
       hasTrack: true,
@@ -613,7 +638,8 @@ void main() {
       panel: panelRect(tester),
       select: selectRect(tester),
       gear: gearRect(tester),
-      inset: 0,
+      leading: 0,
+      trailing: 0,
       gap: 4,
       gearSize: const Size(24, 24),
     );
@@ -631,7 +657,8 @@ void main() {
       panel: panelRect(tester),
       select: selectRect(tester),
       gear: gearRect(tester),
-      inset: 0,
+      leading: 0,
+      trailing: 0,
       gap: 4,
       gearSize: const Size(24, 24),
     );

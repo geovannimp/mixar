@@ -40,6 +40,8 @@ class SamplerPads extends ConsumerWidget {
     required this.onPress,
     required this.onRelease,
     required this.inset,
+    this.leadingInset,
+    this.trailingInset,
     this.onAssign,
     this.disabled = false,
     super.key,
@@ -54,6 +56,8 @@ class SamplerPads extends ConsumerWidget {
 
   /// Shared with the mode header so the pads line up with its controls.
   final double inset;
+  final double? leadingInset;
+  final double? trailingInset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,6 +67,8 @@ class SamplerPads extends ConsumerWidget {
     final drawerOpen = ref.watch(libraryDrawerOpenProvider);
     return PadGrid(
       inset: inset,
+      leadingInset: leadingInset,
+      trailingInset: trailingInset,
       children: [
         for (var slot = 0; slot < 8; slot++)
           _slotPad(context.theme, slot, drawerOpen),

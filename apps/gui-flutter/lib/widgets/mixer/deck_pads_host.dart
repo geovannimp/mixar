@@ -23,6 +23,7 @@ class DeckPadsHost extends ConsumerStatefulWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
+    this.railOnRight = false,
     super.key,
   });
 
@@ -30,6 +31,9 @@ class DeckPadsHost extends ConsumerStatefulWidget {
   final bool hasTrack;
   final bool disabled;
   final bool bordered;
+
+  /// Whether the performance tab rail sits on the right edge of the panel.
+  final bool railOnRight;
 
   @override
   ConsumerState<DeckPadsHost> createState() => _DeckPadsHostState();
@@ -372,6 +376,7 @@ class _DeckPadsHostState extends ConsumerState<DeckPadsHost> {
       hasTrack: widget.hasTrack,
       disabled: widget.disabled,
       bordered: widget.bordered,
+      railOnRight: widget.railOnRight,
     );
   }
 

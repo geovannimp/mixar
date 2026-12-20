@@ -16,7 +16,13 @@ const _kPadMinWidth = 24.0;
 /// height, with an 8 px gap between cells and the same inset on every edge.
 /// Short panes keep 24 px rows and scroll.
 class PadGrid extends StatefulWidget {
-  new({required this.children, required this.inset, super.key}) {
+  new({
+    required this.children,
+    required this.inset,
+    this.leadingInset,
+    this.trailingInset,
+    super.key,
+  }) {
     if (children.length != 8) {
       throw ArgumentError.value(
         children.length,
@@ -28,10 +34,18 @@ class PadGrid extends StatefulWidget {
 
   final List<Widget> children;
 
-  /// Space reserved on every side of the grid for the pane chrome. The deck
-  /// aligns it with the mode header's inset; previews and tests pass 0 to stay
-  /// flush.
+  /// Vertical space reserved on the top and bottom of the grid, and the default
+  /// horizontal inset when [leadingInset] or [trailingInset] is omitted.
+  ///
+  /// The deck aligns it with the mode header's inset; previews and tests pass 0
+  /// to stay flush.
   final double inset;
+
+  /// Space reserved on the leading edge; defaults to [inset].
+  final double? leadingInset;
+
+  /// Space reserved on the trailing edge; defaults to [inset].
+  final double? trailingInset;
 
   @override
   State<PadGrid> createState() => _PadGridState();
@@ -59,9 +73,16 @@ class _PadGridState extends State<PadGrid> {
         if (pane.maxWidth * dpr < 1) {
           return const SizedBox.shrink();
         }
-        final horizontalInset = math.min(widget.inset, pane.maxWidth / 2);
+        final leading = math.min(
+          widget.leadingInset ?? widget.inset,
+          pane.maxWidth / 2,
+        );
+        final trailing = math.min(
+          widget.trailingInset ?? widget.inset,
+          pane.maxWidth / 2,
+        );
         final verticalInset = math.min(widget.inset, pane.maxHeight / 2);
-        final availableWidth = pane.maxWidth - 2 * horizontalInset;
+        final availableWidth = pane.maxWidth - leading - trailing;
         if (availableWidth <= 0) {
           return const SizedBox.shrink();
         }
@@ -98,9 +119,11 @@ class _PadGridState extends State<PadGrid> {
                 decayLogFactor: kMixarSilkyDecayLogFactor,
                 blockWebOverscrollBehaviorX:
                     kMixarSilkyBlockWebOverscrollBehaviorX,
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalInset,
-                  vertical: verticalInset,
+                padding: EdgeInsets.fromLTRB(
+                  leading,
+                  verticalInset,
+                  trailing,
+                  verticalInset,
                 ),
                 crossAxisCount: 4,
                 mainAxisSpacing: kPadSpacing,

@@ -13,6 +13,8 @@ class KeyboardPads extends StatelessWidget {
     required this.onPress,
     required this.onRelease,
     required this.inset,
+    this.leadingInset,
+    this.trailingInset,
     this.disabled = false,
     super.key,
   });
@@ -24,6 +26,8 @@ class KeyboardPads extends StatelessWidget {
 
   /// Shared with the mode header so the pads line up with its controls.
   final double inset;
+  final double? leadingInset;
+  final double? trailingInset;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +35,8 @@ class KeyboardPads extends StatelessWidget {
     final pads = keyboardPage(page);
     return PadGrid(
       inset: inset,
+      leadingInset: leadingInset,
+      trailingInset: trailingInset,
       children: [
         for (var slot = 0; slot < 8; slot++)
           () {

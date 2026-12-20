@@ -27,6 +27,8 @@ void main() {
     required Size size,
     double devicePixelRatio = 1.0,
     double inset = 0,
+    double? leadingInset,
+    double? trailingInset,
     List<Widget>? children,
   }) async {
     // The test surface is 800 x 600 by default; a wider pane needs a wider one.
@@ -44,6 +46,8 @@ void main() {
             height: size.height,
             child: PadGrid(
               inset: inset,
+              leadingInset: leadingInset,
+              trailingInset: trailingInset,
               children:
                   children ??
                   [
@@ -65,12 +69,16 @@ void main() {
     required Size size,
     double devicePixelRatio = 1.0,
     double inset = 0,
+    double? leadingInset,
+    double? trailingInset,
   }) async {
     await pumpGrid(
       tester,
       size: size,
       devicePixelRatio: devicePixelRatio,
       inset: inset,
+      leadingInset: leadingInset,
+      trailingInset: trailingInset,
     );
     return [
       for (var i = 0; i < 8; i++) tester.getRect(find.byKey(Key('pad-$i'))),
@@ -169,6 +177,28 @@ void main() {
 
     final scrollable = gridScrollable(tester);
     expect(scrollable.position.maxScrollExtent, closeTo(0, 0.01));
+  });
+
+  testWidgets('independent leading and trailing insets keep pad width', (
+    tester,
+  ) async {
+    final rects = await pumpPads(
+      tester,
+      size: const Size(336, 120),
+      inset: 8,
+      leadingInset: 4,
+      trailingInset: 12,
+    );
+
+    // 336 - 4 - 12 = 320 usable across: the same 74 px columns as 8 px sides.
+    for (final rect in rects) {
+      expect(rect.width, closeTo(74, 0.5));
+      expect(rect.height, closeTo(48, 0.5));
+    }
+    expect(rects[0].left, closeTo(4, 0.5));
+    expect(rects[3].right, closeTo(324, 0.5));
+    expect(rects[0].top, closeTo(8, 0.5));
+    expect(rects[7].bottom, closeTo(112, 0.5));
   });
 
   testWidgets('neighbouring pads share one face padding tier', (tester) async {
