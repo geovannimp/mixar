@@ -57,6 +57,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Asserts the asymmetric pad insets for a rail on [railSide]: 4 px toward
+  /// the rail and 12 px on the outer edge.
+  void expectPadInsets(WidgetTester tester, {required String railSide}) {
+    final pads = tester.getRect(find.byType(DeckPadsPanel));
+    final select = tester.getRect(find.byType(MixarSelect<PadMode>));
+    final leading = railSide == 'left' ? 4.0 : 12.0;
+    final trailing = railSide == 'left' ? 12.0 : 4.0;
+    expect(select.left - pads.left, closeTo(leading, 0.5));
+    expect(pads.right - select.right, closeTo(trailing, 0.5));
+  }
+
   testWidgets('Pads / Loop / Grid / Jog tabs switch exclusive content', (
     tester,
   ) async {
@@ -182,23 +193,15 @@ void main() {
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     expect(rail.center.dx, greaterThan(select.center.dx));
 
-    final pads = tester.getRect(find.byType(DeckPadsPanel));
-    expect(select.left - pads.left, closeTo(12, 0.5));
-    expect(pads.right - select.right, closeTo(4, 0.5));
+    expectPadInsets(tester, railSide: 'right');
   });
 
   testWidgets('preview pad insets follow the accent rail side', (tester) async {
     await pumpPanel(tester, size: const Size(370, 250));
-    var pads = tester.getRect(find.byType(DeckPadsPanel));
-    var select = tester.getRect(find.byType(MixarSelect<PadMode>));
-    expect(select.left - pads.left, closeTo(4, 0.5));
-    expect(pads.right - select.right, closeTo(12, 0.5));
+    expectPadInsets(tester, railSide: 'left');
 
     await pumpPanel(tester, size: const Size(370, 250), accent: DeckAccent.b);
-    pads = tester.getRect(find.byType(DeckPadsPanel));
-    select = tester.getRect(find.byType(MixarSelect<PadMode>));
-    expect(select.left - pads.left, closeTo(12, 0.5));
-    expect(pads.right - select.right, closeTo(4, 0.5));
+    expectPadInsets(tester, railSide: 'right');
   });
 
   testWidgets('Grid tab stacks and stays reachable in the narrow deck slot', (

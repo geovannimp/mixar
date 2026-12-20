@@ -80,38 +80,19 @@ class MTabBar extends StatelessWidget {
                   child: FractionallySizedBox(
                     widthFactor: horizontal ? 1 / children.length : 1,
                     heightFactor: horizontal ? 1 : 1 / children.length,
-                    child: circularIndicator
-                        ? LayoutBuilder(
-                            builder: (context, constraints) {
-                              final shortest = math.min(
-                                constraints.maxWidth,
-                                constraints.maxHeight,
-                              );
-                              final diameter = math
-                                  .min(kMTabHeaderMinSize, shortest - 8)
-                                  .clamp(0.0, double.infinity);
-                              return Center(
-                                child: SizedBox.square(
-                                  dimension: diameter,
-                                  child: DecoratedBox(
-                                    key: const ValueKey('m-tabs-indicator'),
-                                    decoration: BoxDecoration(
-                                      color: theme.colors.selection,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          )
-                        : DecoratedBox(
-                            key: const ValueKey('m-tabs-indicator'),
-                            decoration: BoxDecoration(
-                              // Soft teal — same [selection] as library rows / menus.
-                              color: theme.colors.selection,
-                              borderRadius: theme.style.borderRadius.md,
-                            ),
-                          ),
+                    child: _buildIndicator(
+                      decoration: BoxDecoration(
+                        // Soft teal — same [selection] as library rows / menus.
+                        color: theme.colors.selection,
+                        shape: circularIndicator
+                            ? BoxShape.circle
+                            : BoxShape.rectangle,
+                        borderRadius: circularIndicator
+                            ? null
+                            : theme.style.borderRadius.md,
+                      ),
+                      circular: circularIndicator,
+                    ),
                   ),
                 ),
               ),
@@ -150,6 +131,38 @@ class MTabBar extends StatelessWidget {
       decoration: BoxDecoration(color: theme.colors.muted),
       foregroundDecoration: BoxDecoration(border: border),
       child: strip,
+    );
+  }
+
+  /// Selected indicator shared by the square and circular styles.
+  static Widget _buildIndicator({
+    required BoxDecoration decoration,
+    required bool circular,
+  }) {
+    Widget indicator(double? diameter) {
+      final box = DecoratedBox(
+        key: const ValueKey('m-tabs-indicator'),
+        decoration: decoration,
+      );
+      if (diameter == null) {
+        return box;
+      }
+      return Center(
+        child: SizedBox.square(dimension: diameter, child: box),
+      );
+    }
+
+    if (!circular) {
+      return indicator(null);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final shortest = math.min(constraints.maxWidth, constraints.maxHeight);
+        final diameter = math
+            .min(kMTabHeaderMinSize, shortest - 8)
+            .clamp(0.0, double.infinity);
+        return indicator(diameter);
+      },
     );
   }
 

@@ -73,14 +73,10 @@ class _PadGridState extends State<PadGrid> {
         if (pane.maxWidth * dpr < 1) {
           return const SizedBox.shrink();
         }
-        final leading = math.min(
-          widget.leadingInset ?? widget.inset,
-          pane.maxWidth / 2,
-        );
-        final trailing = math.min(
-          widget.trailingInset ?? widget.inset,
-          pane.maxWidth / 2,
-        );
+        double clampInset(double? edgeInset) =>
+            math.min(edgeInset ?? widget.inset, pane.maxWidth / 2);
+        final leading = clampInset(widget.leadingInset);
+        final trailing = clampInset(widget.trailingInset);
         final verticalInset = math.min(widget.inset, pane.maxHeight / 2);
         final availableWidth = pane.maxWidth - leading - trailing;
         if (availableWidth <= 0) {
