@@ -634,10 +634,8 @@ class _ScrollingLaneState extends ConsumerState<ScrollingLane> {
                             if (delta.abs() < 3) {
                               return const SizedBox.shrink();
                             }
-                            // The slip shadow is a static 1 px marker and is
-                            // deliberately snapped, unlike the scrolling strip,
-                            // which moves in fractional pixels so it can scroll
-                            // smoothly at sub-pixel rates.
+                            // The slip shadow is a fixed marker snapped to the
+                            // same physical pixel grid as the scrolling strip.
                             return Positioned(
                               left: snapPx(
                                 width / 2 + delta * pxPerMs - 0.5,
@@ -1166,7 +1164,6 @@ class _LaneStrip extends ConsumerWidget {
                     height: height,
                     devicePixelWidth: displayWidth * dpr,
                     devicePixelRatio: dpr,
-                    playhead: playhead,
                   ),
                 ),
               ),
@@ -1208,7 +1205,6 @@ class _StripWaveform extends ConsumerWidget {
     required this.height,
     required this.devicePixelWidth,
     required this.devicePixelRatio,
-    required this.playhead,
   });
 
   final int deckId;
@@ -1216,7 +1212,6 @@ class _StripWaveform extends ConsumerWidget {
   final double height;
   final double devicePixelWidth;
   final double devicePixelRatio;
-  final Listenable playhead;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1228,21 +1223,18 @@ class _StripWaveform extends ConsumerWidget {
     return SizedBox(
       width: strip.widthPx.toDouble(),
       height: height,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _WaveformPainter(
-            strip: strip,
-            background: context.theme.colors.waveformBackground,
-            mode: ref.watch(waveformDisplayModeProvider),
-            gain: gains.gain,
-            bandGain: gains.bandGain,
-            devicePixelWidth: devicePixelWidth,
-            devicePixelRatio: devicePixelRatio,
-            devicePixelOrigin: () => globalPaintOrigin(context),
-            repaint: playhead,
-          ),
-          size: Size(strip.widthPx.toDouble(), height),
+      child: CustomPaint(
+        painter: _WaveformPainter(
+          strip: strip,
+          background: context.theme.colors.waveformBackground,
+          mode: ref.watch(waveformDisplayModeProvider),
+          gain: gains.gain,
+          bandGain: gains.bandGain,
+          devicePixelWidth: devicePixelWidth,
+          devicePixelRatio: devicePixelRatio,
+          devicePixelOrigin: () => globalPaintOrigin(context),
         ),
+        size: Size(strip.widthPx.toDouble(), height),
       ),
     );
   }
@@ -1296,8 +1288,7 @@ class _WaveformPainter extends CustomPainter {
     required this.devicePixelWidth,
     required this.devicePixelRatio,
     required this.devicePixelOrigin,
-    required Listenable repaint,
-  }) : super(repaint: repaint);
+  });
 
   final WaveformStrip strip;
   final Color background;
