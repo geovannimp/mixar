@@ -55,6 +55,7 @@ class WaveformShaderPainter extends CustomPainter {
         ? (peaks.count - 1) / targetWidth
         : 0.0;
     shader.getUniformFloat('uTexelsPerPixel').set(texelsPerPixel);
+    shader.getUniformFloat('uDevicePixelWidth').set(targetWidth);
     shader
         .getUniformFloat('uMode')
         .set(mode == WaveformDisplayMode.filtered ? 1.0 : 0.0);

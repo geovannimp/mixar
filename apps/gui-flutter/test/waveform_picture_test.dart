@@ -196,6 +196,24 @@ Future<void> _expectSinglePeak64To16({
   }
 }
 
+/// Paints an isolated peak at [peakIndex] in the 4096-bucket strip drawn into
+/// 2442 physical pixels at [offsetX], asserting exactly one full-height low
+/// column.
+Future<void> _expectSinglePeak4096To2442({
+  required int peakIndex,
+  required double offsetX,
+}) async {
+  final raster = await _paintTransformed(
+    peaks: _singlePeak(4096, peakIndex),
+    size: const Size(2442, 100),
+    offsetX: offsetX,
+    scaleX: 1,
+    devicePixelWidth: 2442,
+    raster: const Size(2444, 100),
+  );
+  _expectOneFullHeightLowColumn(raster, 'texel $peakIndex offsetX $offsetX');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -381,6 +399,16 @@ void main() {
       peakIndex: 63,
       offsets: const [0.499995, 0.500005],
     ),
+  );
+
+  test(
+    '4096-to-2442 texel 0 stays in one column at half-pixel scroll',
+    () => _expectSinglePeak4096To2442(peakIndex: 0, offsetX: 0.5),
+  );
+
+  test(
+    '4096-to-2442 texel 4095 stays in one column at half-pixel scroll',
+    () => _expectSinglePeak4096To2442(peakIndex: 4095, offsetX: 0.5),
   );
 
   test('a near-integer footprint seam does not skip texel 2048', () async {

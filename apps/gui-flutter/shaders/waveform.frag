@@ -13,6 +13,7 @@ uniform sampler2D uPeaks;
 uniform vec2 uSize;        // picture size in px
 uniform float uPeakCount;  // uPeaks width, >= 1
 uniform float uTexelsPerPixel; // peak texels covered by one device pixel along x
+uniform float uDevicePixelWidth; // quad width in physical pixels along x
 uniform float uMode;       // 0.0 RGB, 1.0 Filtered
 uniform vec4 uBackground;  // lane fill (opaque)
 uniform vec4 uLowColor;
@@ -52,13 +53,15 @@ void main() {
     int first = int(clamp(ceil(left - edgeSlack), 0.0, uPeakCount - 1.0));
     int last = int(clamp(ceil(right - edgeSlack) - 1.0, 0.0, uPeakCount - 1.0));
     // The first and last drawn columns absorb endpoint texels the half-open
-    // footprint or an undrawn edge sliver would otherwise drop. The rasterizer
-    // owns the left edge exclusively and the right edge inclusively, so the
-    // exact comparisons match the drawn columns without widening either end.
-    if (s <= uTexelsPerPixel) {
+    // footprint or an undrawn edge sliver would otherwise drop. Compare in
+    // physical pixel space before mapping to texels so both sides round
+    // identically; the rasterizer owns the left edge exclusively and the right
+    // edge inclusively.
+    float pixel = frac * uDevicePixelWidth;
+    if (pixel <= 1.0) {
       first = 0;
     }
-    if (s > (uPeakCount - 1.0) - uTexelsPerPixel) {
+    if (pixel > uDevicePixelWidth - 1.0) {
       last = int(uPeakCount - 1.0);
     }
     peak = vec4(0.0);
