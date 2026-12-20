@@ -15,6 +15,7 @@ class WaveformShaderPainter extends CustomPainter {
     this.mode = WaveformDisplayMode.rgb,
     this.gain = 1,
     this.bandGain = flatWaveformBandGain,
+    this.devicePixelWidth,
   });
 
   /// Bucket texture for exactly the pixels this painter covers.
@@ -27,6 +28,11 @@ class WaveformShaderPainter extends CustomPainter {
 
   /// Per-band EQ gain, 1.0 = flat.
   final WaveformBandGain bandGain;
+
+  /// Physical pixel width of the quad after any ancestor scale (`FittedBox`)
+  /// and the device pixel ratio. `null` means a 1:1 raster and falls back to
+  /// `size.width`.
+  final double? devicePixelWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -44,6 +50,11 @@ class WaveformShaderPainter extends CustomPainter {
     }
     shader.getUniformVec2('uSize').set(size.width, size.height);
     shader.getUniformFloat('uPeakCount').set(peaks.count.toDouble());
+    final targetWidth = devicePixelWidth ?? size.width;
+    final texelsPerPixel = peaks.count > 1
+        ? (peaks.count - 1) / targetWidth
+        : 0.0;
+    shader.getUniformFloat('uTexelsPerPixel').set(texelsPerPixel);
     shader
         .getUniformFloat('uMode')
         .set(mode == WaveformDisplayMode.filtered ? 1.0 : 0.0);
@@ -81,5 +92,6 @@ class WaveformShaderPainter extends CustomPainter {
       background != oldDelegate.background ||
       mode != oldDelegate.mode ||
       gain != oldDelegate.gain ||
-      bandGain != oldDelegate.bandGain;
+      bandGain != oldDelegate.bandGain ||
+      devicePixelWidth != oldDelegate.devicePixelWidth;
 }

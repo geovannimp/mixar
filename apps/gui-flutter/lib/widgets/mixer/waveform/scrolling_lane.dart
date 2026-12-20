@@ -1164,6 +1164,7 @@ class _LaneStrip extends ConsumerWidget {
                     deckId: deckId,
                     strip: strip,
                     height: height,
+                    devicePixelWidth: displayWidth * dpr,
                   ),
                 ),
               ),
@@ -1199,11 +1200,17 @@ class _LaneStrip extends ConsumerWidget {
 }
 
 class _StripWaveform extends ConsumerWidget {
-  const new({required this.deckId, required this.strip, required this.height});
+  const new({
+    required this.deckId,
+    required this.strip,
+    required this.height,
+    required this.devicePixelWidth,
+  });
 
   final int deckId;
   final WaveformStrip strip;
   final double height;
+  final double devicePixelWidth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1222,6 +1229,7 @@ class _StripWaveform extends ConsumerWidget {
           mode: ref.watch(waveformDisplayModeProvider),
           gain: gains.gain,
           bandGain: gains.bandGain,
+          devicePixelWidth: devicePixelWidth,
         ),
         size: Size(strip.widthPx.toDouble(), height),
       ),
@@ -1274,6 +1282,7 @@ class _WaveformPainter extends CustomPainter {
     required this.mode,
     required this.gain,
     required this.bandGain,
+    required this.devicePixelWidth,
   });
 
   final WaveformStrip strip;
@@ -1281,6 +1290,7 @@ class _WaveformPainter extends CustomPainter {
   final WaveformDisplayMode mode;
   final double gain;
   final WaveformBandGain bandGain;
+  final double devicePixelWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1300,6 +1310,7 @@ class _WaveformPainter extends CustomPainter {
       mode: mode,
       gain: gain,
       bandGain: bandGain,
+      devicePixelWidth: devicePixelWidth,
     ).paint(canvas, Size(strip.widthPx.toDouble(), laneHeight));
     canvas.restore();
   }
@@ -1310,7 +1321,8 @@ class _WaveformPainter extends CustomPainter {
       background != oldDelegate.background ||
       mode != oldDelegate.mode ||
       gain != oldDelegate.gain ||
-      bandGain != oldDelegate.bandGain;
+      bandGain != oldDelegate.bandGain ||
+      devicePixelWidth != oldDelegate.devicePixelWidth;
 }
 
 /// Replays the recorded tempo bars at the window they were recorded for.

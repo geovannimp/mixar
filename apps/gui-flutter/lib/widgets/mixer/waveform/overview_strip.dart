@@ -55,6 +55,7 @@ class OverviewStrip extends ConsumerWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
+              final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
               return LoopBandDeleteRegion(
                 deckId: deckId,
                 trackId: trackId ?? '',
@@ -77,6 +78,7 @@ class OverviewStrip extends ConsumerWidget {
                           texture: texture,
                           background: theme.colors.waveformBackground,
                           mode: mode,
+                          devicePixelWidth: width * dpr,
                         ),
                       ),
                       if (durationMs > 0 && width > 0)
