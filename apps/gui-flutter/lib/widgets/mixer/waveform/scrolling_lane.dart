@@ -634,8 +634,10 @@ class _ScrollingLaneState extends ConsumerState<ScrollingLane> {
                             if (delta.abs() < 3) {
                               return const SizedBox.shrink();
                             }
-                            // The slip shadow is a fixed marker snapped to the
-                            // same physical pixel grid as the scrolling strip.
+                            // The slip shadow is a static 1 px marker and is
+                            // deliberately snapped, unlike the scrolling strip,
+                            // which moves in fractional pixels so it can scroll
+                            // smoothly at sub-pixel rates.
                             return Positioned(
                               left: snapPx(
                                 width / 2 + delta * pxPerMs - 0.5,
@@ -1163,7 +1165,6 @@ class _LaneStrip extends ConsumerWidget {
                     strip: strip,
                     height: height,
                     devicePixelWidth: displayWidth * dpr,
-                    devicePixelRatio: dpr,
                   ),
                 ),
               ),
@@ -1174,8 +1175,15 @@ class _LaneStrip extends ConsumerWidget {
                   bottom: 0,
                   width: gridWidth.toDouble(),
                   child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _BeatGridPicturePainter(picture: beatGrid),
+                    child: Builder(
+                      builder: (context) => CustomPaint(
+                        painter: _BeatGridPicturePainter(
+                          picture: beatGrid,
+                          devicePixelRatio: dpr,
+                          devicePixelOrigin: () => globalPaintOrigin(context),
+                          playhead: playhead,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1204,14 +1212,12 @@ class _StripWaveform extends ConsumerWidget {
     required this.strip,
     required this.height,
     required this.devicePixelWidth,
-    required this.devicePixelRatio,
   });
 
   final int deckId;
   final WaveformStrip strip;
   final double height;
   final double devicePixelWidth;
-  final double devicePixelRatio;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1231,8 +1237,6 @@ class _StripWaveform extends ConsumerWidget {
           gain: gains.gain,
           bandGain: gains.bandGain,
           devicePixelWidth: devicePixelWidth,
-          devicePixelRatio: devicePixelRatio,
-          devicePixelOrigin: () => globalPaintOrigin(context),
         ),
         size: Size(strip.widthPx.toDouble(), height),
       ),
@@ -1286,8 +1290,6 @@ class _WaveformPainter extends CustomPainter {
     required this.gain,
     required this.bandGain,
     required this.devicePixelWidth,
-    required this.devicePixelRatio,
-    required this.devicePixelOrigin,
   });
 
   final WaveformStrip strip;
@@ -1296,8 +1298,6 @@ class _WaveformPainter extends CustomPainter {
   final double gain;
   final WaveformBandGain bandGain;
   final double devicePixelWidth;
-  final double devicePixelRatio;
-  final Offset Function() devicePixelOrigin;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1318,8 +1318,6 @@ class _WaveformPainter extends CustomPainter {
       gain: gain,
       bandGain: bandGain,
       devicePixelWidth: devicePixelWidth,
-      devicePixelRatio: devicePixelRatio,
-      devicePixelOrigin: devicePixelOrigin,
     ).paint(canvas, Size(strip.widthPx.toDouble(), laneHeight));
     canvas.restore();
   }
@@ -1331,8 +1329,7 @@ class _WaveformPainter extends CustomPainter {
       mode != oldDelegate.mode ||
       gain != oldDelegate.gain ||
       bandGain != oldDelegate.bandGain ||
-      devicePixelWidth != oldDelegate.devicePixelWidth ||
-      devicePixelRatio != oldDelegate.devicePixelRatio;
+      devicePixelWidth != oldDelegate.devicePixelWidth;
 }
 
 /// Replays the recorded tempo bars at the window they were recorded for.
@@ -1341,16 +1338,33 @@ class _WaveformPainter extends CustomPainter {
 /// the track edges), anchored in source time, and translated with the strip,
 /// so playback only moves this layer instead of rebuilding the marks.
 class _BeatGridPicturePainter extends CustomPainter {
-  new({required this.picture});
+  new({
+    required this.picture,
+    required this.devicePixelRatio,
+    required this.devicePixelOrigin,
+    required Listenable playhead,
+  }) : super(repaint: playhead);
 
   final Picture picture;
+  final double devicePixelRatio;
+  final Offset Function() devicePixelOrigin;
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Snap the picture's 1-px filled rect marks to physical pixel edges so
+    // Impeller does not split them across two pixels while the strip slides
+    // fractionally.
+    final physicalOrigin = devicePixelOrigin().dx * devicePixelRatio;
+    final deltaLogical =
+        (physicalOrigin.roundToDouble() - physicalOrigin) / devicePixelRatio;
+    canvas.save();
+    canvas.translate(deltaLogical, 0);
     _paintStripPictures(canvas, size, [picture]);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_BeatGridPicturePainter oldDelegate) =>
-      !identical(picture, oldDelegate.picture);
+      !identical(picture, oldDelegate.picture) ||
+      devicePixelRatio != oldDelegate.devicePixelRatio;
 }

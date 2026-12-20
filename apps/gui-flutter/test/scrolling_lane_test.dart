@@ -212,8 +212,8 @@ double _expectedLeft(
   int visibleMs = kWaveformVisibleMs,
 }) {
   final pxPerMs = _viewportWidth / visibleSourceMs(speed, visibleMs);
-  // Unsnapped target position. Callers use a tolerance that covers the
-  // physical device-pixel snapping applied when the Flow paints.
+  // No device-pixel snapping: the strip moves continuously so a slow scroll
+  // advances by an equal amount every frame.
   return stripTranslateX(
     positionMs: positionMs,
     originMs: 0,
@@ -1435,13 +1435,12 @@ void main() {
   // interpolation clock run at slightly different rates, so the residual creeps
   // a couple of ms per poll. A seek moves the audio in one step instead.
 
-  testWidgets('a slow scroll advances in monotonic device-pixel steps', (
+  testWidgets('the lane advances by an equal amount every frame', (
     tester,
   ) async {
-    // Zoomed out, a 16 ms frame is well under a pixel. The Flow snaps its
-    // translation to physical device pixels so the waveform's pixel-footprint
-    // max pooling and 1-px beat-grid marker lines stay on a fixed raster under
-    // Impeller instead of shimmering at every subpixel offset.
+    // Zoomed out, a 16 ms frame is well under a pixel: exactly the regime where
+    // rounding the translate to whole device pixels turned a steady scroll into
+    // a 1,1,2,1,1,2 judder (and put two lanes on different phases).
     final container = await _pumpLane(tester, playing: true, strip: _strip);
     await tester.pump();
     await _startClock(
@@ -1453,36 +1452,18 @@ void main() {
     final msPerPx = visibleSourceMs(1) / _viewportWidth;
 
     var previous = _stripRect(tester).left;
-    final first = previous;
     for (var frame = 0; frame < 12; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
       final left = _stripRect(tester).left;
       expect(
-        left,
-        closeTo(left.roundToDouble(), 1e-9),
-        reason: 'frame $frame must paint at an integer physical pixel',
+        (previous - left) * msPerPx,
+        closeTo(16, 0.01),
+        reason:
+            'every frame must advance the strip by the same amount '
+            '(frame $frame)',
       );
-      expect(
-        left,
-        lessThanOrEqualTo(previous + 1e-9),
-        reason: 'frame $frame must not move the strip backwards',
-      );
-      final step = previous - left;
-      expect(
-        step,
-        inInclusiveRange(0, 1),
-        reason: 'frame $frame must advance by 0 or 1 physical px',
-      );
-      expect(step, closeTo(step.roundToDouble(), 1e-9));
       previous = left;
     }
-
-    final targetAdvance = (16 * 12) / msPerPx;
-    expect(
-      first - previous,
-      closeTo(targetAdvance, 1.0),
-      reason: 'total snapped displacement must track the source-time target',
-    );
   });
 
   testWidgets('a correction never runs a slow deck backwards', (tester) async {

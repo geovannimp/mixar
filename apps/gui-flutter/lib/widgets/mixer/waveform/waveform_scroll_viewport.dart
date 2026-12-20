@@ -43,8 +43,6 @@ class WaveformScrollViewport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final devicePixelRatio =
-        MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
     return Flow(
       // The lane's ClipRect owns clipping. The strip paints a beat grid that
       // starts before its audio window and reaches past its far edge; clipping
@@ -56,7 +54,6 @@ class WaveformScrollViewport extends StatelessWidget {
         originMs: originMs,
         pxPerMs: pxPerMs,
         stripSize: stripSize,
-        devicePixelRatio: devicePixelRatio,
       ),
       children: [child],
     );
@@ -70,7 +67,6 @@ class _WaveformScrollDelegate extends FlowDelegate {
     required this.originMs,
     required this.pxPerMs,
     required this.stripSize,
-    required this.devicePixelRatio,
   }) : super(repaint: playhead);
 
   final Listenable playhead;
@@ -78,7 +74,6 @@ class _WaveformScrollDelegate extends FlowDelegate {
   final int originMs;
   final double pxPerMs;
   final Size stripSize;
-  final double devicePixelRatio;
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
@@ -86,18 +81,15 @@ class _WaveformScrollDelegate extends FlowDelegate {
 
   @override
   void paintChildren(FlowPaintingContext context) {
-    final target = stripTranslateX(
+    // Deliberately not snapped to device pixels. A whole-pixel step quantises
+    // slow scrolls (1.34 px/frame becomes 1,1,2,1,1,2), which reads as judder,
+    // and independent rounding per lane puts their grids out of phase.
+    final x = stripTranslateX(
       positionMs: displayMs(),
       originMs: originMs,
       viewportWidth: context.size.width,
       pxPerMs: pxPerMs,
     );
-    // Snap to physical device pixels so the waveform's pixel-footprint max
-    // pooling and 1-px marker lines stay on a fixed raster grid. Fractional
-    // translation made every pooled column change source texels each frame and
-    // made Impeller split 1-px grid strokes across two pixels.
-    final x =
-        (target * devicePixelRatio).roundToDouble() / devicePixelRatio;
     context.paintChild(0, transform: Matrix4.translationValues(x, 0, 0));
   }
 
@@ -111,6 +103,5 @@ class _WaveformScrollDelegate extends FlowDelegate {
       displayMs != oldDelegate.displayMs ||
       originMs != oldDelegate.originMs ||
       pxPerMs != oldDelegate.pxPerMs ||
-      stripSize != oldDelegate.stripSize ||
-      devicePixelRatio != oldDelegate.devicePixelRatio;
+      stripSize != oldDelegate.stripSize;
 }

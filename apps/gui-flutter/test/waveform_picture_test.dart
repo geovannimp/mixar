@@ -80,6 +80,7 @@ Future<_Raster> _paintTransformed({
   WaveformDisplayMode mode = WaveformDisplayMode.rgb,
   double gain = 1,
   WaveformBandGain bandGain = flatWaveformBandGain,
+  bool anchorToStrip = false,
 }) async {
   final texture = peaks.isEmpty ? null : await encodeWaveformTexture(peaks);
   final recorder = PictureRecorder();
@@ -93,7 +94,7 @@ Future<_Raster> _paintTransformed({
     gain: gain,
     bandGain: bandGain,
     devicePixelWidth: devicePixelWidth,
-    devicePixelOrigin: () => Offset(offsetX, 0),
+    devicePixelOrigin: anchorToStrip ? null : () => Offset(offsetX, 0),
   ).paint(canvas, size);
   final picture = recorder.endRecording();
   try {
@@ -410,6 +411,58 @@ void main() {
   test(
     '4096-to-2442 texel 4095 stays in one column at half-pixel scroll',
     () => _expectSinglePeak4096To2442(peakIndex: 4095, offsetX: 0.5),
+  );
+
+  test(
+    'minified columns stay fixed across subpixel translations within one pixel',
+    () async {
+      final peaks = [
+        for (var i = 0; i < 64; i++)
+          if (i == 0 ||
+              i == 8 ||
+              i == 16 ||
+              i == 24 ||
+              i == 32 ||
+              i == 40 ||
+              i == 48 ||
+              i == 56 ||
+              i == 63)
+            const SpectralPeak(low: 1, mid: 0, high: 0)
+          else
+            const SpectralPeak(low: 0, mid: 0, high: 0),
+      ];
+      Future<_Raster> paintAt(double offsetX) => _paintTransformed(
+        peaks: peaks,
+        size: const Size(64, 100),
+        offsetX: offsetX,
+        scaleX: 16 / 64,
+        devicePixelWidth: 16,
+        raster: const Size(18, 100),
+        anchorToStrip: true,
+      );
+
+      final at20 = await paintAt(0.2);
+      final at30 = await paintAt(0.3);
+      final at60 = await paintAt(0.6);
+      var differsFromHalf = false;
+      for (var y = 0; y < 100; y++) {
+        for (var x = 2; x <= 15; x++) {
+          expect(
+            at20.rgb(x, y),
+            at30.rgb(x, y),
+            reason: 'columns must keep their pooled texels at x $x y $y',
+          );
+          if (at20.rgb(x, y) != at60.rgb(x, y)) {
+            differsFromHalf = true;
+          }
+        }
+      }
+      expect(
+        differsFromHalf,
+        isTrue,
+        reason: 'crossing the half-pixel boundary snaps all columns coherently',
+      );
+    },
   );
 
   test('a near-integer footprint seam does not skip texel 2048', () async {

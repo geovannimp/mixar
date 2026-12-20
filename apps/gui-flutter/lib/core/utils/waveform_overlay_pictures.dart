@@ -37,7 +37,8 @@ void paintBeatGrid(
         : accent.withValues(alpha: _beatGridEditBeatAlpha)
     ..isAntiAlias = false;
   // On Impeller 1-px strokes under fractional transforms become MSAA
-  // coverage-split; filled pixel-aligned rects stay crisp once Flow is snapped.
+  // coverage-split; filled rects stay crisp once the beat-grid painter snaps
+  // this picture to physical pixels.
   for (final mark in marks) {
     final x = mark.x.roundToDouble();
     canvas.drawRect(
