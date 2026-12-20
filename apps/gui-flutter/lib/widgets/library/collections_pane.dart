@@ -135,7 +135,7 @@ class _CollectionsPaneState extends ConsumerState<CollectionsPane> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 4, 12),
+          padding: const EdgeInsets.fromLTRB(10, 4, 4, 8),
           child: Row(
             children: [
               const Expanded(child: LibraryPaneLabel('Collections')),
