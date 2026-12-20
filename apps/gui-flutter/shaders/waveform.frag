@@ -12,6 +12,7 @@ uniform sampler2D uPeaks;
 
 uniform vec2 uSize;        // picture size in px
 uniform float uPeakCount;  // uPeaks width, >= 1
+uniform float uTexelsPerPixel; // peak texels covered by one device pixel along x
 uniform float uMode;       // 0.0 RGB, 1.0 Filtered
 uniform vec4 uBackground;  // lane fill (opaque)
 uniform vec4 uLowColor;
@@ -37,8 +38,29 @@ float coverage(float center, float mid, float halfH) {
 void main() {
   vec2 p = FlutterFragCoord();
   float frac = clamp(p.x / uSize.x, 0.0, 1.0);
-  float texel = (frac * (uPeakCount - 1.0) + 0.5) / uPeakCount;
-  vec4 peak = texture(uPeaks, vec2(texel, 0.5));
+  float s = frac * (uPeakCount - 1.0);
+  vec4 peak;
+  if (uTexelsPerPixel <= 1.0) {
+    float texel = (s + 0.5) / uPeakCount;
+    peak = texture(uPeaks, vec2(texel, 0.5));
+  } else {
+    float left = s - 0.5 * uTexelsPerPixel;
+    float right = s + 0.5 * uTexelsPerPixel;
+    int first = int(clamp(ceil(left), 0.0, uPeakCount - 1.0));
+    int last = int(clamp(ceil(right) - 1.0, 0.0, uPeakCount - 1.0));
+    peak = vec4(0.0);
+    // SkSL requires constant loop bounds; uPeakCount is capped at 4096.
+    for (int i = 0; i < 4096; i++) {
+      if (i < first) {
+        continue;
+      }
+      if (i > last) {
+        break;
+      }
+      float texel = (float(i) + 0.5) / uPeakCount;
+      peak = max(peak, texture(uPeaks, vec2(texel, 0.5)));
+    }
+  }
   // Gain and EQ shape the bars live, so the cached peak texture stays valid
   // while a knob moves.
   peak.rgb = clamp(peak.rgb * (uBandGain * uGain), 0.0, 1.0);
