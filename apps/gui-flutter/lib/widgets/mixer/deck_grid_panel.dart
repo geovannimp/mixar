@@ -30,6 +30,7 @@ class DeckGridPanel extends StatelessWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
+    this.railOnRight = false,
     super.key,
   });
 
@@ -43,6 +44,9 @@ class DeckGridPanel extends StatelessWidget {
   final bool hasTrack;
   final bool disabled;
   final bool bordered;
+
+  /// Whether the performance tab rail sits on the right edge of the panel.
+  final bool railOnRight;
 
   bool get _controlsDisabled => disabled || !hasTrack;
 
@@ -119,7 +123,10 @@ class DeckGridPanel extends StatelessWidget {
     // is the final fallback so the bottom nudge row is never clipped.
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final metrics = deckToolMetricsOf(constraints);
+        final metrics = deckToolMetricsOf(
+          constraints,
+          railOnRight: railOnRight,
+        );
         final controls = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

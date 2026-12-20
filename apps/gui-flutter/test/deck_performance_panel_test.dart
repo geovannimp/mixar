@@ -5,8 +5,10 @@ import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/widgets/mixer/deck_pads_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_bar.dart';
+import 'package:gui_flutter/widgets/shell/m_tab_header.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -53,6 +55,17 @@ void main() {
   Future<void> openGridTab(WidgetTester tester) async {
     await tester.tap(find.byIcon(LucideIcons.audioLines));
     await tester.pumpAndSettle();
+  }
+
+  /// Asserts the asymmetric pad insets for a rail on [railSide]: 4 px toward
+  /// the rail and 12 px on the outer edge.
+  void expectPadInsets(WidgetTester tester, {required String railSide}) {
+    final pads = tester.getRect(find.byType(DeckPadsPanel));
+    final select = tester.getRect(find.byType(MixarSelect<PadMode>));
+    final leading = railSide == 'left' ? 4.0 : 12.0;
+    final trailing = railSide == 'left' ? 12.0 : 4.0;
+    expect(select.left - pads.left, closeTo(leading, 0.5));
+    expect(pads.right - select.right, closeTo(trailing, 0.5));
   }
 
   testWidgets('Pads / Loop / Grid / Jog tabs switch exclusive content', (
@@ -133,23 +146,14 @@ void main() {
         expect(rail.center.dx, greaterThan(select.center.dx));
       }
 
-      // The hairline follows the rail: it separates the bar from the content
-      // and leaves the outer edge bare.
-      final theme = MixarThemeData.dark();
+      // The performance rail has no divider hairline: all sides stay bare.
       final bar = tester.widget<Container>(find.byKey(kMTabBarKey));
       final border =
           (bar.foregroundDecoration! as BoxDecoration).border! as Border;
-      final hairline = BorderSide(
-        color: theme.colors.border,
-        width: theme.style.borderWidth,
-      );
-      if (side == 'left') {
-        expect(border.right, hairline);
-        expect(border.left, BorderSide.none);
-      } else {
-        expect(border.left, hairline);
-        expect(border.right, BorderSide.none);
-      }
+      expect(border.left, BorderSide.none);
+      expect(border.right, BorderSide.none);
+      expect(border.top, BorderSide.none);
+      expect(border.bottom, BorderSide.none);
 
       // Loop lives in the rail on the same side; pressing it leaves Pads.
       await tester.tap(find.byIcon(LucideIcons.repeat2));
@@ -159,6 +163,27 @@ void main() {
     });
   }
 
+  testWidgets('selected performance indicator is a centered circle', (
+    tester,
+  ) async {
+    await pumpPanel(tester, size: const Size(370, 250));
+
+    final indicatorFinder = find.byKey(const ValueKey('m-tabs-indicator'));
+    final indicator = tester.widget<DecoratedBox>(indicatorFinder);
+    final decoration = indicator.decoration as BoxDecoration;
+    final theme = MixarThemeData.dark();
+    expect(decoration.shape, BoxShape.circle);
+    expect(decoration.color, theme.colors.selection);
+
+    final rail = tester.getRect(find.byKey(kMTabBarKey));
+    final slotHeight = rail.height / 4;
+    final rect = tester.getRect(indicatorFinder);
+    expect(rect.width, kMTabHeaderMinSize);
+    expect(rect.height, kMTabHeaderMinSize);
+    expect(rect.center.dx, moreOrLessEquals(rail.center.dx));
+    expect(rect.center.dy, moreOrLessEquals(rail.top + slotHeight / 2));
+  });
+
   testWidgets('deck id picks the rail side over the preview accent', (
     tester,
   ) async {
@@ -167,6 +192,16 @@ void main() {
     final rail = tester.getRect(find.byKey(kMTabBarKey));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     expect(rail.center.dx, greaterThan(select.center.dx));
+
+    expectPadInsets(tester, railSide: 'right');
+  });
+
+  testWidgets('preview pad insets follow the accent rail side', (tester) async {
+    await pumpPanel(tester, size: const Size(370, 250));
+    expectPadInsets(tester, railSide: 'left');
+
+    await pumpPanel(tester, size: const Size(370, 250), accent: DeckAccent.b);
+    expectPadInsets(tester, railSide: 'right');
   });
 
   testWidgets('Grid tab stacks and stays reachable in the narrow deck slot', (

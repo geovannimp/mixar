@@ -91,6 +91,7 @@ class DeckLoopPanel extends StatelessWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
+    this.railOnRight = false,
     super.key,
   });
 
@@ -110,6 +111,9 @@ class DeckLoopPanel extends StatelessWidget {
 
   /// When false, skips the outer bordered chrome (parent supplies it).
   final bool bordered;
+
+  /// Whether the performance tab rail sits on the right edge of the panel.
+  final bool railOnRight;
 
   bool get _controlsDisabled => disabled || !hasTrack;
 
@@ -215,7 +219,10 @@ class DeckLoopPanel extends StatelessWidget {
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final metrics = deckToolMetricsOf(constraints);
+        final metrics = deckToolMetricsOf(
+          constraints,
+          railOnRight: railOnRight,
+        );
         final controls = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

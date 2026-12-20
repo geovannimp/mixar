@@ -20,6 +20,7 @@ void main() {
     int loopBeats = 4,
     bool hasTrack = true,
     bool disabled = false,
+    bool railOnRight = false,
     Size size = const Size(360, 360),
     VoidCallback? onToggleLoop,
     VoidCallback? onHalveBeats,
@@ -47,6 +48,7 @@ void main() {
                 onLoopOut: onLoopOut ?? () {},
                 hasTrack: hasTrack,
                 disabled: disabled,
+                railOnRight: railOnRight,
               ),
             ),
           ),
@@ -114,6 +116,25 @@ void main() {
     expect(find.text('Set out'), findsOneWidget);
     expect(find.text('4 beats'), findsOneWidget);
   });
+
+  for (final railOnRight in [false, true]) {
+    testWidgets('Loop pane padding shifts toward the '
+        '${railOnRight ? 'right' : 'left'} rail', (tester) async {
+      await pumpPanel(tester, railOnRight: railOnRight);
+
+      final panel = tester.getRect(find.byType(DeckLoopPanel));
+      final scroll = tester.getRect(
+        find.byKey(const ValueKey('deck-loop-scroll')),
+      );
+      final leading = railOnRight ? 24 : 8;
+      final trailing = railOnRight ? 8 : 24;
+      expect(scroll.left - panel.left, closeTo(leading, 0.5));
+      expect(panel.right - scroll.right, closeTo(trailing, 0.5));
+      // Vertical padding stays 16 px in the wide form.
+      expect(scroll.top - panel.top, closeTo(16, 0.5));
+      expect(panel.bottom - scroll.bottom, closeTo(16, 0.5));
+    });
+  }
 
   testWidgets('Loop is tonal when active and outline otherwise', (
     tester,

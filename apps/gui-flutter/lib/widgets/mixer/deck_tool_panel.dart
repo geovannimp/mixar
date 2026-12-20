@@ -72,7 +72,13 @@ class DeckToolMetrics {
 }
 
 /// Resolves the shared sizing rules from the panel's own constraints.
-DeckToolMetrics deckToolMetricsOf(BoxConstraints constraints) {
+///
+/// [railOnRight] flips the horizontal padding toward the performance tab rail
+/// while keeping the same total width.
+DeckToolMetrics deckToolMetricsOf(
+  BoxConstraints constraints, {
+  bool railOnRight = false,
+}) {
   final layout = deckToolLayoutFor(constraints.maxWidth - 32);
   final wide = layout == DeckToolLayout.wide;
   final ultra = layout == DeckToolLayout.ultra;
@@ -80,6 +86,12 @@ DeckToolMetrics deckToolMetricsOf(BoxConstraints constraints) {
       wide &&
       constraints.hasBoundedHeight &&
       constraints.maxHeight < kDeckToolShortHeight;
+  final vertical = wide ? (short ? 4.0 : 16.0) : 8.0;
+  // Ultra-narrow keeps 4 px on both sides so a single 48 dp target fits the
+  // four-deck pane's 49 px control area. Otherwise the rail side takes 8 px
+  // and the outer side 24 px, preserving the 32 px total.
+  final leading = ultra ? 4.0 : (railOnRight ? 24.0 : 8.0);
+  final trailing = ultra ? 4.0 : (railOnRight ? 8.0 : 24.0);
   return DeckToolMetrics(
     layout: layout,
     wide: wide,
@@ -88,12 +100,7 @@ DeckToolMetrics deckToolMetricsOf(BoxConstraints constraints) {
     labelGap: short ? 0 : (wide ? 6 : 2),
     sectionGap: short ? 2 : (wide ? 12 : 8),
     groupGap: short ? 2 : (wide ? 12 : 8),
-    padding: EdgeInsets.symmetric(
-      // A single 48 dp target must fit the four-deck pane's 49 px control area
-      // once the 48 px tab rail is taken out.
-      horizontal: ultra ? 4 : 16,
-      vertical: wide ? (short ? 4 : 16) : 8,
-    ),
+    padding: EdgeInsets.fromLTRB(leading, vertical, trailing, vertical),
   );
 }
 

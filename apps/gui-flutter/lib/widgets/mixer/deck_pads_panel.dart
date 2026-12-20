@@ -40,12 +40,40 @@ const _kNarrowGearSize = 24.0;
 /// usable instead of overflowing.
 const _kMinHeaderWithGear = 72.0;
 
-/// Inset shared by the mode header and the pad grid: 8 px once the pane is wide
-/// enough for the full-size header controls, otherwise flush. The grid applies
-/// it to every edge; the header applies it to its top and sides, leaving the
-/// grid's top inset as the gap between them.
-double _headerInset(double width, double dpr) =>
-    width >= _kWideHeaderWidth ? (kPadSpacing * dpr).round() / dpr : 0.0;
+/// Widest-mode horizontal inset on the side that holds the performance rail.
+const _kRailInset = 4.0;
+
+/// Snaps a padding value to the device pixel grid.
+double _snapInset(double value, double dpr) => (value * dpr).round() / dpr;
+
+/// Horizontal insets shared by the mode header and the pad grid.
+///
+/// Once the pane is wide enough for the full-size header controls, content
+/// sits closer to the rail side and leaves more room on the outer edge. A
+/// narrow pane stays flush on both sides. The total horizontal inset is twice
+/// the snapped 8 px inset, split asymmetrically around the rail.
+({double leading, double trailing}) _horizontalInsets({
+  required double width,
+  required bool railOnRight,
+  required double dpr,
+}) {
+  if (width < _kWideHeaderWidth) {
+    return (leading: 0.0, trailing: 0.0);
+  }
+  final rail = _snapInset(_kRailInset, dpr);
+  final total = 2 * _snapInset(kPadSpacing, dpr);
+  final outer = total - rail;
+  return railOnRight
+      ? (leading: outer, trailing: rail)
+      : (leading: rail, trailing: outer);
+}
+
+/// Vertical inset shared by the mode header and the pad grid: 8 px once the
+/// pane is wide enough for the full-size header controls, otherwise flush. The
+/// grid applies it to every edge; the header applies it to its top and sides,
+/// leaving the grid's top inset as the gap between them.
+double _verticalInset(double width, double dpr) =>
+    width >= _kWideHeaderWidth ? _snapInset(kPadSpacing, dpr) : 0.0;
 
 /// Presentational deck pads panel (mode select + per-mode grids).
 class DeckPadsPanel extends StatelessWidget {
@@ -87,6 +115,7 @@ class DeckPadsPanel extends StatelessWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
+    this.railOnRight = false,
     super.key,
   });
 
@@ -131,6 +160,9 @@ class DeckPadsPanel extends StatelessWidget {
   final bool disabled;
   final bool bordered;
 
+  /// Whether the performance tab rail sits on the right edge of the panel.
+  final bool railOnRight;
+
   bool get _controlsDisabled => disabled || !hasTrack;
 
   /// Shortest panel that can hold the mode header (~32 px) with a sliver of
@@ -167,13 +199,23 @@ class DeckPadsPanel extends StatelessWidget {
         // narrow header keeps both controls by shrinking the gear and the
         // insets rather than overflowing the trigger.
         final wide = constraints.maxWidth >= _kWideHeaderWidth;
-        final inset = _headerInset(constraints.maxWidth, dpr);
-        final gap = wide ? inset : 4.0;
+        final horizontal = _horizontalInsets(
+          width: constraints.maxWidth,
+          railOnRight: railOnRight,
+          dpr: dpr,
+        );
+        final vertical = _verticalInset(constraints.maxWidth, dpr);
+        final gap = wide ? _snapInset(kPadSpacing, dpr) : 4.0;
         final gearSize = wide ? 32.0 : _kNarrowGearSize;
         final showGear =
             _showsConfig && constraints.maxWidth >= _kMinHeaderWithGear;
         return Padding(
-          padding: EdgeInsets.fromLTRB(inset, inset, inset, 0),
+          padding: EdgeInsets.fromLTRB(
+            horizontal.leading,
+            vertical,
+            horizontal.trailing,
+            0,
+          ),
           child: Row(
             spacing: gap,
             children: [
@@ -204,12 +246,22 @@ class DeckPadsPanel extends StatelessWidget {
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final inset = _headerInset(constraints.maxWidth, dpr);
+        final horizontal = _horizontalInsets(
+          width: constraints.maxWidth,
+          railOnRight: railOnRight,
+          dpr: dpr,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (constraints.maxHeight > _headerMinHeight) header,
-            Expanded(child: _modeBody(inset)),
+            Expanded(
+              child: _modeBody(
+                inset: _verticalInset(constraints.maxWidth, dpr),
+                leadingInset: horizontal.leading,
+                trailingInset: horizontal.trailing,
+              ),
+            ),
           ],
         );
       },
@@ -237,24 +289,34 @@ class DeckPadsPanel extends StatelessWidget {
     );
   }
 
-  Widget _modeBody(double inset) {
+  Widget _modeBody({
+    required double inset,
+    required double leadingInset,
+    required double trailingInset,
+  }) {
     return switch (padMode) {
       PadMode.hotCue => HotCuePads(
         hotCues: hotCues,
         disabled: _controlsDisabled,
         inset: inset,
+        leadingInset: leadingInset,
+        trailingInset: trailingInset,
         onPress: onHotCuePress,
         onRelease: onHotCueRelease,
       ),
       PadMode.loopRoll => LoopRollPads(
         disabled: _controlsDisabled,
         inset: inset,
+        leadingInset: leadingInset,
+        trailingInset: trailingInset,
         onPress: onLoopRollPress,
         onRelease: onLoopRollRelease,
       ),
       PadMode.beatJump => BeatJumpPads(
         disabled: _controlsDisabled,
         inset: inset,
+        leadingInset: leadingInset,
+        trailingInset: trailingInset,
         onPress: onBeatJumpPress,
         onRelease: onBeatJumpRelease,
       ),
@@ -262,6 +324,8 @@ class DeckPadsPanel extends StatelessWidget {
         slots: samplerSlots,
         disabled: _controlsDisabled,
         inset: inset,
+        leadingInset: leadingInset,
+        trailingInset: trailingInset,
         holdLike: _holdLike,
         onPress: onSamplerPress,
         onRelease: onSamplerRelease,
@@ -274,12 +338,16 @@ class DeckPadsPanel extends StatelessWidget {
         stemsGenerating: stemsGenerating,
         disabled: _controlsDisabled,
         inset: inset,
+        leadingInset: leadingInset,
+        trailingInset: trailingInset,
         onPress: onStemsPress ?? (_) {},
       ),
       PadMode.keyboard => KeyboardPads(
         page: keyboardPage,
         disabled: _controlsDisabled,
         inset: inset,
+        leadingInset: leadingInset,
+        trailingInset: trailingInset,
         onPress: onKeyboardPress,
         onRelease: onKeyboardRelease,
       ),
@@ -288,6 +356,8 @@ class DeckPadsPanel extends StatelessWidget {
         activeSemitones: keyShiftSemitones,
         disabled: _controlsDisabled,
         inset: inset,
+        leadingInset: leadingInset,
+        trailingInset: trailingInset,
         onPress: onKeyShiftPress,
       ),
     };
