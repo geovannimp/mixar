@@ -50,10 +50,8 @@ void main() {
     int last = int(clamp(ceil(right) - 1.0, 0.0, uPeakCount - 1.0));
     peak = vec4(0.0);
     // SkSL requires constant loop bounds; uPeakCount is capped at 4096.
-    for (int i = 0; i < 4096; i++) {
-      if (i < first) {
-        continue;
-      }
+    for (int j = 0; j < 4096; j++) {
+      int i = first + j;
       if (i > last) {
         break;
       }
