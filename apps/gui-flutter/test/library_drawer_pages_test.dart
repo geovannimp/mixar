@@ -17,6 +17,8 @@ import 'package:gui_flutter/screens/mixer_page.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' as bus;
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
+import 'package:gui_flutter/widgets/library/drive_pane.dart';
+import 'package:gui_flutter/widgets/library/history_pane.dart';
 import 'package:gui_flutter/widgets/library/library_pane_back_button.dart';
 import 'package:gui_flutter/widgets/library/library_row_density_button.dart';
 import 'package:gui_flutter/widgets/mixer/library_drawer.dart';
@@ -191,6 +193,29 @@ void main() {
     expect(find.byKey(kMTabBarKey), findsOneWidget);
     expect(find.byKey(kLibraryToolbarKey), findsNothing);
     expect(find.byIcon(LucideIcons.arrowLeft), findsNothing);
+  });
+
+  testWidgets('library sidebar mounts hidden panes on first visit', (
+    tester,
+  ) async {
+    await pumpSized(
+      tester,
+      size: const Size(1200, 600),
+      extra: [driveVolumesProvider.overrideWith((ref) async => const [])],
+      child: const SizedBox(width: 1200, height: 600, child: LibraryPanel()),
+    );
+
+    expect(find.byType(DrivePane, skipOffstage: false), findsNothing);
+    expect(find.byType(HistoryPane, skipOffstage: false), findsNothing);
+
+    await tester.tap(find.byIcon(LucideIcons.hardDrive));
+    await tester.pumpAndSettle();
+    expect(find.byType(DrivePane), findsOneWidget);
+    expect(find.byType(HistoryPane, skipOffstage: false), findsNothing);
+
+    await tester.tap(find.byIcon(LucideIcons.history));
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryPane), findsOneWidget);
   });
 
   testWidgets('a narrow page with room keeps the full metadata run', (

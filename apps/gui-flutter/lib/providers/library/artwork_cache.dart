@@ -36,8 +36,18 @@ class ArtworkCache extends Notifier<Map<String, Uint8List?>> {
     }
     // shortcut: batch pool — at most 3 concurrent getTrack calls
     for (var i = 0; i < missing.length; i += 3) {
-      final batch = missing.skip(i).take(3);
-      await Future.wait(batch.map(_loadOne));
+      final batch = missing.skip(i).take(3).toList();
+      try {
+        final bytes = await Future.wait(batch.map(_loadOne));
+        _storeBatch({
+          for (var index = 0; index < batch.length; index++)
+            batch[index]: bytes[index],
+        });
+      } finally {
+        // Keep every id claimed until its result is readable from state, so a
+        // concurrent ensureLoaded cannot schedule a duplicate getTrack.
+        _inFlight.removeAll(batch);
+      }
     }
   }
 
@@ -56,20 +66,17 @@ class ArtworkCache extends Notifier<Map<String, Uint8List?>> {
     return track?.artwork;
   }
 
-  Future<void> _loadOne(String id) async {
-    // [id] was already claimed in [ensureLoaded] via [_inFlight.add].
-    // Do not gate on [_wanted] here: a later ensureLoaded replaces that set
-    // and would drop claimed ids. _inFlight already coalesces duplicates.
+  Future<Uint8List?> _loadOne(String id) async {
+    // [id] was already claimed in [ensureLoaded] via [_inFlight.add]. The
+    // batch releases the claim only after [_storeBatch] publishes the result.
     try {
-      final bytes = await _loadArtwork(id);
-      _store(id, bytes);
+      return await _loadArtwork(id);
     } on Object catch (error, stack) {
       // Prefetch is unawaited: catch Exception and Error so one bad id
-      // cannot abort later batches. Store null sentinel so scroll/deck
-      // ensureLoaded stops retrying (#461). Recovery is eviction from the
-      // 300-entry map — not per-frame refetch. Report both Exception
-      // (FRB/I/O) and Error so failures are not silent in logs.
-      _store(id, null);
+      // cannot abort later batches. The null sentinel is stored by the batch
+      // so scroll/deck ensureLoaded stops retrying (#461). Recovery is
+      // eviction from the 300-entry map — not per-frame refetch. Report both
+      // Exception (FRB/I/O) and Error so failures are not silent in logs.
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
@@ -78,13 +85,20 @@ class ArtworkCache extends Notifier<Map<String, Uint8List?>> {
           context: ErrorDescription('loading artwork for $id'),
         ),
       );
-    } finally {
-      _inFlight.remove(id);
+      return null;
     }
   }
 
-  void _store(String id, Uint8List? bytes) {
-    final next = Map<String, Uint8List?>.of(state)..[id] = bytes;
+  /// Publishes one concurrent batch as a single map copy and notification.
+  ///
+  /// 30 visible rows used to copy the 300-entry cache map and re-evaluate every
+  /// artwork selector once per image; batching cuts that by the pool width.
+  void _storeBatch(Map<String, Uint8List?> loaded) {
+    if (loaded.isEmpty) {
+      return;
+    }
+    final lastId = loaded.keys.last;
+    final next = Map<String, Uint8List?>.of(state)..addAll(loaded);
     if (next.length > _maxEntries) {
       final drop = next.length - _maxEntries;
       // Prefer dropping non-wanted (latest visible window). If every key is
@@ -92,11 +106,11 @@ class ArtworkCache extends Notifier<Map<String, Uint8List?>> {
       // hard cap never overshoots — accepted trade-off vs placeholder flash.
       final nonWanted = [
         for (final k in next.keys)
-          if (k != id && !_wanted.contains(k)) k,
+          if (k != lastId && !_wanted.contains(k)) k,
       ];
       final wantedFallback = [
         for (final k in next.keys)
-          if (k != id && _wanted.contains(k)) k,
+          if (k != lastId && _wanted.contains(k)) k,
       ];
       final victims = [...nonWanted, ...wantedFallback].take(drop).toSet();
       next.removeWhere((k, _) => victims.contains(k));

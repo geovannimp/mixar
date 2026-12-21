@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
+import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart';
@@ -20,6 +21,7 @@ class DeckLoopHost extends ConsumerStatefulWidget {
     this.disabled = false,
     this.bordered = true,
     this.railOnRight = false,
+    this.active = true,
     super.key,
   });
 
@@ -31,14 +33,16 @@ class DeckLoopHost extends ConsumerStatefulWidget {
   /// Whether the performance tab rail sits on the right edge of the panel.
   final bool railOnRight;
 
+  /// Hidden tabs stay mounted in the tab stack; only the selected one should
+  /// watch deck providers or hydrate track state.
+  final bool active;
+
   @override
   ConsumerState<DeckLoopHost> createState() => _DeckLoopHostState();
 }
 
 class _DeckLoopHostState extends ConsumerState<DeckLoopHost> {
   var _loopBeats = 4;
-  String? _hydratedTrackId;
-  LoopRegion? _syncedRegion;
 
   EngineTransport? get _engine =>
       ref.read(engineTransportProvider).asData?.value;
@@ -89,23 +93,25 @@ class _DeckLoopHostState extends ConsumerState<DeckLoopHost> {
     );
   }
 
-  void _syncBeatsFromRegion(LoopRegion? region, double? bpm) {
+  void _syncBeatsFromRegion(
+    LoopRegion? region,
+    double? bpm, {
+    bool notify = true,
+  }) {
     if (region == null) {
-      _syncedRegion = null;
       return;
     }
-    if (_syncedRegion?.inMs == region.inMs &&
-        _syncedRegion?.outMs == region.outMs) {
-      return;
-    }
-    _syncedRegion = region;
     final next = beatsFromLoopMs(
       inMs: region.inMs,
       outMs: region.outMs,
       bpm: bpm,
     );
     if (next != _loopBeats) {
-      setState(() => _loopBeats = next);
+      if (notify) {
+        setState(() => _loopBeats = next);
+      } else {
+        _loopBeats = next;
+      }
     }
   }
 
@@ -170,45 +176,35 @@ class _DeckLoopHostState extends ConsumerState<DeckLoopHost> {
     );
   }
 
-  void _hydrateTrack(String? trackId) {
-    if (trackId == _hydratedTrackId) {
-      return;
-    }
-    final library = _library;
-    if (library == null) {
-      // Library not ready yet; leave `_hydratedTrackId` unset so the
-      // library-ready listener retries with this track.
-      return;
-    }
-    _hydratedTrackId = trackId;
-    if (trackId != null && trackId.isNotEmpty) {
-      unawaited(
-        _runLibrary((library) => library.refreshTrack(trackId: trackId)),
+  @override
+  void initState() {
+    super.initState();
+    _syncBeatsFromRegion(
+      ref.read(deckActiveLoopProvider(widget.deckId)),
+      ref.read(deckBpmProvider(widget.deckId)),
+      notify: false,
+    );
+  }
+
+  @override
+  void didUpdateWidget(DeckLoopHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      _syncBeatsFromRegion(
+        ref.read(deckActiveLoopProvider(widget.deckId)),
+        ref.read(deckBpmProvider(widget.deckId)),
+        notify: false,
       );
     }
   }
 
   @override
-  void initState() {
-    super.initState();
-    ref.listenManual<String?>(
-      deckTrackIdProvider(widget.deckId),
-      (prev, next) => _hydrateTrack(next),
-      fireImmediately: true,
-    );
-    ref.listenManual<AsyncValue<LibraryTransport>>(libraryTransportProvider, (
-      prev,
-      next,
-    ) {
-      if (next.asData?.value != null) {
-        _hydrateTrack(ref.read(deckTrackIdProvider(widget.deckId)));
-      }
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
+    if (!widget.active) {
+      return const SizedBox.shrink();
+    }
     ref
+      ..watch(deckTrackHydrationProvider(widget.deckId))
       ..watch(engineTransportProvider)
       ..watch(libraryTransportProvider);
     final trackId = ref.watch(deckTrackIdProvider(widget.deckId));
@@ -225,13 +221,13 @@ class _DeckLoopHostState extends ConsumerState<DeckLoopHost> {
     final loopPending =
         ref.watch(deckPendingLoopInMsProvider(widget.deckId)) != null;
     final savedLoops = ref.watch(deckSavedLoopsProvider(widget.deckId));
-    final positionMs = ref.watch(deckPositionMsProvider(widget.deckId));
 
     return DeckLoopPanel(
       loopActive: loopActive,
       loopPending: loopPending,
       loopBeats: _loopBeats,
       onToggleLoop: () {
+        final positionMs = ref.read(deckPositionMsProvider(widget.deckId));
         unawaited(
           _onToggleLoop(
             loopActive: loopActive,

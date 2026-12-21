@@ -19,6 +19,7 @@ class DeckGridHost extends ConsumerStatefulWidget {
     this.disabled = false,
     this.bordered = true,
     this.railOnRight = false,
+    this.active = true,
     super.key,
   });
 
@@ -29,6 +30,10 @@ class DeckGridHost extends ConsumerStatefulWidget {
 
   /// Whether the performance tab rail sits on the right edge of the panel.
   final bool railOnRight;
+
+  /// Hidden tabs stay mounted in the tab stack; only the selected one should
+  /// watch deck providers.
+  final bool active;
 
   @override
   ConsumerState<DeckGridHost> createState() => _DeckGridHostState();
@@ -41,18 +46,51 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
   int? _pendingFirstSpanMs;
   Future<void> _saveChain = Future<void>.value();
 
+  void _resetPending() {
+    _pendingTrackId = null;
+    _pendingBpm = null;
+    _pendingFirstBeat = null;
+    _pendingFirstSpanMs = null;
+  }
+
   void _clearPending() {
     if (_pendingTrackId == null &&
         _pendingBpm == null &&
         _pendingFirstBeat == null) {
       return;
     }
-    setState(() {
-      _pendingTrackId = null;
-      _pendingBpm = null;
-      _pendingFirstBeat = null;
-      _pendingFirstSpanMs = null;
-    });
+    setState(_resetPending);
+  }
+
+  bool _pendingSettledBy(BeatGridData? grid) {
+    final pendingBpm = _pendingBpm;
+    final gridBpm = grid?.bpm;
+    if (pendingBpm == null || gridBpm == null) {
+      return false;
+    }
+    final first = beatGridFirstBeatSecs(grid);
+    final pendingSpan = _pendingFirstSpanMs;
+    return (gridBpm - pendingBpm).abs() < 1e-6 &&
+        (first - (_pendingFirstBeat ?? 0)).abs() < 1e-4 &&
+        (pendingSpan == null || firstGridSpanMs(grid!) == pendingSpan);
+  }
+
+  /// Reconcile edits that were made before this host went offscreen.
+  void _reconcilePending() {
+    if (_pendingTrackId == null &&
+        _pendingBpm == null &&
+        _pendingFirstBeat == null) {
+      return;
+    }
+    final trackId = ref.read(deckTrackIdProvider(widget.deckId));
+    if (_pendingTrackId != trackId) {
+      _resetPending();
+      return;
+    }
+    if (trackId != null &&
+        _pendingSettledBy(ref.read(beatGridProvider(trackId)))) {
+      _resetPending();
+    }
   }
 
   void _toast(Object message) {
@@ -122,35 +160,47 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final trackId = ref.watch(deckTrackIdProvider(widget.deckId));
-    final libraryReady = ref.watch(libraryTransportProvider).hasValue;
-    final grid = trackId == null ? null : ref.watch(beatGridProvider(trackId));
-    final gridReady =
-        trackId != null && ref.watch(beatGridReadyForEditProvider(trackId));
-    final positionMs = ref.watch(deckPositionMsProvider(widget.deckId));
+  void didUpdateWidget(covariant DeckGridHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.deckId != oldWidget.deckId ||
+        (widget.active && !oldWidget.active)) {
+      _reconcilePending();
+    }
+  }
 
-    ref.listen(deckTrackIdProvider(widget.deckId), (prev, next) {
-      if (prev != next) {
-        _clearPending();
-      }
-    });
-    if (trackId != null) {
-      ref.listen(beatGridProvider(trackId), (prev, next) {
-        if (_pendingTrackId != trackId ||
-            _pendingBpm == null ||
-            next?.bpm == null) {
-          return;
-        }
-        final first = beatGridFirstBeatSecs(next);
-        final pendingSpan = _pendingFirstSpanMs;
-        if ((next!.bpm! - _pendingBpm!).abs() < 1e-6 &&
-            (first - (_pendingFirstBeat ?? 0)).abs() < 1e-4 &&
-            (pendingSpan == null || firstGridSpanMs(next) == pendingSpan)) {
+  @override
+  Widget build(BuildContext context) {
+    final hasPending =
+        _pendingTrackId != null ||
+        _pendingBpm != null ||
+        _pendingFirstBeat != null;
+    final trackId = widget.active
+        ? ref.watch(deckTrackIdProvider(widget.deckId))
+        : null;
+    if (widget.active || hasPending) {
+      ref.listen(deckTrackIdProvider(widget.deckId), (prev, next) {
+        if (prev != next) {
           _clearPending();
         }
       });
     }
+    final acknowledgementTrackId = widget.active ? trackId : _pendingTrackId;
+    if (acknowledgementTrackId != null && (widget.active || hasPending)) {
+      ref.listen(beatGridProvider(acknowledgementTrackId), (prev, next) {
+        if (_pendingTrackId != acknowledgementTrackId ||
+            !_pendingSettledBy(next)) {
+          return;
+        }
+        _clearPending();
+      });
+    }
+    if (!widget.active) {
+      return const SizedBox.shrink();
+    }
+    final libraryReady = ref.watch(libraryTransportProvider).hasValue;
+    final grid = trackId == null ? null : ref.watch(beatGridProvider(trackId));
+    final gridReady =
+        trackId != null && ref.watch(beatGridReadyForEditProvider(trackId));
 
     final displayBpm = _pendingTrackId == trackId
         ? (_pendingBpm ?? grid?.bpm)
@@ -178,6 +228,9 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
               if (offsetMs == null) {
                 return;
               }
+              final positionMs = ref.read(
+                deckPositionMsProvider(widget.deckId),
+              );
               final firstBeatMs = positionMs - offsetMs;
               if (firstBeatMs < 0) {
                 _toast(

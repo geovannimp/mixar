@@ -40,13 +40,22 @@ class FxBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    final slots = ref.watch(fxSlotsProvider);
-    final state = slots.length > kBeatFxSlot ? slots[kBeatFxSlot] : null;
+    // Select the slow fields; the wet slider watches its own value so dragging
+    // LEVEL does not rebuild the menus and page chrome.
+    final state = ref.watch(
+      fxSlotsProvider.select((slots) {
+        final slot = slots.length > kBeatFxSlot ? slots[kBeatFxSlot] : null;
+        return (
+          kind: slot?.kind ?? FxKind.echo,
+          enabled: slot?.enabled ?? false,
+          divisionIndex: fxDivisionIndexFrom(slot?.params),
+        );
+      }),
+    );
     final running = ref.watch(engineRunningProvider);
     // The unit always holds an effect (the select has no "off" entry).
-    final kind = state?.kind ?? FxKind.echo;
-    final on = state?.enabled ?? false;
-    final wet = state?.wet ?? 0.5;
+    final kind = state.kind;
+    final on = state.enabled;
     final divisions = fxDivisionLabels(kind);
     // LEVEL is settable while the unit is off, exactly like the hardware.
     final selected = running && kind != FxKind.off;
@@ -64,7 +73,7 @@ class FxBar extends ConsumerWidget {
       if (divisions.isNotEmpty)
         _BeatStepper(
           divisions: divisions,
-          index: fxDivisionIndexFrom(state?.params),
+          index: state.divisionIndex,
           enabled: selected,
           onStep: (index) {
             unawaited(
@@ -73,28 +82,7 @@ class FxBar extends ConsumerWidget {
           },
         ),
       const _Caption('LEVEL'),
-      AppTooltip(
-        tip: 'Level / depth ${(wet * 100).round()}%',
-        description: 'Wet/dry mix of the shared FX unit.',
-        child: SizedBox(
-          width: _levelWidth,
-          height: 16,
-          child: Center(
-            child: MixarSlider(
-              value: wet,
-              defaultValue: 0.5,
-              enabled: selected,
-              trackHeight: 4,
-              thumbRadius: 6,
-              onChanged: (value) {
-                unawaited(
-                  _fxCmd(context, () => setFxUnitWet(ref, kBeatFxSlot, value)),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
+      _FxWetSlider(enabled: selected),
     ];
     return ColoredBox(
       color: theme.colors.card,
@@ -151,6 +139,45 @@ class FxBar extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// LEVEL slider for the shared FX unit; rebuilds alone while dragged.
+class _FxWetSlider extends ConsumerWidget {
+  const new({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wet = ref.watch(
+      fxSlotsProvider.select((slots) {
+        final slot = slots.length > kBeatFxSlot ? slots[kBeatFxSlot] : null;
+        return slot?.wet ?? 0.5;
+      }),
+    );
+    return AppTooltip(
+      tip: 'Level / depth ${(wet * 100).round()}%',
+      description: 'Wet/dry mix of the shared FX unit.',
+      child: SizedBox(
+        width: FxBar._levelWidth,
+        height: 16,
+        child: Center(
+          child: MixarSlider(
+            value: wet,
+            defaultValue: 0.5,
+            enabled: enabled,
+            trackHeight: 4,
+            thumbRadius: 6,
+            onChanged: (value) {
+              unawaited(
+                _fxCmd(context, () => setFxUnitWet(ref, kBeatFxSlot, value)),
+              );
+            },
+          ),
+        ),
       ),
     );
   }

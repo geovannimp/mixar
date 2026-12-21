@@ -15,6 +15,7 @@ class DeckJogHost extends ConsumerWidget {
     required this.hasTrack,
     required this.accent,
     this.disabled = false,
+    this.active = true,
     super.key,
   });
 
@@ -23,8 +24,15 @@ class DeckJogHost extends ConsumerWidget {
   final DeckAccent accent;
   final bool disabled;
 
+  /// Hidden tabs stay mounted in the tab stack; only the selected one should
+  /// subscribe to the 30 Hz playhead.
+  final bool active;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!active) {
+      return const SizedBox.shrink();
+    }
     // The deck's cover art, for the platter's centre label. DeckTrackInfo owns
     // the prefetch for this same track id, so this read only has to pick the
     // bytes up — a cold cache shows the plain label for a frame.
@@ -32,6 +40,9 @@ class DeckJogHost extends ConsumerWidget {
     final artwork = trackId == null
         ? null
         : ref.watch(artworkCacheProvider.select((cache) => cache[trackId]));
+    // Disposal can release a held platter after this widget is gone; the
+    // container stays valid, unlike the element-bound ref and context.
+    final container = ProviderScope.containerOf(context, listen: false);
 
     return JogPlatter(
       accent: accent,
@@ -45,11 +56,33 @@ class DeckJogHost extends ConsumerWidget {
       durationMs: ref.watch(deckDurationMsProvider(deckId)),
       speed: ref.watch(deckSpeedRatioProvider(deckId)),
       onJogTouch: (touching) {
-        unawaited(_engineCmd(context, () => jogTouch(ref, deckId, touching)));
+        unawaited(_jogTouchCmd(context, container, deckId, touching));
       },
       onJogTurn: (delta) {
         unawaited(_engineCmd(context, () => jogTurn(ref, deckId, delta)));
       },
+    );
+  }
+}
+
+Future<void> _jogTouchCmd(
+  BuildContext context,
+  ProviderContainer container,
+  int deckId,
+  bool touching,
+) async {
+  try {
+    container.read(engineUiProvider.notifier).setJogTouching(deckId, touching);
+    final engine = await container.read(engineTransportProvider.future);
+    await engine?.jogTouch(deckId: deckId, touching: touching);
+  } catch (e) {
+    if (!context.mounted) {
+      return;
+    }
+    showMixarToast(
+      context: context,
+      variant: MixarToastVariant.destructive,
+      title: Text('$e'),
     );
   }
 }

@@ -43,25 +43,20 @@ void main() {
     );
 
     expect(find.byType(LevelMeter), findsNWidgets(2));
-    // mono: one ladder; stereo: two ladders.
-    expect(
-      find.byType(DecoratedBox),
-      findsNWidgets(kLevelMeterSegments + kLevelMeterSegments * 2),
+    // mono: one ladder; stereo: two ladders, each drawn by one painter.
+    final ladders = find.descendant(
+      of: find.byType(LevelMeter),
+      matching: find.byType(CustomPaint),
     );
+    expect(ladders, findsNWidgets(3));
 
-    final boxes = tester.renderObjectList<RenderBox>(find.byType(DecoratedBox));
+    final boxes = tester.renderObjectList<RenderBox>(ladders);
     expect(boxes.every((b) => b.size.width >= 6), isTrue);
     expect(boxes.every((b) => b.size.height > 0), isTrue);
 
-    final decorations = tester.widgetList<DecoratedBox>(
-      find.byType(DecoratedBox),
-    );
-    expect(
-      decorations.every(
-        (d) => (d.decoration as BoxDecoration).color == theme.colors.muted,
-      ),
-      isTrue,
-    );
+    for (var i = 0; i < 3; i++) {
+      expect(ladders.at(i), paints..rrect(color: theme.colors.muted));
+    }
   });
 
   testWidgets('horizontal mono 12 / stereo 24; segment height >= 6', (
@@ -102,14 +97,18 @@ void main() {
     );
 
     expect(find.byType(LevelMeter), findsNWidgets(2));
-    // mono: one ladder; stereo: two ladders.
-    expect(
-      find.byType(DecoratedBox),
-      findsNWidgets(kLevelMeterSegments + kLevelMeterSegments * 2),
+    // mono: one ladder; stereo: two ladders, each drawn by one painter.
+    final ladders = find.descendant(
+      of: find.byType(LevelMeter),
+      matching: find.byType(CustomPaint),
     );
+    expect(ladders, findsNWidgets(3));
 
-    final boxes = tester.renderObjectList<RenderBox>(find.byType(DecoratedBox));
+    final boxes = tester.renderObjectList<RenderBox>(ladders);
     expect(boxes.every((b) => b.size.height >= 6), isTrue);
     expect(boxes.every((b) => b.size.width > 0), isTrue);
+    for (var i = 0; i < 3; i++) {
+      expect(ladders.at(i), paints..rrect(color: theme.colors.muted));
+    }
   });
 }

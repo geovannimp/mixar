@@ -1,13 +1,16 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/utils/jog_ticks.dart';
+import 'package:gui_flutter/providers/mixer/engine_providers.dart';
+import 'package:gui_flutter/widgets/mixer/deck_jog_host.dart';
 import 'package:gui_flutter/widgets/mixer/jog_platter.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_engine_transport.dart';
 import 'support/mixar_material_app.dart';
 
 /// 1×1 opaque PNG — enough for the label to hold real image bytes.
@@ -166,6 +169,49 @@ void main() {
       closeTo(duringDrag, 1),
       reason: 'local drag must freeze playhead sync',
     );
+  });
+
+  testWidgets('hiding a held platter releases jog touch after teardown', (
+    tester,
+  ) async {
+    final engine = FakeEngineTransport();
+    final active = ValueNotifier<bool>(true);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          engineTransportProvider.overrideWith((ref) async => engine),
+          deckTrackIdProvider.overrideWith((ref, deckId) => 'track-1'),
+        ],
+        child: _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: active,
+            builder: (context, isActive, _) => SizedBox.square(
+              dimension: 200,
+              child: DeckJogHost(
+                deckId: 0,
+                hasTrack: true,
+                accent: DeckAccent.a,
+                active: isActive,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(JogPlatter)),
+    );
+    await tester.pump();
+    expect(engine.jogTouches, [(0, true)]);
+
+    active.value = false;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(engine.jogTouches, [(0, true), (0, false)]);
+    await gesture.up();
+    await tester.pump();
   });
 
   testWidgets('the centre label shows the loaded track artwork', (

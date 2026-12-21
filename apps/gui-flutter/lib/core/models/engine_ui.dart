@@ -389,6 +389,28 @@ EngineUiSnapshot applyEngineEvent(EngineUiSnapshot prev, bus.Event event) {
   return prev;
 }
 
+Map<int, T> _putMapValue<T>(
+  Map<int, T> source,
+  int id,
+  T value, {
+  bool Function(T current, T next)? equals,
+}) {
+  if (source.containsKey(id)) {
+    final current = source[id] as T;
+    if (equals != null ? equals(current, value) : current == value) {
+      return source;
+    }
+  }
+  return Map<int, T>.from(source)..[id] = value;
+}
+
+Map<int, T> _removeMapValue<T>(Map<int, T> source, int id) {
+  if (!source.containsKey(id)) {
+    return source;
+  }
+  return Map<int, T>.from(source)..remove(id);
+}
+
 EngineUiSnapshot _applyDeckUpdate(
   EngineUiSnapshot prev,
   bus.DeckUpdated update,
@@ -398,122 +420,143 @@ EngineUiSnapshot _applyDeckUpdate(
   // state go with it, exactly as the engine cleared them.
   final unloaded = update.durationMs == null;
 
-  final trackPaths = Map<int, String>.from(prev.trackPaths);
-  final trackIds = Map<int, String>.from(prev.trackIds);
-  final durationMs = Map<int, int>.from(prev.durationMs);
-  final playing = Map<int, bool>.from(prev.playing);
-  final channels = Map<int, MixerChannelUi>.from(prev.channels);
-  final speeds = Map<int, double>.from(prev.speeds);
-  final tempoRanges = Map<int, double>.from(prev.tempoRanges);
-  final playbackRatios = Map<int, double>.from(prev.playbackRatios);
-  final keyLocks = Map<int, bool>.from(prev.keyLocks);
-  final keyShifts = Map<int, double>.from(prev.keyShifts);
-  final keyboardPages = Map<int, int>.from(prev.keyboardPages);
-  final keyShiftPages = Map<int, int>.from(prev.keyShiftPages);
-  final keyboardRoots = Map<int, int>.from(prev.keyboardRoots);
-  final padModes = Map<int, PadMode>.from(prev.padModes);
-  final syncModes = Map<int, SyncMode>.from(prev.syncModes);
-  final activeLoops = Map<int, LoopRegion>.from(prev.activeLoops);
-  final pendingLoopInMs = Map<int, int>.from(prev.pendingLoopInMs);
-  final cuePoints = Map<int, int>.from(prev.cuePoints);
-  final quantize = Map<int, bool>.from(prev.quantize);
-  final slipEnabled = Map<int, bool>.from(prev.slipEnabled);
-  final stemEqEnabled = Map<int, bool>.from(prev.stemEqEnabled);
-  final jogTouching = Map<int, bool>.from(prev.jogTouching);
-  final loudnessLufs = Map<int, double>.from(prev.loudnessLufs);
-  final autoGainDb = Map<int, double>.from(prev.autoGainDb);
-  final activeSamplerBankIds = Map<int, String>.from(prev.activeSamplerBankIds);
-  final samplerSlots = Map<int, List<SamplerSlotInfo>>.from(prev.samplerSlots);
-  final stemsAudible = Map<int, bool>.from(prev.stemsAudible);
-  final stemsReady = Map<int, bool>.from(prev.stemsReady);
-  final stemsLive = Map<int, bool>.from(prev.stemsLive);
-  final stemMute = Map<int, List<bool>>.from(prev.stemMute);
-  final stemIsolate = Map<int, int>.from(prev.stemIsolate);
-
-  playing[id] = update.playing;
-  channels[id] = MixerChannelUi.fromDeckUpdate(update);
-  speeds[id] = update.speed;
-  tempoRanges[id] = update.tempoRange;
-  playbackRatios[id] = update.playbackRatio;
-  keyLocks[id] = update.keyLock;
-  quantize[id] = update.quantize;
-  slipEnabled[id] = update.slipEnabled;
-  stemEqEnabled[id] = update.stemEqEnabled;
-  jogTouching[id] = update.jogTouching;
-  padModes[id] = update.padMode;
-  syncModes[id] = update.syncMode;
+  // A deck update carries every field, so most maps stay unchanged on a
+  // single-control move (volume, tempo, EQ). Reuse them copy-on-write so a
+  // busy fader does not allocate ~35 maps and notify selectors with fresh map
+  // identities on every tick.
+  var trackPaths = prev.trackPaths;
+  var trackIds = prev.trackIds;
+  var durationMs = prev.durationMs;
+  var playing = _putMapValue(prev.playing, id, update.playing);
+  var channels = _putMapValue(
+    prev.channels,
+    id,
+    MixerChannelUi.fromDeckUpdate(update),
+  );
+  var speeds = _putMapValue(prev.speeds, id, update.speed);
+  var tempoRanges = _putMapValue(prev.tempoRanges, id, update.tempoRange);
+  var playbackRatios = _putMapValue(
+    prev.playbackRatios,
+    id,
+    update.playbackRatio,
+  );
+  var keyLocks = _putMapValue(prev.keyLocks, id, update.keyLock);
+  var keyShifts = prev.keyShifts;
+  var keyboardPages = prev.keyboardPages;
+  var keyShiftPages = prev.keyShiftPages;
+  var keyboardRoots = prev.keyboardRoots;
+  var padModes = _putMapValue(prev.padModes, id, update.padMode);
+  var syncModes = _putMapValue(prev.syncModes, id, update.syncMode);
+  var activeLoops = prev.activeLoops;
+  var pendingLoopInMs = prev.pendingLoopInMs;
+  var cuePoints = prev.cuePoints;
+  var quantize = _putMapValue(prev.quantize, id, update.quantize);
+  var slipEnabled = _putMapValue(prev.slipEnabled, id, update.slipEnabled);
+  var stemEqEnabled = unloaded
+      ? _removeMapValue(prev.stemEqEnabled, id)
+      : _putMapValue(prev.stemEqEnabled, id, update.stemEqEnabled);
+  var jogTouching = _putMapValue(prev.jogTouching, id, update.jogTouching);
+  var loudnessLufs = prev.loudnessLufs;
+  var autoGainDb = prev.autoGainDb;
+  var activeSamplerBankIds = prev.activeSamplerBankIds;
+  var samplerSlots = prev.samplerSlots;
+  var stemsAudible = prev.stemsAudible;
+  var stemsReady = prev.stemsReady;
+  var stemsLive = prev.stemsLive;
+  var stemMute = prev.stemMute;
+  var stemIsolate = prev.stemIsolate;
 
   if (unloaded) {
-    trackPaths.remove(id);
-    trackIds.remove(id);
-    durationMs.remove(id);
-    keyShifts.remove(id);
-    activeLoops.remove(id);
-    pendingLoopInMs.remove(id);
-    cuePoints.remove(id);
-    loudnessLufs.remove(id);
-    autoGainDb.remove(id);
-    activeSamplerBankIds.remove(id);
-    samplerSlots[id] = const [];
-    stemEqEnabled.remove(id);
-    stemsAudible.remove(id);
-    stemsReady.remove(id);
-    stemsLive.remove(id);
-    stemMute.remove(id);
-    stemIsolate.remove(id);
+    trackPaths = _removeMapValue(trackPaths, id);
+    trackIds = _removeMapValue(trackIds, id);
+    durationMs = _removeMapValue(durationMs, id);
+    keyShifts = _removeMapValue(keyShifts, id);
+    activeLoops = _removeMapValue(activeLoops, id);
+    pendingLoopInMs = _removeMapValue(pendingLoopInMs, id);
+    cuePoints = _removeMapValue(cuePoints, id);
+    loudnessLufs = _removeMapValue(loudnessLufs, id);
+    autoGainDb = _removeMapValue(autoGainDb, id);
+    activeSamplerBankIds = _removeMapValue(activeSamplerBankIds, id);
+    samplerSlots = _putMapValue(
+      samplerSlots,
+      id,
+      const <SamplerSlotInfo>[],
+      equals: listEquals,
+    );
+    stemsAudible = _removeMapValue(stemsAudible, id);
+    stemsReady = _removeMapValue(stemsReady, id);
+    stemsLive = _removeMapValue(stemsLive, id);
+    stemMute = _removeMapValue(stemMute, id);
+    stemIsolate = _removeMapValue(stemIsolate, id);
   } else {
     final path = update.track;
     if (path != null && path.isNotEmpty) {
-      trackPaths[id] = path;
+      trackPaths = _putMapValue(trackPaths, id, path);
     }
     final trackId = update.trackId;
     if (trackId != null && trackId.isNotEmpty) {
-      trackIds[id] = trackId;
+      trackIds = _putMapValue(trackIds, id, trackId);
     }
-    durationMs[id] = update.durationMs!;
-    keyShifts[id] = update.keyShift;
-    keyboardPages[id] = update.keyboardPage;
-    keyShiftPages[id] = update.keyShiftPage;
-    keyboardRoots[id] = update.keyboardRootHotCue;
+    durationMs = _putMapValue(durationMs, id, update.durationMs!);
+    keyShifts = _putMapValue(keyShifts, id, update.keyShift);
+    keyboardPages = _putMapValue(keyboardPages, id, update.keyboardPage);
+    keyShiftPages = _putMapValue(keyShiftPages, id, update.keyShiftPage);
+    keyboardRoots = _putMapValue(keyboardRoots, id, update.keyboardRootHotCue);
     final loop = update.activeLoop;
     if (loop != null && loop.active) {
-      activeLoops[id] = loop;
+      activeLoops = _putMapValue(activeLoops, id, loop);
     } else {
-      activeLoops.remove(id);
+      activeLoops = _removeMapValue(activeLoops, id);
     }
     final cuePoint = update.cuePointMs;
     if (cuePoint != null) {
-      cuePoints[id] = cuePoint;
+      cuePoints = _putMapValue(cuePoints, id, cuePoint);
     } else {
-      cuePoints.remove(id);
+      cuePoints = _removeMapValue(cuePoints, id);
     }
     final pending = update.pendingLoopInMs;
     if (pending != null) {
-      pendingLoopInMs[id] = pending;
+      pendingLoopInMs = _putMapValue(pendingLoopInMs, id, pending);
     } else {
-      pendingLoopInMs.remove(id);
+      pendingLoopInMs = _removeMapValue(pendingLoopInMs, id);
     }
     if (update.loudnessLufs case final lufs?) {
-      loudnessLufs[id] = lufs;
+      loudnessLufs = _putMapValue(loudnessLufs, id, lufs);
     }
-    autoGainDb[id] = update.autoGainDb;
+    autoGainDb = _putMapValue(autoGainDb, id, update.autoGainDb);
     final bankId = update.activeSamplerBankId;
     if (bankId != null && bankId.isNotEmpty) {
-      activeSamplerBankIds[id] = bankId;
+      activeSamplerBankIds = _putMapValue(activeSamplerBankIds, id, bankId);
     }
-    samplerSlots[id] = List<SamplerSlotInfo>.from(update.samplerSlots);
-    stemsAudible[id] = update.stemsAudible;
-    stemsReady[id] = update.stemsReady;
-    stemsLive[id] = update.stemsLive;
+    final currentSamplerSlots = samplerSlots[id];
+    if (currentSamplerSlots == null ||
+        !listEquals(currentSamplerSlots, update.samplerSlots)) {
+      samplerSlots = _putMapValue(
+        samplerSlots,
+        id,
+        List<SamplerSlotInfo>.from(update.samplerSlots),
+      );
+    }
+    stemsAudible = _putMapValue(stemsAudible, id, update.stemsAudible);
+    stemsReady = _putMapValue(stemsReady, id, update.stemsReady);
+    stemsLive = _putMapValue(stemsLive, id, update.stemsLive);
     final mute = update.stemMute;
-    stemMute[id] = mute.length == 4
-        ? List<bool>.from(mute)
+    final normalizedMute = mute.length == 4
+        ? mute
         : const [false, false, false, false];
+    final currentMute = stemMute[id];
+    if (currentMute == null || !listEquals(currentMute, normalizedMute)) {
+      stemMute = _putMapValue(
+        stemMute,
+        id,
+        mute.length == 4 ? List<bool>.from(mute) : normalizedMute,
+      );
+    }
     final isolate = update.stemIsolate;
     if (isolate != null) {
-      stemIsolate[id] = isolate;
+      stemIsolate = _putMapValue(stemIsolate, id, isolate);
     } else {
-      stemIsolate.remove(id);
+      stemIsolate = _removeMapValue(stemIsolate, id);
     }
   }
 

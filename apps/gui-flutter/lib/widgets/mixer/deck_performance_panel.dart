@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/performance_modes.dart';
+import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_host.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
@@ -97,6 +98,10 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
   @override
   Widget build(BuildContext context) {
     final deckId = widget.deckId;
+    if (deckId != null) {
+      // Cues and loops hydrate for the deck even while Grid or Jog is open.
+      ref.watch(deckTrackHydrationProvider(deckId));
+    }
     final hasTrack = widget.hasTrack;
     final disabled = widget.disabled;
     final accent = widget.accent;
@@ -120,10 +125,13 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
         verticalBarWidth: 48,
         verticalBarBorder: false,
         circularIndicator: true,
+        lazy: true,
         // Preview panels keep MTabs' internal state; a real deck mirrors the
-        // selection into [deckPerformanceModeProvider].
+        // selection into [deckPerformanceModeProvider]. Both paths record
+        // [_selectedIndex] so only the visible surface subscribes to deck
+        // providers.
         index: deckId == null ? null : _selectedIndex,
-        onChange: deckId == null ? null : _select,
+        onChange: _select,
         // Right-hand decks (B, D) mirror the rail; previews pick the same
         // side from their accent.
         verticalBarOnRight: railOnRight,
@@ -187,6 +195,11 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           disabled: disabled,
                           bordered: false,
                           railOnRight: railOnRight,
+                          active:
+                              _selectedIndex ==
+                              kDeckPerformanceModes.indexOf(
+                                DeckPerformanceMode.loop,
+                              ),
                         )
                       : DeckLoopPanel(
                           loopActive: false,
@@ -209,6 +222,11 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                           disabled: disabled,
                           bordered: false,
                           railOnRight: railOnRight,
+                          active:
+                              _selectedIndex ==
+                              kDeckPerformanceModes.indexOf(
+                                DeckPerformanceMode.grid,
+                              ),
                         )
                       : DeckGridPanel(
                           bpm: null,
@@ -231,6 +249,11 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                             hasTrack: hasTrack,
                             accent: accent,
                             disabled: disabled,
+                            active:
+                                _selectedIndex ==
+                                kDeckPerformanceModes.indexOf(
+                                  DeckPerformanceMode.jog,
+                                ),
                           ),
                         )
                       : Center(

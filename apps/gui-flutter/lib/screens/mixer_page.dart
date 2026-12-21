@@ -132,11 +132,16 @@ class _MixerPageState extends ConsumerState<MixerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final settings =
-        ref.watch(appSettingsProvider).value ?? defaultAppSettings();
-    // Value type with equality over every field, so the solve key below reads
-    // "the same layout" rather than "the same object".
-    final config = MixerLayoutConfig.fromSettings(settings);
+    final (config, libraryDrawerEnabled, libraryDrawerSide) = ref.watch(
+      appSettingsProvider.select((settings) {
+        final value = settings.value ?? defaultAppSettings();
+        return (
+          MixerLayoutConfig.fromSettings(value),
+          value.libraryDrawerEnabled,
+          value.libraryDrawerSide,
+        );
+      }),
+    );
 
     ref.listen(libraryDrawerOpenProvider, (_, open) {
       if (!open) {
@@ -148,13 +153,12 @@ class _MixerPageState extends ConsumerState<MixerPage> {
         return;
       }
       final drawerAvailable =
-          settings.libraryDrawerEnabled ||
-          ref.read(mixerLibraryForcedDrawerProvider);
+          libraryDrawerEnabled || ref.read(mixerLibraryForcedDrawerProvider);
       if (!drawerAvailable) {
         return;
       }
       _resetDrawerTuck();
-      unawaited(_showDrawer(settings.libraryDrawerSide));
+      unawaited(_showDrawer(libraryDrawerSide));
     });
 
     return LayoutBuilder(

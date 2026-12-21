@@ -15,7 +15,9 @@ class WaveformSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    final numDecks = ref.watch(appSettingsProvider).value?.numDecks ?? 2;
+    final numDecks = ref.watch(
+      appSettingsProvider.select((settings) => settings.value?.numDecks ?? 2),
+    );
     final hasTrack = [
       for (var deckId = 0; deckId < numDecks; deckId++)
         ref.watch(deckTrackIdProvider(deckId)) != null,

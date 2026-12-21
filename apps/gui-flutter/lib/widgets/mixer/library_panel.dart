@@ -121,6 +121,7 @@ class _LibraryPanelState extends ConsumerState<LibraryPanel> {
       color: theme.colors.secondary,
       child: MTabs(
         expands: true,
+        lazy: true,
         spacing: 4,
         barBottomBorder: BorderSide(
           color: theme.colors.border,

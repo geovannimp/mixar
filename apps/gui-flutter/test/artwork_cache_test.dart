@@ -242,6 +242,40 @@ void main() {
     expect(env.fake.getTrackCalls, ['a']);
   });
 
+  test('inflight claim stays held until its batch is published', () async {
+    final gates = <String, Completer<LibraryTrackSummary?>>{
+      'a': Completer(),
+      'b': Completer(),
+    };
+    final env = boot(
+      FakeLibraryTransport(getTrackHandler: (id) => gates[id]!.future),
+    );
+    final cache = env.container.read(artworkCacheProvider.notifier);
+
+    final first = cache.ensureLoaded(['a', 'b']);
+    await pumpEventQueue();
+    expect(env.fake.getTrackCalls, ['a', 'b']);
+
+    gates['a']!.complete(
+      const LibraryTrackSummary(id: 'a', displayName: 'a', path: '/a.flac'),
+    );
+    await pumpEventQueue();
+    final second = cache.ensureLoaded(['a']);
+    await pumpEventQueue();
+    expect(env.fake.getTrackCalls, [
+      'a',
+      'b',
+    ], reason: 'a must stay claimed while its sibling in the batch is loading');
+
+    gates['b']!.complete(
+      const LibraryTrackSummary(id: 'b', displayName: 'b', path: '/b.flac'),
+    );
+    await Future.wait([first, second]);
+    final state = env.container.read(artworkCacheProvider);
+    expect(state.containsKey('a'), isTrue);
+    expect(state.containsKey('b'), isTrue);
+  });
+
   test(
     'concurrent ensureLoaded with different ids still loads claimed ids',
     () async {

@@ -83,19 +83,15 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      final dim = find.byWidgetPredicate((w) {
-        if (w is! ColoredBox) {
-          return false;
-        }
-        final c = w.color;
-        return (c.a - 0.6).abs() < 0.001 && c.r == 0 && c.g == 0 && c.b == 0;
-      });
-      expect(dim, findsOneWidget);
-
-      final positioned = tester.widget<Positioned>(
-        find.ancestor(of: dim, matching: find.byType(Positioned)).first,
+      final playhead = find.byKey(const ValueKey('overview-playhead'));
+      expect(playhead, findsOneWidget);
+      expect(
+        playhead,
+        paints..rect(
+          color: const Color.fromRGBO(0, 0, 0, 0.6),
+          rect: const Rect.fromLTWH(0, 0, 100, 36),
+        ),
       );
-      expect(positioned.width, closeTo(100, 0.5));
 
       final windowTint = find.byWidgetPredicate((w) {
         if (w is! ColoredBox) {

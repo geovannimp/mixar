@@ -122,12 +122,19 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
       librarySortProvider.select((sort) => sort.$1 == LibrarySortField.energy),
     );
     final showEnergy = hasEnergy || (!canReorder && sortingByEnergy);
-    final settings = ref
-        .watch(appSettingsProvider)
-        .maybeWhen(data: (s) => s, orElse: defaultAppSettings);
-    final keyDisplayMode = keyModeFromSettings(settings.keyDisplayMode);
-    final keyColorMode = keyColorModeFromSettings(settings.keyColorMode);
-    final rowFields = settings.libraryRowFields;
+    final (keyDisplayMode, keyColorMode, rowFields) = ref.watch(
+      appSettingsProvider.select((settings) {
+        final value = settings.maybeWhen(
+          data: (s) => s,
+          orElse: defaultAppSettings,
+        );
+        return (
+          keyModeFromSettings(value.keyDisplayMode),
+          keyColorModeFromSettings(value.keyColorMode),
+          value.libraryRowFields,
+        );
+      }),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

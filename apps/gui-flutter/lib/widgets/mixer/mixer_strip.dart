@@ -63,10 +63,20 @@ class MixerStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    final settings = ref.watch(appSettingsProvider).value;
-    final showMeters = showsDeckMeters(settings);
-    final showCrossfader = settings?.showCrossfader ?? true;
-    final numDecks = settings?.numDecks ?? 2;
+    final layout = ref.watch(
+      appSettingsProvider.select((async) {
+        final settings = async.value;
+        return (
+          showMeters: showsDeckMeters(settings),
+          showCrossfader: settings?.showCrossfader ?? true,
+          numDecks: settings?.numDecks ?? 2,
+          mono: deckMetersMono(settings),
+        );
+      }),
+    );
+    final showMeters = layout.showMeters;
+    final showCrossfader = layout.showCrossfader;
+    final numDecks = layout.numDecks;
     final innerWidth = MixerStrip.widthFor(
       fourDecks: numDecks == 4,
       meters: showMeters,
@@ -95,7 +105,7 @@ class MixerStrip extends ConsumerWidget {
               child: _MixerChannels(
                 numDecks: numDecks,
                 showMeters: showMeters,
-                mono: deckMetersMono(settings),
+                mono: layout.mono,
               ),
             ),
             // Settings → Layout → Crossfader: the foot goes with the rule.
@@ -188,7 +198,6 @@ class _EqColumn extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accentColor = deckInk(accent, context.theme.colors.brightness);
-    final ch = ref.watch(deckMixerChannelProvider(deckId));
     // Stem EQ on and the deck is really playing stems: the same three knobs
     // edit the stem EQ (VOC = vocals, B/O = bass + other, DRM = drums); the
     // engine routes SetEqBand to the stem EQ, so no extra send path is needed.
@@ -197,59 +206,114 @@ class _EqColumn extends ConsumerWidget {
     final stemsMode =
         ref.watch(deckStemEqEnabledProvider(deckId)) &&
         ref.watch(deckStemsAudibleProvider(deckId));
-    final high = stemsMode ? ch.stemEqHigh : ch.eqHigh;
-    final mid = stemsMode ? ch.stemEqMid : ch.eqMid;
-    final low = stemsMode ? ch.stemEqLow : ch.eqLow;
-
-    Widget knob(
-      String label,
-      double value, {
-      required Future<void> Function(double) send,
-    }) {
-      return RotaryKnob(
-        label: label,
-        value: value,
-        center: kControlNormCenter,
-        accentColor: accentColor,
-        disabled: !enabled,
-        onValueChange: (next) {
-          unawaited(runMixerCommand(context, () => send(next)));
-        },
-      );
-    }
-
+    Widget knob(_EqField field) => _EqKnob(
+      deckId: deckId,
+      field: field,
+      stemsMode: stemsMode,
+      accentColor: accentColor,
+      enabled: enabled,
+    );
     return FittedBox(
       fit: .scaleDown,
       alignment: .topCenter,
       child: Column(
         mainAxisSize: .min,
         children: [
-          knob(
-            stemsMode ? 'VOC' : 'HI',
-            high,
-            send: (v) => setDeckEqBand(ref, deckId, EqBand.high, v),
-          ),
+          knob(_EqField.high),
           const SizedBox(height: 4),
-          knob(
-            stemsMode ? 'B/O' : 'MID',
-            mid,
-            send: (v) => setDeckEqBand(ref, deckId, EqBand.mid, v),
-          ),
+          knob(_EqField.mid),
           const SizedBox(height: 4),
-          knob(
-            stemsMode ? 'DRM' : 'LOW',
-            low,
-            send: (v) => setDeckEqBand(ref, deckId, EqBand.low, v),
-          ),
+          knob(_EqField.low),
           const SizedBox(height: 4),
-          knob('FLT', ch.filter, send: (v) => setDeckFilter(ref, deckId, v)),
+          knob(_EqField.filter),
         ],
       ),
     );
   }
 }
 
-class _VolumeColumn extends ConsumerWidget {
+enum _EqField { high, mid, low, filter }
+
+/// One EQ/filter knob, watching only the field it edits.
+class _EqKnob extends ConsumerWidget {
+  const new({
+    required this.deckId,
+    required this.field,
+    required this.stemsMode,
+    required this.accentColor,
+    required this.enabled,
+  });
+
+  final int deckId;
+  final _EqField field;
+  final bool stemsMode;
+  final Color accentColor;
+  final bool enabled;
+
+  double _value(MixerChannelUi channel) => switch (field) {
+    _EqField.high => stemsMode ? channel.stemEqHigh : channel.eqHigh,
+    _EqField.mid => stemsMode ? channel.stemEqMid : channel.eqMid,
+    _EqField.low => stemsMode ? channel.stemEqLow : channel.eqLow,
+    _EqField.filter => channel.filter,
+  };
+
+  String get _label => switch (field) {
+    _EqField.high => stemsMode ? 'VOC' : 'HI',
+    _EqField.mid => stemsMode ? 'B/O' : 'MID',
+    _EqField.low => stemsMode ? 'DRM' : 'LOW',
+    _EqField.filter => 'FLT',
+  };
+
+  Future<void> _send(WidgetRef ref, double value) => switch (field) {
+    _EqField.high => setDeckEqBand(ref, deckId, EqBand.high, value),
+    _EqField.mid => setDeckEqBand(ref, deckId, EqBand.mid, value),
+    _EqField.low => setDeckEqBand(ref, deckId, EqBand.low, value),
+    _EqField.filter => setDeckFilter(ref, deckId, value),
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(deckMixerChannelProvider(deckId).select(_value));
+    return RotaryKnob(
+      label: _label,
+      value: value,
+      center: kControlNormCenter,
+      accentColor: accentColor,
+      disabled: !enabled,
+      onValueChange: (next) {
+        unawaited(runMixerCommand(context, () => _send(ref, next)));
+      },
+    );
+  }
+}
+
+class _VolumeColumn extends StatelessWidget {
+  const new({
+    required this.deckId,
+    required this.accent,
+    required this.enabled,
+  });
+
+  final int deckId;
+  final DeckAccent accent;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _GainKnob(deckId: deckId, accent: accent, enabled: enabled),
+        Expanded(
+          child: _VolumeFader(deckId: deckId, accent: accent, enabled: enabled),
+        ),
+        _VolumeCueFooter(deckId: deckId, enabled: enabled),
+      ],
+    );
+  }
+}
+
+/// Gain knob watches only its own value, so a fader drag does not paint it.
+class _GainKnob extends ConsumerWidget {
   const new({
     required this.deckId,
     required this.accent,
@@ -263,64 +327,90 @@ class _VolumeColumn extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accentColor = deckInk(accent, context.theme.colors.brightness);
-    final ch = ref.watch(deckMixerChannelProvider(deckId));
+    final gainTrim = ref.watch(
+      deckMixerChannelProvider(deckId).select((c) => c.gainTrim),
+    );
+    return RotaryKnob(
+      label: 'GAIN',
+      value: gainTrim,
+      center: kControlNormCenter,
+      accentColor: accentColor,
+      disabled: !enabled,
+      onValueChange: (next) {
+        unawaited(
+          runMixerCommand(context, () => setDeckGainTrim(ref, deckId, next)),
+        );
+      },
+    );
+  }
+}
 
-    return Column(
-      children: [
-        RotaryKnob(
-          label: 'GAIN',
-          value: ch.gainTrim,
-          center: kControlNormCenter,
-          accentColor: accentColor,
-          disabled: !enabled,
-          onValueChange: (next) {
-            unawaited(
-              runMixerCommand(
-                context,
-                () => setDeckGainTrim(ref, deckId, next),
-              ),
-            );
-          },
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Center(
-              child: SizedBox(
-                width: _faderMinHitWidth,
-                child: FaderSlider(
-                  accent: accent,
-                  value: ch.volume * 100,
-                  defaultValue: MixerChannelUi.defaults.volume * 100,
-                  semanticLabel: '${deckDisplayLabel(deckId)} volume',
-                  showMarkers: true,
-                  disabled: !enabled,
-                  onValueChange: (next) {
-                    unawaited(
-                      runMixerCommand(
-                        context,
-                        () => setDeckVolume(ref, deckId, next / 100),
-                      ),
-                    );
-                  },
+/// Fader drags rebuild only this subtree.
+class _VolumeFader extends ConsumerWidget {
+  const new({
+    required this.deckId,
+    required this.accent,
+    required this.enabled,
+  });
+
+  final int deckId;
+  final DeckAccent accent;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final volume = ref.watch(
+      deckMixerChannelProvider(deckId).select((c) => c.volume),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: SizedBox(
+          width: _faderMinHitWidth,
+          child: FaderSlider(
+            accent: accent,
+            value: volume * 100,
+            defaultValue: MixerChannelUi.defaults.volume * 100,
+            semanticLabel: '${deckDisplayLabel(deckId)} volume',
+            showMarkers: true,
+            disabled: !enabled,
+            onValueChange: (next) {
+              unawaited(
+                runMixerCommand(
+                  context,
+                  () => setDeckVolume(ref, deckId, next / 100),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
-        _MixerCueFooter(
-          cue: ch.headphoneCue,
-          disabled: !enabled,
-          onCue: () {
-            unawaited(
-              runMixerCommand(
-                context,
-                () => setDeckHeadphoneCue(ref, deckId, !ch.headphoneCue),
-              ),
-            );
-          },
-        ),
-      ],
+      ),
+    );
+  }
+}
+
+class _VolumeCueFooter extends ConsumerWidget {
+  const new({required this.deckId, required this.enabled});
+
+  final int deckId;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cue = ref.watch(
+      deckMixerChannelProvider(deckId).select((c) => c.headphoneCue),
+    );
+    return _MixerCueFooter(
+      cue: cue,
+      disabled: !enabled,
+      onCue: () {
+        unawaited(
+          runMixerCommand(
+            context,
+            () => setDeckHeadphoneCue(ref, deckId, !cue),
+          ),
+        );
+      },
     );
   }
 }

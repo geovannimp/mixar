@@ -10,6 +10,7 @@ import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_key_lock_button.dart';
+import 'package:gui_flutter/widgets/mixer/deck_pads_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tempo_panel.dart';
@@ -19,6 +20,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
+import 'support/bus_events.dart';
 import 'support/fake_engine_transport.dart';
 import 'support/fake_library_transport.dart';
 import 'support/mixar_material_app.dart';
@@ -67,6 +69,64 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('tempo updates rebuild only the tempo rail', (tester) async {
+    await pumpDeck(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DeckPanel)),
+    );
+    container
+        .read(engineUiProvider.notifier)
+        .apply(
+          deckUpdatedEvent(
+            update: deckUpdated(
+              trackPath: '/t.flac',
+              trackId: 't1',
+              durationMs: 180000,
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    var railRebuilds = 0;
+    var bodyRebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      final type = element.widget.runtimeType;
+      if (type == DeckTempoPanel) railRebuilds++;
+      if (type == DeckTrackInfo ||
+          type == DeckPerformancePanel ||
+          type == DeckPadsPanel ||
+          type == DeckPanel) {
+        bodyRebuilds++;
+      }
+      previous?.call(element, builtOnce);
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+
+    for (var i = 1; i <= 4; i++) {
+      container
+          .read(engineUiProvider.notifier)
+          .apply(
+            deckUpdatedEvent(
+              update: deckUpdated(
+                trackPath: '/t.flac',
+                trackId: 't1',
+                durationMs: 180000,
+                speed: 0.5 + i * 0.01,
+              ),
+            ),
+          );
+      await tester.pump();
+    }
+
+    expect(railRebuilds, greaterThan(0));
+    expect(
+      bodyRebuilds,
+      0,
+      reason: 'a tempo move must not rebuild the deck body or pads',
+    );
+  });
 
   testWidgets('deck header drops the deck name and gain details control', (
     tester,

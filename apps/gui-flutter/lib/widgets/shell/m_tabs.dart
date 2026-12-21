@@ -30,10 +30,18 @@ class MTabs extends StatefulWidget {
     this.verticalBarOnRight = false,
     this.verticalBarBorder = true,
     this.circularIndicator = false,
+    this.lazy = false,
     super.key,
   }) : assert(children.length > 0, 'Must provide at least 1 tab.');
 
   final List<MTabEntry> children;
+
+  /// Builds a tab's pane on first visit and keeps it mounted after that.
+  ///
+  /// The default `false` mounts every pane immediately, which is fine for
+  /// stateless content. Tabs whose panes subscribe to providers or start I/O
+  /// should opt in so hidden pages do not rebuild or fetch in the background.
+  final bool lazy;
   final Axis direction;
   final int? index;
   final ValueChanged<int>? onChange;
@@ -74,11 +82,13 @@ class MTabs extends StatefulWidget {
 
 class _MTabsState extends State<MTabs> {
   late int _uncontrolledIndex;
+  late final Set<int> _mounted;
 
   @override
   void initState() {
     super.initState();
     _uncontrolledIndex = widget.index ?? 0;
+    _mounted = {_current};
   }
 
   @override
@@ -88,6 +98,7 @@ class _MTabsState extends State<MTabs> {
     if (index != null) {
       _uncontrolledIndex = index;
     }
+    _mounted.add(_current);
   }
 
   int get _current {
@@ -103,7 +114,10 @@ class _MTabsState extends State<MTabs> {
       return;
     }
     if (widget.index == null) {
-      setState(() => _uncontrolledIndex = i);
+      setState(() {
+        _uncontrolledIndex = i;
+        _mounted.add(i);
+      });
     }
     widget.onChange?.call(i);
   }
@@ -127,7 +141,13 @@ class _MTabsState extends State<MTabs> {
     final stack = IndexedStack(
       index: current,
       sizing: StackFit.expand,
-      children: [for (final entry in widget.children) entry.child],
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          if (!widget.lazy || _mounted.contains(i))
+            widget.children[i].child
+          else
+            const SizedBox.shrink(),
+      ],
     );
 
     if (widget.direction == Axis.horizontal) {

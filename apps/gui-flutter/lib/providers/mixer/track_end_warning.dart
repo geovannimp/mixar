@@ -25,9 +25,12 @@ const kEndWarningFallbackBlinkPeriod = Duration(seconds: 2);
 ///
 /// Both warning fields go through this so their load-time default can never
 /// drift apart.
-T _setting<T>(Ref ref, T Function(AppSettings settings) read, T fallback) => ref
-    .watch(appSettingsProvider)
-    .maybeWhen(data: read, orElse: () => fallback);
+T _setting<T>(Ref ref, T Function(AppSettings settings) read, T fallback) =>
+    ref.watch(
+      appSettingsProvider.select(
+        (settings) => settings.maybeWhen(data: read, orElse: () => fallback),
+      ),
+    );
 
 /// Warning window before a track ends, in seconds.
 final trackEndWarningSecsProvider = Provider<int>((ref) {

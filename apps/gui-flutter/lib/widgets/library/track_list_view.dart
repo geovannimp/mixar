@@ -649,7 +649,9 @@ Widget buildTrackListMenuBody({
   required VoidCallback dismiss,
 }) {
   final engineRunning = ref.watch(engineRunningProvider);
-  final deckCount = ref.watch(appSettingsProvider).value?.numDecks ?? 2;
+  final deckCount = ref.watch(
+    appSettingsProvider.select((settings) => settings.value?.numDecks ?? 2),
+  );
   void load(int deckId) {
     if (payload == null) {
       return;

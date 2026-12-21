@@ -127,20 +127,26 @@ final beatGridReadyForEditProvider = Provider.family<bool, String>((
 });
 
 final waveformDisplayModeProvider = Provider<WaveformDisplayMode>((ref) {
-  return waveformModeFromSettings(
-    ref
-        .watch(appSettingsProvider)
-        .maybeWhen(
-          data: (s) => s.waveformDisplayMode,
-          orElse: () => WaveformDisplayModeSetting.rgb,
-        ),
+  final mode = ref.watch(
+    appSettingsProvider.select(
+      (settings) => settings.maybeWhen(
+        data: (s) => s.waveformDisplayMode,
+        orElse: () => WaveformDisplayModeSetting.rgb,
+      ),
+    ),
   );
+  return waveformModeFromSettings(mode);
 });
 
 /// Shape the lane bars with the deck's channel gain and EQ (Settings →
 /// Waveform). Off draws the stored peaks at unity.
 final waveformGainEqShapingProvider = Provider<bool>((ref) {
-  return ref
-      .watch(appSettingsProvider)
-      .maybeWhen(data: (s) => s.waveformGainEqShaping, orElse: () => true);
+  return ref.watch(
+    appSettingsProvider.select(
+      (settings) => settings.maybeWhen(
+        data: (s) => s.waveformGainEqShaping,
+        orElse: () => true,
+      ),
+    ),
+  );
 });

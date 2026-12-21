@@ -340,7 +340,6 @@ class _ScrollingLaneState extends ConsumerState<ScrollingLane> {
     final trackId = ref.watch(deckTrackIdProvider(widget.deckId));
     final durationMs = ref.watch(deckDurationMsProvider(widget.deckId)) ?? 0;
     final slipOn = ref.watch(deckSlipEnabledProvider(widget.deckId));
-    final slipShadowMs = ref.watch(deckSlipShadowMsProvider(widget.deckId));
     final zoomMs = ref.watch(waveformZoomProvider);
 
     // Do not watch deckPositionMsProvider here — ~30Hz Position ticks would
@@ -626,34 +625,14 @@ class _ScrollingLaneState extends ConsumerState<ScrollingLane> {
                           ),
                         ),
                       ),
-                      if (slipOn && slipShadowMs != null && trackId != null)
-                        AnimatedBuilder(
-                          animation: _displayTicks,
-                          builder: (context, _) {
-                            final audibleMs = _displayMs(durationMs);
-                            final delta = slipShadowMs - audibleMs;
-                            if (delta.abs() < 3) {
-                              return const SizedBox.shrink();
-                            }
-                            // The slip shadow is a static 1 px marker and is
-                            // deliberately snapped, unlike the scrolling strip,
-                            // which moves in fractional pixels so it can scroll
-                            // smoothly at sub-pixel rates.
-                            return Positioned(
-                              left: snapPx(
-                                width / 2 + delta * pxPerMs - 0.5,
-                                dpr,
-                              ),
-                              top: 0,
-                              bottom: 0,
-                              width: 1,
-                              child: ColoredBox(
-                                color: theme.colors.primary.withValues(
-                                  alpha: 0.65,
-                                ),
-                              ),
-                            );
-                          },
+                      if (slipOn && trackId != null)
+                        _SlipShadowMarker(
+                          deckId: widget.deckId,
+                          width: width,
+                          pxPerMs: pxPerMs,
+                          dpr: dpr,
+                          playhead: _displayTicks,
+                          displayMs: () => _displayMs(durationMs),
                         ),
                       if (widget.label case final label?)
                         Align(
@@ -968,6 +947,57 @@ class _ScrollingLaneState extends ConsumerState<ScrollingLane> {
       context: context,
       variant: MixarToastVariant.destructive,
       title: Text('$error'),
+    );
+  }
+}
+
+/// Slip-shadow marker kept off the lane's build path.
+///
+/// The shadow position arrives with the 30 Hz playhead samples; this small
+/// consumer absorbs those updates so the lane and its strip subtree do not
+/// rebuild while slip is active.
+class _SlipShadowMarker extends ConsumerWidget {
+  const new({
+    required this.deckId,
+    required this.width,
+    required this.pxPerMs,
+    required this.dpr,
+    required this.playhead,
+    required this.displayMs,
+  });
+
+  final int deckId;
+  final double width;
+  final double pxPerMs;
+  final double dpr;
+  final Listenable playhead;
+  final double Function() displayMs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final slipShadowMs = ref.watch(deckSlipShadowMsProvider(deckId));
+    if (slipShadowMs == null) {
+      return const SizedBox.shrink();
+    }
+    final color = context.theme.colors.primary.withValues(alpha: 0.65);
+    return AnimatedBuilder(
+      animation: playhead,
+      builder: (context, _) {
+        final delta = slipShadowMs - displayMs();
+        if (delta.abs() < 3) {
+          return const SizedBox.shrink();
+        }
+        // The slip shadow is a static 1 px marker and is deliberately snapped,
+        // unlike the scrolling strip, which moves in fractional pixels so it
+        // can scroll smoothly at sub-pixel rates.
+        return Positioned(
+          left: snapPx(width / 2 + delta * pxPerMs - 0.5, dpr),
+          top: 0,
+          bottom: 0,
+          width: 1,
+          child: ColoredBox(color: color),
+        );
+      },
     );
   }
 }

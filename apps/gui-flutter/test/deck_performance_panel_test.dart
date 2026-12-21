@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
+import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_pads_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
+import 'package:gui_flutter/widgets/mixer/jog_platter.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_bar.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_header.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
@@ -14,6 +18,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_library_transport.dart';
 import 'support/mixar_material_app.dart';
 
 const _gridAction = 'Set downbeat';
@@ -24,12 +29,14 @@ void main() {
     Size size = const Size(360, 320),
     DeckAccent accent = DeckAccent.a,
     int? deckId,
+    List<Override> overrides = const [],
   }) async {
     final theme = MixarThemeData.dark();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
+          ...overrides,
         ],
         child: MaterialApp(
           theme: materialUiThemeFromMixar(theme),
@@ -162,6 +169,71 @@ void main() {
       expect(find.text('Set in'), findsOneWidget);
     });
   }
+
+  testWidgets('hidden performance surfaces do not rebuild on playhead ticks', (
+    tester,
+  ) async {
+    await pumpPanel(tester, deckId: 0);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DeckPerformancePanel)),
+    );
+    expect(find.byType(JogPlatter, skipOffstage: false), findsNothing);
+
+    // Visit Grid and Jog once so both panes stay mounted offstage after
+    // returning to Pads; Loop was never visited and stays unbuilt.
+    await openGridTab(tester);
+    await tester.tap(find.byIcon(LucideIcons.disc3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(LucideIcons.layoutGrid));
+    await tester.pumpAndSettle();
+
+    var rebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      final type = element.widget.runtimeType.toString();
+      if (type == 'DeckGridHost' ||
+          type == 'DeckLoopHost' ||
+          type == 'DeckJogHost' ||
+          type == 'DeckPadsHost') {
+        rebuilds++;
+      }
+      previous?.call(element, builtOnce);
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+
+    for (var i = 1; i <= 4; i++) {
+      container.read(deckPlayheadsProvider.notifier).put(0, i * 250);
+      await tester.pump();
+    }
+    expect(rebuilds, 0);
+  });
+
+  testWidgets('cue and loop hydration runs while Grid is selected', (
+    tester,
+  ) async {
+    final library = FakeLibraryTransport();
+    addTearDown(library.dispose);
+    var trackId = '';
+    await pumpPanel(
+      tester,
+      deckId: 0,
+      overrides: [
+        libraryTransportProvider.overrideWith((ref) async => library),
+        deckTrackIdProvider.overrideWith(
+          (ref, deckId) => trackId.isEmpty ? null : trackId,
+        ),
+      ],
+    );
+    await openGridTab(tester);
+    trackId = 'track-1';
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DeckPerformancePanel)),
+    );
+    container.invalidate(deckTrackIdProvider(0));
+    await tester.pumpAndSettle();
+
+    expect(library.refreshTrackCalls, ['track-1']);
+  });
 
   testWidgets('selected performance indicator is a centered circle', (
     tester,
