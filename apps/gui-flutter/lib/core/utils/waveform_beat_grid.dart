@@ -142,12 +142,13 @@ List<BeatMark> beatGridXs({
     // PlatformInt64 is int on native builds; convert for the web BigInt alias.
     // ignore: noop_primitive_operations
     final count = segment.beatsToNext?.toInt();
+    final rawFirstIndex =
+        ((windowStart - startMs) / beatMs).floor() + startBeat;
     final firstIndex = i == 0
-        ? ((windowStart - startMs) / beatMs).floor() + startBeat
-        : ((windowStart - startMs) / beatMs).floor().clamp(
-            startBeat,
-            count == null ? startBeat : startBeat + count - 1,
-          );
+        ? rawFirstIndex
+        : count == null
+        ? math.max(startBeat, rawFirstIndex)
+        : rawFirstIndex.clamp(startBeat, startBeat + count - 1);
     final windowLastIndex = ((windowEnd - startMs) / beatMs).ceil() + startBeat;
     final lastIndex = count == null
         ? windowLastIndex
