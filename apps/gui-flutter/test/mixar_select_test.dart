@@ -652,6 +652,26 @@ void main() {
     }
   });
 
+  testWidgets('reduced text scale keeps the palette trigger height', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      await pumpSelect(
+        tester,
+        value: 'low',
+        onChanged: (_) {},
+        size: size,
+        textScaler: const TextScaler.linear(0.8),
+      );
+      expect(
+        tester.getSize(find.byType(ShadSelect<String>)).height,
+        theme.style.sizes.height(size),
+        reason: size.name,
+      );
+    }
+  });
+
   testWidgets('text scaling grows select triggers without overflow', (
     tester,
   ) async {

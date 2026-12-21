@@ -446,10 +446,11 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
 
   Widget _buildForStyle(SelectStyleSetting style) {
     final theme = context.theme;
+    final minHeight = theme.style.sizes.height(widget.size);
     final basePadding = EdgeInsets.symmetric(
       horizontal: mixarFieldHorizontalInset(widget.size),
       vertical: mixarTextControlVerticalPadding(
-        theme.style.sizes.height(widget.size),
+        minHeight,
         theme.typography.body.sm,
         borderWidth: theme.style.borderWidth,
       ),
@@ -581,8 +582,9 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
             );
             return ShadTheme(
               data: shadTheme,
-              child: SizedBox(
+              child: ConstrainedBox(
                 key: _triggerKey,
+                constraints: BoxConstraints(minHeight: minHeight),
                 child: ShadSelect<T>(
                   initialValue: widget.value,
                   enabled: widget.enabled,
