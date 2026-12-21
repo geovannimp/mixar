@@ -1,6 +1,15 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/material_theme.dart';
+import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
+import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/mixar_material_app.dart';
 
 void main() {
   group('deckToolLayoutFor', () {
@@ -9,6 +18,72 @@ void main() {
       expect(deckToolLayoutFor(104), DeckToolLayout.stacked);
       expect(deckToolLayoutFor(199), DeckToolLayout.stacked);
       expect(deckToolLayoutFor(200), DeckToolLayout.wide);
+    });
+  });
+
+  group('deck tool actions', () {
+    Future<void> pumpAction(
+      WidgetTester tester,
+      Widget action, {
+      double width = 200,
+    }) async {
+      final theme = MixarThemeData.dark();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appSettingsProvider.overrideWith(
+              (ref) async => defaultAppSettings(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: materialUiThemeFromMixar(theme),
+            builder: mixarMaterialAppBuilder(theme),
+            home: Scaffold(
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width),
+                  child: action,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('icon action is a 48 px square', (tester) async {
+      await pumpAction(
+        tester,
+        deckToolIconAction(
+          tip: 'Increase BPM',
+          icon: LucideIcons.plus,
+          onPress: () {},
+        ),
+      );
+      expect(tester.getSize(find.byType(MixerButton)), const Size.square(48));
+    });
+
+    testWidgets('labelled action is 48 px high', (tester) async {
+      await pumpAction(
+        tester,
+        deckToolLabelledAction(label: 'Set downbeat', onPress: () {}),
+      );
+      expect(tester.getSize(find.byType(MixerButton)).height, 48);
+    });
+
+    testWidgets('narrow labelled action fits without losing label width', (
+      tester,
+    ) async {
+      await pumpAction(
+        tester,
+        deckToolLabelledAction(label: 'Set downbeat', onPress: () {}),
+        width: 100,
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(MixerButton)).width, 100);
+      // The label gets the full width left by the two 2 px insets.
+      expect(tester.getSize(find.text('Set downbeat')).width, 96);
     });
   });
 

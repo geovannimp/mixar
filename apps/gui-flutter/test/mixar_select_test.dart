@@ -67,6 +67,30 @@ void main() {
     );
   }
 
+  Future<void> expectPaletteTriggerHeights(
+    WidgetTester tester, {
+    TextScaler textScaler = TextScaler.noScaling,
+    bool grows = false,
+  }) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      await pumpSelect(
+        tester,
+        value: 'low',
+        onChanged: (_) {},
+        size: size,
+        textScaler: textScaler,
+      );
+      final token = theme.style.sizes.height(size);
+      expect(tester.takeException(), isNull, reason: size.name);
+      expect(
+        tester.getSize(find.byType(ShadSelect<String>)).height,
+        grows ? greaterThan(token) : token,
+        reason: size.name,
+      );
+    }
+  }
+
   Future<void> openMenu(WidgetTester tester) async {
     await tester.tap(find.byType(ShadSelect<String>));
     await tester.pumpAndSettle();
@@ -617,15 +641,7 @@ void main() {
   testWidgets('every MixarSize trigger height matches the palette token', (
     tester,
   ) async {
-    final theme = MixarThemeData.dark();
-    for (final size in MixarSize.values) {
-      await pumpSelect(tester, value: 'low', onChanged: (_) {}, size: size);
-      expect(
-        tester.getSize(find.byType(ShadSelect<String>)).height,
-        theme.style.sizes.height(size),
-        reason: size.name,
-      );
-    }
+    await expectPaletteTriggerHeights(tester);
   });
 
   testWidgets('open join stays relative to the trigger height at every size', (
@@ -683,41 +699,19 @@ void main() {
   testWidgets('reduced text scale keeps the palette trigger height', (
     tester,
   ) async {
-    final theme = MixarThemeData.dark();
-    for (final size in MixarSize.values) {
-      await pumpSelect(
-        tester,
-        value: 'low',
-        onChanged: (_) {},
-        size: size,
-        textScaler: const TextScaler.linear(0.8),
-      );
-      expect(
-        tester.getSize(find.byType(ShadSelect<String>)).height,
-        theme.style.sizes.height(size),
-        reason: size.name,
-      );
-    }
+    await expectPaletteTriggerHeights(
+      tester,
+      textScaler: const TextScaler.linear(0.8),
+    );
   });
 
   testWidgets('text scaling grows select triggers without overflow', (
     tester,
   ) async {
-    final theme = MixarThemeData.dark();
-    for (final size in MixarSize.values) {
-      await pumpSelect(
-        tester,
-        value: 'low',
-        onChanged: (_) {},
-        size: size,
-        textScaler: const TextScaler.linear(3),
-      );
-      expect(tester.takeException(), isNull, reason: size.name);
-      expect(
-        tester.getSize(find.byType(ShadSelect<String>)).height,
-        greaterThan(theme.style.sizes.height(size)),
-        reason: size.name,
-      );
-    }
+    await expectPaletteTriggerHeights(
+      tester,
+      textScaler: const TextScaler.linear(3),
+      grows: true,
+    );
   });
 }

@@ -200,7 +200,6 @@ void main() {
   });
 
   testWidgets('text scaling grows fields without overflow', (tester) async {
-    final theme = MixarThemeData.dark();
     for (final size in MixarSize.values) {
       await pumpInput(
         tester,
