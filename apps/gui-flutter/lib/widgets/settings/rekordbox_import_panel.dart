@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
@@ -177,7 +178,7 @@ class _RekordboxImportPanelState extends ConsumerState<RekordboxImportPanel> {
       title: l10n.rekordboxImportTitle,
       subtitle: l10n.rekordboxImportDescription,
       trailing: AppButton(
-        size: MixarButtonSize.sm,
+        size: MixarSize.sm,
         onPress: onPress,
         child: Text(
           _importing ? l10n.rekordboxImporting : l10n.rekordboxImportButton,

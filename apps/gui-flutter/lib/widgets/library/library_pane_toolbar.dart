@@ -99,10 +99,6 @@ class _LibraryPaneToolbarState extends State<LibraryPaneToolbar> {
                         hint: widget.hint,
                         borderless: true,
                         focusNode: _focusNode,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
                         onChanged: widget.onChanged,
                       ),
                     ),

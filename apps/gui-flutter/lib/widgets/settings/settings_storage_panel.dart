@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
@@ -376,14 +377,14 @@ class _StorageLegendRow extends StatelessWidget {
         if (onSync != null)
           AppButton(
             variant: MixarButtonVariant.outline,
-            size: MixarButtonSize.sm,
+            size: MixarSize.sm,
             onPress: onSync,
             child: Text(l10n.commonSync),
           ),
         if (onClear != null)
           AppButton(
             variant: MixarButtonVariant.destructive,
-            size: MixarButtonSize.sm,
+            size: MixarSize.sm,
             onPress: onClear,
             child: Text(l10n.commonClear),
           ),

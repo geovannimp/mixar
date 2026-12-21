@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
@@ -144,7 +145,7 @@ void main() {
     final look = resolveMixarButtonLook(
       theme: theme,
       variant: MixarButtonVariant.ghost,
-      size: MixarButtonSize.sm,
+      size: MixarSize.sm,
       density: MixarButtonDensity.app,
       state: const MTappableState(
         hovered: true,
@@ -224,7 +225,7 @@ void main() {
         final look = resolveMixarButtonLook(
           theme: theme,
           variant: MixarButtonVariant.tonal,
-          size: MixarButtonSize.sm,
+          size: MixarSize.sm,
           density: MixarButtonDensity.app,
           state: state,
           icon: false,
@@ -240,7 +241,7 @@ void main() {
       final disabled = resolveMixarButtonLook(
         theme: theme,
         variant: MixarButtonVariant.tonal,
-        size: MixarButtonSize.sm,
+        size: MixarSize.sm,
         density: MixarButtonDensity.app,
         state: const MTappableState(
           hovered: false,
@@ -427,6 +428,101 @@ void main() {
     await tester.pump();
     expect(emitted, [1.0]);
   });
+
+  testWidgets('labelled and icon buttons match every palette height', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      final expected = theme.style.sizes.height(size);
+      final name = size.name;
+      await pumpApp(
+        tester,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppButton(
+              size: size,
+              mainAxisSize: MainAxisSize.min,
+              semanticsLabel: 'app-$name',
+              onPress: () {},
+              child: const Text('App'),
+            ),
+            AppButton.icon(
+              size: size,
+              semanticsLabel: 'app-icon-$name',
+              onPress: () {},
+              child: const Icon(LucideIcons.settings),
+            ),
+            MixerButton(
+              size: size,
+              mainAxisSize: MainAxisSize.min,
+              semanticsLabel: 'mixer-$name',
+              onPress: () {},
+              child: const Text('Mix'),
+            ),
+            MixerButton.icon(
+              size: size,
+              semanticsLabel: 'mixer-icon-$name',
+              onPress: () {},
+              child: const Icon(LucideIcons.settings),
+            ),
+          ],
+        ),
+      );
+
+      for (final kind in const ['app', 'app-icon', 'mixer', 'mixer-icon']) {
+        final box = tester.getSize(_buttonBySemantics('$kind-$name'));
+        expect(box.height, expected, reason: '$kind ${size.name}');
+        if (kind.endsWith('icon')) {
+          expect(box.width, expected, reason: '$kind ${size.name}');
+        }
+      }
+    }
+  });
+
+  testWidgets('labelled buttons grow with text scaling without overflow', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      final token = theme.style.sizes.height(size);
+      final name = size.name;
+      await pumpApp(
+        tester,
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(4)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppButton(
+                size: size,
+                mainAxisSize: MainAxisSize.min,
+                semanticsLabel: 'scaled-app-$name',
+                onPress: () {},
+                child: const Text('Scale'),
+              ),
+              MixerButton(
+                size: size,
+                mainAxisSize: MainAxisSize.min,
+                semanticsLabel: 'scaled-mixer-$name',
+                onPress: () {},
+                child: const Text('Scale'),
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: name);
+      for (final kind in const ['scaled-app', 'scaled-mixer']) {
+        expect(
+          tester.getSize(_buttonBySemantics('$kind-$name')).height,
+          greaterThan(token),
+          reason: '$kind ${size.name} grows',
+        );
+      }
+    }
+  });
 }
 
 /// Asserts [ancestor]'s painted surface is a circle with no corner radius.
@@ -452,4 +548,11 @@ List<BoxDecoration> surfaceDecorations(WidgetTester tester, Finder ancestor) =>
 /// The [MixerButton] carrying [label] as its semantics label.
 Finder mixerButton(String label) => find.byWidgetPredicate(
   (widget) => widget is MixerButton && widget.semanticsLabel == label,
+);
+
+/// Either button type carrying [label] as its semantics label.
+Finder _buttonBySemantics(String label) => find.byWidgetPredicate(
+  (widget) =>
+      (widget is AppButton && widget.semanticsLabel == label) ||
+      (widget is MixerButton && widget.semanticsLabel == label),
 );

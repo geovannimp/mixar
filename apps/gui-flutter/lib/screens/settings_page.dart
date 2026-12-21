@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_leave_guard.dart';
@@ -205,8 +206,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   /// The header's circular search control. The toggle that opens the bar and
-  /// the one that clears it share one set of insets, so the two circles stay
-  /// the same size in both states.
+  /// the one that clears it share one size, so the two squares stay the same
+  /// in both states.
   Widget _searchHeaderButton({
     required String semanticsLabel,
     required IconData icon,
@@ -214,13 +215,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }) {
     return AppButton.icon(
       variant: .ghost,
-      size: .sm,
+      size: MixarSize.lg,
       semanticsLabel: semanticsLabel,
-      // 16 px glyph + 14 px all round: a comfortable target that still fits
-      // inside the band with an 8 px margin.
-      padding: const EdgeInsets.all(14),
       onPress: onPress,
-      child: Icon(icon),
+      child: Icon(icon, size: 16),
     );
   }
 
@@ -424,9 +422,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                             hint: l10n.settingsSearchHint,
                                             borderless: true,
                                             style: theme.typography.body.sm,
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 8,
-                                            ),
                                             textInputAction:
                                                 TextInputAction.search,
                                             onChanged: _onSearchChanged,

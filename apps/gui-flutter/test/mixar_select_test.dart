@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/m_divider.dart';
@@ -28,30 +29,36 @@ void main() {
     double width = 220,
     bool bottomAligned = false,
     bool topAligned = false,
+    MixarSize size = MixarSize.md,
+    TextScaler textScaler = TextScaler.noScaling,
   }) async {
     final theme = MixarThemeData.dark();
     await tester.pumpWidget(
       MaterialApp(
         theme: materialUiThemeFromMixar(theme),
         builder: mixarMaterialAppBuilder(theme),
-        home: Scaffold(
-          body: Align(
-            alignment: topAligned
-                ? Alignment.topCenter
-                : bottomAligned
-                ? Alignment.bottomCenter
-                : Alignment.center,
-            child: SizedBox(
-              width: width,
-              child: MixarSelect<String>(
-                value: value,
-                options: options,
-                labelBuilder: labelBuilder ?? (option) => option,
-                subtitleBuilder: subtitleBuilder,
-                onChanged: onChanged,
-                style: style,
-                dialogTitle: dialogTitle,
-                enabled: enabled,
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: textScaler),
+          child: Scaffold(
+            body: Align(
+              alignment: topAligned
+                  ? Alignment.topCenter
+                  : bottomAligned
+                  ? Alignment.bottomCenter
+                  : Alignment.center,
+              child: SizedBox(
+                width: width,
+                child: MixarSelect<String>(
+                  value: value,
+                  options: options,
+                  labelBuilder: labelBuilder ?? (option) => option,
+                  subtitleBuilder: subtitleBuilder,
+                  onChanged: onChanged,
+                  style: style,
+                  size: size,
+                  dialogTitle: dialogTitle,
+                  enabled: enabled,
+                ),
               ),
             ),
           ),
@@ -605,5 +612,64 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('every MixarSize trigger height matches the palette token', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      await pumpSelect(tester, value: 'low', onChanged: (_) {}, size: size);
+      expect(
+        tester.getSize(find.byType(ShadSelect<String>)).height,
+        theme.style.sizes.height(size),
+        reason: size.name,
+      );
+    }
+  });
+
+  testWidgets('open join stays relative to the trigger height at every size', (
+    tester,
+  ) async {
+    for (final size in MixarSize.values) {
+      await pumpSelect(tester, value: 'low', onChanged: (_) {}, size: size);
+      final labelBefore = tester.getRect(find.text('low').first);
+      await openMenu(tester);
+      final triggerRect = tester.getRect(find.byType(ShadSelect<String>));
+      final trigger = triggerDecorator(tester);
+      expect(
+        trigger.decoration?.border?.radius,
+        BorderRadius.vertical(top: Radius.circular(triggerRect.height / 2)),
+        reason: size.name,
+      );
+      expect(
+        tester.getRect(find.text('low').first),
+        labelBefore,
+        reason: '${size.name} label stays put on open',
+      );
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('text scaling grows select triggers without overflow', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      await pumpSelect(
+        tester,
+        value: 'low',
+        onChanged: (_) {},
+        size: size,
+        textScaler: const TextScaler.linear(3),
+      );
+      expect(tester.takeException(), isNull, reason: size.name);
+      expect(
+        tester.getSize(find.byType(ShadSelect<String>)).height,
+        greaterThan(theme.style.sizes.height(size)),
+        reason: size.name,
+      );
+    }
   });
 }

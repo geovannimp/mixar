@@ -347,7 +347,7 @@ void main() {
     expect(cues, findsNWidgets(2));
     for (var index = 0; index < 2; index++) {
       final cue = cues.at(index);
-      expect(tester.getSize(cue), const Size(34, 32));
+      expect(tester.getSize(cue), const Size(32, 32));
       final decoration = tester
           .widgetList<DecoratedBox>(
             find.descendant(of: cue, matching: find.byType(DecoratedBox)),

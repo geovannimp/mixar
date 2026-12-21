@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
@@ -18,10 +19,11 @@ const kMixarDialogScrimColor = Color(0x80000000);
 
 /// End inset shared by the dialog's close button and its action footer.
 ///
-/// The close button is a 32px hit box around a 20px glyph: the box ends 10px
-/// from the card edge and its 6px padding puts the icon box 16px from it. The
-/// action footer uses the same 16 so its pills end on the close button's
-/// column instead of a wider one of their own.
+/// The close button is a 32px [MixarSize.sm] square around a 20px glyph: the
+/// glyph sits 6px inside the box, so positioning the box 10px from the card
+/// edge puts the icon box 16px from it. The action footer uses the same 16 so
+/// its pills end on the close button's column instead of a wider one of their
+/// own.
 const mixarDialogCloseInset = 16.0;
 
 class MixarDialogAction<T> {
@@ -194,9 +196,9 @@ ShadDialog _mixarDialogShell({
   // 1.5 → 24). Center the larger close button on that title band.
   const titleInset = 16.0;
   const titleLineHeight = 24.0;
-  const closeSize = 32.0;
+  final closeSize = theme.style.sizes.height(MixarSize.sm);
   const closeIconSize = 20.0;
-  const closeTop = titleInset + titleLineHeight / 2 - closeSize / 2;
+  final closeTop = titleInset + titleLineHeight / 2 - closeSize / 2;
   return ShadDialog(
     padding: EdgeInsets.zero,
     // Tall form/picker bodies (collections, pads, selects) must scroll.
@@ -216,9 +218,7 @@ ShadDialog _mixarDialogShell({
     crossAxisAlignment: CrossAxisAlignment.stretch,
     closeIcon: AppButton.icon(
       variant: MixarButtonVariant.ghost,
-      size: MixarButtonSize.sm,
-      // Keep a 32×32 hit target around the 20px glyph so top math stays exact.
-      padding: const EdgeInsets.all((closeSize - closeIconSize) / 2),
+      size: MixarSize.sm,
       semanticsLabel: 'Close',
       onPress: () => Navigator.of(context).pop(),
       child: const Icon(LucideIcons.x, size: closeIconSize),

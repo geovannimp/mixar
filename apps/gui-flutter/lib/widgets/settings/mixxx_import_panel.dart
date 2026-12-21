@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
@@ -169,7 +170,7 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
       title: l10n.mixxxImportTitle,
       subtitle: l10n.mixxxImportDescription,
       trailing: AppButton(
-        size: MixarButtonSize.sm,
+        size: MixarSize.sm,
         onPress: onPress,
         child: Text(_importing ? l10n.mixxxImporting : l10n.mixxxImportButton),
       ),

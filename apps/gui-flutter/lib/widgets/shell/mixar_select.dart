@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/theme/shad_theme.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
@@ -230,6 +231,7 @@ class MixarSelect<T> extends StatefulWidget {
     this.borderColor,
     this.borderSides,
     this.style,
+    this.size = MixarSize.md,
     this.dialogTitle,
   });
 
@@ -259,6 +261,10 @@ class MixarSelect<T> extends StatefulWidget {
 
   /// Force presentation; `null` reads the saved settings style.
   final SelectStyleSetting? style;
+
+  /// Control-size step; drives the trigger's minimum height and horizontal
+  /// inset, using the same body line-height as text inputs.
+  final MixarSize size;
 
   /// Title shown above options in the mobile dialog.
   final String? dialogTitle;
@@ -440,6 +446,14 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
 
   Widget _buildForStyle(SelectStyleSetting style) {
     final theme = context.theme;
+    final basePadding = EdgeInsets.symmetric(
+      horizontal: mixarFieldHorizontalInset(widget.size),
+      vertical: mixarTextControlVerticalInset(
+        theme.style.sizes.height(widget.size),
+        theme.typography.body.sm,
+        borderWidth: theme.style.borderWidth,
+      ),
+    );
     final mobile = style == SelectStyleSetting.mobile;
     _popoverController.mobile = mobile;
     // A panel opened under the desktop style has to play its close animation
@@ -516,13 +530,9 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
             // and chevron do not move when the menu opens.
             EdgeInsets? openSelectPadding;
             if (joined) {
-              final base =
-                  ShadTheme.of(context).selectTheme.padding ??
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8);
-              final resolved = base.resolve(Directionality.of(context));
-              final left = resolved.left - theme.style.borderWidth;
-              final right = resolved.right - theme.style.borderWidth;
-              openSelectPadding = resolved.copyWith(
+              final left = basePadding.left - theme.style.borderWidth;
+              final right = basePadding.right - theme.style.borderWidth;
+              openSelectPadding = basePadding.copyWith(
                 left: left > 0 ? left : 0,
                 right: right > 0 ? right : 0,
               );
@@ -578,7 +588,7 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
                   enabled: widget.enabled,
                   placeholder: widget.placeholder,
                   minWidth: fill,
-                  padding: openSelectPadding,
+                  padding: openSelectPadding ?? basePadding,
                   popoverController: _popoverController,
                   decoration: _borderDecoration(
                     theme,

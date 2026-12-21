@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/track_drag.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/shell/mixar_overlay_controller.dart';
@@ -31,9 +32,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// Header width at which the full-size gear and eight-pixel insets fit beside
 /// the mode select.
 const _kWideHeaderWidth = 112.0;
-
-/// Smallest gear square that still fits the select beside it in a narrow pane.
-const _kNarrowGearSize = 24.0;
 
 /// Narrowest header that can hold the select's 42 px label row and the small
 /// gear with their 4 px gap. Below it the gear yields so the select stays
@@ -206,7 +204,10 @@ class DeckPadsPanel extends StatelessWidget {
         );
         final vertical = _verticalInset(constraints.maxWidth, dpr);
         final gap = wide ? _snapInset(kPadSpacing, dpr) : 4.0;
-        final gearSize = wide ? 32.0 : _kNarrowGearSize;
+        final gearSize = wide
+            ? theme.style.sizes.height(MixarSize.sm)
+            : theme.style.sizes.height(MixarSize.xs);
+        final gearButtonSize = wide ? MixarSize.sm : MixarSize.xs;
         final showGear =
             _showsConfig && constraints.maxWidth >= _kMinHeaderWithGear;
         return Padding(
@@ -236,7 +237,7 @@ class DeckPadsPanel extends StatelessWidget {
               if (showGear)
                 SizedBox.square(
                   dimension: gearSize,
-                  child: _configButton(context),
+                  child: _configButton(context, gearButtonSize),
                 ),
             ],
           ),
@@ -437,7 +438,7 @@ class DeckPadsPanel extends StatelessWidget {
     );
   }
 
-  Widget _configButton(BuildContext context) {
+  Widget _configButton(BuildContext context, MixarSize size) {
     return MixarMenuAnchor(
       dialogTitle: '${padModeShortLabel(padMode)} settings',
       minWidth: 220,
@@ -455,7 +456,7 @@ class DeckPadsPanel extends StatelessWidget {
               // Outline on the icon construction's circle, so the gear reads
               // as a control beside the standard mode select.
               variant: MixarButtonVariant.outline,
-              size: MixarButtonSize.xs,
+              size: size,
               selected: showing,
               onPress: controller.toggle,
               child: Icon(

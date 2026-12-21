@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hook_form/flutter_hook_form.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/color_labels.dart';
 import 'package:gui_flutter/core/utils/key_format.dart';
 import 'package:gui_flutter/providers/library/play_count_provider.dart';
@@ -686,7 +687,7 @@ class _TrackEditPanel extends HookConsumerWidget {
                               ),
                               AppButton.icon(
                                 variant: MixarButtonVariant.ghost,
-                                size: MixarButtonSize.sm,
+                                size: MixarSize.sm,
                                 semanticsLabel: 'Close',
                                 onPress: () => Navigator.of(context).pop(),
                                 child: const Icon(LucideIcons.x, size: 20),

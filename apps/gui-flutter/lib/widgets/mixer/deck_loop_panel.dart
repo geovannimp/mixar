@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show SavedLoop;
 import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -143,7 +144,9 @@ class DeckLoopPanel extends StatelessWidget {
         fontFeatures: const [FontFeature.tabularFigures()],
       );
       return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
+        constraints: BoxConstraints(
+          minHeight: theme.style.sizes.height(MixarSize.xl),
+        ),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: theme.colors.background.withValues(alpha: 0.8),

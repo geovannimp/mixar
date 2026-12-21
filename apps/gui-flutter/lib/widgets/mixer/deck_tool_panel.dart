@@ -5,15 +5,12 @@ import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
-/// Smallest touch target every deck tool control keeps.
-const double kDeckToolTouchTarget = 48;
-
 /// Below this width the tool's icon buttons move onto their own line so the
 /// labelled control above them keeps its text.
 const double kDeckToolStackWidth = 200;
 
-/// Two 48 dp buttons plus their gap. Below this a pair stacks vertically, one
-/// per line, so a four-deck pane's 49 px control area still fits them.
+/// Two 48 px `xl` buttons plus their gap. Below this a pair stacks vertically,
+/// one per line, so a four-deck pane's 49 px control area still fits them.
 const double kDeckToolUltraNarrowWidth = 104;
 
 /// Short performance panes tighten the wide form's spacing so its last row
@@ -227,7 +224,7 @@ Widget deckToolGroupLabel(
   child: Text(label, style: deckToolGroupStyle(context)),
 );
 
-/// 48 dp icon action with a tooltip and semantics label.
+/// 48 px `xl` icon action with a tooltip and semantics label.
 ///
 /// [onPress] is nullable so callers gate disabled controls themselves.
 Widget deckToolIconAction({
@@ -235,22 +232,19 @@ Widget deckToolIconAction({
   required IconData icon,
   required VoidCallback? onPress,
 }) {
-  return SizedBox.square(
-    dimension: kDeckToolTouchTarget,
-    child: AppTooltip(
-      tip: tip,
-      child: MixerButton.icon(
-        variant: .outline,
-        size: .sm,
-        semanticsLabel: tip,
-        onPress: onPress,
-        child: Icon(icon, size: 18),
-      ),
+  return AppTooltip(
+    tip: tip,
+    child: MixerButton.icon(
+      variant: .outline,
+      size: .xl,
+      semanticsLabel: tip,
+      onPress: onPress,
+      child: Icon(icon, size: 18),
     ),
   );
 }
 
-/// 48 dp labelled action that wraps its label instead of overflowing.
+/// 48 px `xl` labelled action that wraps its label instead of overflowing.
 ///
 /// MixerButton lays its label out in a Row, which gives children an unbounded
 /// width. A fixed text width lets the label wrap, and narrow actions drop
@@ -266,7 +260,6 @@ Widget deckToolLabelledAction({
     builder: (context, constraints) {
       final padding = EdgeInsets.symmetric(
         horizontal: constraints.maxWidth < 140 ? 2 : 10,
-        vertical: 12,
       );
       final textWidth = constraints.hasBoundedWidth
           ? (constraints.maxWidth - padding.horizontal).clamp(
@@ -274,21 +267,18 @@ Widget deckToolLabelledAction({
               double.infinity,
             )
           : null;
-      return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kDeckToolTouchTarget),
-        child: MixerButton(
-          variant: variant,
-          size: .sm,
-          padding: padding,
-          semanticsLabel: semanticsLabel,
-          onPress: onPress,
-          child: SizedBox(
-            width: textWidth,
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: deckToolActionStyle(context),
-            ),
+      return MixerButton(
+        variant: variant,
+        size: .xl,
+        padding: padding,
+        semanticsLabel: semanticsLabel,
+        onPress: onPress,
+        child: SizedBox(
+          width: textWidth,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: deckToolActionStyle(context),
           ),
         ),
       );

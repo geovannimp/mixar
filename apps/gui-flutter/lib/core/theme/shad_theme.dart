@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/app_typography.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -60,6 +61,15 @@ class _MixarSelectRevealClipper extends CustomClipper<Rect> {
 /// Uses Mixar's Forui-parity palette (not stock [ShadNeutralColorScheme]).
 ShadThemeData shadThemeFromMixar(MixarThemeData theme) {
   final c = theme.colors;
+  final fieldStyle = theme.typography.body.sm;
+  final fieldPadding = EdgeInsets.symmetric(
+    horizontal: mixarFieldHorizontalInset(MixarSize.md),
+    vertical: mixarTextControlVerticalInset(
+      theme.style.sizes.height(MixarSize.md),
+      fieldStyle,
+      borderWidth: theme.style.borderWidth,
+    ),
+  );
   return ShadThemeData(
     brightness: c.brightness,
     colorScheme: ShadColorScheme(
@@ -89,7 +99,12 @@ ShadThemeData shadThemeFromMixar(MixarThemeData theme) {
     textTheme: ShadTextTheme(family: MixarFonts.outfit),
     radius: theme.style.borderRadius.md,
     // Fields wear the full pill like select controls and labelled app buttons.
-    inputTheme: ShadInputTheme(decoration: _pillDecoration(theme)),
+    inputTheme: ShadInputTheme(
+      decoration: _pillDecoration(theme),
+      style: fieldStyle.copyWith(color: c.foreground),
+      placeholderStyle: fieldStyle.copyWith(color: c.mutedForeground),
+      padding: fieldPadding,
+    ),
     // Options read as MixarMenuItem rows: full-bleed bands, 44px tall, a
     // hairline between choices, and a dark-grey hover. Selection is ink-only —
     // the label and trailing check take the accent; the row keeps the card.
@@ -111,6 +126,9 @@ ShadThemeData shadThemeFromMixar(MixarThemeData theme) {
       popoverReverseDuration: const Duration(milliseconds: 120),
       // The rows and their rules span the panel like a Mixar menu body.
       optionsPadding: EdgeInsets.zero,
+      // Match MixarInput's md metrics so raw ShadSelect fallbacks stay 36 px.
+      padding: fieldPadding,
+      placeholderStyle: fieldStyle.copyWith(color: c.mutedForeground),
       // Sit flush against the trigger so the open select reads as one card.
       // The fallback stays above the trigger when there is no room below.
       anchor: const ShadAnchorAuto(

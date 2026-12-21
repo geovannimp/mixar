@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,13 +11,20 @@ import 'support/mixar_material_app.dart';
 void main() {
   late MixarThemeData theme;
 
-  Future<void> pumpInput(WidgetTester tester, MixarInput input) async {
+  Future<void> pumpInput(
+    WidgetTester tester,
+    MixarInput input, {
+    TextScaler textScaler = TextScaler.noScaling,
+  }) async {
     theme = MixarThemeData.dark();
     await tester.pumpWidget(
       MaterialApp(
         theme: materialUiThemeFromMixar(theme),
         builder: mixarMaterialAppBuilder(theme),
-        home: Scaffold(body: Center(child: input)),
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: textScaler),
+          child: Scaffold(body: Center(child: input)),
+        ),
       ),
     );
   }
@@ -146,5 +154,53 @@ void main() {
       decorator.decoration?.secondaryFocusedBorder?.radius,
       theme.style.borderRadius.pill,
     );
+  });
+
+  testWidgets('every MixarSize field height matches the palette token', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      await pumpInput(tester, MixarInput(size: size, hint: 'Search'));
+      expect(
+        tester.getSize(find.byType(MixarInput)).height,
+        theme.style.sizes.height(size),
+        reason: size.name,
+      );
+    }
+  });
+
+  testWidgets('horizontal padding override does not change field height', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    await pumpInput(
+      tester,
+      const MixarInput(horizontalPadding: 4, hint: 'Search'),
+    );
+
+    expect(
+      tester.getSize(find.byType(MixarInput)).height,
+      theme.style.sizes.height(MixarSize.md),
+    );
+    final field = tester.widget<ShadInput>(find.byType(ShadInput));
+    expect(field.padding!.resolve(TextDirection.ltr).left, 4);
+  });
+
+  testWidgets('text scaling grows fields without overflow', (tester) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      await pumpInput(
+        tester,
+        MixarInput(size: size, hint: 'Search'),
+        textScaler: const TextScaler.linear(3),
+      );
+      expect(tester.takeException(), isNull, reason: size.name);
+      expect(
+        tester.getSize(find.byType(MixarInput)).height,
+        greaterThan(theme.style.sizes.height(size)),
+        reason: size.name,
+      );
+    }
   });
 }

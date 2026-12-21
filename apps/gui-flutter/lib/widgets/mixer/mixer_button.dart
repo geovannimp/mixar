@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart' show MTappable;
 import 'package:gui_flutter/widgets/shell/mixar_button_body.dart';
 
@@ -10,7 +11,7 @@ class MixerButton extends StatelessWidget {
     this.onPress,
     this.onSecondaryPress,
     this.variant = MixarButtonVariant.primary,
-    this.size = MixarButtonSize.md,
+    this.size = MixarSize.md,
     this.selected = false,
     this.mainAxisSize = MainAxisSize.max,
     this.semanticsLabel,
@@ -25,7 +26,7 @@ class MixerButton extends StatelessWidget {
     this.onPress,
     this.onSecondaryPress,
     this.variant = MixarButtonVariant.primary,
-    this.size = MixarButtonSize.md,
+    this.size = MixarSize.md,
     this.selected = false,
     this.semanticsLabel,
     this.padding,
@@ -39,7 +40,7 @@ class MixerButton extends StatelessWidget {
   final VoidCallback? onPress;
   final VoidCallback? onSecondaryPress;
   final MixarButtonVariant variant;
-  final MixarButtonSize size;
+  final MixarSize size;
   final bool selected;
   final MainAxisSize mainAxisSize;
   final String? semanticsLabel;
