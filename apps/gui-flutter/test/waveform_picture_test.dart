@@ -142,16 +142,7 @@ List<SpectralPeak> _singlePeak(int count, int index) => [
       const SpectralPeak(low: 0, mid: 0, high: 0),
 ];
 
-const _subpixelOffsets = [
-  0.0,
-  0.125,
-  0.25,
-  0.375,
-  0.5,
-  0.625,
-  0.75,
-  0.875,
-];
+const _subpixelOffsets = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875];
 
 bool _isNearLow((int, int, int) rgb, {int tolerance = 4}) =>
     (rgb.$1 - _low.$1).abs() <= tolerance &&
@@ -360,26 +351,17 @@ void main() {
 
   test(
     'a one-texel peak stays at full height across subpixel scroll positions',
-    () => _expectSinglePeak64To16(
-      peakIndex: 32,
-      offsets: _subpixelOffsets,
-    ),
+    () => _expectSinglePeak64To16(peakIndex: 32, offsets: _subpixelOffsets),
   );
 
   test(
     'endpoint texel 0 stays at full height across subpixel scroll positions',
-    () => _expectSinglePeak64To16(
-      peakIndex: 0,
-      offsets: _subpixelOffsets,
-    ),
+    () => _expectSinglePeak64To16(peakIndex: 0, offsets: _subpixelOffsets),
   );
 
   test(
     'endpoint texel 63 stays at full height across subpixel scroll positions',
-    () => _expectSinglePeak64To16(
-      peakIndex: 63,
-      offsets: _subpixelOffsets,
-    ),
+    () => _expectSinglePeak64To16(peakIndex: 63, offsets: _subpixelOffsets),
   );
 
   test(

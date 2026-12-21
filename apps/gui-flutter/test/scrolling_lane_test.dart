@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart'
-    show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2443,8 +2442,7 @@ void main() {
 
     // The lane center carries the playhead line, which moves with the lane
     // rather than snapping, so keep it out of the grid comparison.
-    bool comparableX(int x) =>
-        x >= 4 && x < width - 4 && (x < 185 || x > 214);
+    bool comparableX(int x) => x >= 4 && x < width - 4 && (x < 185 || x > 214);
 
     // A 0.4 px move rounds back to the same physical grid pixel: every grid
     // mark and antialiased phase arrow must be pixel-identical to baseline.
@@ -2537,9 +2535,7 @@ void main() {
     // rather than snapping, so keep it out of the grid comparison. The outer
     // five pixels on either side cover the lane edge that shifts with resize.
     bool comparableX(int x) =>
-        x >= 6 &&
-        x < _viewportWidth.toInt() - 6 &&
-        (x < 195 || x > 205);
+        x >= 6 && x < _viewportWidth.toInt() - 6 && (x < 195 || x > 205);
 
     // A 1 px wider outer window centers the fixed-width lane 0.5 px further
     // right, which rounds back to the same physical grid pixel.
