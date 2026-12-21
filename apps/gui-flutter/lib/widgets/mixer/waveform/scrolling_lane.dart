@@ -1341,9 +1341,10 @@ class _WaveformPainter extends CustomPainter {
       devicePixelWidth != oldDelegate.devicePixelWidth;
 }
 
-/// Notifies when the viewport's global frame moves, so a snapped grid picture
-/// does not keep an old correction after a parent layout/resize moves its lane.
-class _BeatGridFrameNotifier extends ChangeNotifier
+/// Internal helper that notifies when the viewport's global frame changes so a
+/// snapped grid picture invalidates its correction after layout/metrics moves.
+/// Schedules one-shot post-frame checks only while it has listeners.
+class BeatGridFrameNotifier extends ChangeNotifier
     with WidgetsBindingObserver {
   new(this._frame);
 
@@ -1447,12 +1448,12 @@ class _SnappedBeatGrid extends StatefulWidget {
 }
 
 class _SnappedBeatGridState extends State<_SnappedBeatGrid> {
-  late final _BeatGridFrameNotifier _frameNotifier;
+  late final BeatGridFrameNotifier _frameNotifier;
 
   @override
   void initState() {
     super.initState();
-    _frameNotifier = _BeatGridFrameNotifier(() => widget.viewportFrame());
+    _frameNotifier = BeatGridFrameNotifier(() => widget.viewportFrame());
   }
 
   @override
@@ -1506,7 +1507,7 @@ class _BeatGridPicturePainter extends CustomPainter {
     required this.pxPerMs,
     required this.beatGridLeft,
     required Listenable playhead,
-    required _BeatGridFrameNotifier frameNotifier,
+    required BeatGridFrameNotifier frameNotifier,
   }) : super(repaint: Listenable.merge([playhead, frameNotifier]));
 
   final Picture picture;
