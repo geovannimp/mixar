@@ -15,6 +15,9 @@ class WaveformShaderPainter extends CustomPainter {
     this.mode = WaveformDisplayMode.rgb,
     this.gain = 1,
     this.bandGain = flatWaveformBandGain,
+    this.devicePixelWidth,
+    this.devicePixelRatio = 1,
+    this.devicePixelOrigin,
   });
 
   /// Bucket texture for exactly the pixels this painter covers.
@@ -27,6 +30,20 @@ class WaveformShaderPainter extends CustomPainter {
 
   /// Per-band EQ gain, 1.0 = flat.
   final WaveformBandGain bandGain;
+
+  /// Physical pixel width of the quad after any ancestor scale (`FittedBox`)
+  /// and the device pixel ratio. `null` means a 1:1 raster and falls back to
+  /// `size.width`.
+  final double? devicePixelWidth;
+
+  /// Device pixel ratio used to convert [devicePixelOrigin] to physical pixels.
+  final double devicePixelRatio;
+
+  /// Global logical top-left of the painted quad, evaluated at paint time.
+  ///
+  /// A strip moved by a [Flow] delegate reports its current subpixel
+  /// position here; null means the quad starts at the physical origin.
+  final Offset Function()? devicePixelOrigin;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -44,6 +61,16 @@ class WaveformShaderPainter extends CustomPainter {
     }
     shader.getUniformVec2('uSize').set(size.width, size.height);
     shader.getUniformFloat('uPeakCount').set(peaks.count.toDouble());
+    final targetWidth = devicePixelWidth ?? size.width;
+    final texelsPerPixel = peaks.count > 1
+        ? (peaks.count - 1) / targetWidth
+        : 0.0;
+    shader.getUniformFloat('uTexelsPerPixel').set(texelsPerPixel);
+    shader.getUniformFloat('uDevicePixelWidth').set(targetWidth);
+    final origin = devicePixelOrigin?.call();
+    final physicalLeft = (origin?.dx ?? 0.0) * devicePixelRatio;
+    final phase = physicalLeft - physicalLeft.floorToDouble();
+    shader.getUniformFloat('uDevicePixelPhase').set(phase);
     shader
         .getUniformFloat('uMode')
         .set(mode == WaveformDisplayMode.filtered ? 1.0 : 0.0);
@@ -81,5 +108,34 @@ class WaveformShaderPainter extends CustomPainter {
       background != oldDelegate.background ||
       mode != oldDelegate.mode ||
       gain != oldDelegate.gain ||
-      bandGain != oldDelegate.bandGain;
+      bandGain != oldDelegate.bandGain ||
+      devicePixelWidth != oldDelegate.devicePixelWidth ||
+      devicePixelRatio != oldDelegate.devicePixelRatio ||
+      (devicePixelOrigin == null) != (oldDelegate.devicePixelOrigin == null);
 }
+
+/// Global logical origin and local +X axis of the render box behind [context].
+///
+/// The axis includes ancestor rotations (the vertical waveform lane rotates
+/// the lane by three quarter turns), while translations applied to children by
+/// a [Flow] delegate are not part of this render object's transform.
+({Offset origin, Offset xAxis}) globalPaintFrame(BuildContext context) {
+  final renderObject = context.findRenderObject();
+  if (renderObject is RenderBox &&
+      renderObject.attached &&
+      renderObject.hasSize) {
+    final origin = renderObject.localToGlobal(Offset.zero);
+    return (
+      origin: origin,
+      xAxis: renderObject.localToGlobal(const Offset(1, 0)) - origin,
+    );
+  }
+  return (origin: Offset.zero, xAxis: const Offset(1, 0));
+}
+
+/// Logical global top-left of the render object behind [context].
+///
+/// Painters evaluate this at paint time so a Flow-translated strip sees its
+/// current subpixel position without rebuilding its widget tree.
+Offset globalPaintOrigin(BuildContext context) =>
+    globalPaintFrame(context).origin;

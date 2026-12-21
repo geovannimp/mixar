@@ -66,6 +66,49 @@ Future<_Raster> _paint({
   }
 }
 
+/// Paints the shader at a subpixel translation and scale, rasterising into a
+/// separate physical pixel grid. [offsetX] is applied outside [scaleX], so it
+/// is a physical-pixel translation of the scaled quad.
+Future<_Raster> _paintTransformed({
+  required List<SpectralPeak> peaks,
+  required Size size,
+  required double offsetX,
+  required double scaleX,
+  required double devicePixelWidth,
+  required Size raster,
+  Color background = _background,
+  WaveformDisplayMode mode = WaveformDisplayMode.rgb,
+  double gain = 1,
+  WaveformBandGain bandGain = flatWaveformBandGain,
+  bool anchorToStrip = false,
+}) async {
+  final texture = peaks.isEmpty ? null : await encodeWaveformTexture(peaks);
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder, Offset.zero & raster)
+    ..translate(offsetX, 0)
+    ..scale(scaleX, 1);
+  WaveformShaderPainter(
+    texture: texture,
+    background: background,
+    mode: mode,
+    gain: gain,
+    bandGain: bandGain,
+    devicePixelWidth: devicePixelWidth,
+    devicePixelOrigin: anchorToStrip ? null : () => Offset(offsetX, 0),
+  ).paint(canvas, size);
+  final picture = recorder.endRecording();
+  try {
+    return await _rasterPicture(
+      picture,
+      width: raster.width.toInt(),
+      height: raster.height.toInt(),
+    );
+  } finally {
+    picture.dispose();
+    texture?.dispose();
+  }
+}
+
 const size100 = Size(4, 100);
 
 Future<_Raster> _rasterPicture(
@@ -90,6 +133,79 @@ Matcher _near(int r, int g, int b, {int tolerance = 0}) => predicate(
       (value.$3 - b).abs() <= tolerance,
   'colour within $tolerance of ($r, $g, $b)',
 );
+
+List<SpectralPeak> _singlePeak(int count, int index) => [
+  for (var i = 0; i < count; i++)
+    if (i == index)
+      const SpectralPeak(low: 1, mid: 0, high: 0)
+    else
+      const SpectralPeak(low: 0, mid: 0, high: 0),
+];
+
+const _subpixelOffsets = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875];
+
+bool _isNearLow((int, int, int) rgb, {int tolerance = 4}) =>
+    (rgb.$1 - _low.$1).abs() <= tolerance &&
+    (rgb.$2 - _low.$2).abs() <= tolerance &&
+    (rgb.$3 - _low.$3).abs() <= tolerance;
+
+/// Asserts exactly one column carries a full-height low bar: it matches the
+/// low colour at the lane centre and reaches row 4, the bar's top row.
+void _expectOneFullHeightLowColumn(_Raster raster, String reason) {
+  final columns = [
+    for (var x = 0; x < raster.width; x++)
+      if (_isNearLow(raster.rgb(x, 50))) x,
+  ];
+  expect(
+    columns,
+    hasLength(1),
+    reason: '$reason: expected exactly one full-height column, got $columns',
+  );
+  expect(
+    raster.rgb(columns.single, 4),
+    _near(_low.$1, _low.$2, _low.$3, tolerance: 4),
+    reason: '$reason: the bar must reach row 4',
+  );
+}
+
+/// Paints an isolated peak at [peakIndex] in the 64-bucket strip drawn into 16
+/// physical pixels (so each pixel covers several texels) at each of [offsets]
+/// translations, asserting exactly one full-height low column per offset.
+Future<void> _expectSinglePeak64To16({
+  required int peakIndex,
+  required Iterable<double> offsets,
+}) async {
+  final peaks = _singlePeak(64, peakIndex);
+  for (final offsetX in offsets) {
+    final raster = await _paintTransformed(
+      peaks: peaks,
+      size: const Size(64, 100),
+      offsetX: offsetX,
+      scaleX: 16 / 64,
+      devicePixelWidth: 16,
+      raster: const Size(18, 100),
+    );
+    _expectOneFullHeightLowColumn(raster, 'texel $peakIndex offsetX $offsetX');
+  }
+}
+
+/// Paints an isolated peak at [peakIndex] in the 4096-bucket strip drawn into
+/// 2442 physical pixels at [offsetX], asserting exactly one full-height low
+/// column.
+Future<void> _expectSinglePeak4096To2442({
+  required int peakIndex,
+  required double offsetX,
+}) async {
+  final raster = await _paintTransformed(
+    peaks: _singlePeak(4096, peakIndex),
+    size: const Size(2442, 100),
+    offsetX: offsetX,
+    scaleX: 1,
+    devicePixelWidth: 2442,
+    raster: const Size(2444, 100),
+  );
+  _expectOneFullHeightLowColumn(raster, 'texel $peakIndex offsetX $offsetX');
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -232,6 +348,164 @@ void main() {
       expect(columns.last, isNot(_high), reason: 'right edge is interpolated');
     },
   );
+
+  test(
+    'a one-texel peak stays at full height across subpixel scroll positions',
+    () => _expectSinglePeak64To16(peakIndex: 32, offsets: _subpixelOffsets),
+  );
+
+  test(
+    'endpoint texel 0 stays at full height across subpixel scroll positions',
+    () => _expectSinglePeak64To16(peakIndex: 0, offsets: _subpixelOffsets),
+  );
+
+  test(
+    'endpoint texel 63 stays at full height across subpixel scroll positions',
+    () => _expectSinglePeak64To16(peakIndex: 63, offsets: _subpixelOffsets),
+  );
+
+  test(
+    'endpoint texel 0 is not duplicated just below half-pixel scroll',
+    () => _expectSinglePeak64To16(peakIndex: 0, offsets: const [0.4995]),
+  );
+
+  test(
+    'endpoint texel 0 stays in one column within the half-pixel window',
+    () => _expectSinglePeak64To16(
+      peakIndex: 0,
+      offsets: const [0.499995, 0.500005],
+    ),
+  );
+
+  test(
+    'endpoint texel 63 stays in one column within the half-pixel window',
+    () => _expectSinglePeak64To16(
+      peakIndex: 63,
+      offsets: const [0.499995, 0.500005],
+    ),
+  );
+
+  test(
+    '4096-to-2442 texel 0 stays in one column at half-pixel scroll',
+    () => _expectSinglePeak4096To2442(peakIndex: 0, offsetX: 0.5),
+  );
+
+  test(
+    '4096-to-2442 texel 4095 stays in one column at half-pixel scroll',
+    () => _expectSinglePeak4096To2442(peakIndex: 4095, offsetX: 0.5),
+  );
+
+  test(
+    'minified columns stay fixed across subpixel translations within one pixel',
+    () async {
+      final peaks = [
+        for (var i = 0; i < 64; i++)
+          if (i == 0 ||
+              i == 8 ||
+              i == 16 ||
+              i == 24 ||
+              i == 32 ||
+              i == 40 ||
+              i == 48 ||
+              i == 56 ||
+              i == 63)
+            const SpectralPeak(low: 1, mid: 0, high: 0)
+          else
+            const SpectralPeak(low: 0, mid: 0, high: 0),
+      ];
+      Future<_Raster> paintAt(double offsetX) => _paintTransformed(
+        peaks: peaks,
+        size: const Size(64, 100),
+        offsetX: offsetX,
+        scaleX: 16 / 64,
+        devicePixelWidth: 16,
+        raster: const Size(18, 100),
+        anchorToStrip: true,
+      );
+
+      final at20 = await paintAt(0.2);
+      final at30 = await paintAt(0.3);
+      final at60 = await paintAt(0.6);
+      var differsFromHalf = false;
+      for (var y = 0; y < 100; y++) {
+        for (var x = 2; x <= 15; x++) {
+          expect(
+            at20.rgb(x, y),
+            at30.rgb(x, y),
+            reason: 'columns must keep their pooled texels at x $x y $y',
+          );
+          if (at20.rgb(x, y) != at60.rgb(x, y)) {
+            differsFromHalf = true;
+          }
+        }
+      }
+      expect(
+        differsFromHalf,
+        isTrue,
+        reason: 'crossing the half-pixel boundary snaps all columns coherently',
+      );
+    },
+  );
+
+  test('a near-integer footprint seam does not skip texel 2048', () async {
+    final peaks = _singlePeak(4096, 2048);
+    // The seam's rounding can land on either side of the reviewer's exact
+    // offset depending on fragment-coordinate precision, so cover all sides.
+    for (final offsetX in const [
+      -814.2981567382812,
+      -814.2982,
+      -814.2991943359375,
+    ]) {
+      final raster = await _paintTransformed(
+        peaks: peaks,
+        size: const Size(2442, 100),
+        offsetX: offsetX,
+        scaleX: 1,
+        devicePixelWidth: 2442,
+        raster: const Size(500, 100),
+      );
+      _expectOneFullHeightLowColumn(raster, 'offsetX $offsetX');
+    }
+  });
+
+  test(
+    'a near-integer seam does not skip texel 2048 at the production ratio',
+    () async {
+      final raster = await _paintTransformed(
+        peaks: _singlePeak(4096, 2048),
+        size: const Size(4096, 100),
+        offsetX: -814.2991943359375,
+        scaleX: 2442 / 4096,
+        devicePixelWidth: 2442,
+        raster: const Size(500, 100),
+      );
+      _expectOneFullHeightLowColumn(
+        raster,
+        'production ratio offsetX -814.2991943359375',
+      );
+    },
+  );
+
+  test('a 4096-to-2047.5 seam does not duplicate texel 2047', () async {
+    final raster = await _paintTransformed(
+      peaks: _singlePeak(4096, 2047),
+      size: const Size(4096, 100),
+      offsetX: 0.49996,
+      scaleX: 2047.5 / 4096,
+      devicePixelWidth: 2047.5,
+      raster: const Size(2048, 100),
+    );
+    expect(
+      _isNearLow(raster.rgb(1023, 50)),
+      isTrue,
+      reason: 'column 1023 owns texel 2047',
+    );
+    expect(
+      raster.rgb(1024, 50),
+      _bg,
+      reason: 'column 1024 must not duplicate texel 2047',
+    );
+  });
 
   test('channel gain and EQ scale bar height and band presence', () async {
     // Unity gain, flat EQ: the full 0.46 half-height.

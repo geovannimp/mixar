@@ -611,6 +611,7 @@ class _ScrollingLaneState extends ConsumerState<ScrollingLane> {
                           visibleSpanMs: visibleSpanMs,
                           height: height,
                           pxPerMs: pxPerMs,
+                          viewportWidth: width,
                           playhead: _displayTicks,
                           displayMs: () => _displayMs(durationMs),
                           dpr: dpr,
@@ -1016,6 +1017,7 @@ class _LaneStrip extends ConsumerWidget {
     required this.visibleSpanMs,
     required this.height,
     required this.pxPerMs,
+    required this.viewportWidth,
     required this.playhead,
     required this.displayMs,
     required this.dpr,
@@ -1028,6 +1030,7 @@ class _LaneStrip extends ConsumerWidget {
   final int visibleSpanMs;
   final double height;
   final double pxPerMs;
+  final double viewportWidth;
   final Listenable playhead;
   final double Function() displayMs;
   final double dpr;
@@ -1131,6 +1134,8 @@ class _LaneStrip extends ConsumerWidget {
       )),
     );
     final beatGridLeft = (gridOrigin - stripOrigin) * pxPerMs;
+    ({Offset origin, Offset xAxis}) viewportFrame() =>
+        globalPaintFrame(context);
 
     return WaveformScrollViewport(
       playhead: playhead,
@@ -1164,6 +1169,7 @@ class _LaneStrip extends ConsumerWidget {
                     deckId: deckId,
                     strip: strip,
                     height: height,
+                    devicePixelWidth: displayWidth * dpr,
                   ),
                 ),
               ),
@@ -1174,8 +1180,16 @@ class _LaneStrip extends ConsumerWidget {
                   bottom: 0,
                   width: gridWidth.toDouble(),
                   child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _BeatGridPicturePainter(picture: beatGrid),
+                    child: _SnappedBeatGrid(
+                      picture: beatGrid,
+                      devicePixelRatio: dpr,
+                      viewportFrame: viewportFrame,
+                      displayMs: displayMs,
+                      originMs: stripOrigin,
+                      viewportWidth: viewportWidth,
+                      pxPerMs: pxPerMs,
+                      beatGridLeft: beatGridLeft,
+                      playhead: playhead,
                     ),
                   ),
                 ),
@@ -1199,11 +1213,17 @@ class _LaneStrip extends ConsumerWidget {
 }
 
 class _StripWaveform extends ConsumerWidget {
-  const new({required this.deckId, required this.strip, required this.height});
+  const new({
+    required this.deckId,
+    required this.strip,
+    required this.height,
+    required this.devicePixelWidth,
+  });
 
   final int deckId;
   final WaveformStrip strip;
   final double height;
+  final double devicePixelWidth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1222,6 +1242,7 @@ class _StripWaveform extends ConsumerWidget {
           mode: ref.watch(waveformDisplayModeProvider),
           gain: gains.gain,
           bandGain: gains.bandGain,
+          devicePixelWidth: devicePixelWidth,
         ),
         size: Size(strip.widthPx.toDouble(), height),
       ),
@@ -1274,6 +1295,7 @@ class _WaveformPainter extends CustomPainter {
     required this.mode,
     required this.gain,
     required this.bandGain,
+    required this.devicePixelWidth,
   });
 
   final WaveformStrip strip;
@@ -1281,6 +1303,7 @@ class _WaveformPainter extends CustomPainter {
   final WaveformDisplayMode mode;
   final double gain;
   final WaveformBandGain bandGain;
+  final double devicePixelWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1294,12 +1317,16 @@ class _WaveformPainter extends CustomPainter {
     // Painted live, not replayed from a recorded picture: gains and the
     // display mode are uniforms, so a deck's EQ or a settings flip costs one
     // quad instead of a re-recorded strip.
+    // Phase stays 0 on purpose: fractional Flow scrolling moves the strip, and
+    // anchoring max-pool cells to the strip's own physical grid keeps each cell
+    // fixed instead of re-pooling columns against the moving screen grid.
     WaveformShaderPainter(
       texture: strip.texture,
       background: background,
       mode: mode,
       gain: gain,
       bandGain: bandGain,
+      devicePixelWidth: devicePixelWidth,
     ).paint(canvas, Size(strip.widthPx.toDouble(), laneHeight));
     canvas.restore();
   }
@@ -1310,7 +1337,157 @@ class _WaveformPainter extends CustomPainter {
       background != oldDelegate.background ||
       mode != oldDelegate.mode ||
       gain != oldDelegate.gain ||
-      bandGain != oldDelegate.bandGain;
+      bandGain != oldDelegate.bandGain ||
+      devicePixelWidth != oldDelegate.devicePixelWidth;
+}
+
+/// Internal helper that notifies when the viewport's global frame changes so a
+/// snapped grid picture invalidates its correction after layout/metrics moves.
+/// Schedules one-shot post-frame checks only while it has listeners.
+class BeatGridFrameNotifier extends ChangeNotifier with WidgetsBindingObserver {
+  new(this._frame);
+
+  final ({Offset origin, Offset xAxis}) Function() _frame;
+  ({Offset origin, Offset xAxis})? _last;
+  bool _pending = false;
+  bool _disposed = false;
+  bool _observing = false;
+
+  @override
+  void addListener(VoidCallback listener) {
+    final first = !hasListeners;
+    super.addListener(listener);
+    if (first && !_observing) {
+      _observing = true;
+      WidgetsBinding.instance.addObserver(this);
+    }
+    if (first) {
+      scheduleCheck();
+    }
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) {
+      _stopObserving();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _stopObserving();
+    super.dispose();
+  }
+
+  void _stopObserving() {
+    if (!_observing) {
+      return;
+    }
+    _observing = false;
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() {
+    scheduleCheck();
+  }
+
+  /// Schedules a single post-frame viewport-frame comparison. Does not
+  /// request a frame and never re-arms itself.
+  void scheduleCheck() {
+    if (_disposed || _pending || !hasListeners) {
+      return;
+    }
+    _pending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pending = false;
+      if (_disposed || !hasListeners) {
+        return;
+      }
+      final current = _frame();
+      if (_last != null && _last != current) {
+        _last = current;
+        notifyListeners();
+      } else {
+        _last = current;
+      }
+    });
+  }
+}
+
+/// Keeps the grid's viewport-frame watcher alive when the lane rebuilds and
+/// replaces the painter, so a retained picture still invalidates its snap.
+class _SnappedBeatGrid extends StatefulWidget {
+  const new({
+    required this.picture,
+    required this.devicePixelRatio,
+    required this.viewportFrame,
+    required this.displayMs,
+    required this.originMs,
+    required this.viewportWidth,
+    required this.pxPerMs,
+    required this.beatGridLeft,
+    required this.playhead,
+  });
+
+  final Picture picture;
+  final double devicePixelRatio;
+  final ({Offset origin, Offset xAxis}) Function() viewportFrame;
+  final double Function() displayMs;
+  final int originMs;
+  final double viewportWidth;
+  final double pxPerMs;
+  final double beatGridLeft;
+  final Listenable playhead;
+
+  @override
+  State<_SnappedBeatGrid> createState() => _SnappedBeatGridState();
+}
+
+class _SnappedBeatGridState extends State<_SnappedBeatGrid> {
+  late final BeatGridFrameNotifier _frameNotifier;
+
+  @override
+  void initState() {
+    super.initState();
+    _frameNotifier = BeatGridFrameNotifier(() => widget.viewportFrame());
+  }
+
+  @override
+  void didUpdateWidget(_SnappedBeatGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _frameNotifier.scheduleCheck();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _frameNotifier.scheduleCheck();
+  }
+
+  @override
+  void dispose() {
+    _frameNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _BeatGridPicturePainter(
+      picture: widget.picture,
+      devicePixelRatio: widget.devicePixelRatio,
+      viewportFrame: widget.viewportFrame,
+      displayMs: widget.displayMs,
+      originMs: widget.originMs,
+      viewportWidth: widget.viewportWidth,
+      pxPerMs: widget.pxPerMs,
+      beatGridLeft: widget.beatGridLeft,
+      playhead: widget.playhead,
+      frameNotifier: _frameNotifier,
+    ),
+  );
 }
 
 /// Replays the recorded tempo bars at the window they were recorded for.
@@ -1319,16 +1496,63 @@ class _WaveformPainter extends CustomPainter {
 /// the track edges), anchored in source time, and translated with the strip,
 /// so playback only moves this layer instead of rebuilding the marks.
 class _BeatGridPicturePainter extends CustomPainter {
-  new({required this.picture});
+  new({
+    required this.picture,
+    required this.devicePixelRatio,
+    required this.viewportFrame,
+    required this.displayMs,
+    required this.originMs,
+    required this.viewportWidth,
+    required this.pxPerMs,
+    required this.beatGridLeft,
+    required Listenable playhead,
+    required BeatGridFrameNotifier frameNotifier,
+  }) : super(repaint: Listenable.merge([playhead, frameNotifier]));
 
   final Picture picture;
+  final double devicePixelRatio;
+  final ({Offset origin, Offset xAxis}) Function() viewportFrame;
+  final double Function() displayMs;
+  final int originMs;
+  final double viewportWidth;
+  final double pxPerMs;
+  final double beatGridLeft;
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Snap the picture's 1-px filled rect marks to physical pixel edges so
+    // Impeller does not split them across two pixels while the strip slides
+    // fractionally. Use the current scroll target Flow will paint this frame:
+    // reading a Flow child's transform here can see the previous frame because
+    // dirty boundaries paint deepest first. The viewport render object's frame
+    // excludes that translation and carries the vertical lane rotation, so the
+    // local-X correction follows the screen timeline axis for both lanes.
+    final flowX = stripTranslateX(
+      positionMs: displayMs(),
+      originMs: originMs,
+      viewportWidth: viewportWidth,
+      pxPerMs: pxPerMs,
+    );
+    final frame = viewportFrame();
+    final delta = beatGridSnapDelta(
+      viewportOrigin: frame.origin,
+      xAxis: frame.xAxis,
+      gridLocalX: flowX + beatGridLeft,
+      dpr: devicePixelRatio,
+    );
+    canvas
+      ..save()
+      ..translate(delta, 0);
     _paintStripPictures(canvas, size, [picture]);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_BeatGridPicturePainter oldDelegate) =>
-      !identical(picture, oldDelegate.picture);
+      !identical(picture, oldDelegate.picture) ||
+      devicePixelRatio != oldDelegate.devicePixelRatio ||
+      originMs != oldDelegate.originMs ||
+      viewportWidth != oldDelegate.viewportWidth ||
+      pxPerMs != oldDelegate.pxPerMs ||
+      beatGridLeft != oldDelegate.beatGridLeft;
 }

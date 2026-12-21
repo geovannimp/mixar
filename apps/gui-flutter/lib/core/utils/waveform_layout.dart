@@ -1,5 +1,6 @@
 // Layout helpers only — no widget or controller is constructed here.
 import 'dart:math' as math;
+import 'dart:ui';
 
 /// Default source time on screen before tempo scaling.
 const kWaveformVisibleMs = 24000;
@@ -69,6 +70,31 @@ double playheadDx({
 double snapPx(double x, double dpr) {
   final scale = dpr > 0 ? dpr : 1.0;
   return (x * scale).round() / scale;
+}
+
+/// Local-X translation that rounds a beat-grid picture's current global
+/// position on the screen timeline axis to the nearest physical pixel.
+///
+/// [viewportOrigin] and [xAxis] come from the untransformed viewport render
+/// object; [gridLocalX] is the grid picture's current local X relative to that
+/// viewport (Flow scroll translation + its Positioned left). The returned
+/// delta is in timeline local X units and works for horizontal and rotated
+/// lanes (the axis component carries the rotation sign).
+double beatGridSnapDelta({
+  required Offset viewportOrigin,
+  required Offset xAxis,
+  required double gridLocalX,
+  required double dpr,
+}) {
+  final logical = viewportOrigin + xAxis * gridLocalX;
+  final horizontal = xAxis.dx.abs() >= xAxis.dy.abs();
+  final component = horizontal ? xAxis.dx : xAxis.dy;
+  final physical = (horizontal ? logical.dx : logical.dy) * dpr;
+  final target = physical.roundToDouble();
+  if (component == 0 || dpr <= 0) {
+    return 0;
+  }
+  return (target - physical) / (component * dpr);
 }
 
 double stripTranslateX({

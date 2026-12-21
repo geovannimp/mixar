@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/engine_ui.dart';
@@ -46,6 +49,16 @@ Future<WaveformStrip> _strip() async => WaveformStrip(
   heightPx: _stripHeightPx,
   texture: await encodeWaveformTexture(const [
     SpectralPeak(low: 0.4, mid: 0.2, high: 0.1),
+  ]),
+);
+
+Future<WaveformStrip> _flatStrip() async => WaveformStrip(
+  originMs: 0,
+  spanMs: _durationMs,
+  widthPx: _stripWidthPx,
+  heightPx: _stripHeightPx,
+  texture: await encodeWaveformTexture(const [
+    SpectralPeak(low: 0, mid: 0, high: 0),
   ]),
 );
 
@@ -271,6 +284,9 @@ Future<ProviderContainer> _pumpLane(
   FakeEngineTransport? engine,
   BeatGridData? beatGrid,
   BeatGridData? Function(String trackId)? beatGridFor,
+  Key? captureKey,
+  ValueListenable<double>? windowWidth,
+  String? label = 'A',
 }) async {
   debugOverrideDesktopWindow = false;
   addTearDown(() => debugOverrideDesktopWindow = null);
@@ -278,6 +294,42 @@ Future<ProviderContainer> _pumpLane(
   // Encoding the peak texture awaits real engine futures, which only advance
   // outside the widget test's fake clock.
   await _installFixedStrip(tester, strip);
+
+  Widget lane = SizedBox(
+    width: _viewportWidth,
+    height: _viewportHeight,
+    child: ScrollingLane(deckId: 0, label: label),
+  );
+  if (windowWidth != null) {
+    final resizeChild = lane;
+    lane = ValueListenableBuilder<double>(
+      valueListenable: windowWidth,
+      builder: (context, width, child) {
+        final media = MediaQuery.of(context);
+        return RepaintBoundary(
+          key: captureKey,
+          child: SizedBox(
+            width: _viewportWidth + 10,
+            height: _viewportHeight,
+            child: MediaQuery(
+              data: media.copyWith(size: Size(width, media.size.height)),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  height: _viewportHeight,
+                  child: Center(child: child),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      child: resizeChild,
+    );
+  } else if (captureKey != null) {
+    lane = RepaintBoundary(key: captureKey, child: lane);
+  }
 
   final theme = MixarThemeData.dark();
   await tester.pumpWidget(
@@ -305,13 +357,7 @@ Future<ProviderContainer> _pumpLane(
       child: MaterialApp(
         theme: materialUiThemeFromMixar(theme),
         builder: mixarMaterialAppBuilder(theme),
-        home: const Scaffold(
-          body: SizedBox(
-            width: _viewportWidth,
-            height: _viewportHeight,
-            child: ScrollingLane(deckId: 0, label: 'A'),
-          ),
-        ),
+        home: Scaffold(body: lane),
       ),
     ),
   );
@@ -2356,6 +2402,76 @@ void main() {
 
     expect(gridPaintFinder(), findsNothing);
   });
+
+  testWidgets('grid repaints its pixel snap after a resize moves the lane', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final captureKey = GlobalKey();
+    final windowWidth = ValueNotifier<double>(_viewportWidth);
+    addTearDown(windowWidth.dispose);
+    await _pumpLane(
+      tester,
+      playing: false,
+      strip: _flatStrip,
+      beatGrid: segmentedBeatGrid(),
+      captureKey: captureKey,
+      windowWidth: windowWidth,
+      label: null,
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final baseline = await _captureLane(tester, captureKey);
+    final captureSize = tester.getSize(find.byKey(captureKey));
+    final width = captureSize.width.round();
+    final height = captureSize.height.round();
+    int offsetOf(int x, int y) => (y * width + x) * 4;
+
+    // The lane center carries the playhead line, which moves with the lane
+    // rather than snapping, so keep it out of the grid comparison. The outer
+    // five pixels on either side cover the lane edge that shifts with resize.
+    bool comparableX(int x) =>
+        x >= 6 && x < _viewportWidth.toInt() - 6 && (x < 195 || x > 205);
+
+    // A 1 px wider outer window centers the fixed-width lane 0.5 px further
+    // right, which rounds back to the same physical grid pixel.
+    windowWidth.value = _viewportWidth + 1;
+    await tester.pump();
+    await tester.pump();
+    final resized = await _captureLane(tester, captureKey);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        if (!comparableX(x)) {
+          continue;
+        }
+        final i = offsetOf(x, y);
+        for (var c = 0; c < 4; c++) {
+          expect(
+            resized[i + c],
+            baseline[i + c],
+            reason: 'grid pixel ($x, $y) changed after a 0.5 px resize move',
+          );
+        }
+      }
+    }
+  });
+}
+
+Future<Uint8List> _captureLane(WidgetTester tester, GlobalKey key) async {
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final bytes = await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final data = await image.toByteData();
+    image.dispose();
+    return data!.buffer.asUint8List();
+  });
+  return bytes!;
 }
 
 List<WaveformSection> _sections(WidgetTester tester) {

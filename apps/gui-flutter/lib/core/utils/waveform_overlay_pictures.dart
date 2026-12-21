@@ -30,19 +30,19 @@ void paintBeatGrid(
     ..color = accent == null
         ? _beatGridBar
         : accent.withValues(alpha: _beatGridEditBarAlpha)
-    ..strokeWidth = 1
     ..isAntiAlias = false;
   final beat = Paint()
     ..color = accent == null
         ? _beatGridBeat
         : accent.withValues(alpha: _beatGridEditBeatAlpha)
-    ..strokeWidth = 1
     ..isAntiAlias = false;
+  // On Impeller 1-px strokes under fractional transforms become MSAA
+  // coverage-split; filled rects stay crisp once the beat-grid painter snaps
+  // this picture to physical pixels.
   for (final mark in marks) {
     final x = mark.x.roundToDouble();
-    canvas.drawLine(
-      Offset(x, 0),
-      Offset(x, size.height),
+    canvas.drawRect(
+      Rect.fromLTWH(x, 0, 1, size.height),
       mark.isBar ? bar : beat,
     );
   }
@@ -51,7 +51,7 @@ void paintBeatGrid(
     final arrowX = x.roundToDouble();
     // The stored downbeat phase can differ from the even beat grid, so the
     // arrow carries its own bar line instead of trusting one to be there.
-    canvas.drawLine(Offset(arrowX, 0), Offset(arrowX, size.height), bar);
+    canvas.drawRect(Rect.fromLTWH(arrowX, 0, 1, size.height), bar);
     _paintPhaseArrow(canvas, x: arrowX, height: size.height, paint: arrow);
   }
 }

@@ -12,6 +12,9 @@ uniform sampler2D uPeaks;
 
 uniform vec2 uSize;        // picture size in px
 uniform float uPeakCount;  // uPeaks width, >= 1
+uniform float uTexelsPerPixel; // peak texels covered by one device pixel along x
+uniform float uDevicePixelWidth; // quad width in physical pixels along x
+uniform float uDevicePixelPhase; // fractional physical-pixel x of the quad's left edge
 uniform float uMode;       // 0.0 RGB, 1.0 Filtered
 uniform vec4 uBackground;  // lane fill (opaque)
 uniform vec4 uLowColor;
@@ -34,11 +37,53 @@ float coverage(float center, float mid, float halfH) {
   );
 }
 
+vec4 samplePeak(float index) {
+  return texture(uPeaks, vec2((index + 0.5) / uPeakCount, 0.5));
+}
+
 void main() {
   vec2 p = FlutterFragCoord();
   float frac = clamp(p.x / uSize.x, 0.0, 1.0);
-  float texel = (frac * (uPeakCount - 1.0) + 0.5) / uPeakCount;
-  vec4 peak = texture(uPeaks, vec2(texel, 0.5));
+  float s = frac * (uPeakCount - 1.0);
+  vec4 peak;
+  if (uTexelsPerPixel <= 1.0) {
+    peak = samplePeak(s);
+  } else {
+    // Derive both footprint bounds from the same physical pixel coordinate so
+    // adjacent columns round their shared seam split identically, avoiding a
+    // rounding mismatch between a column's right bound and the next one's left.
+    float pixelScale = uDevicePixelWidth / uSize.x;
+    float pixel = p.x * pixelScale;
+    // Device-pixel coordinate since the quad's left edge. Fragment centers sit
+    // on half integers here, so floor() is the shared device-pixel boundary
+    // index for this column. Adjacent columns evaluate the same boundary
+    // expression with the same integer and phase, so their shared seam split
+    // is bit-identical instead of rounding to either side independently.
+    float deviceX = uDevicePixelPhase + pixel;
+    float boundary = floor(deviceX);
+    float left = (boundary - uDevicePixelPhase) * uTexelsPerPixel;
+    float right = (boundary + 1.0 - uDevicePixelPhase) * uTexelsPerPixel;
+    int first = int(clamp(ceil(left), 0.0, uPeakCount - 1.0));
+    int last = int(clamp(ceil(right) - 1.0, 0.0, uPeakCount - 1.0));
+    // The first and last drawn columns absorb endpoint texels the half-open
+    // footprint or an undrawn edge sliver would otherwise drop. The rasterizer
+    // owns the left edge exclusively and the right edge inclusively.
+    if (pixel <= 1.0) {
+      first = 0;
+    }
+    if (pixel > uDevicePixelWidth - 1.0) {
+      last = int(uPeakCount - 1.0);
+    }
+    peak = vec4(0.0);
+    // SkSL requires constant loop bounds; uPeakCount is capped at 4096.
+    for (int j = 0; j < 4096; j++) {
+      int i = first + j;
+      if (i > last) {
+        break;
+      }
+      peak = max(peak, samplePeak(float(i)));
+    }
+  }
   // Gain and EQ shape the bars live, so the cached peak texture stays valid
   // while a knob moves.
   peak.rgb = clamp(peak.rgb * (uBandGain * uGain), 0.0, 1.0);
