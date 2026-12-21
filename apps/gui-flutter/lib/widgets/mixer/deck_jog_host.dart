@@ -56,33 +56,19 @@ class DeckJogHost extends ConsumerWidget {
       durationMs: ref.watch(deckDurationMsProvider(deckId)),
       speed: ref.watch(deckSpeedRatioProvider(deckId)),
       onJogTouch: (touching) {
-        unawaited(_jogTouchCmd(context, container, deckId, touching));
+        unawaited(
+          _engineCmd(context, () async {
+            container
+                .read(engineUiProvider.notifier)
+                .setJogTouching(deckId, touching);
+            final engine = await container.read(engineTransportProvider.future);
+            await engine?.jogTouch(deckId: deckId, touching: touching);
+          }),
+        );
       },
       onJogTurn: (delta) {
         unawaited(_engineCmd(context, () => jogTurn(ref, deckId, delta)));
       },
-    );
-  }
-}
-
-Future<void> _jogTouchCmd(
-  BuildContext context,
-  ProviderContainer container,
-  int deckId,
-  bool touching,
-) async {
-  try {
-    container.read(engineUiProvider.notifier).setJogTouching(deckId, touching);
-    final engine = await container.read(engineTransportProvider.future);
-    await engine?.jogTouch(deckId: deckId, touching: touching);
-  } catch (e) {
-    if (!context.mounted) {
-      return;
-    }
-    showMixarToast(
-      context: context,
-      variant: MixarToastVariant.destructive,
-      title: Text('$e'),
     );
   }
 }

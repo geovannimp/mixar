@@ -70,11 +70,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('tempo updates rebuild only the tempo rail', (tester) async {
-    await pumpDeck(tester);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(DeckPanel)),
-    );
+  void applyDeckUpdate(ProviderContainer container, {double speed = 0.5}) {
     container
         .read(engineUiProvider.notifier)
         .apply(
@@ -83,9 +79,18 @@ void main() {
               trackPath: '/t.flac',
               trackId: 't1',
               durationMs: 180000,
+              speed: speed,
             ),
           ),
         );
+  }
+
+  testWidgets('tempo updates rebuild only the tempo rail', (tester) async {
+    await pumpDeck(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DeckPanel)),
+    );
+    applyDeckUpdate(container);
     await tester.pumpAndSettle();
 
     var railRebuilds = 0;
@@ -105,18 +110,7 @@ void main() {
     addTearDown(() => debugOnRebuildDirtyWidget = previous);
 
     for (var i = 1; i <= 4; i++) {
-      container
-          .read(engineUiProvider.notifier)
-          .apply(
-            deckUpdatedEvent(
-              update: deckUpdated(
-                trackPath: '/t.flac',
-                trackId: 't1',
-                durationMs: 180000,
-                speed: 0.5 + i * 0.01,
-              ),
-            ),
-          );
+      applyDeckUpdate(container, speed: 0.5 + i * 0.01);
       await tester.pump();
     }
 

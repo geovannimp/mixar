@@ -370,6 +370,27 @@ void main() {
     expect(map.containsKey('id0'), isFalse);
   });
 
+  test('batch peers are not evicted by an overlapping ensureLoaded', () async {
+    final env = boot(FakeLibraryTransport());
+    final cache = env.container.read(artworkCacheProvider.notifier);
+    final existing = [for (var i = 0; i < 300; i++) 'id$i'];
+    await cache.ensureLoaded(existing);
+
+    final loading = cache.ensureLoaded(['new0', 'new1', 'new2']);
+    // Replace the wanted window while the fresh batch is still in flight.
+    await cache.ensureLoaded(existing);
+    await loading;
+
+    final state = env.container.read(artworkCacheProvider);
+    expect(state.length, 300);
+    expect(state.containsKey('new0'), isTrue);
+    expect(state.containsKey('new1'), isTrue);
+    expect(state.containsKey('new2'), isTrue);
+    expect(state.containsKey('id0'), isFalse);
+    expect(state.containsKey('id1'), isFalse);
+    expect(state.containsKey('id2'), isFalse);
+  });
+
   test('eviction falls back to wanted entries to keep the hard cap', () async {
     final env = boot(FakeLibraryTransport());
     final cache = env.container.read(artworkCacheProvider.notifier);

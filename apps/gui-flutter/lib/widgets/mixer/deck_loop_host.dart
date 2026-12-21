@@ -176,25 +176,25 @@ class _DeckLoopHostState extends ConsumerState<DeckLoopHost> {
     );
   }
 
-  @override
-  void initState() {
-    super.initState();
+  void _syncBeatsFromCurrentRegion({bool notify = false}) {
     _syncBeatsFromRegion(
       ref.read(deckActiveLoopProvider(widget.deckId)),
       ref.read(deckBpmProvider(widget.deckId)),
-      notify: false,
+      notify: notify,
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncBeatsFromCurrentRegion();
   }
 
   @override
   void didUpdateWidget(DeckLoopHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
-      _syncBeatsFromRegion(
-        ref.read(deckActiveLoopProvider(widget.deckId)),
-        ref.read(deckBpmProvider(widget.deckId)),
-        notify: false,
-      );
+      _syncBeatsFromCurrentRegion();
     }
   }
 

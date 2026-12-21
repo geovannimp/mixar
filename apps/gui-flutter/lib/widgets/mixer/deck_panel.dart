@@ -271,12 +271,17 @@ class _DeckTempoRail extends ConsumerWidget {
       loading: loading,
       enabled: enabled,
       tempoRangeSteps: tempoRangeSteps,
-      onSpeedChange: (speed) {
-        unawaited(_engineCmd(context, () => setDeckSpeed(ref, deckId, speed)));
-      },
-      onTempoRangeChange: (tempoRange) {
+      onSpeedChange: (nextSpeed) {
         unawaited(
-          _engineCmd(context, () => setDeckTempoRange(ref, deckId, tempoRange)),
+          _engineCmd(context, () => setDeckSpeed(ref, deckId, nextSpeed)),
+        );
+      },
+      onTempoRangeChange: (nextTempoRange) {
+        unawaited(
+          _engineCmd(
+            context,
+            () => setDeckTempoRange(ref, deckId, nextTempoRange),
+          ),
         );
       },
       onToggleSync: (beatSync) {

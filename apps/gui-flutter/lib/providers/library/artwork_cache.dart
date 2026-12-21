@@ -97,23 +97,28 @@ class ArtworkCache extends Notifier<Map<String, Uint8List?>> {
     if (loaded.isEmpty) {
       return;
     }
-    final lastId = loaded.keys.last;
     final next = Map<String, Uint8List?>.of(state)..addAll(loaded);
     if (next.length > _maxEntries) {
       final drop = next.length - _maxEntries;
       // Prefer dropping non-wanted (latest visible window). If every key is
       // still wanted, fall back to oldest wanted (insertion FIFO) so the
       // hard cap never overshoots — accepted trade-off vs placeholder flash.
-      final nonWanted = [
-        for (final k in next.keys)
-          if (k != lastId && !_wanted.contains(k)) k,
-      ];
-      final wantedFallback = [
-        for (final k in next.keys)
-          if (k != lastId && _wanted.contains(k)) k,
-      ];
+      // Keep every key from this batch out of the victim lists: a peer that is
+      // no longer in the latest visible window still needs this publication.
+      final nonWanted = <String>[];
+      final wantedFallback = <String>[];
+      for (final key in next.keys) {
+        if (loaded.containsKey(key)) {
+          continue;
+        }
+        if (_wanted.contains(key)) {
+          wantedFallback.add(key);
+        } else {
+          nonWanted.add(key);
+        }
+      }
       final victims = [...nonWanted, ...wantedFallback].take(drop).toSet();
-      next.removeWhere((k, _) => victims.contains(k));
+      next.removeWhere((key, _) => victims.contains(key));
     }
     state = next;
   }

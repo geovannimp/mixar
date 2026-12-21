@@ -46,6 +46,11 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
   int? _pendingFirstSpanMs;
   Future<void> _saveChain = Future<void>.value();
 
+  bool get _hasPending =>
+      _pendingTrackId != null ||
+      _pendingBpm != null ||
+      _pendingFirstBeat != null;
+
   void _resetPending() {
     _pendingTrackId = null;
     _pendingBpm = null;
@@ -54,9 +59,7 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
   }
 
   void _clearPending() {
-    if (_pendingTrackId == null &&
-        _pendingBpm == null &&
-        _pendingFirstBeat == null) {
+    if (!_hasPending) {
       return;
     }
     setState(_resetPending);
@@ -77,9 +80,7 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
 
   /// Reconcile edits that were made before this host went offscreen.
   void _reconcilePending() {
-    if (_pendingTrackId == null &&
-        _pendingBpm == null &&
-        _pendingFirstBeat == null) {
+    if (!_hasPending) {
       return;
     }
     final trackId = ref.read(deckTrackIdProvider(widget.deckId));
@@ -170,10 +171,7 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
 
   @override
   Widget build(BuildContext context) {
-    final hasPending =
-        _pendingTrackId != null ||
-        _pendingBpm != null ||
-        _pendingFirstBeat != null;
+    final hasPending = _hasPending;
     final trackId = widget.active
         ? ref.watch(deckTrackIdProvider(widget.deckId))
         : null;
