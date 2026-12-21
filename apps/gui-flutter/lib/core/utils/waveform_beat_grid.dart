@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 
@@ -146,9 +148,13 @@ List<BeatMark> beatGridXs({
             startBeat,
             count == null ? startBeat : startBeat + count - 1,
           );
+    final windowLastIndex = ((windowEnd - startMs) / beatMs).ceil() + startBeat;
     final lastIndex = count == null
-        ? ((windowEnd - startMs) / beatMs).ceil() + startBeat
-        : startBeat + count - 1;
+        ? windowLastIndex
+        : math.min(startBeat + count - 1, windowLastIndex);
+    if (firstIndex > lastIndex) {
+      continue;
+    }
     final downbeatIndex = startBeat + segment.downbeatOffsetBeats;
 
     for (var index = firstIndex; index <= lastIndex; index++) {

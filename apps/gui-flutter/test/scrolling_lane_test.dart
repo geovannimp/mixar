@@ -2416,7 +2416,7 @@ void main() {
     );
     await tester.pump();
 
-    final sample = await sampleGrid(tester);
+    final sample = await sampleGrid(tester, barSourceMs: 39800);
     expect(sample, isNotNull);
     final pxPerMs = _viewportWidth / visibleSourceMs(1);
     const halfSpanMs = kWaveformVisibleMs / 2;
@@ -2437,8 +2437,64 @@ void main() {
     }
     expect(
       sample.paintedColumns,
-      contains(gridColumnFor(40000, sample.width)),
-      reason: 'the visible downbeat at 40 s must still be painted',
+      contains(gridColumnFor(39800, sample.width)),
+      reason: 'the visible downbeat at 39.8 s must still be painted',
+    );
+    expect(
+      sample.barAlpha,
+      greaterThan(0),
+      reason: 'the downbeat line at 39.8 s must be painted at mid-height',
+    );
+  });
+
+  testWidgets('grid keeps a phase arrow centred just outside the viewport', (
+    tester,
+  ) async {
+    const positionMs = 51000;
+    // 38,880 ms is 2 logical px left of the visible origin at 39,000 ms.
+    const edgeBarMs = 38880;
+    await _pumpLane(
+      tester,
+      playing: false,
+      positionMs: positionMs,
+      strip: _flatStrip,
+      beatGrid: const BeatGridData(
+        bpm: 120,
+        firstBeatMs: edgeBarMs,
+        beatsPerBar: 4,
+        beatUnit: 4,
+        firstDownbeatMs: edgeBarMs,
+        segmentCount: 1,
+        segments: [
+          BeatGridSegmentData(
+            startTimeMs: edgeBarMs,
+            bpm: 120,
+            beatsPerBar: 4,
+            beatUnit: 4,
+            startBeatIndex: 0,
+            downbeatOffsetBeats: 0,
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    final sample = await sampleGrid(tester);
+    expect(sample, isNotNull);
+    final pxPerMs = _viewportWidth / visibleSourceMs(1);
+    final left =
+        (positionMs - kWaveformVisibleMs / 2 - gridWindowOriginMs) * pxPerMs;
+    final edgeColumn = left.floor();
+    // The arrow triangles extend 5 px either side of the centre, so the part
+    // inside the viewport must still be painted after the lane clips it.
+    final visiblePart = sample!.paintedColumns.where(
+      (column) => column > edgeColumn && column <= edgeColumn + 4,
+    );
+    expect(
+      visiblePart,
+      isNotEmpty,
+      reason:
+          'a phase arrow just outside the viewport must keep its visible edge',
     );
   });
 

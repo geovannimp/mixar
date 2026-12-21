@@ -1496,6 +1496,11 @@ class _SnappedBeatGridState extends State<_SnappedBeatGrid> {
   );
 }
 
+/// Extra logical pixels queried either side of the viewport so phase arrows
+/// whose centres sit just outside it still paint the visible part of their
+/// 5 px wide triangles, plus a little allowance for the physical snap.
+const _beatGridQueryPadPx = 6.0;
+
 /// Paints only the beats, bars and phase arrows visible in the current lane
 /// viewport, batched into a few GPU draw calls each tick.
 ///
@@ -1547,11 +1552,14 @@ class _BeatGridPainter extends CustomPainter {
     final display = displayMs();
     final visibleSpan = viewportWidth / pxPerMs;
     final visibleOrigin = display - visibleSpan / 2;
+    final queryOrigin = visibleOrigin - _beatGridQueryPadPx / pxPerMs;
+    final querySpan = visibleSpan + 2 * _beatGridQueryPadPx / pxPerMs;
+    final queryWidth = viewportWidth + 2 * _beatGridQueryPadPx;
     final marks = beatGridXs(
       segments: segments,
-      originMs: visibleOrigin,
-      spanMs: visibleSpan,
-      width: viewportWidth,
+      originMs: queryOrigin,
+      spanMs: querySpan,
+      width: queryWidth,
     );
     if (marks.isEmpty) {
       return;
@@ -1577,7 +1585,7 @@ class _BeatGridPainter extends CustomPainter {
       gridLocalX: flowX + beatGridLeft,
       dpr: devicePixelRatio,
     );
-    final xOffset = (visibleOrigin - originMs) * pxPerMs;
+    final xOffset = (queryOrigin - originMs) * pxPerMs;
     canvas
       ..save()
       ..translate(delta, 0)
