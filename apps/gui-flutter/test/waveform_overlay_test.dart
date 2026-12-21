@@ -24,9 +24,70 @@ void main() {
     // The bar line runs between them.
     expect(alphaAt(60, 20), greaterThan(0));
     // Neighbouring columns stay clean.
+    expect(alphaAt(19, 20), 0);
+    expect(alphaAt(61, 20), 0);
     expect(alphaAt(20, 1), 0);
     expect(alphaAt(20, 39), 0);
   });
+
+  test('paintBeatGrid marks stay one logical pixel wide', () async {
+    const width = 200;
+    const height = 40;
+    final bytes = await beatGridPixels(marks: beatGridSampleMarks);
+    int alphaAt(int x, int y) => bytes.getUint8((y * width + x) * 4 + 3);
+    const midY = height ~/ 2;
+
+    for (final x in [20, 60]) {
+      expect(alphaAt(x, midY), greaterThan(0));
+      expect(
+        alphaAt(x - 1, midY),
+        0,
+        reason: 'bar/beat mark at $x leaked into the left neighbour',
+      );
+      expect(
+        alphaAt(x + 1, midY),
+        0,
+        reason: 'bar/beat mark at $x leaked into the right neighbour',
+      );
+    }
+  });
+
+  test(
+    'paintBeatGrid phase arrows keep the 128 px triangle geometry',
+    () async {
+      const width = 120;
+      const height = 128;
+      final bytes = await beatGridPixels(
+        marks: const [],
+        phaseArrows: const [60],
+        size: const Size(120, 128),
+      );
+      int alphaAt(int x, int y) => bytes.getUint8((y * width + x) * 4 + 3);
+
+      // The arrow's own bar line stays one logical pixel wide between the two
+      // triangles.
+      expect(alphaAt(60, 64), greaterThan(0));
+      expect(alphaAt(59, 64), 0);
+      expect(alphaAt(61, 64), 0);
+
+      // The top triangle spans x 55..65 on its base row and tapers to a tip
+      // 8 px below the top edge.
+      expect(alphaAt(54, 0), 0);
+      expect(alphaAt(55, 0), greaterThan(0));
+      expect(alphaAt(64, 0), greaterThan(0));
+      expect(alphaAt(65, 0), 0);
+      expect(alphaAt(59, 7), greaterThan(0));
+      expect(alphaAt(59, 8), 0);
+
+      // The bottom triangle mirrors it from the bottom edge.
+      expect(alphaAt(54, height - 1), 0);
+      expect(alphaAt(55, height - 1), greaterThan(0));
+      expect(alphaAt(64, height - 1), greaterThan(0));
+      expect(alphaAt(65, height - 1), 0);
+      expect(alphaAt(59, height - 8), greaterThan(0));
+      expect(alphaAt(59, height - 9), 0);
+    },
+  );
 
   test('msToX maps mid-window to half width', () {
     expect(

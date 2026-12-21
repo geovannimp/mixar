@@ -2348,7 +2348,7 @@ void main() {
     expect(before.paintedColumns, contains(oldBarColumn));
 
     // A save publishes Event_BeatGridChanged; the same cache the beat grid
-    // provider reads feeds the recorded picture.
+    // provider reads feeds the live grid layer, which repaints its marks.
     container.read(libraryEvtDispatchProvider)(
       const bus.Event.beatGridChanged(
         bus.BeatGridChanged(

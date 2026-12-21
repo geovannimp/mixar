@@ -1053,10 +1053,10 @@ class _LaneStrip extends ConsumerWidget {
     final stripOrigin = strip.originMs;
     final stripSpan = strip.spanMs;
     final stripWidth = strip.widthPx;
-    // Overlays are recorded at the width they are painted at. Recording them at
-    // the (fixed) peak-texture width and scaling that picture would resample
-    // 1 px loop and cue edges, and an anti-alias-free hairline drawn at a
-    // fractional scale drops out at some zoom levels.
+    // The pending-loop overlay picture is recorded at the width it is painted
+    // at. Recording it at the (fixed) peak-texture width and scaling that
+    // picture would resample 1 px edges, and an anti-alias-free hairline drawn
+    // at a fractional scale drops out at some zoom levels.
     final displayWidth = (stripSpan * pxPerMs).round();
     final savedLoops = ref.watch(deckSavedLoopsProvider(deckId));
     final hotCues = ref.watch(deckHotCuesProvider(deckId));
@@ -1247,10 +1247,13 @@ class _StripWaveform extends ConsumerWidget {
   }
 }
 
+/// Vertical scale from the [kWaveformStripHeight] strip space to a lane.
+double _stripHeightScale(double height) => height / kWaveformStripHeight;
+
 /// Draws pictures recorded at [kWaveformStripHeight] onto a strip canvas.
 ///
-/// One place owns how recorded overlays map to the lane, so the grid and the
-/// loop/cue layer cannot drift apart if the vertical mapping changes.
+/// Recorded overlays and the live beat-grid painter share [_stripHeightScale],
+/// so they cannot drift apart if the vertical mapping changes.
 void _paintStripPictures(
   Canvas canvas,
   Size size,
@@ -1260,7 +1263,7 @@ void _paintStripPictures(
     return;
   }
   canvas.save();
-  canvas.scale(1, size.height / kWaveformStripHeight);
+  canvas.scale(1, _stripHeightScale(size.height));
   for (final picture in pictures) {
     if (picture != null) {
       canvas.drawPicture(picture);
@@ -1578,9 +1581,9 @@ class _BeatGridPainter extends CustomPainter {
     canvas
       ..save()
       ..translate(delta, 0)
-      // The grid geometry uses the same 128 px strip height as the recorded
-      // picture, so arrows keep their old proportional height on every lane.
-      ..scale(1, size.height / kWaveformStripHeight);
+      // The grid geometry uses the same 128 px strip height as recorded
+      // overlays, so arrows keep their old proportional height on every lane.
+      ..scale(1, _stripHeightScale(size.height));
     paintBeatGrid(
       canvas,
       marks: marks,
