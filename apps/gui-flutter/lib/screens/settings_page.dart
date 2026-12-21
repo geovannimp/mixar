@@ -206,7 +206,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   /// The header's circular search control. The toggle that opens the bar and
-  /// the one that clears it share one size, so the two squares stay the same
+  /// the one that clears it share one size, so the two circles stay the same
   /// in both states.
   Widget _searchHeaderButton({
     required String semanticsLabel,

@@ -77,10 +77,10 @@ class MixarInput extends StatelessWidget {
     final fieldStyle = style ?? theme.typography.body.sm;
     final height = theme.style.sizes.height(size);
     final horizontal = horizontalPadding ?? mixarFieldHorizontalInset(size);
-    final vertical = mixarTextControlVerticalInset(
+    final vertical = mixarTextControlVerticalPadding(
       height,
       fieldStyle,
-      borderWidth: theme.style.borderWidth,
+      borderWidth: borderless ? 0 : theme.style.borderWidth,
     );
     final placeholderStyle = fieldStyle.copyWith(
       color: theme.colors.mutedForeground,

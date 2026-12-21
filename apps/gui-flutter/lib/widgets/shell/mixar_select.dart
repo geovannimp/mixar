@@ -448,7 +448,7 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
     final theme = context.theme;
     final basePadding = EdgeInsets.symmetric(
       horizontal: mixarFieldHorizontalInset(widget.size),
-      vertical: mixarTextControlVerticalInset(
+      vertical: mixarTextControlVerticalPadding(
         theme.style.sizes.height(widget.size),
         theme.typography.body.sm,
         borderWidth: theme.style.borderWidth,

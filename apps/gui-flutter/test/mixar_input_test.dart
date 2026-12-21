@@ -187,6 +187,18 @@ void main() {
     expect(field.padding!.resolve(TextDirection.ltr).left, 4);
   });
 
+  testWidgets('a borderless field still matches its palette height', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    await pumpInput(tester, const MixarInput(borderless: true, hint: 'Search'));
+
+    expect(
+      tester.getSize(find.byType(MixarInput)).height,
+      theme.style.sizes.height(MixarSize.md),
+    );
+  });
+
   testWidgets('text scaling grows fields without overflow', (tester) async {
     final theme = MixarThemeData.dark();
     for (final size in MixarSize.values) {

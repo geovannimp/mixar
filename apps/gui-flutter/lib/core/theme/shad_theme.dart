@@ -64,7 +64,7 @@ ShadThemeData shadThemeFromMixar(MixarThemeData theme) {
   final fieldStyle = theme.typography.body.sm;
   final fieldPadding = EdgeInsets.symmetric(
     horizontal: mixarFieldHorizontalInset(MixarSize.md),
-    vertical: mixarTextControlVerticalInset(
+    vertical: mixarTextControlVerticalPadding(
       theme.style.sizes.height(MixarSize.md),
       fieldStyle,
       borderWidth: theme.style.borderWidth,

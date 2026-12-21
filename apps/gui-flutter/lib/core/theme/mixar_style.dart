@@ -65,20 +65,13 @@ class MixarSizes {
 }
 
 /// Vertical inset that centres one line of [style] inside a control whose
-/// minimum height is [height]. Clamped at zero so a tall line never pulls the
-/// inset negative; a scaled line that outgrows the token grows the control.
-double mixarTextControlVerticalPadding(double height, TextStyle style) {
-  final fontSize = style.fontSize ?? 14;
-  final lineHeight = fontSize * (style.height ?? 1.2);
-  final inset = (height - lineHeight) / 2;
-  return inset > 0 ? inset : 0;
-}
-
-/// Vertical inset for a bordered text control whose outer height is [height]
-/// with a [borderWidth] stroke on every side. The layout rounds a fractional
-/// line height up to whole pixels; trimming that rounding difference from
-/// both sides keeps the outer box on its palette height. Never negative.
-double mixarTextControlVerticalInset(
+/// minimum height is [height], with a [borderWidth] stroke on each side.
+///
+/// The text layout rounds a fractional line height up to whole pixels; that
+/// rounding difference is trimmed from both sides so the outer box lands on
+/// its palette height. Clamped at zero so a tall or scaled line never pulls
+/// the inset negative; the outer control grows instead of clipping.
+double mixarTextControlVerticalPadding(
   double height,
   TextStyle style, {
   double borderWidth = 0,
@@ -87,7 +80,7 @@ double mixarTextControlVerticalInset(
   final lineHeight = fontSize * (style.height ?? 1.2);
   final renderedLineHeight = lineHeight.ceilToDouble();
   final inset =
-      mixarTextControlVerticalPadding(height - 2 * borderWidth, style) -
+      (height - 2 * borderWidth - lineHeight) / 2 -
       (renderedLineHeight - lineHeight) / 2;
   return inset > 0 ? inset : 0;
 }

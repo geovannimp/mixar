@@ -19,11 +19,11 @@ const kMixarDialogScrimColor = Color(0x80000000);
 
 /// End inset shared by the dialog's close button and its action footer.
 ///
-/// The close button is a 32px [MixarSize.sm] square around a 20px glyph: the
-/// glyph sits 6px inside the box, so positioning the box 10px from the card
-/// edge puts the icon box 16px from it. The action footer uses the same 16 so
-/// its pills end on the close button's column instead of a wider one of their
-/// own.
+/// The close control is a circular 32px [MixarSize.sm] button (the default
+/// size) around a 20px glyph: the glyph sits 6px inside the circle, so
+/// positioning the circle 10px from the card edge puts the icon box 16px from
+/// it. The action footer uses the same 16 so its pills end on the close
+/// button's column instead of a wider one of their own.
 const mixarDialogCloseInset = 16.0;
 
 class MixarDialogAction<T> {
