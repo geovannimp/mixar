@@ -335,6 +335,31 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('volume updates rebuild only the fader subtree', (tester) async {
+    final (:container, engine: _) = await _pumpStrip(tester);
+    var faderRebuilds = 0;
+    var knobRebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      final type = element.widget.runtimeType.toString();
+      if (type == '_VolumeFader') faderRebuilds++;
+      if (type == '_GainKnob' || type == '_EqKnob') knobRebuilds++;
+      previous?.call(element, builtOnce);
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+
+    for (var i = 1; i <= 4; i++) {
+      container
+          .read(engineUiProvider.notifier)
+          .apply(deckUpdatedEvent(update: deckUpdated(volume: 0.5 + i * 0.05)));
+      await tester.pump();
+    }
+
+    expect(faderRebuilds, 4);
+    expect(knobRebuilds, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('headphone cue buttons keep their box and paint a circle', (
     tester,
   ) async {

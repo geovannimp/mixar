@@ -102,6 +102,7 @@ Future<_GridLibrary> _pumpGrid(
   int playheadMs = 250,
   Future<BeatGridData?> Function(BeatGridData)? read,
   String Function()? trackId,
+  ValueNotifier<bool>? active,
 }) async {
   final library = _GridLibrary();
   final theme = MixarThemeData.dark();
@@ -131,11 +132,20 @@ Future<_GridLibrary> _pumpGrid(
       ],
       child: mixarTestMaterialApp(
         theme: theme,
-        home: const Scaffold(
+        home: Scaffold(
           body: Center(
             child: SizedBox(
               width: 300,
-              child: DeckGridHost(deckId: 0, hasTrack: true),
+              child: active == null
+                  ? const DeckGridHost(deckId: 0, hasTrack: true)
+                  : ValueListenableBuilder<bool>(
+                      valueListenable: active,
+                      builder: (context, isActive, _) => DeckGridHost(
+                        deckId: 0,
+                        hasTrack: true,
+                        active: isActive,
+                      ),
+                    ),
             ),
           ),
         ),
@@ -360,6 +370,88 @@ void main() {
     expect(library.saves, isEmpty);
     expect(field.controller.text, '140.00');
   });
+
+  testWidgets('pending grid edits clear when the track changes while hidden', (
+    tester,
+  ) async {
+    var trackId = 'tempo-map';
+    final active = ValueNotifier<bool>(true);
+    final library = await _pumpGrid(
+      tester,
+      500,
+      trackId: () => trackId,
+      active: active,
+    );
+    await tester.tap(_button('Increase BPM'));
+    await tester.pump();
+    expect(library.saves.single.bpm, 120.01);
+
+    active.value = false;
+    await tester.pumpAndSettle();
+    trackId = 'next-track';
+    _providerContainer(tester).invalidate(deckTrackIdProvider(0));
+    await tester.pumpAndSettle();
+    active.value = true;
+    await tester.pumpAndSettle();
+
+    await tester.tap(_button('Nudge grid forward'));
+    await tester.pumpAndSettle();
+    final saved = library.saves.last;
+    expect(saved.trackId, 'next-track');
+    expect(saved.bpm, 140.0);
+  });
+
+  testWidgets(
+    'a hidden grid acknowledgement clears before a later edit to the track',
+    (tester) async {
+      final active = ValueNotifier<bool>(true);
+      final library = await _pumpGrid(tester, 500, active: active);
+      await tester.tap(_button('Increase BPM'));
+      await tester.pump();
+      expect(library.saves.single.bpm, 120.01);
+
+      active.value = false;
+      await tester.pumpAndSettle();
+      final container = _providerContainer(tester);
+      container
+          .read(trackBeatGridsProvider.notifier)
+          .set('tempo-map', _gridData(500, bpm: 120.01));
+      await tester.pump();
+      container
+          .read(trackBeatGridsProvider.notifier)
+          .set('tempo-map', _gridData(500, bpm: 130));
+      await tester.pump();
+
+      active.value = true;
+      await tester.pumpAndSettle();
+      await tester.tap(_button('Nudge grid forward'));
+      await tester.pumpAndSettle();
+      final saved = library.saves.last;
+      expect(saved.trackId, 'tempo-map');
+      expect(saved.bpm, 130.0);
+    },
+  );
+
+  testWidgets(
+    'a grid acknowledgement before the first post-edit pump clears pending',
+    (tester) async {
+      final library = await _pumpGrid(tester, 500);
+      await tester.tap(_button('Increase BPM'));
+      final container = _providerContainer(tester);
+      container
+          .read(trackBeatGridsProvider.notifier)
+          .set('tempo-map', _gridData(500, bpm: 120.01));
+      await tester.pump();
+      container
+          .read(trackBeatGridsProvider.notifier)
+          .set('tempo-map', _gridData(500, bpm: 130));
+      await tester.pump();
+
+      await tester.tap(_button('Nudge grid forward'));
+      await tester.pumpAndSettle();
+      expect(library.saves.last.bpm, 130.0);
+    },
+  );
 
   testWidgets('a failed grid read keeps edits disabled', (tester) async {
     final library = await _pumpGrid(

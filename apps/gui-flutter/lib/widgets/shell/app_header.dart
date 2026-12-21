@@ -39,13 +39,17 @@ class AppHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
     final desktop = isDesktopWindow;
-    final settings = ref
-        .watch(appSettingsProvider)
-        .maybeWhen(data: (s) => s, orElse: defaultAppSettings);
     // The mixer forces the drawer when the body leaves too little room to dock
     // the library, so the toggle has to appear even with docked mode set.
     final drawerAvailable =
-        settings.libraryDrawerEnabled ||
+        ref.watch(
+          appSettingsProvider.select(
+            (settings) => settings.maybeWhen(
+              data: (s) => s.libraryDrawerEnabled,
+              orElse: () => defaultAppSettings().libraryDrawerEnabled,
+            ),
+          ),
+        ) ||
         ref.watch(mixerLibraryForcedDrawerProvider);
 
     // Card, not the app canvas: the header sits directly on the decks/mixer

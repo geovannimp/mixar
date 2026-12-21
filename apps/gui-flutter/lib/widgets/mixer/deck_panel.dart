@@ -71,40 +71,14 @@ class DeckPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final loadedTitle = ref.watch(deckTrackTitleProvider(deckId));
     final hasTrack = ref.watch(deckHasTrackProvider(deckId));
-    final skeleton = ref.watch(deckSkeletonProvider(deckId));
     final engineRunning = ref.watch(engineRunningProvider);
     final loading = ref.watch(deckLoadingProvider(deckId));
-    final settings = ref.watch(appSettingsProvider).value;
     final loadDisabled = loading || !engineRunning;
     final transportDisabled = loadDisabled || !hasTrack;
-    final isMaster = ref.watch(deckIsMasterProvider(deckId));
-    final tempo = DeckTempoPanel(
+    final tempo = _DeckTempoRail(
+      deckId: deckId,
       accent: accent,
-      speed: ref.watch(deckSpeedProvider(deckId)),
-      tempoRange: ref.watch(deckTempoRangeProvider(deckId)),
-      syncMode: ref.watch(deckSyncModeProvider(deckId)),
-      isMaster: isMaster,
-      trackBpm: ref.watch(deckBpmProvider(deckId)),
-      playbackRatio: ref.watch(deckPlaybackRatioProvider(deckId)),
-      loading: skeleton,
       enabled: engineRunning,
-      tempoRangeSteps: settings?.tempoRangeSteps ?? kTempoRangeSteps,
-      onSpeedChange: (speed) {
-        unawaited(_engineCmd(context, () => setDeckSpeed(ref, deckId, speed)));
-      },
-      onTempoRangeChange: (tempoRange) {
-        unawaited(
-          _engineCmd(context, () => setDeckTempoRange(ref, deckId, tempoRange)),
-        );
-      },
-      onToggleSync: (beatSync) {
-        unawaited(
-          _engineCmd(
-            context,
-            () => toggleDeckSync(ref, deckId, beatSync: beatSync),
-          ),
-        );
-      },
     );
 
     // Play/pause must not rebuild DeckTrackInfo / pads (artwork blink).
@@ -252,6 +226,72 @@ class DeckPanel extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Tempo rail subscription boundary.
+///
+/// Pitch/tempo/sync updates arrive while the user drags the tempo fader. Keep
+/// those provider watches here so they rebuild only the rail instead of the
+/// deck body, track card, pads and transport controls around it.
+class _DeckTempoRail extends ConsumerWidget {
+  const new({
+    required this.deckId,
+    required this.accent,
+    required this.enabled,
+  });
+
+  final int deckId;
+  final DeckAccent accent;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final speed = ref.watch(deckSpeedProvider(deckId));
+    final tempoRange = ref.watch(deckTempoRangeProvider(deckId));
+    final syncMode = ref.watch(deckSyncModeProvider(deckId));
+    final isMaster = ref.watch(deckIsMasterProvider(deckId));
+    final trackBpm = ref.watch(deckBpmProvider(deckId));
+    final playbackRatio = ref.watch(deckPlaybackRatioProvider(deckId));
+    final loading = ref.watch(deckSkeletonProvider(deckId));
+    final tempoRangeSteps = ref.watch(
+      appSettingsProvider.select(
+        (settings) => settings.value?.tempoRangeSteps ?? kTempoRangeSteps,
+      ),
+    );
+    return DeckTempoPanel(
+      accent: accent,
+      speed: speed,
+      tempoRange: tempoRange,
+      syncMode: syncMode,
+      isMaster: isMaster,
+      trackBpm: trackBpm,
+      playbackRatio: playbackRatio,
+      loading: loading,
+      enabled: enabled,
+      tempoRangeSteps: tempoRangeSteps,
+      onSpeedChange: (nextSpeed) {
+        unawaited(
+          _engineCmd(context, () => setDeckSpeed(ref, deckId, nextSpeed)),
+        );
+      },
+      onTempoRangeChange: (nextTempoRange) {
+        unawaited(
+          _engineCmd(
+            context,
+            () => setDeckTempoRange(ref, deckId, nextTempoRange),
+          ),
+        );
+      },
+      onToggleSync: (beatSync) {
+        unawaited(
+          _engineCmd(
+            context,
+            () => toggleDeckSync(ref, deckId, beatSync: beatSync),
+          ),
+        );
+      },
     );
   }
 }

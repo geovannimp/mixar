@@ -95,21 +95,23 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
         : ref.watch(artworkCacheProvider.select((m) => m[trackId]));
     final lib = ref.watch(deckLibraryTrackProvider(widget.deckId));
     final artist = lib?.artist;
-    final keyMode = keyModeFromSettings(
-      ref
-          .watch(appSettingsProvider)
-          .maybeWhen(
-            data: (s) => s.keyDisplayMode,
-            orElse: () => KeyDisplayModeSetting.musical,
+    final (keyMode, keyColorMode) = ref.watch(
+      appSettingsProvider.select((settings) {
+        return (
+          keyModeFromSettings(
+            settings.maybeWhen(
+              data: (s) => s.keyDisplayMode,
+              orElse: () => KeyDisplayModeSetting.musical,
+            ),
           ),
-    );
-    final keyColorMode = keyColorModeFromSettings(
-      ref
-          .watch(appSettingsProvider)
-          .maybeWhen(
-            data: (s) => s.keyColorMode,
-            orElse: () => KeyColorModeSetting.off,
+          keyColorModeFromSettings(
+            settings.maybeWhen(
+              data: (s) => s.keyColorMode,
+              orElse: () => KeyColorModeSetting.off,
+            ),
           ),
+        );
+      }),
     );
     final skeleton = ref.watch(deckSkeletonProvider(widget.deckId));
     final dropHover = DeckDropHover.of(context);
@@ -345,21 +347,28 @@ class _DeckTimeRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    final positionMs = ref.watch(deckPositionMsProvider(deckId));
     final durationMs = ref.watch(deckDurationMsProvider(deckId));
+    // Position ticks arrive at ~30 Hz, but the readout only changes every
+    // 100 ms (or every second when compact). Select the formatted text so the
+    // small time row does not rebuild on unchanged samples.
+    final remaining = ref.watch(
+      deckPositionMsProvider(deckId).select(
+        (positionMs) => compact
+            ? formatDeckRemainingCompact(
+                hasTrack ? positionMs : null,
+                durationMs,
+              )
+            : formatDeckRemainingDisplay(
+                hasTrack ? positionMs : null,
+                durationMs,
+              ),
+      ),
+    );
     return Row(
       children: [
         Expanded(
           child: Text(
-            compact
-                ? formatDeckRemainingCompact(
-                    hasTrack ? positionMs : null,
-                    durationMs,
-                  )
-                : formatDeckRemainingDisplay(
-                    hasTrack ? positionMs : null,
-                    durationMs,
-                  ),
+            remaining,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style:

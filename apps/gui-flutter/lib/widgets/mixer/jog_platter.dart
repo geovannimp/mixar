@@ -117,6 +117,14 @@ class _JogPlatterState extends State<JogPlatter> {
     _syncRotationFromPlayhead();
   }
 
+  void _releaseJogTouchAfterFrame() {
+    final onJogTouch = widget.onJogTouch;
+    if (onJogTouch == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => onJogTouch(false));
+  }
+
   @override
   void didUpdateWidget(covariant JogPlatter oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -124,7 +132,7 @@ class _JogPlatterState extends State<JogPlatter> {
     if (wasInteractive && !_interactive && _dragging) {
       _dragging = false;
       _lastAngleDeg = null;
-      widget.onJogTouch?.call(false);
+      _releaseJogTouchAfterFrame();
     }
     _syncRotationFromPlayhead();
   }
@@ -217,7 +225,8 @@ class _JogPlatterState extends State<JogPlatter> {
   @override
   void dispose() {
     if (_dragging) {
-      widget.onJogTouch?.call(false);
+      _dragging = false;
+      _releaseJogTouchAfterFrame();
     }
     super.dispose();
   }

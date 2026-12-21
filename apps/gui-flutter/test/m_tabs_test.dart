@@ -9,6 +9,19 @@ import 'package:material_ui/material_ui.dart';
 import 'support/border_helpers.dart';
 import 'support/mixar_material_app.dart';
 
+class _BuildProbe extends StatelessWidget {
+  const new({required this.label, required this.onBuild});
+
+  final String label;
+  final VoidCallback onBuild;
+
+  @override
+  Widget build(BuildContext context) {
+    onBuild();
+    return Text(label);
+  }
+}
+
 void main() {
   Future<void> pumpTabs(
     WidgetTester tester, {
@@ -17,6 +30,7 @@ void main() {
     int? index,
     ValueChanged<int>? onChange,
     BorderSide? barBottomBorder,
+    bool lazy = false,
   }) async {
     final theme = MixarThemeData.dark();
     await tester.pumpWidget(
@@ -33,6 +47,7 @@ void main() {
               index: index,
               onChange: onChange,
               barBottomBorder: barBottomBorder,
+              lazy: lazy,
               children: children,
             ),
           ),
@@ -41,6 +56,36 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('lazy tabs build a pane on first visit and keep it mounted', (
+    tester,
+  ) async {
+    var bBuilds = 0;
+    await pumpTabs(
+      tester,
+      lazy: true,
+      children: [
+        const MTabEntry(label: Text('A'), child: Text('pane-a')),
+        MTabEntry(
+          label: const Text('B'),
+          child: _BuildProbe(label: 'pane-b', onBuild: () => bBuilds++),
+        ),
+      ],
+    );
+
+    expect(find.text('pane-a'), findsOneWidget);
+    expect(bBuilds, 0, reason: 'a hidden lazy pane must not build');
+
+    await tester.tap(find.text('B'));
+    await tester.pumpAndSettle();
+    expect(bBuilds, 1);
+    expect(find.text('pane-b'), findsOneWidget);
+
+    await tester.tap(find.text('A'));
+    await tester.pumpAndSettle();
+    expect(find.text('pane-b'), findsNothing);
+    expect(bBuilds, 1, reason: 'a visited pane stays mounted offstage');
+  });
 
   testWidgets('uncontrolled tabs switch IndexedStack content', (tester) async {
     await pumpTabs(

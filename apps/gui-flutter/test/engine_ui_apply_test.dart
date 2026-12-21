@@ -111,6 +111,23 @@ void main() {
       expect(container.read(deckSlipShadowsProvider), isEmpty);
     });
 
+    test(
+      'level ticks update isolated meter providers without rebuilding snapshot',
+      () {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final ui = container.read(engineUiProvider.notifier);
+        final before = container.read(engineUiProvider);
+
+        ui.apply(deckLevelsEvent(deck: 0, peakL: 0.4, peakR: 0.3));
+        ui.apply(deckLevelsEvent(peakL: 0.8, peakR: 0.7));
+
+        expect(identical(container.read(engineUiProvider), before), isTrue);
+        expect(container.read(deckLevelsProvider(0)).peakL, 0.4);
+        expect(container.read(masterLevelsProvider).peakL, 0.8);
+      },
+    );
+
     test('position put is a no-op when ms is unchanged', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);

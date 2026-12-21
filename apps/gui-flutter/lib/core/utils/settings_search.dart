@@ -3,6 +3,8 @@ import 'dart:math' as math;
 /// Minimum Jaro-Winkler percentage for a fuzzy settings match.
 const settingsSearchFuzzyThreshold = 85.0;
 
+final _settingsWordSeparator = RegExp('[^a-z0-9]+');
+
 /// Best Jaro-Winkler score between [foldedQuery] and [candidates].
 ///
 /// Used only after exact substring matching finds nothing, so typos such as
@@ -20,7 +22,7 @@ double settingsSearchFuzzyScore(
   for (final candidate in candidates) {
     final folded = foldSettingsSearchText(candidate);
     best = _maxScore(query, folded, best);
-    for (final token in folded.split(RegExp('[^a-z0-9]+'))) {
+    for (final token in folded.split(_settingsWordSeparator)) {
       if (token.isEmpty) {
         continue;
       }
@@ -101,31 +103,31 @@ double _jaroWinklerScore(String a, String b) {
   return winkler * 100;
 }
 
-const _accentFolds = <String, String>{
-  'á': 'a',
-  'à': 'a',
-  'â': 'a',
-  'ã': 'a',
-  'ä': 'a',
-  'é': 'e',
-  'è': 'e',
-  'ê': 'e',
-  'ë': 'e',
-  'í': 'i',
-  'ì': 'i',
-  'î': 'i',
-  'ï': 'i',
-  'ó': 'o',
-  'ò': 'o',
-  'ô': 'o',
-  'õ': 'o',
-  'ö': 'o',
-  'ú': 'u',
-  'ù': 'u',
-  'û': 'u',
-  'ü': 'u',
-  'ç': 'c',
-  'ñ': 'n',
+const _accentFolds = <int, int>{
+  0xE1: 0x61, // á
+  0xE0: 0x61, // à
+  0xE2: 0x61, // â
+  0xE3: 0x61, // ã
+  0xE4: 0x61, // ä
+  0xE9: 0x65, // é
+  0xE8: 0x65, // è
+  0xEA: 0x65, // ê
+  0xEB: 0x65, // ë
+  0xED: 0x69, // í
+  0xEC: 0x69, // ì
+  0xEE: 0x69, // î
+  0xEF: 0x69, // ï
+  0xF3: 0x6F, // ó
+  0xF2: 0x6F, // ò
+  0xF4: 0x6F, // ô
+  0xF5: 0x6F, // õ
+  0xF6: 0x6F, // ö
+  0xFA: 0x75, // ú
+  0xF9: 0x75, // ù
+  0xFB: 0x75, // û
+  0xFC: 0x75, // ü
+  0xE7: 0x63, // ç
+  0xF1: 0x6E, // ñ
 };
 
 /// Lowercases [value] and replaces accented Latin letters with their ASCII
@@ -136,8 +138,8 @@ const _accentFolds = <String, String>{
 /// ICU/`intl` folding is not warranted until one ships.
 String foldSettingsSearchText(String value) {
   final buffer = StringBuffer();
-  for (final char in value.toLowerCase().split('')) {
-    buffer.write(_accentFolds[char] ?? char);
+  for (final unit in value.toLowerCase().codeUnits) {
+    buffer.writeCharCode(_accentFolds[unit] ?? unit);
   }
   return buffer.toString();
 }

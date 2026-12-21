@@ -8,7 +8,6 @@ import 'package:gui_flutter/providers/library/history_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
-import 'package:gui_flutter/src/rust/api/settings.dart';
 
 final historySessionsProvider = FutureProvider<List<HistorySessionSummary>>((
   ref,
@@ -140,10 +139,13 @@ SessionPlayedKeys sessionPlayedKeysFromEntries(
 final sessionPlayedKeysProvider = FutureProvider<SessionPlayedKeys>((
   ref,
 ) async {
-  final settings = ref.watch(appSettingsProvider).asData?.value;
-  if (settings == null ||
-      !settings.historyEnabled ||
-      !settings.dimPlayedTracks) {
+  final dimPlayed = ref.watch(
+    appSettingsProvider.select((settings) {
+      final value = settings.asData?.value;
+      return value != null && value.historyEnabled && value.dimPlayedTracks;
+    }),
+  );
+  if (!dimPlayed) {
     return SessionPlayedKeys.empty;
   }
   ref.watch(historyRefreshTickProvider);
@@ -252,16 +254,28 @@ void invalidateHistory(WidgetRef ref) {
 
 /// Apply history settings once settings + library transports are ready.
 final historySettingsBootstrapProvider = Provider<void>((ref) {
-  final settings = ref.watch(appSettingsProvider);
+  final settings = ref.watch(
+    appSettingsProvider.select((async) {
+      final value = async.asData?.value;
+      if (value == null) {
+        return null;
+      }
+      return (
+        enabled: value.historyEnabled,
+        sessionIdleMinutes: value.historySessionIdleMinutes,
+        minPlaySeconds: value.historyMinPlaySeconds,
+        minDeckVolume: value.historyMinDeckVolume,
+      );
+    }),
+  );
   final library = ref.watch(libraryTransportProvider);
-  if (settings is AsyncData<AppSettings> &&
-      library is AsyncData<LibraryTransport>) {
+  if (settings != null && library is AsyncData<LibraryTransport>) {
     unawaited(
       library.value.applyHistorySettings(
-        enabled: settings.value.historyEnabled,
-        sessionIdleMinutes: settings.value.historySessionIdleMinutes,
-        minPlaySeconds: settings.value.historyMinPlaySeconds,
-        minDeckVolume: settings.value.historyMinDeckVolume,
+        enabled: settings.enabled,
+        sessionIdleMinutes: settings.sessionIdleMinutes,
+        minPlaySeconds: settings.minPlaySeconds,
+        minDeckVolume: settings.minDeckVolume,
       ),
     );
   }

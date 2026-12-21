@@ -242,6 +242,40 @@ void main() {
     expect(env.fake.getTrackCalls, ['a']);
   });
 
+  test('inflight claim stays held until its batch is published', () async {
+    final gates = <String, Completer<LibraryTrackSummary?>>{
+      'a': Completer(),
+      'b': Completer(),
+    };
+    final env = boot(
+      FakeLibraryTransport(getTrackHandler: (id) => gates[id]!.future),
+    );
+    final cache = env.container.read(artworkCacheProvider.notifier);
+
+    final first = cache.ensureLoaded(['a', 'b']);
+    await pumpEventQueue();
+    expect(env.fake.getTrackCalls, ['a', 'b']);
+
+    gates['a']!.complete(
+      const LibraryTrackSummary(id: 'a', displayName: 'a', path: '/a.flac'),
+    );
+    await pumpEventQueue();
+    final second = cache.ensureLoaded(['a']);
+    await pumpEventQueue();
+    expect(env.fake.getTrackCalls, [
+      'a',
+      'b',
+    ], reason: 'a must stay claimed while its sibling in the batch is loading');
+
+    gates['b']!.complete(
+      const LibraryTrackSummary(id: 'b', displayName: 'b', path: '/b.flac'),
+    );
+    await Future.wait([first, second]);
+    final state = env.container.read(artworkCacheProvider);
+    expect(state.containsKey('a'), isTrue);
+    expect(state.containsKey('b'), isTrue);
+  });
+
   test(
     'concurrent ensureLoaded with different ids still loads claimed ids',
     () async {
@@ -334,6 +368,27 @@ void main() {
     expect(map.containsKey('fresh'), isTrue);
     expect(map.length, 300);
     expect(map.containsKey('id0'), isFalse);
+  });
+
+  test('batch peers are not evicted by an overlapping ensureLoaded', () async {
+    final env = boot(FakeLibraryTransport());
+    final cache = env.container.read(artworkCacheProvider.notifier);
+    final existing = [for (var i = 0; i < 300; i++) 'id$i'];
+    await cache.ensureLoaded(existing);
+
+    final loading = cache.ensureLoaded(['new0', 'new1', 'new2']);
+    // Replace the wanted window while the fresh batch is still in flight.
+    await cache.ensureLoaded(existing);
+    await loading;
+
+    final state = env.container.read(artworkCacheProvider);
+    expect(state.length, 300);
+    expect(state.containsKey('new0'), isTrue);
+    expect(state.containsKey('new1'), isTrue);
+    expect(state.containsKey('new2'), isTrue);
+    expect(state.containsKey('id0'), isFalse);
+    expect(state.containsKey('id1'), isFalse);
+    expect(state.containsKey('id2'), isFalse);
   });
 
   test('eviction falls back to wanted entries to keep the hard cap', () async {

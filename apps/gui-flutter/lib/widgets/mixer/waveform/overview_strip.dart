@@ -150,28 +150,56 @@ class _OverviewPlayhead extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final positionMs = ref.watch(deckPositionMsProvider(deckId));
-    final playheadX = durationMs > 0
-        ? (positionMs / durationMs).clamp(0.0, 1.0) * width
+    final fraction = durationMs > 0
+        ? (positionMs / durationMs).clamp(0.0, 1.0)
         : 0.0;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned(
-          left: 0,
-          width: playheadX,
-          top: 0,
-          bottom: 0,
-          child: ColoredBox(color: shadeColor),
-        ),
-        Positioned(
-          left: playheadX,
-          top: 0,
-          bottom: 0,
-          child: ColoredBox(color: lineColor, child: const SizedBox(width: 1)),
-        ),
-      ],
+    // Paint both strips in one CustomPaint so each 30 Hz tick only updates a
+    // leaf painter instead of re-running layout for two Positioned children.
+    return CustomPaint(
+      key: const ValueKey('overview-playhead'),
+      painter: _OverviewPlayheadPainter(
+        fraction: fraction,
+        lineColor: lineColor,
+        shadeColor: shadeColor,
+      ),
     );
   }
+}
+
+class _OverviewPlayheadPainter extends CustomPainter {
+  const new({
+    required this.fraction,
+    required this.lineColor,
+    required this.shadeColor,
+  });
+
+  final double fraction;
+  final Color lineColor;
+  final Color shadeColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) {
+      return;
+    }
+    final x = fraction * size.width;
+    if (x > 0) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, x, size.height),
+        Paint()..color = shadeColor,
+      );
+    }
+    canvas.drawRect(
+      Rect.fromLTWH(x, 0, 1, size.height),
+      Paint()..color = lineColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OverviewPlayheadPainter oldDelegate) =>
+      fraction != oldDelegate.fraction ||
+      lineColor != oldDelegate.lineColor ||
+      shadeColor != oldDelegate.shadeColor;
 }
 
 /// Loop + cue sections for the overview (no beat grid / active loop).

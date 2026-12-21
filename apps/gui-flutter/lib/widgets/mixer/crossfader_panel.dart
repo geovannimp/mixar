@@ -72,17 +72,14 @@ const _crossfaderFaderHeight = kFaderMarkerExtent * 2;
 /// the A/B cells fill every pixel of the foot, border to border.
 const _crossfaderFootHeight = 52.0;
 
-class _CrossfaderStrip extends ConsumerWidget {
+class _CrossfaderStrip extends StatelessWidget {
   const new({required this.edgeFill});
 
   /// Extra width the outer side of each endpoint cell takes from the gutter.
   final double edgeFill;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref.watch(engineRunningProvider);
-    final crossfaderDisabled = ref.watch(crossfaderDisabledProvider);
-    final crossfader = ref.watch(crossfaderProvider) * 100;
+  Widget build(BuildContext context) {
     return SizedBox(
       height: _crossfaderFootHeight,
       child: Row(
@@ -94,39 +91,47 @@ class _CrossfaderStrip extends ConsumerWidget {
             side: CrossfaderAssign.a,
             width: _crossfaderAssignExtent + edgeFill,
           ),
-          Expanded(
-            child: Center(
-              child: SizedBox(
-                height: _crossfaderFaderHeight,
-                width: double.infinity,
-                child: FaderSlider(
-                  orientation: .horizontal,
-                  value: crossfader,
-                  defaultValue: EngineUiSnapshot.empty.crossfader * 100,
-                  step: 0.05,
-                  showIndicator: false,
-                  showMarkers: true,
-                  centerNotch: true,
-                  crossfaderTrack: true,
-                  disabled: !enabled || crossfaderDisabled,
-                  onValueChange: (next) {
-                    unawaited(
-                      runMixerCommand(
-                        context,
-                        () => setCrossfader(ref, next / 100),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
+          const Expanded(child: _CrossfaderFader()),
           _CrossfaderAssignmentMenu(
             key: const ValueKey('crossfader-assign-b'),
             side: CrossfaderAssign.b,
             width: _crossfaderAssignExtent + edgeFill,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Crossfader drags rebuild only the fader, never the assignment menus.
+class _CrossfaderFader extends ConsumerWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(engineRunningProvider);
+    final crossfaderDisabled = ref.watch(crossfaderDisabledProvider);
+    final crossfader = ref.watch(crossfaderProvider) * 100;
+    return Center(
+      child: SizedBox(
+        height: _crossfaderFaderHeight,
+        width: double.infinity,
+        child: FaderSlider(
+          orientation: .horizontal,
+          value: crossfader,
+          defaultValue: EngineUiSnapshot.empty.crossfader * 100,
+          step: 0.05,
+          showIndicator: false,
+          showMarkers: true,
+          centerNotch: true,
+          crossfaderTrack: true,
+          disabled: !enabled || crossfaderDisabled,
+          onValueChange: (next) {
+            unawaited(
+              runMixerCommand(context, () => setCrossfader(ref, next / 100)),
+            );
+          },
+        ),
       ),
     );
   }
@@ -193,8 +198,11 @@ class _CrossfaderAssignmentMenu extends ConsumerWidget {
           final menuEnabled =
               menuRef.watch(engineRunningProvider) &&
               !menuRef.watch(crossfaderDisabledProvider);
-          final numDecks =
-              menuRef.watch(appSettingsProvider).value?.numDecks ?? 2;
+          final numDecks = menuRef.watch(
+            appSettingsProvider.select(
+              (settings) => settings.value?.numDecks ?? 2,
+            ),
+          );
           return MixarMenuGroup(
             children: [
               for (var deckId = 0; deckId < numDecks; deckId++)

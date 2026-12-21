@@ -68,11 +68,16 @@ final Color _amber = const Color(0xfffbbf24)
 final Color _red = const Color(0xffef4444)
     .withValues(alpha: 0.50); // red-500/50
 
-Color _segmentColor(Color off, int fromBottom, {required bool lit}) {
+// Static paints keep the 30 Hz meter path allocation-free for lit segments.
+final Paint _greenPaint = Paint()..color = _green;
+final Paint _amberPaint = Paint()..color = _amber;
+final Paint _redPaint = Paint()..color = _red;
+
+Paint _segmentPaint(Paint off, int fromBottom, {required bool lit}) {
   if (!lit) return off;
-  if (fromBottom >= kLevelMeterRedFrom) return _red;
-  if (fromBottom >= kLevelMeterYellowFrom) return _amber;
-  return _green;
+  if (fromBottom >= kLevelMeterRedFrom) return _redPaint;
+  if (fromBottom >= kLevelMeterYellowFrom) return _amberPaint;
+  return _greenPaint;
 }
 
 /// LED ladder matching Tauri `LevelMeter` / `Ladder`.
@@ -141,56 +146,81 @@ class _Ladder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final off = context.theme.colors.muted;
-    final holdIdx = holdSegment(hold);
-    // DecoratedBox with no child sizes to constraints.smallest — expand.
-    Widget segment(int fromBottom) {
-      return Expanded(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: _segmentColor(
-              off,
-              fromBottom,
-              lit: segmentOn(peak, fromBottom) || holdIdx == fromBottom,
-            ),
-            borderRadius: BorderRadius.circular(1),
-          ),
-          child: const SizedBox.expand(),
-        ),
-      );
-    }
-
+    final painter = _LevelLadderPainter(
+      peak: peak,
+      hold: hold,
+      orientation: orientation,
+      offColor: context.theme.colors.muted,
+    );
     if (orientation == LevelMeterOrientation.horizontal) {
       // Quiet (0) at left → loud/red at right.
       return SizedBox(
         height: 6,
-        child: Row(
-          children: [
-            for (var i = 0; i < kLevelMeterSegments; i++) ...[
-              if (i > 0) const SizedBox(width: kLevelMeterSegmentGap),
-              segment(i),
-            ],
-          ],
-        ),
+        width: double.infinity,
+        child: CustomPaint(painter: painter),
       );
     }
-
-    // Top → bottom visually: high indices first so fromBottom 0 sits at bottom.
     return SizedBox(
       width: 6,
-      child: Column(
-        children: [
-          for (
-            var fromTop = kLevelMeterSegments - 1;
-            fromTop >= 0;
-            fromTop--
-          ) ...[
-            if (fromTop < kLevelMeterSegments - 1)
-              const SizedBox(height: kLevelMeterSegmentGap),
-            segment(fromTop),
-          ],
-        ],
-      ),
+      height: double.infinity,
+      child: CustomPaint(painter: painter),
     );
   }
+}
+
+class _LevelLadderPainter extends CustomPainter {
+  const new({
+    required this.peak,
+    required this.hold,
+    required this.orientation,
+    required this.offColor,
+  });
+
+  final double peak;
+  final double hold;
+  final LevelMeterOrientation orientation;
+  final Color offColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) {
+      return;
+    }
+    final horizontal = orientation == LevelMeterOrientation.horizontal;
+    const totalGap = kLevelMeterSegmentGap * (kLevelMeterSegments - 1);
+    final span = horizontal ? size.width : size.height;
+    final extent = (span - totalGap) / kLevelMeterSegments;
+    if (extent <= 0) {
+      return;
+    }
+    final holdIdx = holdSegment(hold);
+    final offPaint = Paint()..color = offColor;
+    for (var fromBottom = 0; fromBottom < kLevelMeterSegments; fromBottom++) {
+      final lit = segmentOn(peak, fromBottom) || holdIdx == fromBottom;
+      final paint = _segmentPaint(offPaint, fromBottom, lit: lit);
+      final Rect rect;
+      if (horizontal) {
+        final left = fromBottom * (extent + kLevelMeterSegmentGap);
+        rect = Rect.fromLTWH(left, 0, extent, size.height);
+      } else {
+        // High indices at the top so fromBottom 0 sits at the bottom.
+        final top =
+            (kLevelMeterSegments - 1 - fromBottom) *
+            (extent + kLevelMeterSegmentGap);
+        rect = Rect.fromLTWH(0, top, size.width, extent);
+      }
+      final radius = math.min<double>(1, math.min(rect.width, rect.height) / 2);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(radius)),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LevelLadderPainter oldDelegate) =>
+      peak != oldDelegate.peak ||
+      hold != oldDelegate.hold ||
+      orientation != oldDelegate.orientation ||
+      offColor != oldDelegate.offColor;
 }

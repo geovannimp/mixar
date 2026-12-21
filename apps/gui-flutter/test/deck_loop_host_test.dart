@@ -127,4 +127,23 @@ void main() {
 
     expect(library.refreshTrackCalls, ['track-1']);
   });
+
+  testWidgets('first mount seeds loop length from an active region', (
+    tester,
+  ) async {
+    final engine = FakeEngineTransport();
+    final library = FakeLibraryTransport();
+    await pumpHost(
+      tester,
+      engine: engine,
+      library: Future.value(library),
+      activeLoop: const LoopRegion(inMs: 0, outMs: 4000, active: true),
+    );
+
+    expect(find.text('8 beats'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Halve loop length'));
+    await tester.pumpAndSettle();
+    expect(engine.autoLoopCalls, [(0, 4.0)]);
+  });
 }

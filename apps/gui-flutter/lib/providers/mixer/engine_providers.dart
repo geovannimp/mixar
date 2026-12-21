@@ -83,12 +83,26 @@ class EngineUi extends Notifier<EngineUiSnapshot> {
 
     final update = event.deckUpdated;
     if (update == null) {
-      final deckCount = _deckCount;
-      if (event.deckLevels case final levels? when deckCount != null) {
+      // Meter ticks arrive ~30 Hz. Keep them off the whole-engine snapshot so
+      // every unrelated engine selector does not re-evaluate on each tick.
+      if (event.deckLevels case final levels?) {
         final deck = levels.deck;
-        if (deck != null && deck >= deckCount) {
+        final deckCount = _deckCount;
+        if (deck != null && deckCount != null && deck >= deckCount) {
           return;
         }
+        final next = DeckLevels(
+          peakL: levels.peakL,
+          peakR: levels.peakR,
+          peakHoldL: levels.peakHoldL,
+          peakHoldR: levels.peakHoldR,
+        );
+        if (deck == null) {
+          ref.read(engineMasterLevelsProvider.notifier).set(next);
+        } else {
+          ref.read(engineDeckLevelsProvider.notifier).put(deck, next);
+        }
+        return;
       }
       state = applyEngineEvent(state, event);
       return;
@@ -312,6 +326,7 @@ class EngineUi extends Notifier<EngineUiSnapshot> {
     );
     // An ST tap in flight must not resurrect the flag on the unloaded deck.
     _invalidateOptimistic(OptimisticField.stemEq, deckId);
+    ref.read(engineDeckLevelsProvider.notifier).remove(deckId);
   }
 
   void setJogTouching(int deckId, bool touching) {
@@ -425,6 +440,7 @@ class EngineUi extends Notifier<EngineUiSnapshot> {
     ref.read(deckSlipShadowsProvider.notifier).remove(deckId);
     ref.read(deckLoadInFlightProvider.notifier).remove(deckId);
     ref.read(deckLoadGenerationProvider.notifier).invalidate(deckId);
+    ref.read(engineDeckLevelsProvider.notifier).remove(deckId);
   }
 }
 
@@ -476,6 +492,51 @@ class DeckSlipShadows extends Notifier<Map<int, int>> {
 
 final deckSlipShadowsProvider =
     NotifierProvider<DeckSlipShadows, Map<int, int>>(DeckSlipShadows.new);
+
+/// Per-deck peak meters, updated at the engine meter rate.
+///
+/// Separate from [engineUiProvider] so a 30 Hz meter tick does not invalidate
+/// the dozens of unrelated selects watching playback, channel, FX and library
+/// state.
+class EngineDeckLevels extends Notifier<Map<int, DeckLevels>> {
+  @override
+  Map<int, DeckLevels> build() => const {};
+
+  void put(int deckId, DeckLevels levels) {
+    final previous = state[deckId];
+    if (previous != null && previous == levels) {
+      return;
+    }
+    state = {...state, deckId: levels};
+  }
+
+  void remove(int deckId) {
+    if (!state.containsKey(deckId)) {
+      return;
+    }
+    state = {...state}..remove(deckId);
+  }
+}
+
+final engineDeckLevelsProvider =
+    NotifierProvider<EngineDeckLevels, Map<int, DeckLevels>>(
+      EngineDeckLevels.new,
+    );
+
+class EngineMasterLevels extends Notifier<DeckLevels> {
+  @override
+  DeckLevels build() => zeroDeckLevels;
+
+  void set(DeckLevels levels) {
+    if (state == levels) {
+      return;
+    }
+    state = levels;
+  }
+}
+
+final engineMasterLevelsProvider =
+    NotifierProvider<EngineMasterLevels, DeckLevels>(EngineMasterLevels.new);
 
 final ProviderFamily<int, int> deckPositionMsProvider =
     Provider.family<int, int>(
@@ -1008,12 +1069,15 @@ final fxSlotsProvider = Provider<List<bus.FxSlotState>>(
 
 final ProviderFamily<DeckLevels, int> deckLevelsProvider =
     Provider.family<DeckLevels, int>(
-      (ref, deckId) =>
-          ref.watch(engineUiProvider.select((s) => s.levelsFor(deckId))),
+      (ref, deckId) => ref.watch(
+        engineDeckLevelsProvider.select(
+          (levels) => levels[deckId] ?? zeroDeckLevels,
+        ),
+      ),
     );
 
 final masterLevelsProvider = Provider<DeckLevels>(
-  (ref) => ref.watch(engineUiProvider.select((s) => s.masterLevels)),
+  (ref) => ref.watch(engineMasterLevelsProvider),
 );
 
 final crossfaderProvider = Provider<double>(

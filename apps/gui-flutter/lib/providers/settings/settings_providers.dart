@@ -79,15 +79,21 @@ Future<void> preloadAppSettings(
 /// Live StemgenRT opt-in; the pad-mode label only adds its source suffix when
 /// this is on.
 final realtimeStemsEnabledProvider = Provider<bool>((ref) {
-  final settings = ref.watch(appSettingsProvider).asData?.value;
-  return settings?.realtimeStems ?? false;
+  return ref.watch(
+    appSettingsProvider.select(
+      (settings) => settings.asData?.value.realtimeStems ?? false,
+    ),
+  );
 });
 
 /// Crossfader bypass flag: the mixer foot fader and its A/B assignment chips
 /// stay inert while this is on.
 final crossfaderDisabledProvider = Provider<bool>((ref) {
-  final settings = ref.watch(appSettingsProvider).asData?.value;
-  return settings?.crossfaderBehavior.disabled ?? false;
+  return ref.watch(
+    appSettingsProvider.select(
+      (settings) => settings.asData?.value.crossfaderBehavior.disabled ?? false,
+    ),
+  );
 });
 
 /// Progress and result of the CPU capability benchmark.
@@ -174,22 +180,26 @@ final realtimeStemsBenchmarkProvider =
 
 /// Saved library row layout, the default the list renders with.
 final libraryRowDensitySettingProvider = Provider<LibraryRowDensity>((ref) {
-  return ref
-      .watch(appSettingsProvider)
-      .maybeWhen(
+  return ref.watch(
+    appSettingsProvider.select(
+      (settings) => settings.maybeWhen(
         data: (s) => libraryRowDensityFromSettings(s.libraryRowDensity),
         orElse: () => LibraryRowDensity.comfortable,
-      );
+      ),
+    ),
+  );
 });
 
 /// Saved select / dropdown presentation style (default auto).
 final selectStyleSettingProvider = Provider<SelectStyleSetting>((ref) {
-  return ref
-      .watch(appSettingsProvider)
-      .maybeWhen(
+  return ref.watch(
+    appSettingsProvider.select(
+      (settings) => settings.maybeWhen(
         data: (s) => s.selectStyle,
         orElse: () => SelectStyleSetting.auto,
-      );
+      ),
+    ),
+  );
 });
 
 /// Session-local density toggle for the library toolbar. It overrides the
@@ -234,19 +244,30 @@ LibraryAnalysisDurationSetting _libraryAnalysisDuration(
 
 /// Push analysis duration + stem format once settings and library are ready.
 final librarySettingsBootstrapProvider = Provider<void>((ref) {
-  final settings = ref.watch(appSettingsProvider);
+  final settings = ref.watch(
+    appSettingsProvider.select((async) {
+      final value = async.asData?.value;
+      if (value == null) {
+        return null;
+      }
+      return (
+        analysisDuration: value.analysisDuration,
+        stemsFormat: value.stemsFormat,
+        stemsModel: value.stemsModel,
+        stemsScnetOverlap: value.stemsScnetOverlap,
+        tagWriteBack: value.tagWriteBack,
+      );
+    }),
+  );
   final library = ref.watch(libraryTransportProvider);
-  if (settings is AsyncData<AppSettings> &&
-      library is AsyncData<LibraryTransport>) {
+  if (settings != null && library is AsyncData<LibraryTransport>) {
     unawaited(
       library.value.applyLibrarySettings(
-        analysisDuration: _libraryAnalysisDuration(
-          settings.value.analysisDuration,
-        ),
-        stemsFormat: settings.value.stemsFormat,
-        stemsModel: settings.value.stemsModel,
-        stemsScnetOverlap: settings.value.stemsScnetOverlap,
-        tagWriteBack: settings.value.tagWriteBack,
+        analysisDuration: _libraryAnalysisDuration(settings.analysisDuration),
+        stemsFormat: settings.stemsFormat,
+        stemsModel: settings.stemsModel,
+        stemsScnetOverlap: settings.stemsScnetOverlap,
+        tagWriteBack: settings.tagWriteBack,
       ),
     );
     unawaited(library.value.applyCueThreshold());

@@ -30,9 +30,14 @@ class MasterStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    final previewEnabled = ref
-        .watch(appSettingsProvider)
-        .maybeWhen(data: (s) => s.previewEnabled, orElse: () => false);
+    final previewEnabled = ref.watch(
+      appSettingsProvider.select(
+        (settings) => settings.maybeWhen(
+          data: (s) => s.previewEnabled,
+          orElse: () => false,
+        ),
+      ),
+    );
     final masterVolume = ref.watch(masterVolumeProvider) * 100;
     final cueVolume = ref.watch(cueVolumeProvider) * 100;
     final cueMix = ref.watch(cueMixProvider) * 100;

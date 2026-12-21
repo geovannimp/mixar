@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
@@ -32,3 +34,27 @@ Future<void> refreshLoadedDeckTracks(WidgetRef ref) async {
     }
   }
 }
+
+/// Hydrate cues and loops once for each track loaded on a deck.
+///
+/// The waveform lanes and deck hosts read the refreshed caches, so hydration
+/// must live above the lazy performance tabs: opening only Grid or Jog still
+/// needs the loaded track's cue and loop state. Riverpod memoizes this provider
+/// per deck, so watchers cannot duplicate the refresh.
+final deckTrackHydrationProvider = Provider.family<void, int>((ref, deckId) {
+  final trackId = ref.watch(deckTrackIdProvider(deckId));
+  if (trackId == null || trackId.isEmpty) {
+    return;
+  }
+  final library = ref.watch(libraryTransportProvider).asData?.value;
+  if (library == null) {
+    return;
+  }
+  unawaited(
+    library.refreshTrack(trackId: trackId).catchError((Object error) {
+      if (ref.mounted) {
+        ref.read(appNoticeProvider.notifier).setError('$error');
+      }
+    }),
+  );
+});

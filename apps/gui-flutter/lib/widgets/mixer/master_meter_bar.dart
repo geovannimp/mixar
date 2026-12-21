@@ -18,7 +18,6 @@ class MasterMeterBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    final levels = ref.watch(masterLevelsProvider);
 
     const tip = 'Master levels';
     return AppTooltip(
@@ -54,16 +53,10 @@ class MasterMeterBar extends ConsumerWidget {
                       color: theme.colors.mutedForeground,
                     ),
                   ),
-                  SizedBox(
+                  const SizedBox(
                     width: 72,
                     height: 13,
-                    child: RepaintBoundary(
-                      child: LevelMeter(
-                        levels: levels,
-                        mode: LevelMeterMode.stereo,
-                        orientation: LevelMeterOrientation.horizontal,
-                      ),
-                    ),
+                    child: RepaintBoundary(child: _MasterLevelsScale()),
                   ),
                 ],
               ),
@@ -71,6 +64,21 @@ class MasterMeterBar extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Watches the 30 Hz master meter without rebuilding the button chrome.
+class _MasterLevelsScale extends ConsumerWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final levels = ref.watch(masterLevelsProvider);
+    return LevelMeter(
+      levels: levels,
+      mode: LevelMeterMode.stereo,
+      orientation: LevelMeterOrientation.horizontal,
     );
   }
 }

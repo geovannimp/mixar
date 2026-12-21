@@ -56,11 +56,18 @@ class HistoryDetailPane extends ConsumerWidget {
     final entries = ref.watch(filteredHistoryEntriesProvider);
     final allEntries = ref.watch(historyEntriesProvider).asData?.value;
     final density = ref.watch(libraryRowDensityProvider);
-    final settings = ref
-        .watch(appSettingsProvider)
-        .maybeWhen(data: (s) => s, orElse: defaultAppSettings);
-    final keyDisplayMode = keyModeFromSettings(settings.keyDisplayMode);
-    final keyColorMode = keyColorModeFromSettings(settings.keyColorMode);
+    final (keyDisplayMode, keyColorMode) = ref.watch(
+      appSettingsProvider.select((settings) {
+        final value = settings.maybeWhen(
+          data: (s) => s,
+          orElse: defaultAppSettings,
+        );
+        return (
+          keyModeFromSettings(value.keyDisplayMode),
+          keyColorModeFromSettings(value.keyColorMode),
+        );
+      }),
+    );
 
     if (sessionId == null) {
       return LibraryListMessage(

@@ -47,9 +47,12 @@ class AppTooltip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref
-        .watch(appSettingsProvider)
-        .maybeWhen(data: (s) => s.showTooltips, orElse: () => true);
+    final enabled = ref.watch(
+      appSettingsProvider.select(
+        (settings) =>
+            settings.maybeWhen(data: (s) => s.showTooltips, orElse: () => true),
+      ),
+    );
     if (!enabled || tip.isEmpty) {
       return child;
     }
