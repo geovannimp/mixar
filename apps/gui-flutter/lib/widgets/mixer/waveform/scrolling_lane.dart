@@ -1369,20 +1369,24 @@ class _BeatGridFrameNotifier extends ChangeNotifier
   @override
   void removeListener(VoidCallback listener) {
     super.removeListener(listener);
-    if (_observing && !hasListeners) {
-      _observing = false;
-      WidgetsBinding.instance.removeObserver(this);
+    if (!hasListeners) {
+      _stopObserving();
     }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    if (_observing) {
-      _observing = false;
-      WidgetsBinding.instance.removeObserver(this);
-    }
+    _stopObserving();
     super.dispose();
+  }
+
+  void _stopObserving() {
+    if (!_observing) {
+      return;
+    }
+    _observing = false;
+    WidgetsBinding.instance.removeObserver(this);
   }
 
   @override
