@@ -308,6 +308,17 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
     _popoverController.addListener(_onPopoverChanged);
   }
 
+  @override
+  void didUpdateWidget(covariant MixarSelect<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.size != widget.size && _popoverController.isOpen) {
+      // Keep the join in place until the resized trigger is laid out.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _detectOpenDirection(),
+      );
+    }
+  }
+
   void _onPopoverChanged() {
     // Keep the last direction while the panel animates out, but start each
     // open from the closed pill until the new direction is measured.

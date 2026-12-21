@@ -652,6 +652,34 @@ void main() {
     }
   });
 
+  testWidgets('resizing an open select updates the joined radius', (
+    tester,
+  ) async {
+    await pumpSelect(tester, value: 'low', onChanged: (_) {});
+    await openMenu(tester);
+
+    await pumpSelect(
+      tester,
+      value: 'low',
+      onChanged: (_) {},
+      size: MixarSize.xs,
+    );
+    final label = find.text('low').first;
+    final chevron = find.byIcon(LucideIcons.chevronDown).first;
+    final resizedLabel = tester.getRect(label);
+    final resizedChevron = tester.getRect(chevron);
+    await tester.pumpAndSettle();
+
+    expect(find.text('medium'), findsOneWidget);
+    final trigger = tester.getRect(find.byType(ShadSelect<String>));
+    expect(
+      triggerDecorator(tester).decoration?.border?.radius,
+      BorderRadius.vertical(top: Radius.circular(trigger.height / 2)),
+    );
+    expect(tester.getRect(label), resizedLabel);
+    expect(tester.getRect(chevron), resizedChevron);
+  });
+
   testWidgets('reduced text scale keeps the palette trigger height', (
     tester,
   ) async {
