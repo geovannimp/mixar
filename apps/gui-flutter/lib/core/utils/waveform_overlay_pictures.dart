@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
@@ -16,89 +17,97 @@ const _pendingLoopIn = Color.fromRGBO(251, 191, 36, 0.95);
 
 /// Paints beat lines and one phase arrow per bar directly onto [canvas].
 ///
-/// Shared by the recorded strip picture and the lane-wide grid, so both layers
-/// use the same weights and arrow geometry.
+/// Marks are batched into two point draws (one for bars, one for beats) and
+/// the arrow triangles into one path, so a lane tick costs a handful of GPU
+/// draw calls even for a dense grid. [xOffset] maps the viewport-local mark
+/// coordinates onto the strip-wide layer; [size] is that layer's logical size.
 void paintBeatGrid(
   Canvas canvas, {
   required List<BeatMark> marks,
   required Size size,
   List<double> phaseArrows = const [],
   Color? editAccent,
+  double xOffset = 0,
 }) {
   final accent = editAccent;
   final bar = Paint()
     ..color = accent == null
         ? _beatGridBar
         : accent.withValues(alpha: _beatGridEditBarAlpha)
+    ..strokeWidth = 1
     ..isAntiAlias = false;
   final beat = Paint()
     ..color = accent == null
         ? _beatGridBeat
         : accent.withValues(alpha: _beatGridEditBeatAlpha)
+    ..strokeWidth = 1
     ..isAntiAlias = false;
-  // On Impeller 1-px strokes under fractional transforms become MSAA
-  // coverage-split; filled rects stay crisp once the beat-grid painter snaps
-  // this picture to physical pixels.
+  final bars = <double>[];
+  final beats = <double>[];
+  final arrowBars = <double>[];
   for (final mark in marks) {
-    final x = mark.x.roundToDouble();
-    canvas.drawRect(
-      Rect.fromLTWH(x, 0, 1, size.height),
-      mark.isBar ? bar : beat,
-    );
+    // A 1-px vertical line centred on `rounded + 0.5` covers the same
+    // physical pixel as the old [rounded, rounded + 1] filled rect.
+    final x = (mark.x + xOffset).roundToDouble() + 0.5;
+    if (mark.isBar) {
+      bars.add(x);
+    } else {
+      beats.add(x);
+    }
   }
-  final arrow = Paint()..color = _phaseArrow;
-  for (final x in phaseArrows) {
-    final arrowX = x.roundToDouble();
+  final arrows = Path();
+  for (final phaseX in phaseArrows) {
+    final arrowX = (phaseX + xOffset).roundToDouble();
     // The stored downbeat phase can differ from the even beat grid, so the
     // arrow carries its own bar line instead of trusting one to be there.
-    canvas.drawRect(Rect.fromLTWH(arrowX, 0, 1, size.height), bar);
-    _paintPhaseArrow(canvas, x: arrowX, height: size.height, paint: arrow);
+    arrowBars.add(arrowX + 0.5);
+    // Top and bottom triangles converge on the bar point.
+    arrows
+      ..moveTo(arrowX - 5, 0)
+      ..lineTo(arrowX + 5, 0)
+      ..lineTo(arrowX, 8)
+      ..close()
+      ..moveTo(arrowX - 5, size.height)
+      ..lineTo(arrowX + 5, size.height)
+      ..lineTo(arrowX, size.height - 8)
+      ..close();
+  }
+  if (bars.isNotEmpty) {
+    canvas.drawRawPoints(
+      PointMode.lines,
+      _verticalLinePoints(bars, size.height),
+      bar,
+    );
+  }
+  if (beats.isNotEmpty) {
+    canvas.drawRawPoints(
+      PointMode.lines,
+      _verticalLinePoints(beats, size.height),
+      beat,
+    );
+  }
+  if (arrowBars.isNotEmpty) {
+    canvas
+      ..drawRawPoints(
+        PointMode.lines,
+        _verticalLinePoints(arrowBars, size.height),
+        bar,
+      )
+      ..drawPath(arrows, Paint()..color = _phaseArrow);
   }
 }
 
-/// Records [paintBeatGrid] for overlays that replay a static strip window.
-Picture recordBeatGridPicture({
-  required List<BeatMark> marks,
-  required Size size,
-  List<double> phaseArrows = const [],
-  Color? editAccent,
-}) {
-  final recorder = PictureRecorder();
-  paintBeatGrid(
-    Canvas(recorder),
-    marks: marks,
-    phaseArrows: phaseArrows,
-    size: size,
-    editAccent: editAccent,
-  );
-  return recorder.endRecording();
-}
-
-/// Down (top edge) and up (bottom edge) triangles marking a phase point.
-void _paintPhaseArrow(
-  Canvas canvas, {
-  required double x,
-  required double height,
-  required Paint paint,
-}) {
-  const halfWidth = 5.0;
-  const tip = 8.0;
-  canvas.drawPath(
-    Path()
-      ..moveTo(x - halfWidth, 0)
-      ..lineTo(x + halfWidth, 0)
-      ..lineTo(x, tip)
-      ..close(),
-    paint,
-  );
-  canvas.drawPath(
-    Path()
-      ..moveTo(x - halfWidth, height)
-      ..lineTo(x + halfWidth, height)
-      ..lineTo(x, height - tip)
-      ..close(),
-    paint,
-  );
+Float32List _verticalLinePoints(List<double> xs, double height) {
+  final points = Float32List(xs.length * 4);
+  for (var i = 0; i < xs.length; i++) {
+    final offset = i * 4;
+    final x = xs[i];
+    points[offset] = x;
+    points[offset + 1] = 0;
+    points[offset + 2] = x;
+    points[offset + 3] = height;
+  }
+  return points;
 }
 
 /// Vertical amber marker for a pending Loop In (no active region yet).

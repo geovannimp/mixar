@@ -367,6 +367,25 @@ void main() {
     ]);
   });
 
+  test('beatGridXs bounds a terminal segment to the visible window', () {
+    final xs = beatGridXs(
+      segments: [
+        segment(beatsToNext: 4),
+        segment(startMs: 2000, startBeat: 4, bpm: 60),
+      ],
+      originMs: 3500,
+      spanMs: 3000,
+      width: 300,
+    );
+    expect(xs.map((mark) => mark.x), [
+      closeTo(50, 1e-6), // 4 s
+      closeTo(150, 1e-6), // 5 s
+      closeTo(250, 1e-6), // 6 s, a downbeat
+    ]);
+    expect(xs.last.isBar, isTrue);
+    expect(xs.where((mark) => mark.isBar), hasLength(1));
+  });
+
   test('phaseMarkXs yields nothing without a BPM', () {
     expect(
       phaseMarkXs(segments: const [], originMs: 0, spanMs: 20_000, width: 200),

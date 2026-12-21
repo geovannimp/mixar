@@ -2252,7 +2252,7 @@ void main() {
     final grid = find.byWidgetPredicate(
       (w) =>
           w is CustomPaint &&
-          w.painter.runtimeType.toString() == '_BeatGridPicturePainter',
+          w.painter.runtimeType.toString() == '_BeatGridPainter',
     );
     expect(grid, findsOneWidget);
 
@@ -2348,7 +2348,7 @@ void main() {
     expect(before.paintedColumns, contains(oldBarColumn));
 
     // A save publishes Event_BeatGridChanged; the same cache the beat grid
-    // provider reads feeds the recorded picture.
+    // provider reads feeds the live grid layer, which repaints its marks.
     container.read(libraryEvtDispatchProvider)(
       const bus.Event.beatGridChanged(
         bus.BeatGridChanged(
@@ -2401,6 +2401,128 @@ void main() {
     await tester.pump();
 
     expect(gridPaintFinder(), findsNothing);
+  });
+
+  testWidgets('grid paints only the visible source window on the wide layer', (
+    tester,
+  ) async {
+    const positionMs = 51000;
+    await _pumpLane(
+      tester,
+      playing: false,
+      positionMs: positionMs,
+      strip: _flatStrip,
+      beatGrid: segmentedBeatGrid(),
+    );
+    await tester.pump();
+
+    final sample = await sampleGrid(tester, barSourceMs: 39800);
+    expect(sample, isNotNull);
+    final pxPerMs = _viewportWidth / visibleSourceMs(1);
+    const halfSpanMs = kWaveformVisibleMs / 2;
+    final left = (positionMs - halfSpanMs - gridWindowOriginMs) * pxPerMs;
+    final right = (positionMs + halfSpanMs - gridWindowOriginMs) * pxPerMs;
+    expect(sample!.paintedColumns, isNotEmpty);
+    for (final column in sample.paintedColumns) {
+      expect(
+        column,
+        greaterThanOrEqualTo((left - 6).floor()),
+        reason: 'a mark was painted before the visible source window',
+      );
+      expect(
+        column,
+        lessThanOrEqualTo((right + 6).ceil()),
+        reason: 'a mark was painted after the visible source window',
+      );
+    }
+    expect(
+      sample.paintedColumns,
+      contains(gridColumnFor(39800, sample.width)),
+      reason: 'the visible downbeat at 39.8 s must still be painted',
+    );
+    expect(
+      sample.barAlpha,
+      greaterThan(0),
+      reason: 'the downbeat line at 39.8 s must be painted at mid-height',
+    );
+  });
+
+  testWidgets('grid keeps a phase arrow centred just outside the viewport', (
+    tester,
+  ) async {
+    const positionMs = 51000;
+    // 38,880 ms is 2 logical px left of the visible origin at 39,000 ms.
+    const edgeBarMs = 38880;
+    await _pumpLane(
+      tester,
+      playing: false,
+      positionMs: positionMs,
+      strip: _flatStrip,
+      beatGrid: const BeatGridData(
+        bpm: 120,
+        firstBeatMs: edgeBarMs,
+        beatsPerBar: 4,
+        beatUnit: 4,
+        firstDownbeatMs: edgeBarMs,
+        segmentCount: 1,
+        segments: [
+          BeatGridSegmentData(
+            startTimeMs: edgeBarMs,
+            bpm: 120,
+            beatsPerBar: 4,
+            beatUnit: 4,
+            startBeatIndex: 0,
+            downbeatOffsetBeats: 0,
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    final sample = await sampleGrid(tester);
+    expect(sample, isNotNull);
+    final pxPerMs = _viewportWidth / visibleSourceMs(1);
+    final left =
+        (positionMs - kWaveformVisibleMs / 2 - gridWindowOriginMs) * pxPerMs;
+    final edgeColumn = left.floor();
+    // The arrow triangles extend 5 px either side of the centre, so the part
+    // inside the viewport must still be painted after the lane clips it.
+    final visiblePart = sample!.paintedColumns.where(
+      (column) => column > edgeColumn && column <= edgeColumn + 4,
+    );
+    expect(
+      visiblePart,
+      isNotEmpty,
+      reason:
+          'a phase arrow just outside the viewport must keep its visible edge',
+    );
+  });
+
+  testWidgets('grid renders the visible multi-BPM segments across a boundary', (
+    tester,
+  ) async {
+    await _pumpLane(
+      tester,
+      playing: false,
+      positionMs: 8000,
+      strip: _flatStrip,
+      beatGrid: segmentedBeatGrid(),
+    );
+    await tester.pump();
+
+    // 120 BPM segment's last beat at 7.5 s and the 100 BPM segment's
+    // downbeat at 8.6 s (downbeatOffsetBeats 1) are both on screen.
+    final sample = await sampleGrid(
+      tester,
+      barSourceMs: 8600,
+      beatSourceMs: 9200,
+    );
+    expect(sample, isNotNull);
+    expect(sample!.paintedColumns, contains(gridColumnFor(7500, sample.width)));
+    expect(sample.paintedColumns, contains(gridColumnFor(8600, sample.width)));
+    expect(sample.paintedColumns, contains(gridColumnFor(9200, sample.width)));
+    expect(sample.barAlpha, greaterThan(sample.beatAlpha));
+    expect(sample.beatAlpha, greaterThan(0));
   });
 
   testWidgets('grid repaints its pixel snap after a resize moves the lane', (
