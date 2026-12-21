@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/core/utils/waveform_overlay_geometry.dart';
-import 'package:gui_flutter/core/utils/waveform_overlay_pictures.dart';
 import 'package:gui_flutter/core/utils/waveform_section_painter.dart';
 import 'package:gui_flutter/src/rust/api/library.dart' show BeatGridSegmentData;
 
@@ -164,14 +163,15 @@ void main() {
     );
   });
 
-  test('recordBeatGridPicture forwards the edit accent', () async {
+  test('paintBeatGrid forwards the edit accent', () async {
     const size = Size(40, 20);
     const marks = [BeatMark(x: 20, isBar: true)];
 
     Future<(int, int, int)> sampleBar(Color? editAccent) async {
-      final bytes = await rasterizePicture(
-        recordBeatGridPicture(marks: marks, size: size, editAccent: editAccent),
-        size,
+      final bytes = await beatGridPixels(
+        marks: marks,
+        size: size,
+        editAccent: editAccent,
       );
       final column = strongestColumn(bytes, 40, x: 20, y: 10);
       return rgbAt(bytes, 40, column.column, 10);

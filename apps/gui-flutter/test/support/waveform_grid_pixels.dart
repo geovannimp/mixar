@@ -10,12 +10,9 @@ import 'package:gui_flutter/core/utils/waveform_overlay_pictures.dart';
 /// The strip span shared by the waveform tests that read the grid pixels.
 const gridStripSpanMs = 100000;
 
-/// The grid picture is recorded two visible spans either side of the strip.
+/// The grid layer spans two visible spans either side of the strip.
 const gridWindowOriginMs = -2 * kWaveformVisibleMs;
 const gridWindowSpanMs = gridStripSpanMs + 4 * kWaveformVisibleMs;
-
-/// The height every grid picture is recorded at, before lane scaling.
-const gridPictureHeight = 128;
 
 /// The bar/beat pair the beat-grid colour tests rasterise: the first downbeat
 /// and the beat after it in the 120 BPM fixture used by the waveform tests.
@@ -51,19 +48,19 @@ class BeatGridColourSample {
   final (int, int, int) barRgb;
 }
 
-/// The grid picture painter inside [within], if that lane is showing a grid.
+/// The grid painter inside [within], if that lane is showing a grid.
 Finder gridPaintFinder({Finder? within}) {
   final finder = find.byWidgetPredicate(
     (w) =>
         w is CustomPaint &&
-        w.painter.runtimeType.toString() == '_BeatGridPicturePainter',
+        w.painter.runtimeType.toString() == '_BeatGridPainter',
   );
   return within == null
       ? finder
       : find.descendant(of: within, matching: finder);
 }
 
-/// Source time → column in a recorded grid picture of [width].
+/// Source time → column in the strip-wide grid layer of [width].
 int gridColumnFor(int sourceMs, int width) =>
     ((sourceMs - gridWindowOriginMs) / gridWindowSpanMs * width).round();
 
@@ -99,22 +96,22 @@ Future<ByteData> rasterizePicture(ui.Picture picture, ui.Size size) async {
   }
 }
 
-/// Records and rasterises one beat-grid picture so a test can read its pixels.
+/// Records and rasterises one beat-grid layer so a test can read its pixels.
 Future<ByteData> beatGridPixels({
   required List<BeatMark> marks,
   List<double> phaseArrows = const [],
   Color? editAccent,
   Size size = const Size(200, 40),
 }) {
-  return rasterizePicture(
-    recordBeatGridPicture(
-      marks: marks,
-      phaseArrows: phaseArrows,
-      editAccent: editAccent,
-      size: size,
-    ),
-    size,
+  final recorder = ui.PictureRecorder();
+  paintBeatGrid(
+    ui.Canvas(recorder),
+    marks: marks,
+    phaseArrows: phaseArrows,
+    editAccent: editAccent,
+    size: size,
   );
+  return rasterizePicture(recorder.endRecording(), size);
 }
 
 /// Rasterises [beatGridSampleMarks] and samples the bar and beat colours.
@@ -140,7 +137,7 @@ Future<BeatGridColourSample> sampleBeatGridColours({
   );
 }
 
-/// Rasterises the grid picture a lane is currently painting and reads its bar,
+/// Rasterises the grid layer a lane is currently painting and reads its bar,
 /// beat and mark pixels.
 ///
 /// [barSourceMs] and [beatSourceMs] default to the first downbeat and the beat
@@ -156,32 +153,45 @@ Future<GridSample?> sampleGrid(
     return null;
   }
   final paint = tester.widget<CustomPaint>(finder);
-  final picture = (paint.painter as dynamic).picture as ui.Picture;
-  final width = tester.getSize(finder).width.round();
+  final painter = paint.painter;
+  if (painter == null) {
+    return null;
+  }
+  final size = tester.getSize(finder);
+  final width = size.width.round();
+  final height = size.height.round();
   final bytes = await tester.runAsync(() async {
-    final image = await picture.toImage(width, gridPictureHeight);
-    return await _imageBytes(image);
+    final recorder = ui.PictureRecorder();
+    painter.paint(ui.Canvas(recorder), size);
+    final picture = recorder.endRecording();
+    try {
+      final image = await picture.toImage(width, height);
+      return await _imageBytes(image);
+    } finally {
+      picture.dispose();
+    }
   });
   if (bytes == null) {
     return null;
   }
+  final y = height ~/ 2;
   final bar = strongestColumn(
     bytes,
     width,
     x: gridColumnFor(barSourceMs, width),
-    y: gridPictureHeight ~/ 2,
+    y: y,
   );
   final beat = strongestColumn(
     bytes,
     width,
     x: gridColumnFor(beatSourceMs, width),
-    y: gridPictureHeight ~/ 2,
+    y: y,
   );
   return GridSample(
     barAlpha: bar.alpha,
     beatAlpha: beat.alpha,
-    barRgb: rgbAt(bytes, width, bar.column, gridPictureHeight ~/ 2),
-    paintedColumns: paintedColumns(bytes, width, gridPictureHeight),
+    barRgb: rgbAt(bytes, width, bar.column, y),
+    paintedColumns: paintedColumns(bytes, width, height),
     width: width,
   );
 }
@@ -201,6 +211,9 @@ int _alphaAt(ByteData bytes, int width, int x, int y) =>
 }) {
   var best = (alpha: 0, column: x);
   for (var column = x - 1; column <= x + 1; column++) {
+    if (column < 0 || column >= width) {
+      continue;
+    }
     final alpha = _alphaAt(bytes, width, column, y);
     if (alpha > best.alpha) {
       best = (alpha: alpha, column: column);

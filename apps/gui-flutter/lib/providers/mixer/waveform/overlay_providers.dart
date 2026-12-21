@@ -2,11 +2,9 @@ import 'dart:ui';
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/core/utils/waveform_layout.dart';
 import 'package:gui_flutter/core/utils/waveform_overlay_pictures.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
-import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
 
 void _dropPictureAfterFrame(Picture? picture) {
   if (picture == null) {
@@ -51,56 +49,8 @@ mixin _OverlayPicture on Notifier<Picture?> {
   }
 }
 
-/// (track, window origin, window span, picture width, edit accent)
-///
-/// The accent is part of the identity so a deck entering Grid mode gets its
-/// own picture instead of reusing another deck's (or its own neutral) marks.
-typedef StripWindowKey = (String, int, int, int, Color?);
-
 /// (deck, window origin, window span, picture width)
 typedef DeckStripWindowKey = (int, int, int, int);
-
-class StripBeatGridPictureNotifier extends Notifier<Picture?>
-    with _OverlayPicture {
-  new(this.arg);
-
-  final StripWindowKey arg;
-
-  @override
-  Picture? build() {
-    final (trackId, originMs, spanMs, widthPx, editAccent) = arg;
-    ref.onDispose(dropPicture);
-    final grid = ref.watch(beatGridProvider(trackId));
-    if (grid == null || grid.segments.isEmpty) {
-      dropPicture();
-      return null;
-    }
-    if (dropInvalidWindow(spanMs, widthPx)) {
-      return null;
-    }
-    final size = _stripSize(widthPx);
-    final marks = beatGridXs(
-      segments: grid.segments,
-      originMs: originMs.toDouble(),
-      spanMs: spanMs.toDouble(),
-      width: size.width,
-    );
-    final arrows = phaseMarkXs(
-      segments: grid.segments,
-      originMs: originMs.toDouble(),
-      spanMs: spanMs.toDouble(),
-      width: size.width,
-    );
-    return publishPicture(
-      recordBeatGridPicture(
-        marks: marks,
-        phaseArrows: arrows,
-        size: size,
-        editAccent: editAccent,
-      ),
-    );
-  }
-}
 
 class StripPendingLoopInPictureNotifier extends Notifier<Picture?>
     with _OverlayPicture {
@@ -125,11 +75,6 @@ class StripPendingLoopInPictureNotifier extends Notifier<Picture?>
     );
   }
 }
-
-final stripBeatGridPictureProvider = NotifierProvider.autoDispose
-    .family<StripBeatGridPictureNotifier, Picture?, StripWindowKey>(
-      StripBeatGridPictureNotifier.new,
-    );
 
 final stripPendingLoopInPictureProvider = NotifierProvider.autoDispose
     .family<StripPendingLoopInPictureNotifier, Picture?, DeckStripWindowKey>(

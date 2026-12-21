@@ -8,8 +8,10 @@ import 'package:gui_flutter/core/theme/app_typography.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/jog_ticks.dart';
 import 'package:gui_flutter/core/utils/performance_modes.dart';
+import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/core/utils/waveform_gain.dart';
 import 'package:gui_flutter/core/utils/waveform_layout.dart';
+import 'package:gui_flutter/core/utils/waveform_overlay_pictures.dart';
 import 'package:gui_flutter/core/utils/waveform_picture.dart';
 import 'package:gui_flutter/core/utils/waveform_section_painter.dart';
 import 'package:gui_flutter/core/utils/waveform_spectral_color.dart';
@@ -19,6 +21,7 @@ import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_strip.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_zoom.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart' show EngineTransport;
+import 'package:gui_flutter/src/rust/api/library.dart' show BeatGridSegmentData;
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
 import 'package:gui_flutter/widgets/mixer/track_end_blink.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/loop_band_delete.dart';
@@ -1106,10 +1109,9 @@ class _LaneStrip extends ConsumerWidget {
         displayWidth,
       )),
     );
-    // Wider than the audio window on both sides so the grid still covers the
-    // viewport when the strip is clamped at the track's start or end (and a
-    // little way into the silence before/after it). Recording it as a picture
-    // keeps the per-tick playback path to a translate.
+    // The grid layer spans a little past the strip so its viewport-local marks
+    // can be positioned against the strip's source window without regenerating
+    // the old seven-span mark set each tick.
     final gridOrigin = stripOrigin - 2 * visibleSpanMs;
     final gridSpan = stripSpan + 4 * visibleSpanMs;
     final gridWidth = (gridSpan * pxPerMs).round();
@@ -1124,15 +1126,8 @@ class _LaneStrip extends ConsumerWidget {
             context.theme.colors.brightness,
           )
         : null;
-    final beatGrid = ref.watch(
-      stripBeatGridPictureProvider((
-        trackId,
-        gridOrigin,
-        gridSpan,
-        gridWidth,
-        editAccent,
-      )),
-    );
+    final beatGrid = ref.watch(beatGridProvider(trackId));
+    final gridSegments = beatGrid?.segments;
     final beatGridLeft = (gridOrigin - stripOrigin) * pxPerMs;
     ({Offset origin, Offset xAxis}) viewportFrame() =>
         globalPaintFrame(context);
@@ -1155,9 +1150,9 @@ class _LaneStrip extends ConsumerWidget {
         child: RepaintBoundary(
           child: Stack(
             fit: StackFit.expand,
-            // The grid picture starts before the strip's audio window and may
-            // reach past its far edge; the lane's ClipRect keeps it inside the
-            // lane.
+            // The grid layer spans the old wide window but only paints the
+            // current viewport's source window; the lane's ClipRect keeps its
+            // marks inside the lane.
             clipBehavior: Clip.none,
             children: [
               FittedBox(
@@ -1173,7 +1168,7 @@ class _LaneStrip extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (beatGrid != null)
+              if (gridSegments != null && gridSegments.isNotEmpty)
                 Positioned(
                   left: beatGridLeft,
                   top: 0,
@@ -1181,14 +1176,16 @@ class _LaneStrip extends ConsumerWidget {
                   width: gridWidth.toDouble(),
                   child: RepaintBoundary(
                     child: _SnappedBeatGrid(
-                      picture: beatGrid,
+                      segments: gridSegments,
                       devicePixelRatio: dpr,
                       viewportFrame: viewportFrame,
                       displayMs: displayMs,
-                      originMs: stripOrigin,
+                      originMs: gridOrigin,
+                      stripOriginMs: stripOrigin,
+                      beatGridLeft: beatGridLeft,
                       viewportWidth: viewportWidth,
                       pxPerMs: pxPerMs,
-                      beatGridLeft: beatGridLeft,
+                      editAccent: editAccent,
                       playhead: playhead,
                     ),
                   ),
@@ -1418,28 +1415,32 @@ class BeatGridFrameNotifier extends ChangeNotifier with WidgetsBindingObserver {
 }
 
 /// Keeps the grid's viewport-frame watcher alive when the lane rebuilds and
-/// replaces the painter, so a retained picture still invalidates its snap.
+/// replaces the painter, so a retained layer still invalidates its snap.
 class _SnappedBeatGrid extends StatefulWidget {
   const new({
-    required this.picture,
+    required this.segments,
     required this.devicePixelRatio,
     required this.viewportFrame,
     required this.displayMs,
     required this.originMs,
+    required this.stripOriginMs,
+    required this.beatGridLeft,
     required this.viewportWidth,
     required this.pxPerMs,
-    required this.beatGridLeft,
+    required this.editAccent,
     required this.playhead,
   });
 
-  final Picture picture;
+  final List<BeatGridSegmentData> segments;
   final double devicePixelRatio;
   final ({Offset origin, Offset xAxis}) Function() viewportFrame;
   final double Function() displayMs;
   final int originMs;
+  final int stripOriginMs;
+  final double beatGridLeft;
   final double viewportWidth;
   final double pxPerMs;
-  final double beatGridLeft;
+  final Color? editAccent;
   final Listenable playhead;
 
   @override
@@ -1475,84 +1476,130 @@ class _SnappedBeatGridState extends State<_SnappedBeatGrid> {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _BeatGridPicturePainter(
-      picture: widget.picture,
+    painter: _BeatGridPainter(
+      segments: widget.segments,
       devicePixelRatio: widget.devicePixelRatio,
       viewportFrame: widget.viewportFrame,
       displayMs: widget.displayMs,
       originMs: widget.originMs,
+      stripOriginMs: widget.stripOriginMs,
+      beatGridLeft: widget.beatGridLeft,
       viewportWidth: widget.viewportWidth,
       pxPerMs: widget.pxPerMs,
-      beatGridLeft: widget.beatGridLeft,
+      editAccent: widget.editAccent,
       playhead: widget.playhead,
       frameNotifier: _frameNotifier,
     ),
   );
 }
 
-/// Replays the recorded tempo bars at the window they were recorded for.
+/// Paints only the beats, bars and phase arrows visible in the current lane
+/// viewport, batched into a few GPU draw calls each tick.
 ///
-/// The grid picture is wider than the strip (the strip window is clamped at
-/// the track edges), anchored in source time, and translated with the strip,
-/// so playback only moves this layer instead of rebuilding the marks.
-class _BeatGridPicturePainter extends CustomPainter {
+/// The painter lives on the strip-wide layer but derives its source window
+/// from the current display position, so it never generates the old seven-span
+/// grid. The canvas translation snaps that layer's origin to a physical pixel;
+/// the grid still moves with the strip's fractional Flow translation while its
+/// 1-logical-px lines stay crisp for horizontal and rotated vertical lanes.
+class _BeatGridPainter extends CustomPainter {
   new({
-    required this.picture,
+    required this.segments,
     required this.devicePixelRatio,
     required this.viewportFrame,
     required this.displayMs,
     required this.originMs,
+    required this.stripOriginMs,
+    required this.beatGridLeft,
     required this.viewportWidth,
     required this.pxPerMs,
-    required this.beatGridLeft,
+    required this.editAccent,
     required Listenable playhead,
     required BeatGridFrameNotifier frameNotifier,
   }) : super(repaint: Listenable.merge([playhead, frameNotifier]));
 
-  final Picture picture;
+  final List<BeatGridSegmentData> segments;
   final double devicePixelRatio;
   final ({Offset origin, Offset xAxis}) Function() viewportFrame;
   final double Function() displayMs;
+
+  /// Source time at the left edge of the wide grid layer.
   final int originMs;
+  final int stripOriginMs;
+
+  /// Local X of that layer inside the strip, used by the physical snap.
+  final double beatGridLeft;
   final double viewportWidth;
   final double pxPerMs;
-  final double beatGridLeft;
+  final Color? editAccent;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Snap the picture's 1-px filled rect marks to physical pixel edges so
-    // Impeller does not split them across two pixels while the strip slides
-    // fractionally. Use the current scroll target Flow will paint this frame:
-    // reading a Flow child's transform here can see the previous frame because
-    // dirty boundaries paint deepest first. The viewport render object's frame
-    // excludes that translation and carries the vertical lane rotation, so the
-    // local-X correction follows the screen timeline axis for both lanes.
+    if (segments.isEmpty ||
+        viewportWidth <= 0 ||
+        pxPerMs <= 0 ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return;
+    }
+    final display = displayMs();
+    final visibleSpan = viewportWidth / pxPerMs;
+    final visibleOrigin = display - visibleSpan / 2;
+    final marks = beatGridXs(
+      segments: segments,
+      originMs: visibleOrigin,
+      spanMs: visibleSpan,
+      width: viewportWidth,
+    );
+    if (marks.isEmpty) {
+      return;
+    }
+    final phaseArrows = <double>[
+      for (final mark in marks)
+        if (mark.isBar) mark.x,
+    ];
     final flowX = stripTranslateX(
-      positionMs: displayMs(),
-      originMs: originMs,
+      positionMs: display,
+      originMs: stripOriginMs,
       viewportWidth: viewportWidth,
       pxPerMs: pxPerMs,
     );
     final frame = viewportFrame();
+    // Snap the wide layer's origin to a physical pixel so an Impeller 1-px
+    // stroke under the strip's fractional Flow scroll stays crisp. The frame
+    // excludes Flow's translation and carries the vertical lane rotation, so
+    // the same correction works for horizontal and rotated lanes.
     final delta = beatGridSnapDelta(
       viewportOrigin: frame.origin,
       xAxis: frame.xAxis,
       gridLocalX: flowX + beatGridLeft,
       dpr: devicePixelRatio,
     );
+    final xOffset = (visibleOrigin - originMs) * pxPerMs;
     canvas
       ..save()
-      ..translate(delta, 0);
-    _paintStripPictures(canvas, size, [picture]);
+      ..translate(delta, 0)
+      // The grid geometry uses the same 128 px strip height as the recorded
+      // picture, so arrows keep their old proportional height on every lane.
+      ..scale(1, size.height / kWaveformStripHeight);
+    paintBeatGrid(
+      canvas,
+      marks: marks,
+      phaseArrows: phaseArrows,
+      size: Size(size.width, kWaveformStripHeight),
+      editAccent: editAccent,
+      xOffset: xOffset,
+    );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_BeatGridPicturePainter oldDelegate) =>
-      !identical(picture, oldDelegate.picture) ||
+  bool shouldRepaint(_BeatGridPainter oldDelegate) =>
+      !identical(segments, oldDelegate.segments) ||
       devicePixelRatio != oldDelegate.devicePixelRatio ||
       originMs != oldDelegate.originMs ||
+      stripOriginMs != oldDelegate.stripOriginMs ||
+      beatGridLeft != oldDelegate.beatGridLeft ||
       viewportWidth != oldDelegate.viewportWidth ||
       pxPerMs != oldDelegate.pxPerMs ||
-      beatGridLeft != oldDelegate.beatGridLeft;
+      editAccent != oldDelegate.editAccent;
 }
