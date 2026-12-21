@@ -193,9 +193,8 @@ class DeckPadsPanel extends StatelessWidget {
     // go when the panel is too short to hold it and any pad at all.
     final header = LayoutBuilder(
       builder: (context, constraints) {
-        // The mode select needs about 42 px for its label row and chevron. A
-        // narrow header keeps both controls by shrinking the gear and the
-        // insets rather than overflowing the trigger.
+        // The narrow header uses a smaller step for both controls and
+        // reduces the insets to leave room for the select's label and chevron.
         final wide = constraints.maxWidth >= _kWideHeaderWidth;
         final horizontal = _horizontalInsets(
           width: constraints.maxWidth,
@@ -204,10 +203,7 @@ class DeckPadsPanel extends StatelessWidget {
         );
         final vertical = _verticalInset(constraints.maxWidth, dpr);
         final gap = wide ? _snapInset(kPadSpacing, dpr) : 4.0;
-        final gearSize = wide
-            ? theme.style.sizes.height(MixarSize.sm)
-            : theme.style.sizes.height(MixarSize.xs);
-        final gearButtonSize = wide ? MixarSize.sm : MixarSize.xs;
+        final headerControlSize = wide ? MixarSize.sm : MixarSize.xs;
         final showGear =
             _showsConfig && constraints.maxWidth >= _kMinHeaderWithGear;
         return Padding(
@@ -222,6 +218,7 @@ class DeckPadsPanel extends StatelessWidget {
             children: [
               Expanded(
                 child: MixarSelect<PadMode>(
+                  size: headerControlSize,
                   dialogTitle: 'Pad mode',
                   value: padMode,
                   options: kPadModes,
@@ -236,8 +233,8 @@ class DeckPadsPanel extends StatelessWidget {
               ),
               if (showGear)
                 SizedBox.square(
-                  dimension: gearSize,
-                  child: _configButton(context, gearButtonSize),
+                  dimension: theme.style.sizes.height(headerControlSize),
+                  child: _configButton(context, headerControlSize),
                 ),
             ],
           ),

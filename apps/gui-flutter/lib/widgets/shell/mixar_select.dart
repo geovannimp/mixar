@@ -633,7 +633,11 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
                     final span = widget.labelSpanBuilder?.call(selected);
                     return span == null
                         ? Text(widget.labelBuilder(selected))
-                        : Text.rich(span);
+                        : Text.rich(
+                            span,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          );
                   },
                   // Popover options unused when [onPressed] opens the dialog.
                   options: mobile
