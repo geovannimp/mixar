@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
@@ -284,15 +285,13 @@ class _BpmFieldState extends State<_BpmField> {
       child: MixarInput(
         enabled: widget.enabled,
         hint: 'BPM',
+        size: MixarSize.xl,
+        horizontalPadding: widget.compact ? 4 : 12,
         textAlign: TextAlign.center,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.done,
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))],
         style: bpmTextStyle,
-        padding: EdgeInsets.symmetric(
-          horizontal: widget.compact ? 4 : 12,
-          vertical: 12,
-        ),
         controller: _controller,
         focusNode: _focus,
         onChanged: (_) => _hasUserEdit = true,

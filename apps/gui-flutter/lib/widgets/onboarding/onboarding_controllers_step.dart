@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
@@ -109,7 +110,7 @@ class _ControllerCard extends StatelessWidget {
               variant: trusted
                   ? MixarButtonVariant.secondary
                   : MixarButtonVariant.outline,
-              size: MixarButtonSize.sm,
+              size: MixarSize.sm,
               onPress: () => onChanged(!trusted),
               child: Text(
                 trusted

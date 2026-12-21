@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -33,21 +34,30 @@ class OnboardingSmallButton extends StatelessWidget {
                 width: focused ? 2 : theme.style.borderWidth,
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  Text(
-                    label,
-                    style: theme.typography.body.sm.copyWith(
-                      color: ink,
-                      fontWeight: FontWeight.w600,
-                    ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: theme.style.sizes.height(MixarSize.sm),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        label,
+                        style: theme.typography.body.sm.copyWith(
+                          color: ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Icon(icon, size: 14, color: ink),
+                    ],
                   ),
-                  Icon(icon, size: 14, color: ink),
-                ],
+                ),
               ),
             ),
           ),

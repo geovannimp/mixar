@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/library_list_layout.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -92,17 +93,15 @@ class _LibraryPaneToolbarState extends State<LibraryPaneToolbar> {
                       focused: _focusNode.hasFocus,
                     ),
                     // Vertically centred; the field takes the full width
-                    // (`ShadInput`'s row expands), so the visible band and the
-                    // tappable field coincide.
+                    // (`ShadInput`'s row expands). The 36px header spends 1px
+                    // on its bottom border, so the sm 32px field fits the
+                    // 35px inner band without overflowing.
                     child: Center(
                       child: MixarInput(
                         hint: widget.hint,
                         borderless: true,
+                        size: MixarSize.sm,
                         focusNode: _focusNode,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
                         onChanged: widget.onChanged,
                       ),
                     ),

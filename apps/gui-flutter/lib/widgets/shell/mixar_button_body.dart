@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart' show MixerButton;
 import 'package:gui_flutter/widgets/shell/app_button.dart' show AppButton;
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
@@ -26,7 +27,7 @@ class MixarButtonBody extends StatelessWidget {
 
   final MixarButtonDensity density;
   final MixarButtonVariant variant;
-  final MixarButtonSize size;
+  final MixarSize size;
   final bool selected;
   final MainAxisSize mainAxisSize;
   final VoidCallback? onPress;
@@ -80,12 +81,7 @@ class MixarButtonBody extends StatelessWidget {
         Widget box = DecoratedBox(
           decoration: look.decoration,
           child: ConstrainedBox(
-            constraints: icon
-                ? BoxConstraints(
-                    minWidth: look.contentConstraints.minHeight,
-                    minHeight: look.contentConstraints.minHeight,
-                  )
-                : look.contentConstraints,
+            constraints: look.contentConstraints,
             child: Center(widthFactor: 1, heightFactor: 1, child: content),
           ),
         );

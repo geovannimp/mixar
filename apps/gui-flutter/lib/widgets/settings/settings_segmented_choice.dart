@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/m_divider.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -312,47 +313,49 @@ class _Segment<T> extends StatelessWidget {
                   ? theme.hoverWash
                   : const Color(0x00000000),
             ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalInset,
-                vertical: 10,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: theme.style.sizes.height(MixarSize.md),
               ),
-              child: ExcludeSemantics(
-                // The cell's Semantics already carries the name; the visible
-                // label and mark stay out of the tree so they are not read
-                // twice.
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (showLeading && leading != null) ...[
-                      // Icons follow the selected/unselected ink without
-                      // every picker passing a colour.
-                      IconTheme.merge(
-                        data: IconThemeData(
-                          size: 14,
-                          color: selected
-                              ? theme.colors.foreground
-                              : theme.colors.mutedForeground,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalInset),
+                child: ExcludeSemantics(
+                  // The cell's Semantics already carries the name; the visible
+                  // label and mark stay out of the tree so they are not read
+                  // twice.
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (showLeading && leading != null) ...[
+                        // Icons follow the selected/unselected ink without
+                        // every picker passing a colour.
+                        IconTheme.merge(
+                          data: IconThemeData(
+                            size: 14,
+                            color: selected
+                                ? theme.colors.foreground
+                                : theme.colors.mutedForeground,
+                          ),
+                          child: leading,
                         ),
-                        child: leading,
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Text(
+                          option.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: theme.typography.body.sm.copyWith(
+                            color: option.labelColor ?? theme.colors.foreground,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 8),
                     ],
-                    Flexible(
-                      child: Text(
-                        option.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: theme.typography.body.sm.copyWith(
-                          color: option.labelColor ?? theme.colors.foreground,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

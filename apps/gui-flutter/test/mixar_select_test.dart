@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/m_divider.dart';
@@ -28,36 +29,66 @@ void main() {
     double width = 220,
     bool bottomAligned = false,
     bool topAligned = false,
+    MixarSize size = MixarSize.md,
+    TextScaler textScaler = TextScaler.noScaling,
   }) async {
     final theme = MixarThemeData.dark();
     await tester.pumpWidget(
       MaterialApp(
         theme: materialUiThemeFromMixar(theme),
         builder: mixarMaterialAppBuilder(theme),
-        home: Scaffold(
-          body: Align(
-            alignment: topAligned
-                ? Alignment.topCenter
-                : bottomAligned
-                ? Alignment.bottomCenter
-                : Alignment.center,
-            child: SizedBox(
-              width: width,
-              child: MixarSelect<String>(
-                value: value,
-                options: options,
-                labelBuilder: labelBuilder ?? (option) => option,
-                subtitleBuilder: subtitleBuilder,
-                onChanged: onChanged,
-                style: style,
-                dialogTitle: dialogTitle,
-                enabled: enabled,
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: textScaler),
+          child: Scaffold(
+            body: Align(
+              alignment: topAligned
+                  ? Alignment.topCenter
+                  : bottomAligned
+                  ? Alignment.bottomCenter
+                  : Alignment.center,
+              child: SizedBox(
+                width: width,
+                child: MixarSelect<String>(
+                  value: value,
+                  options: options,
+                  labelBuilder: labelBuilder ?? (option) => option,
+                  subtitleBuilder: subtitleBuilder,
+                  onChanged: onChanged,
+                  style: style,
+                  size: size,
+                  dialogTitle: dialogTitle,
+                  enabled: enabled,
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> expectPaletteTriggerHeights(
+    WidgetTester tester, {
+    TextScaler textScaler = TextScaler.noScaling,
+    bool grows = false,
+  }) async {
+    final theme = MixarThemeData.dark();
+    for (final size in MixarSize.values) {
+      await pumpSelect(
+        tester,
+        value: 'low',
+        onChanged: (_) {},
+        size: size,
+        textScaler: textScaler,
+      );
+      final token = theme.style.sizes.height(size);
+      expect(tester.takeException(), isNull, reason: size.name);
+      expect(
+        tester.getSize(find.byType(ShadSelect<String>)).height,
+        grows ? greaterThan(token) : token,
+        reason: size.name,
+      );
+    }
   }
 
   Future<void> openMenu(WidgetTester tester) async {
@@ -604,6 +635,83 @@ void main() {
         matching: find.byIcon(LucideIcons.check),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('every MixarSize trigger height matches the palette token', (
+    tester,
+  ) async {
+    await expectPaletteTriggerHeights(tester);
+  });
+
+  testWidgets('open join stays relative to the trigger height at every size', (
+    tester,
+  ) async {
+    for (final size in MixarSize.values) {
+      await pumpSelect(tester, value: 'low', onChanged: (_) {}, size: size);
+      final labelBefore = tester.getRect(find.text('low').first);
+      await openMenu(tester);
+      final triggerRect = tester.getRect(find.byType(ShadSelect<String>));
+      final trigger = triggerDecorator(tester);
+      expect(
+        trigger.decoration?.border?.radius,
+        BorderRadius.vertical(top: Radius.circular(triggerRect.height / 2)),
+        reason: size.name,
+      );
+      expect(
+        tester.getRect(find.text('low').first),
+        labelBefore,
+        reason: '${size.name} label stays put on open',
+      );
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('resizing an open select updates the joined radius', (
+    tester,
+  ) async {
+    await pumpSelect(tester, value: 'low', onChanged: (_) {});
+    await openMenu(tester);
+
+    await pumpSelect(
+      tester,
+      value: 'low',
+      onChanged: (_) {},
+      size: MixarSize.xs,
+    );
+    final label = find.text('low').first;
+    final chevron = find.byIcon(LucideIcons.chevronDown).first;
+    final resizedLabel = tester.getRect(label);
+    final resizedChevron = tester.getRect(chevron);
+    await tester.pumpAndSettle();
+
+    expect(find.text('medium'), findsOneWidget);
+    final trigger = tester.getRect(find.byType(ShadSelect<String>));
+    expect(
+      triggerDecorator(tester).decoration?.border?.radius,
+      BorderRadius.vertical(top: Radius.circular(trigger.height / 2)),
+    );
+    expect(tester.getRect(label), resizedLabel);
+    expect(tester.getRect(chevron), resizedChevron);
+  });
+
+  testWidgets('reduced text scale keeps the palette trigger height', (
+    tester,
+  ) async {
+    await expectPaletteTriggerHeights(
+      tester,
+      textScaler: const TextScaler.linear(0.8),
+    );
+  });
+
+  testWidgets('text scaling grows select triggers without overflow', (
+    tester,
+  ) async {
+    await expectPaletteTriggerHeights(
+      tester,
+      textScaler: const TextScaler.linear(3),
+      grows: true,
     );
   });
 }

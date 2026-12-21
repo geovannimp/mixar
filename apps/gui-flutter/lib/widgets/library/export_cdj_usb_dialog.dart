@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
@@ -224,7 +225,7 @@ class _ExportCdjUsbDialogBodyState
                     ),
                   ),
                   AppButton(
-                    size: MixarButtonSize.sm,
+                    size: MixarSize.sm,
                     variant: MixarButtonVariant.outline,
                     onPress: _busy ? null : _browse,
                     child: Text(l10n.cdjExportBrowse),

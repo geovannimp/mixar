@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -15,8 +16,6 @@ enum MixarButtonVariant {
   destructive,
 }
 
-enum MixarButtonSize { xs, sm, md }
-
 enum MixarButtonDensity {
   /// Deck / mixer chrome — slightly tighter type.
   mixer,
@@ -24,20 +23,6 @@ enum MixarButtonDensity {
   /// Settings, library, shell, dialogs.
   app,
 }
-
-/// Content insets the regular `sm` app button uses around its label. Callers
-/// that keep an existing button's box while switching it to the icon
-/// construction pass this explicitly, so the two stay in step.
-const mixarAppSmContentPadding = EdgeInsets.symmetric(
-  horizontal: 10,
-  vertical: 9,
-);
-
-/// Content insets the regular mixer `xs` button uses around its label.
-const mixarMixerXsContentPadding = EdgeInsets.symmetric(
-  horizontal: 7,
-  vertical: 6,
-);
 
 @immutable
 class MixarButtonLook {
@@ -70,7 +55,7 @@ class MixarButtonLook {
 MixarButtonLook resolveMixarButtonLook({
   required MixarThemeData theme,
   required MixarButtonVariant variant,
-  required MixarButtonSize size,
+  required MixarSize size,
   required MixarButtonDensity density,
   required MTappableState state,
   required bool icon,
@@ -232,46 +217,39 @@ Color _fill(Color idle, Color active, Color disabled, MTappableState state) {
 })
 _metrics({
   required MixarThemeData theme,
-  required MixarButtonSize size,
+  required MixarSize size,
   required MixarButtonDensity density,
 }) {
-  // Forui non-touch desktop metrics.
-  final base = switch (size) {
-    MixarButtonSize.xs => (
-      textStyle: theme.typography.body.xs,
-      iconSize: theme.typography.body.sm.fontSize ?? 14,
-      contentConstraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      iconPadding: const EdgeInsets.all(5),
-      contentSpacing: 4.0,
-    ),
-    MixarButtonSize.sm => (
-      textStyle: theme.typography.body.sm,
-      iconSize: theme.typography.body.md.fontSize ?? 16,
-      contentConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-      contentPadding: mixarAppSmContentPadding,
-      iconPadding: const EdgeInsets.all(8),
-      contentSpacing: 4.0,
-    ),
-    MixarButtonSize.md => (
-      textStyle: theme.typography.body.sm,
-      iconSize: theme.typography.body.md.fontSize ?? 16,
-      contentConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-      iconPadding: const EdgeInsets.all(10),
-      contentSpacing: 6.0,
-    ),
+  final height = theme.style.sizes.height(size);
+  final horizontal = switch (size) {
+    MixarSize.xs => density == MixarButtonDensity.mixer ? 7.0 : 8.0,
+    MixarSize.sm => 10.0,
+    MixarSize.md => 10.0,
+    MixarSize.lg => 14.0,
+    MixarSize.xl => 16.0,
   };
-  if (density != MixarButtonDensity.mixer || size != MixarButtonSize.xs) {
-    return base;
-  }
-  // Mixer xs: keep height, shave a hair of horizontal padding.
+  final textStyle = switch (size) {
+    MixarSize.xs => theme.typography.body.xs,
+    _ => theme.typography.body.sm,
+  };
+  final iconSize = switch (size) {
+    MixarSize.xs => theme.typography.body.sm.fontSize ?? 14,
+    MixarSize.sm ||
+    MixarSize.md ||
+    MixarSize.lg => theme.typography.body.md.fontSize ?? 16,
+    MixarSize.xl => theme.typography.body.lg.fontSize ?? 18,
+  };
+  final contentSpacing = switch (size) {
+    MixarSize.xs || MixarSize.sm => 4.0,
+    MixarSize.md || MixarSize.lg => 6.0,
+    MixarSize.xl => 8.0,
+  };
   return (
-    textStyle: base.textStyle,
-    iconSize: base.iconSize,
-    contentConstraints: base.contentConstraints,
-    contentPadding: mixarMixerXsContentPadding,
-    iconPadding: base.iconPadding,
-    contentSpacing: base.contentSpacing,
+    textStyle: textStyle,
+    iconSize: iconSize,
+    contentConstraints: BoxConstraints(minWidth: height, minHeight: height),
+    contentPadding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 0),
+    iconPadding: EdgeInsets.zero,
+    contentSpacing: contentSpacing,
   );
 }

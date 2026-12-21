@@ -102,15 +102,15 @@ class TrackListSortMenu extends ConsumerWidget {
         // here instead would make the button a flex child, which lets it grow
         // to a share of the toolbar instead of hugging its label.
         constraints: const BoxConstraints(maxWidth: 120),
-        // `md` grows minHeight to the header (same as the 3-dots menu) so the
-        // hover wash fills it. Label stays compact via explicit `body.xs` /
+        // `md` owns the 36 px minimum height (the toolbar band) so the hover
+        // wash fills it. Label stays compact via explicit `body.xs` /
         // 12px arrow below, and tighter horizontal padding than `md` default —
-        // `padding` only overrides contentPadding, not contentConstraints.
+        // `padding` only overrides content insets, not contentConstraints.
         child: AppButton(
           semanticsLabel: 'Sort tracks',
           onPress: handle.toggle,
           variant: .ghost,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           // `AppButton` defaults to MainAxisSize.max, which would stretch the
           // button to the cap above instead of hugging its label.
           mainAxisSize: MainAxisSize.min,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
@@ -498,7 +499,7 @@ class _TopBar extends StatelessWidget {
                 AppButton(
                   key: kOnboardingSkipKey,
                   variant: MixarButtonVariant.ghost,
-                  size: MixarButtonSize.sm,
+                  size: MixarSize.sm,
                   mainAxisSize: MainAxisSize.min,
                   onPress: onSkip,
                   child: Text(l10n.onboardingSkip),
@@ -545,7 +546,7 @@ class _Footer extends StatelessWidget {
               AppButton(
                 key: kOnboardingBackKey,
                 variant: MixarButtonVariant.ghost,
-                size: MixarButtonSize.sm,
+                size: MixarSize.sm,
                 mainAxisSize: MainAxisSize.min,
                 onPress: busy ? null : onBack,
                 child: _FooterActionLabel(

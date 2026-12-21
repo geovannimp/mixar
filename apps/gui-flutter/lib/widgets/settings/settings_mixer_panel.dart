@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/curve_editor.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_colors.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
@@ -414,7 +414,7 @@ class _BenchmarkAction extends StatelessWidget {
               ? l10n.settingsMixerRealtimeStemsRunBenchmark
               : l10n.settingsMixerRealtimeStemsRerunBenchmark);
     return AppButton(
-      size: MixarButtonSize.sm,
+      size: MixarSize.sm,
       mainAxisSize: MainAxisSize.min,
       onPress: running ? null : onRun,
       child: Text(label),

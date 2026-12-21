@@ -166,6 +166,7 @@ void main() {
     Size gearSize = const Size(32, 32),
   }) {
     expect(gear.size, gearSize);
+    expect(select.height, moreOrLessEquals(gear.height, epsilon: 0.5));
     expect(select.left - panel.left, leading);
     expect(panel.right - gear.right, trailing);
     expect(gear.left - select.right, gap);

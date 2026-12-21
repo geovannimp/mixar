@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -32,14 +33,13 @@ class TrackListMenuButton extends StatelessWidget {
       ),
       childBuilder: (context, controller) => AppButton.icon(
         variant: .ghost,
-        size: .xs,
+        size: MixarSize.sm,
         semanticsLabel: 'Track actions',
-        // A bigger target around the same 14 px glyph: the row's trailing
+        // A 32 px sm square around the same 14 px glyph: the row's trailing
         // column is 44 wide and centres it, so nothing moves.
-        padding: const EdgeInsets.all(9),
         onPress: controller.toggle,
         onSecondaryPress: enableSecondaryPress ? controller.toggle : null,
-        child: const Icon(LucideIcons.ellipsisVertical),
+        child: const Icon(LucideIcons.ellipsisVertical, size: 14),
       ),
     );
   }

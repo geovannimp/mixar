@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -23,7 +24,8 @@ class MixarInput extends StatelessWidget {
     this.textInputAction,
     this.inputFormatters,
     this.style,
-    this.padding,
+    this.size = MixarSize.md,
+    this.horizontalPadding,
     this.errorText,
     this.borderless = false,
     this.maxLines = 1,
@@ -46,20 +48,24 @@ class MixarInput extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextStyle? style;
 
+  /// Control-size step; drives the minimum height and default horizontal
+  /// inset. Defaults to [MixarSize.md] (36 px).
+  final MixarSize size;
+
+  /// Overrides the size-derived horizontal inset only. The height still comes
+  /// from [size].
+  final double? horizontalPadding;
+
   /// Validation message. Renders below the field and requests the field's
   /// error border. This widget draws its own label and message instead of
   /// using `ShadInputDecorator`, so the presentation mirrors
   /// [ShadInputFormField]'s intent rather than sharing its implementation.
   final String? errorText;
 
-  /// Overrides [ShadInput]'s theme padding. Used by dense toolbars that need a
-  /// shorter field than the default vertical padding produces.
-  final EdgeInsetsGeometry? padding;
-
   /// Drops [ShadInput]'s rounded border, for a flat field that fills a bar.
   ///
-  /// Normally paired with a compact [padding]: [borderless] alone keeps the
-  /// theme's default vertical padding, which is taller than a dense bar wants.
+  /// The field keeps its size-derived height and horizontal inset; dense
+  /// toolbars can pass [horizontalPadding] or a smaller [size] when needed.
   final bool borderless;
   final int? maxLines;
 
@@ -68,6 +74,17 @@ class MixarInput extends StatelessWidget {
     final theme = context.theme;
     // An empty message is not an error state; only non-empty text is.
     final error = (errorText == null || errorText!.isEmpty) ? null : errorText;
+    final fieldStyle = style ?? theme.typography.body.sm;
+    final height = theme.style.sizes.height(size);
+    final horizontal = horizontalPadding ?? mixarFieldHorizontalInset(size);
+    final vertical = mixarTextControlVerticalPadding(
+      height,
+      fieldStyle,
+      borderWidth: borderless ? 0 : theme.style.borderWidth,
+    );
+    final placeholderStyle = fieldStyle.copyWith(
+      color: theme.colors.mutedForeground,
+    );
     final field = ShadInput(
       controller: controller,
       initialValue: controller == null ? initialValue : null,
@@ -80,18 +97,13 @@ class MixarInput extends StatelessWidget {
       keyboardType: keyboardType,
       textInputAction: textInputAction,
       inputFormatters: inputFormatters,
-      style: style,
+      style: fieldStyle,
       maxLines: maxLines,
-      padding: padding,
+      padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical),
+      constraints: BoxConstraints(minHeight: height),
       decoration: _decoration(error != null),
-      placeholder: hint == null
-          ? null
-          : Text(
-              hint!,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
-              ),
-            ),
+      placeholder: hint == null ? null : Text(hint!),
+      placeholderStyle: placeholderStyle,
       leading: leading,
       trailing: trailing,
     );
