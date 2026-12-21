@@ -1180,20 +1180,16 @@ class _LaneStrip extends ConsumerWidget {
                   bottom: 0,
                   width: gridWidth.toDouble(),
                   child: RepaintBoundary(
-                    child: Builder(
-                      builder: (_) => CustomPaint(
-                        painter: _BeatGridPicturePainter(
-                          picture: beatGrid,
-                          devicePixelRatio: dpr,
-                          viewportFrame: viewportFrame,
-                          displayMs: displayMs,
-                          originMs: stripOrigin,
-                          viewportWidth: viewportWidth,
-                          pxPerMs: pxPerMs,
-                          beatGridLeft: beatGridLeft,
-                          playhead: playhead,
-                        ),
-                      ),
+                    child: _SnappedBeatGrid(
+                      picture: beatGrid,
+                      devicePixelRatio: dpr,
+                      viewportFrame: viewportFrame,
+                      displayMs: displayMs,
+                      originMs: stripOrigin,
+                      viewportWidth: viewportWidth,
+                      pxPerMs: pxPerMs,
+                      beatGridLeft: beatGridLeft,
+                      playhead: playhead,
                     ),
                   ),
                 ),
@@ -1350,6 +1346,7 @@ class _BeatGridFrameNotifier extends ChangeNotifier {
   final ({Offset origin, Offset xAxis}) Function() _frame;
   ({Offset origin, Offset xAxis})? _last;
   bool _pending = false;
+  bool _disposed = false;
 
   @override
   void addListener(VoidCallback listener) {
@@ -1357,14 +1354,20 @@ class _BeatGridFrameNotifier extends ChangeNotifier {
     _schedule();
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   void _schedule() {
-    if (_pending || !hasListeners) {
+    if (_disposed || _pending || !hasListeners) {
       return;
     }
     _pending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pending = false;
-      if (!hasListeners) {
+      if (_disposed || !hasListeners) {
         return;
       }
       final current = _frame();
@@ -1379,6 +1382,67 @@ class _BeatGridFrameNotifier extends ChangeNotifier {
   }
 }
 
+/// Keeps the grid's viewport-frame watcher alive when the lane rebuilds and
+/// replaces the painter, so a retained picture still invalidates its snap.
+class _SnappedBeatGrid extends StatefulWidget {
+  const new({
+    required this.picture,
+    required this.devicePixelRatio,
+    required this.viewportFrame,
+    required this.displayMs,
+    required this.originMs,
+    required this.viewportWidth,
+    required this.pxPerMs,
+    required this.beatGridLeft,
+    required this.playhead,
+  });
+
+  final Picture picture;
+  final double devicePixelRatio;
+  final ({Offset origin, Offset xAxis}) Function() viewportFrame;
+  final double Function() displayMs;
+  final int originMs;
+  final double viewportWidth;
+  final double pxPerMs;
+  final double beatGridLeft;
+  final Listenable playhead;
+
+  @override
+  State<_SnappedBeatGrid> createState() => _SnappedBeatGridState();
+}
+
+class _SnappedBeatGridState extends State<_SnappedBeatGrid> {
+  late final _BeatGridFrameNotifier _frameNotifier;
+
+  @override
+  void initState() {
+    super.initState();
+    _frameNotifier = _BeatGridFrameNotifier(() => widget.viewportFrame());
+  }
+
+  @override
+  void dispose() {
+    _frameNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _BeatGridPicturePainter(
+      picture: widget.picture,
+      devicePixelRatio: widget.devicePixelRatio,
+      viewportFrame: widget.viewportFrame,
+      displayMs: widget.displayMs,
+      originMs: widget.originMs,
+      viewportWidth: widget.viewportWidth,
+      pxPerMs: widget.pxPerMs,
+      beatGridLeft: widget.beatGridLeft,
+      playhead: widget.playhead,
+      frameNotifier: _frameNotifier,
+    ),
+  );
+}
+
 /// Replays the recorded tempo bars at the window they were recorded for.
 ///
 /// The grid picture is wider than the strip (the strip window is clamped at
@@ -1386,43 +1450,21 @@ class _BeatGridFrameNotifier extends ChangeNotifier {
 /// so playback only moves this layer instead of rebuilding the marks.
 class _BeatGridPicturePainter extends CustomPainter {
   new({
-    required Picture picture,
-    required double devicePixelRatio,
-    required ({Offset origin, Offset xAxis}) Function() viewportFrame,
-    required double Function() displayMs,
-    required int originMs,
-    required double viewportWidth,
-    required double pxPerMs,
-    required double beatGridLeft,
+    required this.picture,
+    required this.devicePixelRatio,
+    required this.viewportFrame,
+    required this.displayMs,
+    required this.originMs,
+    required this.viewportWidth,
+    required this.pxPerMs,
+    required this.beatGridLeft,
     required Listenable playhead,
-  }) : this._(
-         picture,
-         devicePixelRatio,
-         displayMs,
-         originMs,
-         viewportWidth,
-         pxPerMs,
-         beatGridLeft,
-         playhead,
-         _BeatGridFrameNotifier(viewportFrame),
-       );
-
-  new _(
-    this.picture,
-    this.devicePixelRatio,
-    this.displayMs,
-    this.originMs,
-    this.viewportWidth,
-    this.pxPerMs,
-    this.beatGridLeft,
-    Listenable playhead,
-    _BeatGridFrameNotifier frameNotifier,
-  ) : _frameNotifier = frameNotifier,
-      super(repaint: Listenable.merge([playhead, frameNotifier]));
+    required _BeatGridFrameNotifier frameNotifier,
+  }) : super(repaint: Listenable.merge([playhead, frameNotifier]));
 
   final Picture picture;
   final double devicePixelRatio;
-  final _BeatGridFrameNotifier _frameNotifier;
+  final ({Offset origin, Offset xAxis}) Function() viewportFrame;
   final double Function() displayMs;
   final int originMs;
   final double viewportWidth;
@@ -1444,7 +1486,7 @@ class _BeatGridPicturePainter extends CustomPainter {
       viewportWidth: viewportWidth,
       pxPerMs: pxPerMs,
     );
-    final frame = _frameNotifier._frame();
+    final frame = viewportFrame();
     final delta = beatGridSnapDelta(
       viewportOrigin: frame.origin,
       xAxis: frame.xAxis,

@@ -287,6 +287,7 @@ Future<ProviderContainer> _pumpLane(
   BeatGridData? Function(String trackId)? beatGridFor,
   Key? captureKey,
   ValueListenable<Offset>? laneOffset,
+  ValueListenable<double>? windowWidth,
   String? label = 'A',
 }) async {
   debugOverrideDesktopWindow = false;
@@ -309,7 +310,34 @@ Future<ProviderContainer> _pumpLane(
       child: lane,
     );
   }
-  if (captureKey != null) {
+  if (windowWidth != null) {
+    final resizeChild = lane;
+    lane = ValueListenableBuilder<double>(
+      valueListenable: windowWidth,
+      builder: (context, width, child) {
+        final media = MediaQuery.of(context);
+        return RepaintBoundary(
+          key: captureKey,
+          child: SizedBox(
+            width: _viewportWidth + 10,
+            height: _viewportHeight,
+            child: MediaQuery(
+              data: media.copyWith(size: Size(width, media.size.height)),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  height: _viewportHeight,
+                  child: Center(child: child),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      child: resizeChild,
+    );
+  } else if (captureKey != null) {
     lane = RepaintBoundary(key: captureKey, child: lane);
   }
 
@@ -2474,6 +2502,66 @@ void main() {
       greaterThan(0),
       reason: 'the snapped grid must visibly move one pixel at 0.6 px',
     );
+  });
+
+  testWidgets('grid repaints its pixel snap after a resize moves the lane', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final captureKey = GlobalKey();
+    final windowWidth = ValueNotifier<double>(_viewportWidth);
+    addTearDown(windowWidth.dispose);
+    await _pumpLane(
+      tester,
+      playing: false,
+      strip: _flatStrip,
+      beatGrid: segmentedBeatGrid(),
+      captureKey: captureKey,
+      windowWidth: windowWidth,
+      label: null,
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final baseline = await _captureLane(tester, captureKey);
+    final captureSize = tester.getSize(find.byKey(captureKey));
+    final width = captureSize.width.round();
+    final height = captureSize.height.round();
+    int offsetOf(int x, int y) => (y * width + x) * 4;
+
+    // The lane center carries the playhead line, which moves with the lane
+    // rather than snapping, so keep it out of the grid comparison. The outer
+    // five pixels on either side cover the lane edge that shifts with resize.
+    bool comparableX(int x) =>
+        x >= 6 &&
+        x < _viewportWidth.toInt() - 6 &&
+        (x < 195 || x > 205);
+
+    // A 1 px wider outer window centers the fixed-width lane 0.5 px further
+    // right, which rounds back to the same physical grid pixel.
+    windowWidth.value = _viewportWidth + 1;
+    await tester.pump();
+    await tester.pump();
+    final resized = await _captureLane(tester, captureKey);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        if (!comparableX(x)) {
+          continue;
+        }
+        final i = offsetOf(x, y);
+        for (var c = 0; c < 4; c++) {
+          expect(
+            resized[i + c],
+            baseline[i + c],
+            reason: 'grid pixel ($x, $y) changed after a 0.5 px resize move',
+          );
+        }
+      }
+    }
   });
 }
 
