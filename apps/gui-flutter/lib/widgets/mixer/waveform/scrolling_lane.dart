@@ -1317,6 +1317,9 @@ class _WaveformPainter extends CustomPainter {
     // Painted live, not replayed from a recorded picture: gains and the
     // display mode are uniforms, so a deck's EQ or a settings flip costs one
     // quad instead of a re-recorded strip.
+    // Phase stays 0 on purpose: fractional Flow scrolling moves the strip, and
+    // anchoring max-pool cells to the strip's own physical grid keeps each cell
+    // fixed instead of re-pooling columns against the moving screen grid.
     WaveformShaderPainter(
       texture: strip.texture,
       background: background,
@@ -1340,27 +1343,56 @@ class _WaveformPainter extends CustomPainter {
 
 /// Notifies when the viewport's global frame moves, so a snapped grid picture
 /// does not keep an old correction after a parent layout/resize moves its lane.
-class _BeatGridFrameNotifier extends ChangeNotifier {
+class _BeatGridFrameNotifier extends ChangeNotifier
+    with WidgetsBindingObserver {
   new(this._frame);
 
   final ({Offset origin, Offset xAxis}) Function() _frame;
   ({Offset origin, Offset xAxis})? _last;
   bool _pending = false;
   bool _disposed = false;
+  bool _observing = false;
 
   @override
   void addListener(VoidCallback listener) {
+    final first = !hasListeners;
     super.addListener(listener);
-    _schedule();
+    if (first && !_observing) {
+      _observing = true;
+      WidgetsBinding.instance.addObserver(this);
+    }
+    if (first) {
+      scheduleCheck();
+    }
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (_observing && !hasListeners) {
+      _observing = false;
+      WidgetsBinding.instance.removeObserver(this);
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
+    if (_observing) {
+      _observing = false;
+      WidgetsBinding.instance.removeObserver(this);
+    }
     super.dispose();
   }
 
-  void _schedule() {
+  @override
+  void didChangeMetrics() {
+    scheduleCheck();
+  }
+
+  /// Schedules a single post-frame viewport-frame comparison. Does not
+  /// request a frame and never re-arms itself.
+  void scheduleCheck() {
     if (_disposed || _pending || !hasListeners) {
       return;
     }
@@ -1377,7 +1409,6 @@ class _BeatGridFrameNotifier extends ChangeNotifier {
       } else {
         _last = current;
       }
-      _schedule();
     });
   }
 }
@@ -1418,6 +1449,18 @@ class _SnappedBeatGridState extends State<_SnappedBeatGrid> {
   void initState() {
     super.initState();
     _frameNotifier = _BeatGridFrameNotifier(() => widget.viewportFrame());
+  }
+
+  @override
+  void didUpdateWidget(_SnappedBeatGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _frameNotifier.scheduleCheck();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _frameNotifier.scheduleCheck();
   }
 
   @override

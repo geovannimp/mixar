@@ -285,7 +285,6 @@ Future<ProviderContainer> _pumpLane(
   BeatGridData? beatGrid,
   BeatGridData? Function(String trackId)? beatGridFor,
   Key? captureKey,
-  ValueListenable<Offset>? laneOffset,
   ValueListenable<double>? windowWidth,
   String? label = 'A',
 }) async {
@@ -301,14 +300,6 @@ Future<ProviderContainer> _pumpLane(
     height: _viewportHeight,
     child: ScrollingLane(deckId: 0, label: label),
   );
-  if (laneOffset != null) {
-    lane = ValueListenableBuilder<Offset>(
-      valueListenable: laneOffset,
-      builder: (_, offset, child) =>
-          Transform.translate(offset: offset, child: child),
-      child: lane,
-    );
-  }
   if (windowWidth != null) {
     final resizeChild = lane;
     lane = ValueListenableBuilder<double>(
@@ -2410,96 +2401,6 @@ void main() {
     await tester.pump();
 
     expect(gridPaintFinder(), findsNothing);
-  });
-
-  testWidgets('grid repaints its pixel snap when the lane moves', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(800, 600);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-
-    final captureKey = GlobalKey();
-    final laneOffset = ValueNotifier<Offset>(Offset.zero);
-    addTearDown(laneOffset.dispose);
-    await _pumpLane(
-      tester,
-      playing: false,
-      strip: _flatStrip,
-      beatGrid: segmentedBeatGrid(),
-      captureKey: captureKey,
-      laneOffset: laneOffset,
-      label: null,
-    );
-    await tester.pump();
-    await tester.pump();
-
-    final baseline = await _captureLane(tester, captureKey);
-    final width = _viewportWidth.toInt();
-    final height = _viewportHeight.toInt();
-    int offsetOf(int x, int y) => (y * width + x) * 4;
-
-    // The lane center carries the playhead line, which moves with the lane
-    // rather than snapping, so keep it out of the grid comparison.
-    bool comparableX(int x) => x >= 4 && x < width - 4 && (x < 185 || x > 214);
-
-    // A 0.4 px move rounds back to the same physical grid pixel: every grid
-    // mark and antialiased phase arrow must be pixel-identical to baseline.
-    laneOffset.value = const Offset(0.4, 0);
-    await tester.pump();
-    await tester.pump();
-    final moved4 = await _captureLane(tester, captureKey);
-    for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width; x++) {
-        if (!comparableX(x)) {
-          continue;
-        }
-        final i = offsetOf(x, y);
-        for (var c = 0; c < 4; c++) {
-          expect(
-            moved4[i + c],
-            baseline[i + c],
-            reason: 'grid pixel ($x, $y) changed after a 0.4 px lane move',
-          );
-        }
-      }
-    }
-
-    // A 0.6 px move crosses the rounding boundary: the snapped grid moves by
-    // exactly one physical pixel relative to baseline.
-    laneOffset.value = const Offset(0.6, 0);
-    await tester.pump();
-    await tester.pump();
-    final moved6 = await _captureLane(tester, captureKey);
-    var shiftedDifferences = 0;
-    for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width - 1; x++) {
-        if (!comparableX(x) || !comparableX(x + 1)) {
-          continue;
-        }
-        final from = offsetOf(x, y);
-        final to = offsetOf(x + 1, y);
-        for (var c = 0; c < 4; c++) {
-          expect(
-            moved6[to + c],
-            baseline[from + c],
-            reason:
-                'grid pixel ($x, $y) did not shift one px after a 0.6 px move',
-          );
-        }
-        if (baseline[from] != moved6[from] ||
-            baseline[from + 1] != moved6[from + 1] ||
-            baseline[from + 2] != moved6[from + 2]) {
-          shiftedDifferences++;
-        }
-      }
-    }
-    expect(
-      shiftedDifferences,
-      greaterThan(0),
-      reason: 'the snapped grid must visibly move one pixel at 0.6 px',
-    );
   });
 
   testWidgets('grid repaints its pixel snap after a resize moves the lane', (

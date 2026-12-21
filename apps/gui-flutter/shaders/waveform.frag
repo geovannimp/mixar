@@ -37,14 +37,17 @@ float coverage(float center, float mid, float halfH) {
   );
 }
 
+vec4 samplePeak(float index) {
+  return texture(uPeaks, vec2((index + 0.5) / uPeakCount, 0.5));
+}
+
 void main() {
   vec2 p = FlutterFragCoord();
   float frac = clamp(p.x / uSize.x, 0.0, 1.0);
   float s = frac * (uPeakCount - 1.0);
   vec4 peak;
   if (uTexelsPerPixel <= 1.0) {
-    float texel = (s + 0.5) / uPeakCount;
-    peak = texture(uPeaks, vec2(texel, 0.5));
+    peak = samplePeak(s);
   } else {
     // Derive both footprint bounds from the same physical pixel coordinate so
     // adjacent columns round their shared seam split identically, avoiding a
@@ -78,8 +81,7 @@ void main() {
       if (i > last) {
         break;
       }
-      float texel = (float(i) + 0.5) / uPeakCount;
-      peak = max(peak, texture(uPeaks, vec2(texel, 0.5)));
+      peak = max(peak, samplePeak(float(i)));
     }
   }
   // Gain and EQ shape the bars live, so the cached peak texture stays valid
