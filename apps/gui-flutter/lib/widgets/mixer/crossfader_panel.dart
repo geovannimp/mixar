@@ -8,8 +8,8 @@ import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
+import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
-import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_group.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
@@ -83,7 +83,7 @@ class _CrossfaderStrip extends StatelessWidget {
     return SizedBox(
       height: _crossfaderFootHeight,
       child: Row(
-        spacing: 4,
+        spacing: 2,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _CrossfaderAssignmentMenu(
@@ -159,36 +159,32 @@ class _CrossfaderAssignmentMenu extends ConsumerWidget {
       enabled: enabled,
       minWidth: 160,
       dialogTitle: 'Crossfader $label decks',
-      childBuilder: (context, controller) => MTappable(
-        semanticsLabel: 'Crossfader $label deck assignments',
-        onPress: enabled ? controller.toggle : null,
-        builder: (context, state) => SizedBox(
-          width: width,
-          height: _crossfaderFootHeight,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: state.active ? theme.hoverWash : null,
-              borderRadius: theme.style.borderRadius.sm,
-            ),
-            child: Center(
-              child: Row(
-                mainAxisSize: .min,
-                spacing: 2,
-                children: [
-                  Text(
-                    label,
-                    style: theme.typography.body.xs.copyWith(
-                      color: enabled ? color : theme.colors.mutedForeground,
-                      fontWeight: .w600,
-                    ),
-                  ),
-                  Icon(
-                    LucideIcons.chevronDown,
-                    size: 10,
+      childBuilder: (context, controller) => SizedBox(
+        width: width,
+        height: _crossfaderFootHeight,
+        child: Center(
+          child: MixerButton.icon(
+            variant: .ghost,
+            size: .lg,
+            onPress: enabled ? controller.toggle : null,
+            semanticsLabel: 'Crossfader $label deck assignments',
+            child: Row(
+              mainAxisSize: .min,
+              spacing: 2,
+              children: [
+                Text(
+                  label,
+                  style: theme.typography.body.sm.copyWith(
                     color: enabled ? color : theme.colors.mutedForeground,
+                    fontWeight: .w600,
                   ),
-                ],
-              ),
+                ),
+                Icon(
+                  LucideIcons.chevronDown,
+                  size: 12,
+                  color: enabled ? color : theme.colors.mutedForeground,
+                ),
+              ],
             ),
           ),
         ),
