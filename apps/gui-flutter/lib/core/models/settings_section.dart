@@ -214,6 +214,42 @@ const List<SettingsSection> kSettingsSections = [
   SettingsSection.privacy,
 ];
 
+/// Groups in the Settings menu, in display order.
+///
+/// [SettingsSection.curves] is deliberately absent for the same reason it is
+/// absent from [kSettingsSections].
+enum SettingsSectionGroup {
+  general([
+    SettingsSection.ui,
+    SettingsSection.layout,
+    SettingsSection.privacy,
+  ]),
+  playing([
+    SettingsSection.deck,
+    SettingsSection.mixer,
+    SettingsSection.waveform,
+  ]),
+  soundDevices([SettingsSection.audio, SettingsSection.controllers]),
+  music([
+    SettingsSection.library,
+    SettingsSection.analysis,
+    SettingsSection.session,
+    SettingsSection.storage,
+    SettingsSection.integrations,
+  ]);
+
+  const new(this.sections);
+
+  final List<SettingsSection> sections;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    SettingsSectionGroup.general => l10n.settingsMenuGroupGeneral,
+    SettingsSectionGroup.playing => l10n.settingsMenuGroupPlaying,
+    SettingsSectionGroup.soundDevices => l10n.settingsMenuGroupSoundDevices,
+    SettingsSectionGroup.music => l10n.settingsMenuGroupMusic,
+  };
+}
+
 /// Sections shown in Settings that match [query]; every section when the
 /// trimmed query is empty.
 ///

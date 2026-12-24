@@ -27,6 +27,30 @@
       }
     }
   },
+  "settingsMenuGroupGeneral": "General",
+  "@settingsMenuGroupGeneral": {
+    "description": "Settings sidebar menu group name"
+  },
+  "settingsMenuGroupPlaying": "Playing",
+  "@settingsMenuGroupPlaying": {
+    "description": "Settings sidebar menu group name"
+  },
+  "settingsMenuGroupSoundDevices": "Sound and devices",
+  "@settingsMenuGroupSoundDevices": {
+    "description": "Settings sidebar menu group name"
+  },
+  "settingsMenuGroupMusic": "Music",
+  "@settingsMenuGroupMusic": {
+    "description": "Settings sidebar menu group name"
+  },
+  "settingsCollapseMenu": "Collapse menu",
+  "@settingsCollapseMenu": {
+    "description": "Tooltip and screen-reader label for collapsing the Settings sidebar menu"
+  },
+  "settingsExpandMenu": "Expand menu",
+  "@settingsExpandMenu": {
+    "description": "Tooltip and screen-reader label for expanding the Settings sidebar menu"
+  },
   "settingsLoading": "Loading settings…",
   "settingsSave": "Save",
   "@settingsSave": {

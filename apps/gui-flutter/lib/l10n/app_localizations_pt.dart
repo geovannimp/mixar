@@ -35,6 +35,24 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get settingsMenuGroupGeneral => 'Geral';
+
+  @override
+  String get settingsMenuGroupPlaying => 'Tocando';
+
+  @override
+  String get settingsMenuGroupSoundDevices => 'Som e dispositivos';
+
+  @override
+  String get settingsMenuGroupMusic => 'Música';
+
+  @override
+  String get settingsCollapseMenu => 'Recolher menu';
+
+  @override
+  String get settingsExpandMenu => 'Expandir menu';
+
+  @override
   String get settingsLoading => 'Carregando configurações…';
 
   @override
