@@ -117,14 +117,15 @@ class HeaderBeatFxGroup extends StatelessWidget {
                         Text('FX', style: TextStyle(color: foreground)),
                   ),
                   const SizedBox(width: 2),
-                  if (!on) ...[
-                    SizedBox(
+                  Opacity(
+                    opacity: on ? 0 : 1,
+                    child: SizedBox(
                       width: 1,
                       height: 16,
                       child: ColoredBox(color: separator),
                     ),
-                    const SizedBox(width: 2),
-                  ],
+                  ),
+                  const SizedBox(width: 2),
                   TapRegion(
                     groupId: settingsGroupId,
                     child: TopBarPill(

@@ -7,13 +7,13 @@ import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
+import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
 import 'package:gui_flutter/widgets/mixer/level_meter.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/header_panel_surface.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
-import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -92,20 +92,16 @@ class LevelsPanel extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
             Expanded(
-              child: MixarSlider(
+              child: FaderSlider(
+                orientation: .horizontal,
                 value: value,
                 min: 0,
                 max: 100,
+                step: 0.05,
                 defaultValue: defaultValue,
-                trackHeight: 6,
-                thumbRadius: 12,
-                activeTrackColor: theme.colors.primary,
-                inactiveTrackColor: theme.colors.background,
-                thumbColor: theme.colors.foreground,
-                thumbBorderColor: theme.colors.foreground,
                 semanticLabel: semanticLabel,
                 semanticFormatterCallback: (v) => '${v.round()}%',
-                onChanged: onChanged,
+                onValueChange: onChanged,
               ),
             ),
             const SizedBox(width: 8),
@@ -314,37 +310,24 @@ class LevelsPanel extends ConsumerWidget {
                     ),
                     const SizedBox(width: 4),
                     Expanded(
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          IgnorePointer(
-                            child: Container(
-                              width: 2,
-                              height: 18,
-                              color: theme.colors.border,
-                            ),
+                      child: FaderSlider(
+                        orientation: .horizontal,
+                        value: cueMix,
+                        min: 0,
+                        max: 100,
+                        step: 0.05,
+                        showIndicator: false,
+                        showMarkers: true,
+                        centerNotch: true,
+                        defaultValue: EngineUiSnapshot.empty.cueMix * 100,
+                        semanticLabel: 'Cue/Mst',
+                        semanticFormatterCallback: (v) => '${v.round()}%',
+                        onValueChange: (next) => unawaited(
+                          runMixerCommand(
+                            context,
+                            () => setCueMix(ref, next / 100),
                           ),
-                          MixarSlider(
-                            value: cueMix,
-                            min: 0,
-                            max: 100,
-                            defaultValue: EngineUiSnapshot.empty.cueMix * 100,
-                            trackHeight: 6,
-                            thumbRadius: 12,
-                            activeTrackColor: theme.colors.primary,
-                            inactiveTrackColor: theme.colors.background,
-                            thumbColor: theme.colors.foreground,
-                            thumbBorderColor: theme.colors.foreground,
-                            semanticLabel: 'Cue/Mst',
-                            semanticFormatterCallback: (v) => '${v.round()}%',
-                            onChanged: (next) => unawaited(
-                              runMixerCommand(
-                                context,
-                                () => setCueMix(ref, next / 100),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                     fittedLabel(

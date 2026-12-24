@@ -511,13 +511,11 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
         final windowWidth = box != null && box.hasSize
             ? box.size.width
             : MediaQuery.sizeOf(overlayContext).width;
-        final controlsVisible = isDesktopWindow && !usesMacOSTitleBarLayout;
-        final trailingInset = controlsVisible ? 0.0 : kHeaderPanelEdgeMargin;
         final panelWidth = headerPanelWidthFor(windowWidth);
         final minLeft = origin.dx + kHeaderPanelEdgeMargin;
         final maxLeft = math.max(
           minLeft,
-          origin.dx + windowWidth - trailingInset - panelWidth,
+          origin.dx + windowWidth - kHeaderPanelEdgeMargin - panelWidth,
         );
         final anchorLeft =
             origin.dx +

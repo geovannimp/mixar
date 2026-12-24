@@ -7,13 +7,14 @@ import 'package:gui_flutter/core/utils/fx_params.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show FxSlotState;
 import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
+import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
 import 'package:gui_flutter/widgets/shell/panel_choice_button.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'support/bus_events.dart';
 import 'support/fx_events.dart';
@@ -224,11 +225,25 @@ void main() {
     );
     await openPanel(tester);
 
-    await tester.drag(inPanel(find.byType(MixarSlider)), const Offset(40, 0));
+    final sliderFinder = inPanel(find.byType(FaderSlider));
+    expect(sliderFinder, findsOneWidget);
+    expect(inPanel(find.byType(MixarSlider)), findsNothing);
+    final fader = tester.widget<FaderSlider>(sliderFinder);
+    expect(fader.orientation, FaderOrientation.horizontal);
+    expect(fader.step, 0.05);
+    expect(fader.min, 0);
+    expect(fader.max, 100);
+    expect(fader.value, 50);
+    expect(fader.defaultValue, 50);
+    expect(fader.disabled, isFalse);
+    expect(fader.semanticLabel, 'FX level');
+    expect(fader.semanticFormatterCallback!(50), '50%');
+
+    await tester.drag(sliderFinder, const Offset(40, 0));
     await tester.pumpAndSettle();
-    expect(harness.engine.fxUnitWets, hasLength(1));
-    expect(harness.engine.fxUnitWets.single.$1, 0, reason: 'slot');
-    expect(harness.engine.fxUnitWets.single.$2, greaterThan(0.5));
+    expect(harness.engine.fxUnitWets, isNotEmpty);
+    expect(harness.engine.fxUnitWets.last.$1, 0, reason: 'slot');
+    expect(harness.engine.fxUnitWets.last.$2, greaterThan(0.5));
   });
 
   testWidgets('an engine echo moves the Level thumb and group readout', (
@@ -240,17 +255,17 @@ void main() {
       fxSlots: [echoSlot(wet: 0.2)],
     );
     await openPanel(tester);
-    ShadSlider levelSlider() =>
-        tester.widget<ShadSlider>(inPanel(find.byType(ShadSlider)));
+    FaderSlider levelSlider() =>
+        tester.widget<FaderSlider>(inPanel(find.byType(FaderSlider)));
 
-    expect(levelSlider().controller!.value, closeTo(0.2, 1e-6));
+    expect(levelSlider().value, closeTo(20, 1e-6));
 
     applyDeckFx(harness.container, [echoSlot(wet: 0.9)]);
     await tester.pumpAndSettle();
 
     expect(
-      levelSlider().controller!.value,
-      closeTo(0.9, 1e-6),
+      levelSlider().value,
+      closeTo(90, 1e-6),
       reason: 'the Level thumb must mirror the engine value',
     );
     expect(inGroup(find.text('90%')), findsOneWidget);
@@ -265,11 +280,10 @@ void main() {
     );
     await openPanel(tester);
 
-    final slider = inPanel(find.byType(MixarSlider));
+    final slider = inPanel(find.byType(FaderSlider));
     final rect = tester.getRect(slider);
-    // Track is the full rail; the thumb centre travels between the two
-    // 12-radius end caps.
-    final thumbX = rect.left + 12 + 0.2 * (rect.width - 24);
+    // Horizontal fader thumb centre travels between 6px end caps.
+    final thumbX = rect.left + 6 + 0.2 * (rect.width - 12);
     final point = Offset(thumbX, rect.center.dy);
     await tester.tapAt(point);
     await tester.pump(const Duration(milliseconds: 50));
@@ -344,7 +358,11 @@ void main() {
     await tester.tap(inPanel(find.text('3/4')));
     await tester.pumpAndSettle();
     expect(harness.engine.fxUnitParams, isEmpty);
-    await tester.drag(inPanel(find.byType(MixarSlider)), const Offset(40, 0));
+    final disabledSlider = tester.widget<FaderSlider>(
+      inPanel(find.byType(FaderSlider)),
+    );
+    expect(disabledSlider.disabled, isTrue);
+    await tester.drag(inPanel(find.byType(FaderSlider)), const Offset(40, 0));
     await tester.pumpAndSettle();
     expect(harness.engine.fxUnitWets, isEmpty);
     final onOff = tester.widget<PanelChoiceButton>(
@@ -387,18 +405,54 @@ void main() {
     expect(harness.container.read(deckFxRoutedProvider(0)), isFalse);
   });
 
-  testWidgets('on-state group keeps a 2px gap between FX and settings', (
+  testWidgets('FX and settings keep the divider slot stable armed or not', (
     tester,
   ) async {
-    await pumpAppHeader(
+    final harness = await pumpAppHeader(
       tester,
       width: 1400,
-      fxSlots: [echoSlot(enabled: true)],
+      fxSlots: [echoSlot()],
     );
     await openPanel(tester);
-    final fx = tester.getRect(headerTappable('FX on'));
-    final settings = tester.getRect(headerTappable('Beat FX settings'));
-    expect(settings.left - fx.right, closeTo(2, 0.01));
+    final groupOff = tester.getRect(find.byType(HeaderBeatFxGroup));
+    final fxOff = tester.getRect(headerTappable('FX off'));
+    final settingsOff = tester.getRect(headerTappable('Beat FX settings'));
+    final separator = find.descendant(
+      of: find.byType(HeaderBeatFxGroup),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is SizedBox && widget.width == 1,
+      ),
+    );
+    expect(separator, findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: separator, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      1,
+    );
+
+    applyDeckFx(harness.container, [echoSlot(enabled: true)]);
+    await tester.pumpAndSettle();
+    final groupOn = tester.getRect(find.byType(HeaderBeatFxGroup));
+    final fxOn = tester.getRect(headerTappable('FX on'));
+    final settingsOn = tester.getRect(headerTappable('Beat FX settings'));
+    final gapOff = settingsOff.left - fxOff.right;
+    final gapOn = settingsOn.left - fxOn.right;
+    expect(gapOn, closeTo(gapOff, 0.01));
+    expect(fxOn, fxOff);
+    expect(settingsOn, settingsOff);
+    expect(groupOn, groupOff);
+    expect(separator, findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: separator, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      0,
+    );
   });
 
   testWidgets('joined Effect choice draws one outer pill, not doubles', (

@@ -446,7 +446,7 @@ void main() {
     expect(fx.height, closeTo(302, 0.5));
   });
 
-  testWidgets('desktop panel aligns to the flush window-controls edge', (
+  testWidgets('desktop panel keeps the shared right edge margin', (
     tester,
   ) async {
     await pumpAppHeader(
@@ -461,8 +461,9 @@ void main() {
     await tester.pumpAndSettle();
     final desktopFx = tester.getRect(find.byType(BeatFxPanel));
     expect(desktopFx.top, 46);
-    expect(desktopFx.right, 932);
+    expect(desktopFx.right, 932 - 8);
     expect(desktopFx.width, 360);
+    expect(tester.getRect(find.byType(WindowTitleBarControls)).right, 932);
   });
 
   testWidgets('a narrow window clamps a panel inside both margins', (

@@ -637,6 +637,46 @@ void main() {
     expect(state.calls, 1, reason: 'the reset is the only value change');
   });
 
+  testWidgets('semanticFormatterCallback formats slider semantics', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    try {
+      final theme = MixarThemeData.dark();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: materialUiThemeFromMixar(theme),
+          builder: mixarMaterialAppBuilder(theme),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                height: 48,
+                child: FaderSlider(
+                  orientation: FaderOrientation.horizontal,
+                  value: 50,
+                  min: 0,
+                  max: 100,
+                  step: 0.05,
+                  semanticLabel: 'Master level',
+                  semanticFormatterCallback: (value) => '${value.round()}%',
+                  onValueChange: _ignore,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final labelFinder = find.bySemanticsLabel('Master level');
+      expect(labelFinder, findsOneWidget);
+      final semantics = tester.getSemantics(labelFinder);
+      expect(semantics.label, 'Master level');
+      expect(semantics.value, '50%');
+    } finally {
+      handle.dispose();
+    }
+  });
+
   testWidgets('double tap on the track does not reset', (tester) async {
     final theme = MixarThemeData.dark();
     final state = _FaderTestState(20);

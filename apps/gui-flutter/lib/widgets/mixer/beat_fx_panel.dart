@@ -7,11 +7,11 @@ import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/fx_params.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/header_panel_surface.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
-import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/panel_choice_button.dart';
 
@@ -210,24 +210,21 @@ class _FxLevelRow extends ConsumerWidget {
             child: AppTooltip(
               tip: 'Level / depth ${(wet * 100).round()}%',
               description: 'Wet/dry mix of the shared FX unit.',
-              child: MixarSlider(
-                value: wet,
-                defaultValue: 0.5,
-                enabled: enabled,
-                trackHeight: 6,
-                thumbRadius: 12,
-                activeTrackColor: theme.colors.primary,
-                inactiveTrackColor: theme.colors.background,
-                thumbColor: theme.colors.foreground,
-                thumbBorderColor: theme.colors.foreground,
+              child: FaderSlider(
+                orientation: .horizontal,
+                value: wet * 100,
+                min: 0,
+                max: 100,
+                step: 0.05,
+                defaultValue: 50,
+                disabled: !enabled,
                 semanticLabel: 'FX level',
-                semanticFormatterCallback: (value) =>
-                    '${(value * 100).round()}%',
-                onChanged: (value) {
+                semanticFormatterCallback: (value) => '${value.round()}%',
+                onValueChange: (value) {
                   unawaited(
                     runMixerCommand(
                       context,
-                      () => setFxUnitWet(ref, kBeatFxSlot, value),
+                      () => setFxUnitWet(ref, kBeatFxSlot, value / 100),
                     ),
                   );
                 },

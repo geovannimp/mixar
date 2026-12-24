@@ -45,7 +45,6 @@ import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
-import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_switch.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -488,38 +487,39 @@ void main() {
       ),
       findsOneWidget,
     );
-    final masterLevel = tester.widget<MixarSlider>(
+    final masterLevel = tester.widget<FaderSlider>(
       find.descendant(
         of: levels,
         matching: find.byWidgetPredicate(
-          (w) => w is MixarSlider && w.semanticLabel == 'Master level',
+          (w) => w is FaderSlider && w.semanticLabel == 'Master level',
         ),
       ),
     );
     expect(masterLevel.value, 100);
-    expect(masterLevel.enabled, isTrue);
-    expect(masterLevel.trackHeight, 6);
-    expect(masterLevel.thumbRadius, 12);
-    final headphoneLevel = tester.widget<MixarSlider>(
+    expect(masterLevel.disabled, isFalse);
+    expect(masterLevel.orientation, FaderOrientation.horizontal);
+    expect(masterLevel.step, 0.05);
+    final headphoneLevel = tester.widget<FaderSlider>(
       find.descendant(
         of: levels,
         matching: find.byWidgetPredicate(
-          (w) => w is MixarSlider && w.semanticLabel == 'Headphone level',
+          (w) => w is FaderSlider && w.semanticLabel == 'Headphone level',
         ),
       ),
     );
     expect(headphoneLevel.value, 100);
-    expect(headphoneLevel.enabled, isTrue);
-    final cueMix = tester.widget<MixarSlider>(
+    expect(headphoneLevel.disabled, isFalse);
+    final cueMix = tester.widget<FaderSlider>(
       find.descendant(
         of: levels,
         matching: find.byWidgetPredicate(
-          (w) => w is MixarSlider && w.semanticLabel == 'Cue/Mst',
+          (w) => w is FaderSlider && w.semanticLabel == 'Cue/Mst',
         ),
       ),
     );
     expect(cueMix.value, 50);
-    expect(cueMix.enabled, isTrue);
+    expect(cueMix.disabled, isFalse);
+    expect(cueMix.centerNotch, isTrue);
   });
 
   testWidgets('deck cards run to the window edges', (tester) async {
@@ -702,26 +702,27 @@ void main() {
       findsOneWidget,
     );
 
-    final masterLevel = tester.widget<MixarSlider>(
+    final masterLevel = tester.widget<FaderSlider>(
       find.descendant(
         of: master,
         matching: find.byWidgetPredicate(
-          (w) => w is MixarSlider && w.semanticLabel == 'Master level',
+          (w) => w is FaderSlider && w.semanticLabel == 'Master level',
         ),
       ),
     );
     expect(masterLevel.value, 100);
-    expect(masterLevel.thumbRadius, 12);
+    expect(masterLevel.orientation, FaderOrientation.horizontal);
+    expect(masterLevel.showIndicator, isTrue);
 
-    final headphoneLevel = tester.widget<MixarSlider>(
+    final headphoneLevel = tester.widget<FaderSlider>(
       find.descendant(
         of: master,
         matching: find.byWidgetPredicate(
-          (w) => w is MixarSlider && w.semanticLabel == 'Headphone level',
+          (w) => w is FaderSlider && w.semanticLabel == 'Headphone level',
         ),
       ),
     );
-    expect(headphoneLevel.enabled, isTrue);
+    expect(headphoneLevel.disabled, isFalse);
     expect(headphoneLevel.value, 100);
     expect(
       find.descendant(
@@ -735,16 +736,17 @@ void main() {
       findsNothing,
     );
 
-    final cueMix = tester.widget<MixarSlider>(
+    final cueMix = tester.widget<FaderSlider>(
       find.descendant(
         of: master,
         matching: find.byWidgetPredicate(
-          (w) => w is MixarSlider && w.semanticLabel == 'Cue/Mst',
+          (w) => w is FaderSlider && w.semanticLabel == 'Cue/Mst',
         ),
       ),
     );
-    expect(cueMix.enabled, isTrue);
+    expect(cueMix.disabled, isFalse);
     expect(cueMix.value, 70);
+    expect(cueMix.centerNotch, isTrue);
   });
 
   testWidgets('Levels faders call master/cue volume transport', (tester) async {
@@ -762,7 +764,7 @@ void main() {
     Finder fader(String label) => find.descendant(
       of: find.byType(LevelsPanel),
       matching: find.byWidgetPredicate(
-        (w) => w is MixarSlider && w.semanticLabel == label,
+        (w) => w is FaderSlider && w.semanticLabel == label,
       ),
     );
 

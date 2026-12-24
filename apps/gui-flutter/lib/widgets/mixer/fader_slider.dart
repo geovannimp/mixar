@@ -318,6 +318,7 @@ class FaderSlider extends StatefulWidget {
     this.defaultValue,
     this.disabled = false,
     this.semanticLabel,
+    this.semanticFormatterCallback,
     super.key,
   }) {
     _requireValidRange(min, max);
@@ -341,6 +342,10 @@ class FaderSlider extends StatefulWidget {
 
   final bool disabled;
   final String? semanticLabel;
+
+  /// Formats the value (and the keyboard increment/decrement values) announced
+  /// by semantics. `null` keeps the default two-decimal string.
+  final String Function(double value)? semanticFormatterCallback;
 
   @override
   State<FaderSlider> createState() => _FaderSliderState();
@@ -446,6 +451,9 @@ class _FaderSliderState extends State<FaderSlider> {
     );
   }
 
+  String _semanticValue(double value) =>
+      widget.semanticFormatterCallback?.call(value) ?? value.toStringAsFixed(2);
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -487,17 +495,17 @@ class _FaderSliderState extends State<FaderSlider> {
                   label: widget.semanticLabel,
                   slider: true,
                   enabled: !widget.disabled,
-                  value: widget.value.toStringAsFixed(2),
+                  value: _semanticValue(widget.value),
                   increasedValue: widget.disabled
                       ? null
-                      : (widget.value + step)
-                            .clamp(widget.min, widget.max)
-                            .toStringAsFixed(2),
+                      : _semanticValue(
+                          (widget.value + step).clamp(widget.min, widget.max),
+                        ),
                   decreasedValue: widget.disabled
                       ? null
-                      : (widget.value - step)
-                            .clamp(widget.min, widget.max)
-                            .toStringAsFixed(2),
+                      : _semanticValue(
+                          (widget.value - step).clamp(widget.min, widget.max),
+                        ),
                   onIncrease: widget.disabled ? null : () => _nudgeBy(step),
                   onDecrease: widget.disabled ? null : () => _nudgeBy(-step),
                   child: GestureDetector(

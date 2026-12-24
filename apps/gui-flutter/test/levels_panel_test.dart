@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
 import 'package:gui_flutter/widgets/mixer/level_meter.dart';
 import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
@@ -21,7 +22,7 @@ Finder inPanel(Finder matching) =>
 Finder slider(String label) => find.descendant(
   of: find.byType(LevelsPanel),
   matching: find.byWidgetPredicate(
-    (widget) => widget is MixarSlider && widget.semanticLabel == label,
+    (widget) => widget is FaderSlider && widget.semanticLabel == label,
   ),
 );
 
@@ -63,17 +64,28 @@ void main() {
       const Size(196, 13),
     );
 
-    final master = tester.widget<MixarSlider>(slider('Master level'));
-    final headphone = tester.widget<MixarSlider>(slider('Headphone level'));
-    final mix = tester.widget<MixarSlider>(slider('Cue/Mst'));
+    expect(inPanel(find.byType(FaderSlider)), findsNWidgets(3));
+    expect(inPanel(find.byType(MixarSlider)), findsNothing);
+    final master = tester.widget<FaderSlider>(slider('Master level'));
+    final headphone = tester.widget<FaderSlider>(slider('Headphone level'));
+    final mix = tester.widget<FaderSlider>(slider('Cue/Mst'));
     expect(master.value, 100);
     expect(headphone.value, 100);
     expect(mix.value, 50);
     for (final s in [master, headphone, mix]) {
-      expect(s.trackHeight, 6);
-      expect(s.thumbRadius, 12);
-      expect(s.enabled, isTrue);
+      expect(s.orientation, FaderOrientation.horizontal);
+      expect(s.step, 0.05);
+      expect(s.disabled, isFalse);
+      expect(s.semanticFormatterCallback!(50), '50%');
     }
+    expect(master.defaultValue, 100);
+    expect(headphone.defaultValue, 100);
+    expect(master.showIndicator, isTrue);
+    expect(headphone.showIndicator, isTrue);
+    expect(mix.defaultValue, 50);
+    expect(mix.showIndicator, isFalse);
+    expect(mix.showMarkers, isTrue);
+    expect(mix.centerNotch, isTrue);
 
     final masterCue = tester.widget<MTappable>(
       find.descendant(
@@ -124,8 +136,8 @@ void main() {
     await tester.pumpAndSettle();
     await openLevels(tester);
 
-    expect(tester.widget<MixarSlider>(slider('Master level')).value, 30);
-    expect(tester.widget<MixarSlider>(slider('Cue/Mst')).value, 20);
+    expect(tester.widget<FaderSlider>(slider('Master level')).value, 30);
+    expect(tester.widget<FaderSlider>(slider('Cue/Mst')).value, 20);
     expect(inPanel(find.text('30%')), findsOneWidget);
   });
 
@@ -139,13 +151,10 @@ void main() {
     await tester.pumpAndSettle();
     await openLevels(tester);
 
-    Future<void> doubleTapThumb(
-      MixarSlider current,
-      Finder finder,
-      double value,
-    ) async {
+    Future<void> doubleTapThumb(Finder finder, double t) async {
       final rect = tester.getRect(finder);
-      final thumbX = rect.left + 12 + value * (rect.width - 24);
+      // Horizontal fader thumb centre travels between 6px end caps.
+      final thumbX = rect.left + 6 + t * (rect.width - 12);
       final point = Offset(thumbX, rect.center.dy);
       await tester.tapAt(point);
       await tester.pump(const Duration(milliseconds: 50));
@@ -153,19 +162,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await doubleTapThumb(
-      tester.widget<MixarSlider>(slider('Master level')),
-      slider('Master level'),
-      0.3,
-    );
+    await doubleTapThumb(slider('Master level'), 0.3);
     expect(harness.engine.masterVolumes, isNotEmpty);
     expect(harness.engine.masterVolumes.last, closeTo(1.0, 1e-6));
 
-    await doubleTapThumb(
-      tester.widget<MixarSlider>(slider('Cue/Mst')),
-      slider('Cue/Mst'),
-      0.2,
-    );
+    await doubleTapThumb(slider('Cue/Mst'), 0.2);
     expect(harness.engine.cueMixes, isNotEmpty);
     expect(harness.engine.cueMixes.last, closeTo(0.5, 1e-6));
   });
