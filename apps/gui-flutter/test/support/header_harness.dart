@@ -8,6 +8,7 @@ import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show FxSlotState;
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,6 +39,7 @@ Future<HeaderHarness> pumpAppHeader(
   int numDecks = 2,
   bool running = true,
   List<FxSlotState>? fxSlots,
+  HeaderWindowDragHooks? dragHooks,
   Future<void> Function(ShellTab)? onTabChanged,
 }) async {
   debugOverrideDesktopWindow = desktop;
@@ -89,6 +91,7 @@ Future<HeaderHarness> pumpAppHeader(
                   appTitle: 'Mixar',
                   tab: tab,
                   onTabChanged: onTabChanged ?? (_) async {},
+                  windowDragHooks: dragHooks,
                 ),
                 const Expanded(child: SizedBox.expand()),
               ],

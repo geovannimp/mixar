@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,13 +19,13 @@ import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
 import 'package:gui_flutter/widgets/shell/app_pages_menu.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
+import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
 import 'package:gui_flutter/widgets/shell/header_levels_button.dart';
 import 'package:gui_flutter/widgets/shell/header_library_button.dart';
 import 'package:gui_flutter/widgets/shell/header_panel_surface.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
-import 'package:window_manager/window_manager.dart';
 
 /// Height of the app header strip: 40 on desktop windows, 48 on touch.
 ///
@@ -52,12 +51,16 @@ class AppHeader extends ConsumerStatefulWidget {
     required this.appTitle,
     required this.tab,
     required this.onTabChanged,
+    this.windowDragHooks,
     super.key,
   });
 
   final String appTitle;
   final ShellTab tab;
   final Future<void> Function(ShellTab) onTabChanged;
+
+  /// Window drag hooks; defaults to the desktop host window.
+  final HeaderWindowDragHooks? windowDragHooks;
 
   @override
   ConsumerState<AppHeader> createState() => _AppHeaderState();
@@ -85,15 +88,13 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   var _forceHideBeatFx = false;
   var _forceHideLibrary = false;
   _FitKey? _lastFitKey;
-  int? _dragPointer;
-  Offset? _dragDown;
-  var _dragging = false;
-  Offset? _lastClickPosition;
-  DateTime? _lastClickAt;
+  late final HeaderWindowDragHooks _windowDragHooks;
 
   @override
   void initState() {
     super.initState();
+    _windowDragHooks =
+        widget.windowDragHooks ?? HeaderWindowDragHooks.fromWindow();
     _panelPortal.show();
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     ref.listenManual<HeaderPanel>(headerPanelProvider, (previous, next) {
@@ -308,7 +309,13 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                       // The chrome the buttons leave free moves the window. It
                       // sits under the controls, so a press on one never
                       // drags.
-                      _buildDragLayer(desktop: desktop),
+                      if (desktop)
+                        HeaderDragArea(
+                          isOverControl: _pointerOverControl,
+                          hooks: _windowDragHooks,
+                        )
+                      else
+                        const SizedBox.expand(),
                       // The wordmark names the app and the page beside it
                       // opens the pages menu; macOS keeps its traffic lights
                       // in the far corner and draws them over this strip.
@@ -567,22 +574,6 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
     );
   }
 
-  Widget _buildDragLayer({required bool desktop}) {
-    if (!desktop) {
-      return const SizedBox.expand();
-    }
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: _onDragPointerDown,
-      onPointerMove: _onDragPointerMove,
-      onPointerUp: _onDragPointerUp,
-      onPointerCancel: _onDragPointerUp,
-      child: const IgnorePointer(
-        child: DragToMoveArea(child: SizedBox.expand()),
-      ),
-    );
-  }
-
   bool _pointerOverControl(Offset globalPosition) {
     for (final key in [_pagesKey, _leftGroupKey, _rightGroupKey, _backKey]) {
       final box = key.currentContext?.findRenderObject() as RenderBox?;
@@ -595,57 +586,6 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
       }
     }
     return false;
-  }
-
-  void _onDragPointerDown(PointerDownEvent event) {
-    if (event.buttons != kPrimaryButton) {
-      return;
-    }
-    if (_pointerOverControl(event.position)) {
-      return;
-    }
-    final now = DateTime.now();
-    final last = _lastClickPosition;
-    final lastAt = _lastClickAt;
-    if (last != null &&
-        lastAt != null &&
-        now.difference(lastAt) < const Duration(milliseconds: 500) &&
-        (event.position - last).distance < 10) {
-      _lastClickPosition = null;
-      _lastClickAt = null;
-      _dragPointer = null;
-      WindowManager.instance.getCurrent()?.performTitleBarDoubleClick();
-      return;
-    }
-    _lastClickPosition = event.position;
-    _lastClickAt = now;
-    _dragPointer = event.pointer;
-    _dragDown = event.position;
-    _dragging = false;
-  }
-
-  void _onDragPointerMove(PointerMoveEvent event) {
-    if (_dragPointer != event.pointer || _dragging) {
-      return;
-    }
-    final down = _dragDown;
-    if (down == null) {
-      return;
-    }
-    if ((event.position - down).distance < 4) {
-      return;
-    }
-    _dragging = true;
-    WindowManager.instance.getCurrent()?.startDragging();
-  }
-
-  void _onDragPointerUp(PointerEvent event) {
-    if (_dragPointer != event.pointer) {
-      return;
-    }
-    _dragPointer = null;
-    _dragDown = null;
-    _dragging = false;
   }
 }
 

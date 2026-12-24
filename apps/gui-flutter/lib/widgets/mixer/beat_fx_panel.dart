@@ -36,7 +36,6 @@ class BeatFxPanel extends ConsumerWidget {
           kind: slot?.kind ?? FxKind.echo,
           enabled: slot?.enabled ?? false,
           divisionIndex: fxDivisionIndexFrom(slot?.params),
-          wet: slot?.wet ?? 0.5,
         );
       }),
     );
@@ -127,6 +126,7 @@ class BeatFxPanel extends ConsumerWidget {
                       Expanded(
                         child: PanelChoiceButton(
                           height: 44,
+                          joined: true,
                           selected: option == kind,
                           semanticsLabel: 'Effect ${fxKindLabel(option)}',
                           onPress: running
@@ -161,58 +161,98 @@ class BeatFxPanel extends ConsumerWidget {
                 ),
               ],
               const SizedBox(height: 16),
-              // Level row: label, slider, percentage.
-              SizedBox(
-                height: 48,
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 48,
-                      child: Text('Level', style: labelStyle),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: MixarSlider(
-                        value: state.wet,
-                        defaultValue: 0.5,
-                        enabled: selected,
-                        trackHeight: 6,
-                        thumbRadius: 12,
-                        activeTrackColor: theme.colors.primary,
-                        inactiveTrackColor: theme.colors.background,
-                        thumbColor: theme.colors.foreground,
-                        thumbBorderColor: theme.colors.foreground,
-                        semanticLabel: 'FX level',
-                        semanticFormatterCallback: (value) =>
-                            '${(value * 100).round()}%',
-                        onChanged: (value) {
-                          unawaited(
-                            runMixerCommand(
-                              context,
-                              () => setFxUnitWet(ref, kBeatFxSlot, value),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 44,
-                      child: Text(
-                        '${(state.wet * 100).round()}%',
-                        textAlign: TextAlign.right,
-                        style: theme.typography.body.sm.copyWith(
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              // Level row: label, slider, percentage. Watches only the wet
+              // level so dragging does not rebuild the rest of the panel.
+              _FxLevelRow(enabled: selected, labelStyle: labelStyle),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _FxLevelRow extends ConsumerWidget {
+  const new({required this.enabled, required this.labelStyle});
+
+  final bool enabled;
+  final TextStyle labelStyle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = context.theme;
+    final wet = ref.watch(
+      fxSlotsProvider.select((slots) {
+        final slot = slots.length > kBeatFxSlot ? slots[kBeatFxSlot] : null;
+        return slot?.wet ?? 0.5;
+      }),
+    );
+    final percent = '${(wet * 100).round()}%';
+    return SizedBox(
+      height: 48,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 48,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Level',
+                maxLines: 1,
+                softWrap: false,
+                style: labelStyle,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: AppTooltip(
+              tip: 'Level / depth ${(wet * 100).round()}%',
+              description: 'Wet/dry mix of the shared FX unit.',
+              child: MixarSlider(
+                value: wet,
+                defaultValue: 0.5,
+                enabled: enabled,
+                trackHeight: 6,
+                thumbRadius: 12,
+                activeTrackColor: theme.colors.primary,
+                inactiveTrackColor: theme.colors.background,
+                thumbColor: theme.colors.foreground,
+                thumbBorderColor: theme.colors.foreground,
+                semanticLabel: 'FX level',
+                semanticFormatterCallback: (value) =>
+                    '${(value * 100).round()}%',
+                onChanged: (value) {
+                  unawaited(
+                    runMixerCommand(
+                      context,
+                      () => setFxUnitWet(ref, kBeatFxSlot, value),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 44,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                percent,
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.right,
+                style: theme.typography.body.sm.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

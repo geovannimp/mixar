@@ -13,6 +13,7 @@ import 'package:gui_flutter/providers/mixer/deck_load.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
@@ -456,7 +457,7 @@ void main() {
             kAppHeaderHeight,
           );
           expect(
-            find.byType(DragToMoveArea),
+            find.byType(HeaderDragArea),
             findsOneWidget,
             reason: 'the empty chrome still moves the window',
           );

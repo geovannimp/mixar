@@ -44,6 +44,14 @@ void main() {
     );
     await openLevels(tester);
 
+    final panelRect = tester.getRect(find.byType(LevelsPanel));
+    final divider = tester.getRect(
+      find.byKey(const ValueKey('levels-divider')),
+    );
+    expect(divider.left, panelRect.left);
+    expect(divider.width, panelRect.width);
+    expect(divider.height, 1);
+
     expect(inPanel(find.text('Master')), findsNWidgets(2));
     expect(inPanel(find.text('Headphones')), findsOneWidget);
     expect(inPanel(find.text('Volume')), findsNWidgets(2));

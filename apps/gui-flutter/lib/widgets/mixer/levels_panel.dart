@@ -17,6 +17,8 @@ import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+const double _sidePadding = 16;
+
 /// Levels panel: master output, cue, headphone level and Cue/Master blend.
 class LevelsPanel extends ConsumerWidget {
   const new({required this.focusNode, super.key});
@@ -49,9 +51,28 @@ class LevelsPanel extends ConsumerWidget {
     );
 
     Widget rule() => SizedBox(
+      key: const ValueKey('levels-divider'),
       width: double.infinity,
       height: theme.style.borderWidth,
       child: ColoredBox(color: theme.colors.border),
+    );
+
+    Widget fittedLabel({
+      required String text,
+      required double width,
+      required Alignment alignment,
+    }) => SizedBox(
+      width: width,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignment,
+        child: Text(text, maxLines: 1, softWrap: false, style: labelStyle),
+      ),
+    );
+
+    Widget sidePad(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _sidePadding),
+      child: child,
     );
 
     Widget volumeRow({
@@ -64,7 +85,11 @@ class LevelsPanel extends ConsumerWidget {
         height: 48,
         child: Row(
           children: [
-            SizedBox(width: 76, child: Text('Volume', style: labelStyle)),
+            fittedLabel(
+              text: 'Volume',
+              width: 76,
+              alignment: Alignment.centerLeft,
+            ),
             const SizedBox(width: 4),
             Expanded(
               child: MixarSlider(
@@ -86,10 +111,16 @@ class LevelsPanel extends ConsumerWidget {
             const SizedBox(width: 8),
             SizedBox(
               width: 44,
-              child: Text(
-                '${value.round()}%',
-                textAlign: TextAlign.right,
-                style: readoutStyle,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '${value.round()}%',
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: TextAlign.right,
+                  style: readoutStyle,
+                ),
               ),
             ),
           ],
@@ -101,12 +132,12 @@ class LevelsPanel extends ConsumerWidget {
       maxHeight: MediaQuery.sizeOf(context).height,
       child: Focus(
         focusNode: focusNode,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 6),
+            sidePad(
               SizedBox(
                 height: 48,
                 child: Row(
@@ -185,6 +216,8 @@ class LevelsPanel extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
+            sidePad(
               volumeRow(
                 value: masterVolume,
                 defaultValue: EngineUiSnapshot.empty.masterVolume * 100,
@@ -196,18 +229,19 @@ class LevelsPanel extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 2),
-              const Padding(
-                padding: EdgeInsets.only(left: 80, right: 52),
-                child: SizedBox(
-                  width: 196,
-                  height: 13,
-                  child: RepaintBoundary(child: _MasterMeter()),
-                ),
+            ),
+            const SizedBox(height: 2),
+            const Padding(
+              padding: EdgeInsets.only(left: 96, right: 68),
+              child: SizedBox(
+                height: 13,
+                child: RepaintBoundary(child: _MasterMeter()),
               ),
-              const SizedBox(height: 15),
-              rule(),
-              const SizedBox(height: 3),
+            ),
+            const SizedBox(height: 15),
+            rule(),
+            const SizedBox(height: 3),
+            sidePad(
               SizedBox(
                 height: 48,
                 child: Row(
@@ -256,6 +290,8 @@ class LevelsPanel extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
+            sidePad(
               volumeRow(
                 value: cueVolume,
                 defaultValue: EngineUiSnapshot.empty.cueVolume * 100,
@@ -264,12 +300,18 @@ class LevelsPanel extends ConsumerWidget {
                   runMixerCommand(context, () => setCueVolume(ref, next / 100)),
                 ),
               ),
-              const SizedBox(height: 4),
+            ),
+            const SizedBox(height: 4),
+            sidePad(
               SizedBox(
                 height: 48,
                 child: Row(
                   children: [
-                    SizedBox(width: 76, child: Text('Cue', style: labelStyle)),
+                    fittedLabel(
+                      text: 'Cue',
+                      width: 76,
+                      alignment: Alignment.centerLeft,
+                    ),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Stack(
@@ -305,19 +347,17 @@ class LevelsPanel extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    SizedBox(
+                    fittedLabel(
+                      text: 'Master',
                       width: 52,
-                      child: Text(
-                        'Master',
-                        textAlign: TextAlign.right,
-                        style: labelStyle,
-                      ),
+                      alignment: Alignment.centerRight,
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+          ],
         ),
       ),
     );

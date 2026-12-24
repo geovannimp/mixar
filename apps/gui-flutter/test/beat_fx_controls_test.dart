@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/utils/fx_params.dart';
@@ -7,6 +8,7 @@ import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show FxSlotState;
 import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
@@ -383,6 +385,81 @@ void main() {
     await tester.pumpAndSettle();
     expect(harness.engine.deckFxRouted, [(0, true), (0, false)]);
     expect(harness.container.read(deckFxRoutedProvider(0)), isFalse);
+  });
+
+  testWidgets('on-state group keeps a 2px gap between FX and settings', (
+    tester,
+  ) async {
+    await pumpAppHeader(
+      tester,
+      width: 1400,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    await openPanel(tester);
+    final fx = tester.getRect(headerTappable('FX on'));
+    final settings = tester.getRect(headerTappable('Beat FX settings'));
+    expect(settings.left - fx.right, closeTo(2, 0.01));
+  });
+
+  testWidgets('joined Effect choice draws one outer pill, not doubles', (
+    tester,
+  ) async {
+    await pumpAppHeader(tester, width: 1400, fxSlots: [echoSlot()]);
+    await openPanel(tester);
+
+    PanelChoiceButton option(String label) => tester.widget<PanelChoiceButton>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is PanelChoiceButton &&
+            widget.semanticsLabel == 'Effect $label',
+      ),
+    );
+    expect(option('Echo').joined, isTrue);
+    expect(option('Reverb').joined, isTrue);
+
+    final reverb = find.byWidgetPredicate(
+      (widget) =>
+          widget is PanelChoiceButton &&
+          widget.semanticsLabel == 'Effect Reverb',
+    );
+    final box = tester.widget<DecoratedBox>(
+      find.descendant(of: reverb, matching: find.byType(DecoratedBox)).first,
+    );
+    final decoration = box.decoration as BoxDecoration;
+    expect(decoration.border, isNull);
+    expect(decoration.color, const Color(0x00000000));
+  });
+
+  testWidgets('level slider tooltip follows wet and keeps its description', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 1400,
+      fxSlots: [echoSlot(wet: 0.2)],
+    );
+    await openPanel(tester);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is AppTooltip &&
+            widget.tip == 'Level / depth 20%' &&
+            widget.description == 'Wet/dry mix of the shared FX unit.',
+      ),
+      findsOneWidget,
+    );
+
+    applyDeckFx(harness.container, [echoSlot(wet: 0.9)]);
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is AppTooltip &&
+            widget.tip == 'Level / depth 90%' &&
+            widget.description == 'Wet/dry mix of the shared FX unit.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('four decks use 40-wide route buttons with a 2px gap', (

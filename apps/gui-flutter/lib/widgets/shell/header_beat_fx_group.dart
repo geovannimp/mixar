@@ -60,6 +60,17 @@ class HeaderBeatFxGroup extends StatelessWidget {
     final effectColor = on
         ? theme.colors.foreground
         : theme.colors.mutedForeground;
+    final percentWidth = showPercent
+        ? _measureTextWidth(
+            context,
+            '100%',
+            theme.typography.body.sm.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          )
+        : 0.0;
     return AppTooltip(
       tip: 'Beat FX',
       description: 'Shared effect unit and deck routing.',
@@ -105,8 +116,8 @@ class HeaderBeatFxGroup extends StatelessWidget {
                     builder: (context, foreground) =>
                         Text('FX', style: TextStyle(color: foreground)),
                   ),
+                  const SizedBox(width: 2),
                   if (!on) ...[
-                    const SizedBox(width: 2),
                     SizedBox(
                       width: 1,
                       height: 16,
@@ -155,6 +166,7 @@ class HeaderBeatFxGroup extends StatelessWidget {
                           _FxLevelReadout(
                             on: on,
                             showPercent: showPercent,
+                            percentWidth: percentWidth,
                             foreground: foreground,
                           ),
                           Icon(
@@ -179,17 +191,32 @@ class HeaderBeatFxGroup extends StatelessWidget {
   }
 }
 
+/// Measures one line of top-bar text and disposes the temporary painter.
+double _measureTextWidth(BuildContext context, String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 /// Watches only the wet level so dragging the panel slider does not rebuild
 /// the top bar.
 class _FxLevelReadout extends ConsumerWidget {
   const new({
     required this.on,
     required this.showPercent,
+    required this.percentWidth,
     required this.foreground,
   });
 
   final bool on;
   final bool showPercent;
+  final double percentWidth;
   final Color foreground;
 
   @override
@@ -202,17 +229,6 @@ class _FxLevelReadout extends ConsumerWidget {
       }),
     );
     final valueColor = on ? foreground : theme.colors.mutedForeground;
-    final percentStyle = DefaultTextStyle.of(context).style.copyWith(
-      color: valueColor,
-      fontWeight: FontWeight.w600,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    final percent = TextPainter(
-      text: TextSpan(text: '100%', style: percentStyle),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
@@ -232,12 +248,16 @@ class _FxLevelReadout extends ConsumerWidget {
         ),
         if (showPercent)
           SizedBox(
-            width: percent.width,
+            width: percentWidth,
             child: Text(
               '${(wet * 100).round()}%',
               maxLines: 1,
               softWrap: false,
-              style: percentStyle,
+              style: DefaultTextStyle.of(context).style.copyWith(
+                color: valueColor,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
       ],

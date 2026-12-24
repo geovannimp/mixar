@@ -1,13 +1,17 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/shell_tab.dart';
+import 'package:gui_flutter/core/utils/fx_params.dart';
 import 'package:gui_flutter/providers/library/drawer_providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
+import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
 import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
 import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
+import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
 import 'package:gui_flutter/widgets/shell/header_library_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
@@ -78,8 +82,23 @@ void main() {
       );
       expect(levelsRect.height, barHeight);
 
-      final fxVisible = find.byType(HeaderBeatFxGroup).evaluate().isNotEmpty;
-      if (fxVisible) {
+      // The one sanctioned fallback in this matrix: a synthetic desktop
+      // width below the app's 1024×768 minimum, with window controls and the
+      // Library button both present, still cannot fit Beat FX after all four
+      // prescribed reductions.
+      final sanctionedFallback = c.desktop && c.library && c.width <= 640;
+      if (sanctionedFallback) {
+        expect(
+          find.byType(HeaderBeatFxGroup),
+          findsNothing,
+          reason: 'fallback only in the synthetic 640 desktop case',
+        );
+      } else {
+        expect(
+          find.byType(HeaderBeatFxGroup),
+          findsOneWidget,
+          reason: 'Beat FX must stay visible at ${c.width} ${c.desktop}',
+        );
         final fx = tester.getRect(find.byType(HeaderBeatFxGroup));
         expect(
           fx.left,
@@ -92,11 +111,12 @@ void main() {
           barHeight,
         );
       }
-      final libraryVisible = find
-          .byType(HeaderLibraryButton)
-          .evaluate()
-          .isNotEmpty;
-      if (libraryVisible) {
+      expect(
+        find.byType(HeaderLibraryButton),
+        c.library ? findsOneWidget : findsNothing,
+        reason: 'Library presence at ${c.width} ${c.desktop}',
+      );
+      if (c.library) {
         final lib = tester.getRect(find.byType(HeaderLibraryButton));
         expect(
           lib.left,
@@ -106,11 +126,12 @@ void main() {
         expect(tester.getSize(headerTappable('Library')).height, barHeight);
         expect(lib.right, lessThanOrEqualTo(c.width));
       }
-      final controlsVisible = find
-          .byType(WindowTitleBarControls)
-          .evaluate()
-          .isNotEmpty;
-      if (controlsVisible) {
+      expect(
+        find.byType(WindowTitleBarControls),
+        c.desktop ? findsOneWidget : findsNothing,
+        reason: 'window controls presence at ${c.width}',
+      );
+      if (c.desktop) {
         final controls = tester.getRect(find.byType(WindowTitleBarControls));
         expect(
           controls.left,
@@ -120,6 +141,42 @@ void main() {
         expect(controls.right, lessThanOrEqualTo(c.width));
       }
     }
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('the synthetic desktop fallback only triggers below 1024', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    for (final width in [640.0, 932.0, 1024.0, 1280.0, 1641.0]) {
+      await pumpAppHeader(
+        tester,
+        width: width,
+        desktop: true,
+        libraryDrawerEnabled: true,
+        fxSlots: [echoSlot(enabled: true)],
+      );
+      expect(tester.takeException(), isNull, reason: 'width $width');
+      expect(headerTappable('Master levels'), findsOneWidget);
+      expect(find.byType(WindowTitleBarControls), findsOneWidget);
+      expect(find.byType(HeaderLibraryButton), findsOneWidget);
+      expect(
+        find.byType(HeaderBeatFxGroup),
+        width == 640 ? findsNothing : findsOneWidget,
+        reason: 'Beat FX fallback presence at $width',
+      );
+    }
+
+    await pumpAppHeader(
+      tester,
+      width: 640,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byType(HeaderBeatFxGroup), findsOneWidget);
+    expect(find.byType(HeaderLibraryButton), findsOneWidget);
+    expect(find.byType(WindowTitleBarControls), findsNothing);
     await drainFontRelayout(tester);
   });
 
@@ -183,19 +240,41 @@ void main() {
   testWidgets('Levels is always shown, even with Beat FX turned off', (
     tester,
   ) async {
+    final seeded = echoSlot(enabled: true, wet: 0.3, divisionNorm: 1);
     final harness = await pumpAppHeader(
       tester,
       width: 932,
       showFxBar: false,
       libraryDrawerEnabled: true,
+      fxSlots: [seeded],
     );
     expect(headerTappable('Master levels'), findsOneWidget);
     expect(find.byType(HeaderBeatFxGroup), findsNothing);
     expect(find.byType(HeaderLibraryButton), findsOneWidget);
+    int divisionIndex() {
+      final slot = harness.container.read(fxSlotsProvider).single;
+      return fxDivisionIndexFrom(slot.params);
+    }
+
+    final beforeDivision = divisionIndex();
+    expect(harness.container.read(fxSlotsProvider).single.enabled, isTrue);
+    expect(
+      harness.container.read(fxSlotsProvider).single.wet,
+      closeTo(0.3, 1e-6),
+    );
+    expect(beforeDivision, fxDivisionIndexFrom([1.0]));
     await tester.tap(headerTappable('Master levels'));
     await tester.pumpAndSettle();
     expect(find.byType(LevelsPanel), findsOneWidget);
+    final after = harness.container.read(fxSlotsProvider).single;
+    expect(after.enabled, isTrue);
+    expect(after.wet, closeTo(0.3, 1e-6));
+    expect(divisionIndex(), beforeDivision);
+    expect(after.kind, FxKind.echo);
     expect(harness.engine.fxUnitSlotEnabled, isEmpty);
+    expect(harness.engine.fxUnitSlots, isEmpty);
+    expect(harness.engine.fxUnitWets, isEmpty);
+    expect(harness.engine.fxUnitParams, isEmpty);
   });
 
   testWidgets('header height follows desktop versus touch', (tester) async {
@@ -420,6 +499,147 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(cue).top, lessThan(before));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'desktop drag area moves and maximizes the window without stealing buttons',
+    (tester) async {
+      var starts = 0;
+      var doubles = 0;
+      final hooks = HeaderWindowDragHooks(
+        startDragging: () => starts++,
+        performTitleBarDoubleClick: () => doubles++,
+      );
+      await pumpAppHeader(
+        tester,
+        width: 932,
+        desktop: true,
+        libraryDrawerEnabled: true,
+        fxSlots: [echoSlot(enabled: true)],
+        dragHooks: hooks,
+      );
+      expect(find.byType(HeaderDragArea), findsOneWidget);
+
+      // Button presses and drags never move the window.
+      await tester.tap(headerTappable('FX on'));
+      await tester.pumpAndSettle();
+      await tester.tap(headerTappable('Master levels'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LevelsPanel), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      final buttonDrag = await tester.startGesture(
+        tester.getCenter(headerTappable('Master levels')),
+      );
+      await buttonDrag.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await buttonDrag.up();
+      await tester.pumpAndSettle();
+      expect(starts, 0);
+      expect(doubles, 0);
+
+      final levels = tester.getRect(headerTappable('Master levels'));
+      final pages = tester.getRect(pagesMenuButton());
+      final empty = Offset(
+        (levels.right + pages.left) / 2,
+        tester.getRect(find.byType(AppHeader)).center.dy,
+      );
+      expect(empty.dx, greaterThan(levels.right));
+      expect(empty.dx, lessThan(pages.left));
+
+      final drag = await tester.startGesture(empty);
+      await drag.moveBy(const Offset(20, 0));
+      await tester.pump();
+      expect(starts, 1);
+      await drag.up();
+      await tester.pump();
+      expect(doubles, 0);
+
+      await tester.tapAt(empty);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(empty);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(doubles, 1);
+      expect(starts, 1);
+    },
+  );
+
+  testWidgets('panels hold four decks at text scale 1.3 in 360px', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    await pumpAppHeader(
+      tester,
+      width: 932,
+      textScale: 1.3,
+      libraryDrawerEnabled: true,
+      numDecks: 4,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    final levelsPanel = find.byType(LevelsPanel);
+    expect(levelsPanel, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final levelsRect = tester.getRect(levelsPanel);
+    expect(levelsRect.width, 360);
+    final divider = tester.getRect(
+      find.byKey(const ValueKey('levels-divider')),
+    );
+    expect(divider.left, levelsRect.left);
+    expect(divider.width, levelsRect.width);
+
+    await tester.tap(headerTappable('Beat FX settings'));
+    await tester.pumpAndSettle();
+    final fxPanel = find.byType(BeatFxPanel);
+    expect(fxPanel, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(fxPanel).width, 360);
+    for (final letter in ['A', 'B', 'C', 'D']) {
+      expect(headerTappable('FX route Deck $letter'), findsOneWidget);
+    }
+    expect(
+      find.descendant(of: fxPanel, matching: find.text('50%')),
+      findsOneWidget,
+    );
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('narrow clamped panels hold four decks at text scale 1.3', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    final harness = await pumpAppHeader(
+      tester,
+      width: 320,
+      textScale: 1.3,
+      numDecks: 4,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final levels = tester.getRect(find.byType(LevelsPanel));
+    expect(levels.width, 320 - 16);
+    expect(levels.left, greaterThanOrEqualTo(8));
+    expect(levels.right, lessThanOrEqualTo(320 - 8));
+
+    harness.container
+        .read(headerPanelProvider.notifier)
+        .open(HeaderPanel.beatFx);
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    expect(find.byType(BeatFxPanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final fx = tester.getRect(find.byType(BeatFxPanel));
+    expect(fx.width, 320 - 16);
+    expect(fx.left, greaterThanOrEqualTo(8));
+    expect(fx.right, lessThanOrEqualTo(320 - 8));
+    for (final letter in ['A', 'B', 'C', 'D']) {
+      expect(headerTappable('FX route Deck $letter'), findsOneWidget);
+    }
+    await drainFontRelayout(tester);
   });
 
   testWidgets('a non-mixer page keeps the back button in the Levels slot', (
