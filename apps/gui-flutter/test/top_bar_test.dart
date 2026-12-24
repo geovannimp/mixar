@@ -34,6 +34,16 @@ void main() {
   Finder inGroup(Finder matching) =>
       find.descendant(of: find.byType(HeaderBeatFxGroup), matching: matching);
 
+  void setShowFxBar(HeaderHarness harness, bool value) {
+    harness.updateSettings(
+      copyAppSettings(
+        defaultAppSettings(),
+        showFxBar: value,
+        libraryDrawerEnabled: true,
+      ),
+    );
+  }
+
   testWidgets('the top bar fits every window and text scale without overlap', (
     tester,
   ) async {
@@ -597,13 +607,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BeatFxPanel), findsOneWidget);
 
-    harness.updateSettings(
-      copyAppSettings(
-        defaultAppSettings(),
-        showFxBar: false,
-        libraryDrawerEnabled: true,
-      ),
-    );
+    setShowFxBar(harness, false);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(BeatFxPanel), findsNothing);
@@ -635,13 +639,7 @@ void main() {
     expect(find.byType(BeatFxPanel), findsOneWidget);
     expect(focusIsInside<BeatFxPanel>(), isTrue);
 
-    harness.updateSettings(
-      copyAppSettings(
-        defaultAppSettings(),
-        showFxBar: false,
-        libraryDrawerEnabled: true,
-      ),
-    );
+    setShowFxBar(harness, false);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(BeatFxPanel), findsNothing);
@@ -653,13 +651,7 @@ void main() {
     expect(focusIsInside<BeatFxPanel>(), isFalse);
 
     // Turning Beat FX back on rebuilds the group cleanly and can open again.
-    harness.updateSettings(
-      copyAppSettings(
-        defaultAppSettings(),
-        showFxBar: true,
-        libraryDrawerEnabled: true,
-      ),
-    );
+    setShowFxBar(harness, true);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(headerTappable('Beat FX settings'), findsOneWidget);

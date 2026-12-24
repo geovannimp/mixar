@@ -159,12 +159,19 @@ void main() {
     final harness = await pumpAppHeader(tester, width: 1400);
     await openLevels(tester);
 
-    await dragAllPanelFaders(tester);
+    await tester.drag(slider('Master level'), const Offset(-40, 0));
+    await tester.pumpAndSettle();
     expect(harness.engine.masterVolumes, isNotEmpty);
     expect(harness.engine.masterVolumes.last, lessThan(1.0));
     expect(harness.engine.masterVolumes.last, greaterThanOrEqualTo(0.0));
+
+    await tester.drag(slider('Headphone level'), const Offset(-40, 0));
+    await tester.pumpAndSettle();
     expect(harness.engine.cueVolumes, isNotEmpty);
     expect(harness.engine.cueVolumes.last, lessThan(1.0));
+
+    await tester.drag(slider('Cue/Mst'), const Offset(30, 0));
+    await tester.pumpAndSettle();
     expect(harness.engine.cueMixes, isNotEmpty);
     expect(harness.engine.cueMixes.last, inInclusiveRange(0.0, 1.0));
   });
