@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
+import 'package:gui_flutter/core/theme/mixar_colors.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar_toggle_button.dart';
@@ -235,11 +236,7 @@ class _OpenMenuRow extends StatelessWidget {
         onPress: onPress,
         builder: (context, state) {
           final focused = state.focused;
-          final fill = selected
-              ? colors.primaryTint
-              : state.hovered || state.pressed
-              ? colors.card
-              : null;
+          final fill = _menuRowFill(colors, state, selected: selected);
           return DecoratedBox(
             decoration: BoxDecoration(
               color: fill,
@@ -255,7 +252,7 @@ class _OpenMenuRow extends StatelessWidget {
                   Icon(
                     _iconFor(section),
                     size: 16,
-                    color: selected ? colors.primary : colors.mutedForeground,
+                    color: _menuIconColor(colors, selected: selected),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -319,7 +316,18 @@ class _CollapsedMenuContent extends StatelessWidget {
         ),
         Expanded(
           child: groups.isEmpty
-              ? const SizedBox.shrink()
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+                  child: Text(
+                    l10n.settingsSearchNoResults,
+                    maxLines: 4,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.xs.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                )
               : SingleChildScrollView(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Column(
@@ -389,11 +397,7 @@ class _CollapsedMenuRow extends StatelessWidget {
           onPress: onPress,
           builder: (context, state) {
             final focused = state.focused;
-            final fill = selected
-                ? colors.primaryTint
-                : state.hovered || state.pressed
-                ? colors.card
-                : null;
+            final fill = _menuRowFill(colors, state, selected: selected);
             return DecoratedBox(
               decoration: BoxDecoration(
                 color: fill,
@@ -406,7 +410,7 @@ class _CollapsedMenuRow extends StatelessWidget {
                 child: Icon(
                   _iconFor(section),
                   size: 16,
-                  color: selected ? colors.primary : colors.mutedForeground,
+                  color: _menuIconColor(colors, selected: selected),
                 ),
               ),
             );
@@ -416,6 +420,23 @@ class _CollapsedMenuRow extends StatelessWidget {
     );
   }
 }
+
+Color? _menuRowFill(
+  MixarColors colors,
+  MTappableState state, {
+  required bool selected,
+}) {
+  if (selected) {
+    return colors.primaryTint;
+  }
+  if (state.hovered || state.pressed) {
+    return colors.card;
+  }
+  return null;
+}
+
+Color _menuIconColor(MixarColors colors, {required bool selected}) =>
+    selected ? colors.primary : colors.mutedForeground;
 
 IconData _iconFor(SettingsSection section) {
   return switch (section) {

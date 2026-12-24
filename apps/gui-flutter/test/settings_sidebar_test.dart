@@ -18,6 +18,29 @@ import 'package:material_ui/material_ui.dart';
 import 'support/mixar_material_app.dart';
 
 void main() {
+  Widget appWith({
+    required Widget home,
+    Locale locale = const Locale('en'),
+    bool reduceMotion = false,
+  }) {
+    final content = reduceMotion
+        ? MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: home,
+          )
+        : home;
+    return ProviderScope(
+      overrides: [
+        appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
+      ],
+      child: mixarTestMaterialApp(
+        theme: MixarThemeData.dark(),
+        locale: locale,
+        home: content,
+      ),
+    );
+  }
+
   Future<void> pumpSidebar(
     WidgetTester tester, {
     required SettingsSection active,
@@ -27,23 +50,16 @@ void main() {
     VoidCallback? onToggle,
     Locale locale = const Locale('en'),
   }) async {
-    final theme = MixarThemeData.dark();
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
-        ],
-        child: mixarTestMaterialApp(
-          theme: theme,
-          locale: locale,
-          home: Scaffold(
-            body: SettingsSidebar(
-              active: active,
-              query: query,
-              onSelect: onSelect,
-              collapsed: collapsed,
-              onToggle: onToggle ?? () {},
-            ),
+      appWith(
+        locale: locale,
+        home: Scaffold(
+          body: SettingsSidebar(
+            active: active,
+            query: query,
+            onSelect: onSelect,
+            collapsed: collapsed,
+            onToggle: onToggle ?? () {},
           ),
         ),
       ),
@@ -60,22 +76,42 @@ void main() {
     await tester.binding.setSurfaceSize(Size(width, height));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
-        ],
-        child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
-          home: reduceMotion
-              ? const MediaQuery(
-                  data: MediaQueryData(disableAnimations: true),
-                  child: Scaffold(body: SettingsPage()),
-                )
-              : const Scaffold(body: SettingsPage()),
-        ),
+      appWith(
+        reduceMotion: reduceMotion,
+        home: const Scaffold(body: SettingsPage()),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  BoxBorder? borderIn(WidgetTester tester, Finder root) {
+    final boxes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: root, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>();
+    for (final decoration in boxes) {
+      if (decoration.border != null) {
+        return decoration.border;
+      }
+    }
+    return null;
+  }
+
+  Border expectFocusedBorder(
+    WidgetTester tester,
+    Finder root, {
+    required Color primary,
+  }) {
+    final border = borderIn(tester, root);
+    expect(border, isA<Border>());
+    if (border is! Border) {
+      fail('expected a focused Border');
+    }
+    expect(border.top.color, primary);
+    expect(border.top.width, 2);
+    return border;
   }
 
   testWidgets('lists every section in its group and reports onSelect', (
@@ -178,21 +214,29 @@ void main() {
     expect(find.text(pt.settingsMenuGroupMusic), findsOneWidget);
   });
 
-  testWidgets('shows a no-results message', (tester) async {
-    await pumpSidebar(
-      tester,
-      active: SettingsSection.ui,
-      query: 'zzz',
-      onSelect: (_) {},
-    );
+  testWidgets('shows a no-results message in open and collapsed menus', (
+    tester,
+  ) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
+    for (final collapsed in [false, true]) {
+      await pumpSidebar(
+        tester,
+        active: SettingsSection.ui,
+        query: 'zzz',
+        collapsed: collapsed,
+        onSelect: (_) {},
+      );
 
-    expect(find.text(l10n.settingsSearchNoResults), findsOneWidget);
-    for (final group in SettingsSectionGroup.values) {
-      expect(find.text(group.label(l10n)), findsNothing);
-    }
-    for (final section in kSettingsSections) {
-      expect(find.text(section.label(l10n)), findsNothing);
+      expect(find.text(l10n.settingsSearchNoResults), findsOneWidget);
+      for (final group in SettingsSectionGroup.values) {
+        expect(find.text(group.label(l10n)), findsNothing);
+      }
+      for (final section in kSettingsSections) {
+        expect(find.text(section.label(l10n)), findsNothing);
+      }
+      if (collapsed) {
+        expect(find.byType(MTappable), findsOneWidget);
+      }
     }
   });
 
@@ -396,22 +440,7 @@ void main() {
       required double height,
       required bool collapsed,
     }) async {
-      await tester.binding.setSurfaceSize(Size(width, height));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            appSettingsProvider.overrideWith(
-              (ref) async => defaultAppSettings(),
-            ),
-          ],
-          child: mixarTestMaterialApp(
-            theme: MixarThemeData.dark(),
-            home: const Scaffold(body: SettingsPage()),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await pumpPage(tester, width: width, height: height);
       expect(
         tester.getSize(find.byType(SettingsSidebar)).width,
         collapsed ? 56 : 232,
@@ -448,17 +477,11 @@ void main() {
     addTearDown(showPage.dispose);
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
-        ],
-        child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
-          home: ValueListenableBuilder<bool>(
-            valueListenable: showPage,
-            builder: (context, show, _) => Scaffold(
-              body: show ? const SettingsPage() : const SizedBox.shrink(),
-            ),
+      appWith(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: showPage,
+          builder: (context, show, _) => Scaffold(
+            body: show ? const SettingsPage() : const SizedBox.shrink(),
           ),
         ),
       ),
@@ -489,32 +512,10 @@ void main() {
     );
 
     final rows = find.byType(MTappable);
-    BoxDecoration rowDecoration(int index) {
-      final boxes = tester
-          .widgetList<DecoratedBox>(
-            find.descendant(
-              of: rows.at(index),
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((box) => box.decoration)
-          .whereType<BoxDecoration>();
-      return boxes.firstWhere(
-        (decoration) => decoration.border != null,
-        orElse: () => const BoxDecoration(),
-      );
-    }
-
-    expect(rowDecoration(0).border, isNull);
+    expect(borderIn(tester, rows.at(0)), isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    final focusedBorder = rowDecoration(0).border;
-    expect(focusedBorder, isA<Border>());
-    if (focusedBorder is! Border) {
-      fail('focused row should draw a border');
-    }
-    expect(focusedBorder.top.color, theme.colors.primary);
-    expect(focusedBorder.top.width, 2);
+    expectFocusedBorder(tester, rows.at(0), primary: theme.colors.primary);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
@@ -554,25 +555,11 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      final toggleBoxes = tester
-          .widgetList<DecoratedBox>(
-            find.descendant(
-              of: find.byType(SettingsSidebarToggleButton),
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((box) => box.decoration)
-          .whereType<BoxDecoration>()
-          .where((decoration) => decoration.border != null)
-          .toList();
-      expect(toggleBoxes, hasLength(1));
-      final toggleBorder = toggleBoxes.single.border;
-      expect(toggleBorder, isA<Border>());
-      if (toggleBorder is! Border) {
-        fail('focused toggle should draw a border');
-      }
-      expect(toggleBorder.top.color, theme.colors.primary);
-      expect(toggleBorder.top.width, 2);
+      expectFocusedBorder(
+        tester,
+        find.byType(SettingsSidebarToggleButton),
+        primary: theme.colors.primary,
+      );
       expect(find.text(l10n.settingsExpandMenu), findsOneWidget);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -581,26 +568,11 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      final selectedRow = find.byType(MTappable).at(1);
-      final rowBoxes = tester
-          .widgetList<DecoratedBox>(
-            find.descendant(
-              of: selectedRow,
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((box) => box.decoration)
-          .whereType<BoxDecoration>()
-          .where((decoration) => decoration.border != null)
-          .toList();
-      expect(rowBoxes, hasLength(1));
-      final rowBorder = rowBoxes.single.border;
-      expect(rowBorder, isA<Border>());
-      if (rowBorder is! Border) {
-        fail('focused collapsed row should draw a border');
-      }
-      expect(rowBorder.top.color, theme.colors.primary);
-      expect(rowBorder.top.width, 2);
+      expectFocusedBorder(
+        tester,
+        find.byType(MTappable).at(1),
+        primary: theme.colors.primary,
+      );
       expect(find.text(SettingsSection.ui.label(l10n)), findsOneWidget);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.space);

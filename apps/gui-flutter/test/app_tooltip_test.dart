@@ -26,27 +26,21 @@ void main() {
       defaultAppSettings(),
       showTooltips: showTooltips,
     );
-    final tooltip = triggers == null
-        ? AppTooltip(
-            tip: 'Play',
-            description: description,
-            excludeFromSemantics: excludeFromSemantics,
-            child: const Text('child'),
-          )
-        : AppTooltip(
-            tip: 'Play',
-            description: description,
-            triggers: triggers,
-            excludeFromSemantics: excludeFromSemantics,
-            child: const Text('child'),
-          );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appSettingsProvider.overrideWith((ref) async => settings)],
         child: MaterialApp(
           theme: materialUiThemeFromMixar(theme),
           builder: mixarMaterialAppBuilder(theme),
-          home: Scaffold(body: tooltip),
+          home: Scaffold(
+            body: AppTooltip(
+              tip: 'Play',
+              description: description,
+              triggers: triggers ?? const {HintTrigger.hover},
+              excludeFromSemantics: excludeFromSemantics,
+              child: const Text('child'),
+            ),
+          ),
         ),
       ),
     );
@@ -77,6 +71,8 @@ void main() {
   testWidgets('defaults to hover and accepts extra focus triggers', (
     tester,
   ) async {
+    const defaultTip = AppTooltip(tip: 'Play', child: SizedBox());
+    expect(defaultTip.triggers, {HintTrigger.hover});
     await pumpTip(tester, showTooltips: true);
     expect(tester.widget<Hint>(find.byType(Hint)).triggers, {
       HintTrigger.hover,

@@ -365,15 +365,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         final headerHeight = MediaQuery.textScalerOf(context)
             .scale(kSettingsHeaderHeight);
         return LayoutBuilder(
-          builder: (context, constraints) {
+          builder: (pageContext, pageConstraints) {
             final collapsed =
                 menuPreference ??
                 settingsSidebarCollapsedBySize(
-                  constraints.maxWidth,
-                  constraints.maxHeight,
+                  pageConstraints.maxWidth,
+                  pageConstraints.maxHeight,
                 );
             final reduceMotion =
-                MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+                MediaQuery.maybeOf(pageContext)?.disableAnimations ?? false;
             final menuDuration = reduceMotion
                 ? Duration.zero
                 : kSettingsSidebarAnimationDuration;
