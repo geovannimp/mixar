@@ -17,6 +17,8 @@ void main() {
     WidgetTester tester, {
     required bool showTooltips,
     String? description,
+    Set<HintTrigger>? triggers,
+    bool excludeFromSemantics = false,
     MixarThemeData? theme,
   }) async {
     theme ??= MixarThemeData.dark();
@@ -24,19 +26,27 @@ void main() {
       defaultAppSettings(),
       showTooltips: showTooltips,
     );
+    final tooltip = triggers == null
+        ? AppTooltip(
+            tip: 'Play',
+            description: description,
+            excludeFromSemantics: excludeFromSemantics,
+            child: const Text('child'),
+          )
+        : AppTooltip(
+            tip: 'Play',
+            description: description,
+            triggers: triggers,
+            excludeFromSemantics: excludeFromSemantics,
+            child: const Text('child'),
+          );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appSettingsProvider.overrideWith((ref) async => settings)],
         child: MaterialApp(
           theme: materialUiThemeFromMixar(theme),
           builder: mixarMaterialAppBuilder(theme),
-          home: Scaffold(
-            body: AppTooltip(
-              tip: 'Play',
-              description: description,
-              child: const Text('child'),
-            ),
-          ),
+          home: Scaffold(body: tooltip),
         ),
       ),
     );
@@ -62,6 +72,28 @@ void main() {
       description: 'Keeps pitch when changing tempo.',
     );
     expect(find.byType(Hint), findsOneWidget);
+  });
+
+  testWidgets('defaults to hover and accepts extra focus triggers', (
+    tester,
+  ) async {
+    await pumpTip(tester, showTooltips: true);
+    expect(tester.widget<Hint>(find.byType(Hint)).triggers, {
+      HintTrigger.hover,
+    });
+
+    await pumpTip(
+      tester,
+      showTooltips: true,
+      triggers: const {HintTrigger.hover, HintTrigger.focus},
+    );
+    expect(tester.widget<Hint>(find.byType(Hint)).triggers, {
+      HintTrigger.hover,
+      HintTrigger.focus,
+    });
+
+    await pumpTip(tester, showTooltips: true, excludeFromSemantics: true);
+    expect(tester.widget<Hint>(find.byType(Hint)).excludeFromSemantics, isTrue);
   });
 
   for (final theme in [MixarThemeData.dark(), MixarThemeData.light()]) {

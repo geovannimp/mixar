@@ -25,6 +25,7 @@ import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_sticky_header.dart';
 import 'package:gui_flutter/widgets/settings/settings_session_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
+import 'package:gui_flutter/widgets/settings/settings_sidebar_toggle_button.dart';
 import 'package:gui_flutter/widgets/settings/settings_storage_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_waveform_panel.dart';
@@ -87,6 +88,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   var _searchQuery = '';
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
+  final _collapseButtonFocus = FocusNode(debugLabel: 'Settings collapse menu');
+  final _expandButtonFocus = FocusNode(debugLabel: 'Settings expand menu');
 
   /// Content pane scroll: a section change must open on the new section's own
   /// top instead of inheriting the offset of the section the user left.
@@ -184,6 +187,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     _searchController.dispose();
     _searchFocus.dispose();
+    _collapseButtonFocus.dispose();
+    _expandButtonFocus.dispose();
     _contentScroll.dispose();
     super.dispose();
   }
@@ -318,6 +323,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final l10n = AppLocalizations.of(context)!;
     final settingsAsync = ref.watch(appSettingsProvider);
     final benchmark = ref.watch(realtimeStemsBenchmarkProvider);
+    final menuPreference = ref.watch(settingsMenuCollapsedProvider);
     ref.listen(appSettingsProvider, (previous, next) {
       final saved = next.asData?.value;
       if (saved != null) {
@@ -358,262 +364,349 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         // The search square is one band tall, so it grows with it.
         final headerHeight = MediaQuery.textScalerOf(context)
             .scale(kSettingsHeaderHeight);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.colors.card,
-                border: Border(bottom: BorderSide(color: theme.colors.border)),
-              ),
-              // A fixed height, not IntrinsicHeight: the row holds a text
-              // field in its search state, and an intrinsic pass over a field
-              // and a square cell fights over the same dimension.
-              child: SizedBox(
-                height: headerHeight,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // The toggle travels between the corner cell and the right
-                    // end, so both ends are plain geometry: no key lookups and
-                    // nothing to measure mid-animation.
-                    final toggleLeft = _searchOpen
-                        ? 0.0
-                        : constraints.maxWidth - headerHeight;
-                    return Stack(
-                      children: [
-                        Row(
-                          children: [
-                            // Square corner cell. Closed, it names the page;
-                            // open, the search toggle covers it.
-                            SizedBox(
-                              width: headerHeight,
-                              child: Center(
-                                child: AnimatedOpacity(
-                                  duration: _kSettingsHeaderSlide,
-                                  opacity: _searchOpen ? 0 : 1,
-                                  child: Icon(
-                                    LucideIcons.settings,
-                                    size: 16,
-                                    color: theme.colors.mutedForeground,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: _searchOpen
-                                    ? Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TapRegion(
-                                          // A press outside closes an empty
-                                          // bar only: with a query in it the
-                                          // search is still doing work, so the
-                                          // clear button is the way out. The
-                                          // press itself reaches what it hit.
-                                          onTapOutside: (_) {
-                                            if (_searchQuery.trim().isEmpty) {
-                                              _closeSearch();
-                                            }
-                                          },
-                                          child: MixarInput(
-                                            controller: _searchController,
-                                            focusNode: _searchFocus,
-                                            hint: l10n.settingsSearchHint,
-                                            borderless: true,
-                                            style: theme.typography.body.sm,
-                                            textInputAction:
-                                                TextInputAction.search,
-                                            onChanged: _onSearchChanged,
-                                            onSubmitted: (_) =>
-                                                _ensureSelectionMatches(),
-                                          ),
-                                        ),
-                                      )
-                                    : Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          // One line each: the band is a fixed
-                                          // height, so a wrapped subtitle would
-                                          // overflow it. Narrow windows and big
-                                          // text scales ellipsize instead.
-                                          Text(
-                                            l10n.settingsTitle,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.typography.body.xs
-                                                .copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                  letterSpacing: 2,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            l10n.settingsSubtitle,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.typography.body.sm
-                                                .copyWith(
-                                                  color: theme
-                                                      .colors
-                                                      .mutedForeground,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                            ),
-                            // Reserved so the title and the field never reflow
-                            // under the controls: the toggle's cell while the
-                            // bar is closed, the clear button's while it is
-                            // open.
-                            SizedBox(width: headerHeight),
-                          ],
-                        ),
-                        AnimatedPositioned(
-                          duration: _kSettingsHeaderSlide,
-                          curve: _kSettingsHeaderCurve,
-                          left: toggleLeft,
-                          top: 0,
-                          width: headerHeight,
-                          height: headerHeight,
-                          child: _searchOpen
-                              // Once it arrives it is a marker, not a control:
-                              // the header is the search bar, and a press
-                              // anywhere outside closes it.
-                              ? const IgnorePointer(
-                                  child: Center(
-                                    child: Icon(LucideIcons.search, size: 16),
-                                  ),
-                                )
-                              : Center(
-                                  // Keep the control's own square: a
-                                  // stretched cell would turn the circular
-                                  // hover wash into a disc that touches the
-                                  // header edges.
-                                  child: _searchHeaderButton(
-                                    semanticsLabel: l10n.settingsSearchHint,
-                                    icon: LucideIcons.search,
-                                    onPress: _openSearch,
-                                  ),
-                                ),
-                        ),
-                        if (_searchOpen)
-                          Positioned(
-                            right: 0,
-                            top: 0,
-                            width: headerHeight,
-                            height: headerHeight,
-                            child: Center(
-                              child: _searchHeaderButton(
-                                semanticsLabel: l10n.settingsSearchClose,
-                                icon: LucideIcons.x,
-                                onPress: _closeSearch,
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SettingsSidebar(
-                    active: _section,
-                    query: _searchQuery,
-                    onSelect: _selectSection,
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final collapsed =
+                menuPreference ??
+                settingsSidebarCollapsedBySize(
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                );
+            final reduceMotion =
+                MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+            final menuDuration = reduceMotion
+                ? Duration.zero
+                : kSettingsSidebarAnimationDuration;
+            void toggleMenu() {
+              final nextCollapsed = !collapsed;
+              ref
+                  .read(settingsMenuCollapsedProvider.notifier)
+                  .set(nextCollapsed);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) {
+                  return;
+                }
+                final target = nextCollapsed
+                    ? _expandButtonFocus
+                    : _collapseButtonFocus;
+                if (target.canRequestFocus) {
+                  target.requestFocus();
+                }
+              });
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colors.card,
+                    border: Border(
+                      bottom: BorderSide(color: theme.colors.border),
+                    ),
                   ),
-                  Expanded(
-                    child: noSectionMatches
-                        ? SingleChildScrollView(
-                            key: kSettingsContentScrollKey,
-                            padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              child: Text(
-                                l10n.settingsSearchNoResultsFor(searchQuery),
-                                style: theme.typography.body.sm.copyWith(
-                                  color: theme.colors.mutedForeground,
-                                ),
-                              ),
-                            ),
-                          )
-                        // The section header is a pinned sliver: it names the
-                        // section and carries its Save button while the cards
-                        // scroll under it.
-                        : CustomScrollView(
-                            key: kSettingsContentScrollKey,
-                            controller: _contentScroll,
-                            slivers: [
-                              SliverPersistentHeader(
-                                pinned: true,
-                                delegate: SettingsSectionStickyHeader(
-                                  title: _section.label(l10n),
-                                  description: _section.description(l10n),
-                                  theme: theme,
-                                  textScaler: MediaQuery.textScalerOf(context),
-                                  action: dirty
-                                      ? AppButton(
-                                          size: .sm,
-                                          mainAxisSize: .min,
-                                          onPress: _busy
-                                              ? null
-                                              : () => _save(draft),
-                                          child: Text(
-                                            _busy
-                                                ? l10n.settingsSaving
-                                                : l10n.settingsSaveChanges,
-                                          ),
-                                        )
-                                      : null,
-                                ),
-                              ),
-                              SliverPadding(
-                                // Full-bleed width: the panel insets only its
-                                // fields, so its cards run to the pane edges.
-                                padding: const EdgeInsets.only(bottom: 24),
-                                sliver: SliverToBoxAdapter(
-                                  child: SettingsSearchScope(
-                                    query: _searchQuery,
-                                    child: _SettingsSectionPanel(
-                                      section: _section,
-                                      draft: draft,
-                                      baseline: baseline,
-                                      highlightPreviewBus: _highlightPreviewBus,
-                                      previewBusCardKey: _previewBusCardKey,
-                                      realtimeStemsCapability:
-                                          benchmark.capability,
-                                      benchmarkRunning: benchmark.running,
-                                      benchmarkFraction: benchmark.fraction,
-                                      benchmarkError: benchmark.error,
-                                      onRunRealtimeStemsBenchmark: () => ref
-                                          .read(
-                                            realtimeStemsBenchmarkProvider
-                                                .notifier,
-                                          )
-                                          .run(),
-                                      onChanged: (next) =>
-                                          setState(() => _draft = next),
+                  // A fixed height, not IntrinsicHeight: the row holds a text
+                  // field in its search state, and an intrinsic pass over a field
+                  // and a square cell fights over the same dimension.
+                  child: SizedBox(
+                    height: headerHeight,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // The toggle travels between the corner cell and the right
+                        // end, so both ends are plain geometry: no key lookups and
+                        // nothing to measure mid-animation.
+                        final toggleLeft = _searchOpen
+                            ? 0.0
+                            : constraints.maxWidth - headerHeight;
+                        return Stack(
+                          children: [
+                            Row(
+                              children: [
+                                // Square corner cell. Closed, it names the page;
+                                // open, the search toggle covers it.
+                                SizedBox(
+                                  width: headerHeight,
+                                  child: Center(
+                                    child: AnimatedOpacity(
+                                      duration: _kSettingsHeaderSlide,
+                                      opacity: _searchOpen ? 0 : 1,
+                                      child: Icon(
+                                        LucideIcons.settings,
+                                        size: 16,
+                                        color: theme.colors.mutedForeground,
+                                      ),
                                     ),
                                   ),
                                 ),
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: _searchOpen
+                                        ? Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: TapRegion(
+                                              // A press outside closes an empty
+                                              // bar only: with a query in it the
+                                              // search is still doing work, so the
+                                              // clear button is the way out. The
+                                              // press itself reaches what it hit.
+                                              onTapOutside: (_) {
+                                                if (_searchQuery
+                                                    .trim()
+                                                    .isEmpty) {
+                                                  _closeSearch();
+                                                }
+                                              },
+                                              child: MixarInput(
+                                                controller: _searchController,
+                                                focusNode: _searchFocus,
+                                                hint: l10n.settingsSearchHint,
+                                                borderless: true,
+                                                style: theme.typography.body.sm,
+                                                textInputAction:
+                                                    TextInputAction.search,
+                                                onChanged: _onSearchChanged,
+                                                onSubmitted: (_) =>
+                                                    _ensureSelectionMatches(),
+                                              ),
+                                            ),
+                                          )
+                                        : Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              // One line each: the band is a fixed
+                                              // height, so a wrapped subtitle would
+                                              // overflow it. Narrow windows and big
+                                              // text scales ellipsize instead.
+                                              Text(
+                                                l10n.settingsTitle,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.typography.body.xs
+                                                    .copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      letterSpacing: 2,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                l10n.settingsSubtitle,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.typography.body.sm
+                                                    .copyWith(
+                                                      color: theme
+                                                          .colors
+                                                          .mutedForeground,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                  ),
+                                ),
+                                // Reserved so the title and the field never reflow
+                                // under the controls: the toggle's cell while the
+                                // bar is closed, the clear button's while it is
+                                // open.
+                                SizedBox(width: headerHeight),
+                              ],
+                            ),
+                            AnimatedPositioned(
+                              duration: _kSettingsHeaderSlide,
+                              curve: _kSettingsHeaderCurve,
+                              left: toggleLeft,
+                              top: 0,
+                              width: headerHeight,
+                              height: headerHeight,
+                              child: _searchOpen
+                                  // Once it arrives it is a marker, not a control:
+                                  // the header is the search bar, and a press
+                                  // anywhere outside closes it.
+                                  ? const IgnorePointer(
+                                      child: Center(
+                                        child: Icon(
+                                          LucideIcons.search,
+                                          size: 16,
+                                        ),
+                                      ),
+                                    )
+                                  : Center(
+                                      // Keep the control's own square: a
+                                      // stretched cell would turn the circular
+                                      // hover wash into a disc that touches the
+                                      // header edges.
+                                      child: _searchHeaderButton(
+                                        semanticsLabel: l10n.settingsSearchHint,
+                                        icon: LucideIcons.search,
+                                        onPress: _openSearch,
+                                      ),
+                                    ),
+                            ),
+                            if (_searchOpen)
+                              Positioned(
+                                right: 0,
+                                top: 0,
+                                width: headerHeight,
+                                height: headerHeight,
+                                child: Center(
+                                  child: _searchHeaderButton(
+                                    semanticsLabel: l10n.settingsSearchClose,
+                                    icon: LucideIcons.x,
+                                    onPress: _closeSearch,
+                                  ),
+                                ),
                               ),
-                            ],
-                          ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ],
-              ),
-            ),
-          ],
+                ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SettingsSidebar(
+                            active: _section,
+                            query: _searchQuery,
+                            onSelect: _selectSection,
+                            collapsed: collapsed,
+                            onToggle: toggleMenu,
+                            expandFocusNode: _expandButtonFocus,
+                          ),
+                          Expanded(
+                            child: noSectionMatches
+                                ? SingleChildScrollView(
+                                    key: kSettingsContentScrollKey,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 24,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                      ),
+                                      child: Text(
+                                        l10n.settingsSearchNoResultsFor(
+                                          searchQuery,
+                                        ),
+                                        style: theme.typography.body.sm
+                                            .copyWith(
+                                              color:
+                                                  theme.colors.mutedForeground,
+                                            ),
+                                      ),
+                                    ),
+                                  )
+                                // The section header is a pinned sliver: it names the
+                                // section and carries its Save button while the cards
+                                // scroll under it.
+                                : CustomScrollView(
+                                    key: kSettingsContentScrollKey,
+                                    controller: _contentScroll,
+                                    slivers: [
+                                      SliverPersistentHeader(
+                                        pinned: true,
+                                        delegate: SettingsSectionStickyHeader(
+                                          title: _section.label(l10n),
+                                          description: _section.description(
+                                            l10n,
+                                          ),
+                                          theme: theme,
+                                          textScaler: MediaQuery.textScalerOf(
+                                            context,
+                                          ),
+                                          action: dirty
+                                              ? AppButton(
+                                                  size: .sm,
+                                                  mainAxisSize: .min,
+                                                  onPress: _busy
+                                                      ? null
+                                                      : () => _save(draft),
+                                                  child: Text(
+                                                    _busy
+                                                        ? l10n.settingsSaving
+                                                        : l10n.settingsSaveChanges,
+                                                  ),
+                                                )
+                                              : null,
+                                        ),
+                                      ),
+                                      SliverPadding(
+                                        // Full-bleed width: the panel insets only its
+                                        // fields, so its cards run to the pane edges.
+                                        padding: const EdgeInsets.only(
+                                          bottom: 24,
+                                        ),
+                                        sliver: SliverToBoxAdapter(
+                                          child: SettingsSearchScope(
+                                            query: _searchQuery,
+                                            child: _SettingsSectionPanel(
+                                              section: _section,
+                                              draft: draft,
+                                              baseline: baseline,
+                                              highlightPreviewBus:
+                                                  _highlightPreviewBus,
+                                              previewBusCardKey:
+                                                  _previewBusCardKey,
+                                              realtimeStemsCapability:
+                                                  benchmark.capability,
+                                              benchmarkRunning:
+                                                  benchmark.running,
+                                              benchmarkFraction:
+                                                  benchmark.fraction,
+                                              benchmarkError: benchmark.error,
+                                              onRunRealtimeStemsBenchmark: () => ref
+                                                  .read(
+                                                    realtimeStemsBenchmarkProvider
+                                                        .notifier,
+                                                  )
+                                                  .run(),
+                                              onChanged: (next) =>
+                                                  setState(() => _draft = next),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ],
+                      ),
+                      AnimatedPositioned(
+                        duration: menuDuration,
+                        curve: Curves.easeOutCubic,
+                        left:
+                            (collapsed
+                                ? kSettingsSidebarCollapsedWidth
+                                : kSettingsSidebarWidth) -
+                            kSettingsSidebarTogglePressSize / 2,
+                        top: 2,
+                        width: kSettingsSidebarTogglePressSize,
+                        height: kSettingsSidebarTogglePressSize,
+                        child: IgnorePointer(
+                          ignoring: collapsed,
+                          child: collapsed
+                              ? const SizedBox.shrink()
+                              : SettingsSidebarToggleButton(
+                                  tooltip: l10n.settingsCollapseMenu,
+                                  icon: LucideIcons.chevronLeft,
+                                  focusNode: _collapseButtonFocus,
+                                  onPress: toggleMenu,
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );

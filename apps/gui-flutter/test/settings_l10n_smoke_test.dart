@@ -61,6 +61,8 @@ void main() {
             active: SettingsSection.ui,
             query: '',
             onSelect: (_) {},
+            collapsed: false,
+            onToggle: () {},
           ),
         ),
       ),
@@ -70,6 +72,17 @@ void main() {
     for (final section in kSettingsSections) {
       expect(find.text(section.label(l10n)), findsOneWidget);
     }
+    for (final group in SettingsSectionGroup.values) {
+      expect(find.text(group.label(l10n)), findsOneWidget);
+    }
+    expect(find.text(l10n.settingsCollapseMenu), findsNothing);
+    expect(find.bySemanticsLabel(l10n.settingsExpandMenu), findsNothing);
     expect(find.text('UI'), findsNothing);
+    expect(l10n.settingsCollapseMenu, 'Recolher menu');
+    expect(l10n.settingsExpandMenu, 'Expandir menu');
+    expect(l10n.settingsMenuGroupGeneral, 'Geral');
+    expect(l10n.settingsMenuGroupPlaying, 'Tocando');
+    expect(l10n.settingsMenuGroupSoundDevices, 'Som e dispositivos');
+    expect(l10n.settingsMenuGroupMusic, 'Música');
   });
 }

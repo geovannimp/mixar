@@ -138,6 +138,42 @@ abstract class AppLocalizations {
   /// **'No settings available for your \"{query}\"'**
   String settingsSearchNoResultsFor(String query);
 
+  /// Settings sidebar menu group name
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get settingsMenuGroupGeneral;
+
+  /// Settings sidebar menu group name
+  ///
+  /// In en, this message translates to:
+  /// **'Playing'**
+  String get settingsMenuGroupPlaying;
+
+  /// Settings sidebar menu group name
+  ///
+  /// In en, this message translates to:
+  /// **'Sound and devices'**
+  String get settingsMenuGroupSoundDevices;
+
+  /// Settings sidebar menu group name
+  ///
+  /// In en, this message translates to:
+  /// **'Music'**
+  String get settingsMenuGroupMusic;
+
+  /// Tooltip and screen-reader label for collapsing the Settings sidebar menu
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse menu'**
+  String get settingsCollapseMenu;
+
+  /// Tooltip and screen-reader label for expanding the Settings sidebar menu
+  ///
+  /// In en, this message translates to:
+  /// **'Expand menu'**
+  String get settingsExpandMenu;
+
   /// No description provided for @settingsLoading.
   ///
   /// In en, this message translates to:

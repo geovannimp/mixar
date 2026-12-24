@@ -38,6 +38,21 @@ final pendingSettingsDeepLinkProvider =
       PendingSettingsDeepLink.new,
     );
 
+/// Session-local collapsed state of the Settings sidebar menu.
+///
+/// Null means the user has not chosen yet, so the page derives open/collapsed
+/// from its size. Once toggled, the choice is kept until the app closes and is
+/// never written to settings.json.
+class SettingsMenuCollapsed extends Notifier<bool?> {
+  @override
+  bool? build() => null;
+
+  void set(bool collapsed) => state = collapsed;
+}
+
+final settingsMenuCollapsedProvider =
+    NotifierProvider<SettingsMenuCollapsed, bool?>(SettingsMenuCollapsed.new);
+
 final settingsTransportProvider = FutureProvider<SettingsTransport>((
   ref,
 ) async {

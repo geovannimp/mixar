@@ -15,6 +15,8 @@ class AppTooltip extends ConsumerWidget {
     required this.tip,
     required this.child,
     this.description,
+    this.triggers = _hoverOnly,
+    this.excludeFromSemantics = false,
     super.key,
   });
 
@@ -22,7 +24,16 @@ class AppTooltip extends ConsumerWidget {
   final String? description;
   final Widget child;
 
-  static const Set<HintTrigger> _triggers = {HintTrigger.hover};
+  /// Events that open the hint. Defaults to hover only, the existing chrome
+  /// behaviour; icon-only controls add [HintTrigger.focus] so keyboard users
+  /// get the same visible label as pointer users.
+  final Set<HintTrigger> triggers;
+
+  /// Hide the bubble from the semantics tree when the control already exposes
+  /// its own label, so screen readers do not announce it twice.
+  final bool excludeFromSemantics;
+
+  static const Set<HintTrigger> _hoverOnly = {HintTrigger.hover};
   static const _wait = Duration(milliseconds: 400);
 
   /// Raised-panel tip: `card` fill, hairline `border` rim, square corners.
@@ -59,36 +70,42 @@ class AppTooltip extends ConsumerWidget {
     final detail = description?.trim();
     final theme = context.theme;
     return Hint(
-      triggers: _triggers,
+      triggers: triggers,
+      excludeFromSemantics: excludeFromSemantics,
       waitDuration: _wait,
       theme: _themeFor(theme),
       contentBuilder: (context) {
         final typography = context.theme.typography;
+        final Widget content;
         if (detail == null || detail.isEmpty) {
-          return Text(
+          content = Text(
             tip,
             style: typography.body.sm.copyWith(color: theme.colors.foreground),
           );
+        } else {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tip,
+                style: typography.body.sm.copyWith(
+                  color: theme.colors.foreground,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                detail,
+                style: typography.body.xs.copyWith(
+                  color: theme.colors.mutedForeground,
+                ),
+              ),
+            ],
+          );
         }
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tip,
-              style: typography.body.sm.copyWith(
-                color: theme.colors.foreground,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              detail,
-              style: typography.body.xs.copyWith(
-                color: theme.colors.mutedForeground,
-              ),
-            ),
-          ],
-        );
+        return excludeFromSemantics
+            ? ExcludeSemantics(child: content)
+            : content;
       },
       child: child,
     );

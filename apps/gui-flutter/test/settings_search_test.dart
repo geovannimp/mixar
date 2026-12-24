@@ -29,6 +29,8 @@ void main() {
     SettingsSection initialSection = SettingsSection.ui,
     TextScaler textScaler = TextScaler.noScaling,
   }) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
