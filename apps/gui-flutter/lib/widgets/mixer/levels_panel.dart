@@ -40,6 +40,7 @@ class LevelsPanel extends ConsumerWidget {
     final cueVolume = ref.watch(cueVolumeProvider) * 100;
     final cueMix = ref.watch(cueMixProvider) * 100;
     final masterCue = ref.watch(masterCueProvider);
+    final running = ref.watch(engineRunningProvider);
     final labelStyle = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
       fontWeight: FontWeight.w600,
@@ -75,6 +76,17 @@ class LevelsPanel extends ConsumerWidget {
       child: child,
     );
 
+    final titleStyle = theme.typography.display.md.copyWith(
+      fontWeight: FontWeight.w700,
+      height: 1,
+    );
+    Widget sectionTitle(String title) => Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+
     Widget volumeRow({
       required double value,
       required double defaultValue,
@@ -99,6 +111,7 @@ class LevelsPanel extends ConsumerWidget {
                 max: 100,
                 step: 0.05,
                 defaultValue: defaultValue,
+                disabled: !running,
                 semanticLabel: semanticLabel,
                 semanticFormatterCallback: (v) => '${v.round()}%',
                 onValueChange: onChanged,
@@ -138,17 +151,7 @@ class LevelsPanel extends ConsumerWidget {
                 height: 48,
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Master',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.display.md.copyWith(
-                          fontWeight: FontWeight.w700,
-                          height: 1,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: sectionTitle('Master')),
                     AppTooltip(
                       tip: 'Master cue',
                       child: MTappable(
@@ -242,17 +245,7 @@ class LevelsPanel extends ConsumerWidget {
                 height: 48,
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Headphones',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.display.md.copyWith(
-                          fontWeight: FontWeight.w700,
-                          height: 1,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: sectionTitle('Headphones')),
                     if (!previewEnabled)
                       AppButton(
                         variant: .outline,
@@ -320,6 +313,7 @@ class LevelsPanel extends ConsumerWidget {
                         showMarkers: true,
                         centerNotch: true,
                         defaultValue: EngineUiSnapshot.empty.cueMix * 100,
+                        disabled: !running,
                         semanticLabel: 'Cue/Mst',
                         semanticFormatterCallback: (v) => '${v.round()}%',
                         onValueChange: (next) => unawaited(

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/shell_tab.dart';
 import 'package:gui_flutter/core/utils/fx_params.dart';
+import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/drawer_providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
@@ -537,6 +538,82 @@ void main() {
     harness.container.read(libraryDrawerOpenProvider.notifier).set(true);
     await tester.pumpAndSettle();
     expect(find.byType(LevelsPanel), findsNothing);
+  });
+
+  testWidgets('pointer-opened panel focused into it returns focus on Escape', (
+    tester,
+  ) async {
+    await pumpAppHeader(tester, width: 932, height: 600);
+    final trigger = headerTappable('Master levels');
+    final triggerNode = tester.widget<MTappable>(trigger).focusNode!;
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    expect(triggerNode.hasFocus, isFalse);
+
+    final panelFocus = tester
+        .widget<Focus>(
+          find.descendant(
+            of: find.byType(LevelsPanel),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Focus &&
+                  widget.focusNode?.debugLabel == 'Levels panel',
+            ),
+          ),
+        )
+        .focusNode!;
+    panelFocus.requestFocus();
+    await tester.pump();
+    expect(panelFocus.hasFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    expect(triggerNode.hasFocus, isTrue);
+
+    // Outside presses with focus inside the panel restore the trigger too.
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    panelFocus.requestFocus();
+    await tester.pump();
+    await tester.tapAt(const Offset(900, 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    expect(triggerNode.hasFocus, isTrue);
+  });
+
+  testWidgets('turning showFxBar off closes an open Beat FX panel', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    await tester.tap(headerTappable('Beat FX settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BeatFxPanel), findsOneWidget);
+
+    harness.updateSettings(
+      copyAppSettings(
+        defaultAppSettings(),
+        showFxBar: false,
+        libraryDrawerEnabled: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(BeatFxPanel), findsNothing);
+    expect(find.byType(HeaderBeatFxGroup), findsNothing);
+    expect(headerTappable('Master levels'), findsOneWidget);
+
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('outside press and Escape close the open panel', (tester) async {

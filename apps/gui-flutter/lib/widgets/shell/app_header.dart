@@ -83,6 +83,7 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
 
   FocusNode? _panelTriggerFocus;
   var _panelKeyboardOpened = false;
+  var _panelFocusEngaged = false;
   var _suppressFocusReturn = false;
   var _fitStep = 0;
   var _forceHideBeatFx = false;
@@ -95,6 +96,8 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
     super.initState();
     _windowDragHooks =
         widget.windowDragHooks ?? HeaderWindowDragHooks.fromWindow();
+    _levelsPanelFocus.addListener(_rememberPanelFocus);
+    _beatFxPanelFocus.addListener(_rememberPanelFocus);
     _panelPortal.show();
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     ref.listenManual<HeaderPanel>(headerPanelProvider, (previous, next) {
@@ -112,6 +115,8 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
+    _levelsPanelFocus.removeListener(_rememberPanelFocus);
+    _beatFxPanelFocus.removeListener(_rememberPanelFocus);
     _levelsFocus.dispose();
     _fxSettingsFocus.dispose();
     _levelsPanelFocus.dispose();
@@ -119,11 +124,28 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
     super.dispose();
   }
 
+  bool get _panelHasFocus =>
+      _levelsPanelFocus.hasFocus || _beatFxPanelFocus.hasFocus;
+
+  void _rememberPanelFocus() {
+    if (_panelHasFocus) {
+      _panelFocusEngaged = true;
+    }
+  }
+
+  void _capturePanelFocusBeforeClose() {
+    if (_panelHasFocus) {
+      _panelKeyboardOpened = true;
+      _panelFocusEngaged = true;
+    }
+  }
+
   bool _onHardwareKey(KeyEvent event) {
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape) {
       final panel = ref.read(headerPanelProvider);
       if (panel != HeaderPanel.none) {
+        _capturePanelFocusBeforeClose();
         ref.read(headerPanelProvider.notifier).close();
         return true;
       }
@@ -133,13 +155,11 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
 
   void _handlePanelClosed() {
     final trigger = _panelTriggerFocus;
-    final shouldReturn =
-        _panelKeyboardOpened ||
-        _levelsPanelFocus.hasFocus ||
-        _beatFxPanelFocus.hasFocus;
+    final shouldReturn = _panelKeyboardOpened || _panelFocusEngaged;
     final suppress = _suppressFocusReturn;
     _panelTriggerFocus = null;
     _panelKeyboardOpened = false;
+    _panelFocusEngaged = false;
     _suppressFocusReturn = false;
     if (!shouldReturn || suppress || trigger == null) {
       return;
@@ -160,11 +180,13 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   void _togglePanel(HeaderPanel panel, FocusNode trigger) {
     final keyboard = trigger.hasFocus;
     if (ref.read(headerPanelProvider) == panel) {
+      _capturePanelFocusBeforeClose();
       ref.read(headerPanelProvider.notifier).close();
       return;
     }
     _panelTriggerFocus = trigger;
     _panelKeyboardOpened = keyboard;
+    _panelFocusEngaged = false;
     ref.read(headerPanelProvider.notifier).open(panel);
     if (keyboard) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -187,8 +209,15 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
     ref.read(headerPanelProvider.notifier).close();
   }
 
+  void _closeBeatFxPanelIfOpen() {
+    if (ref.read(headerPanelProvider) == HeaderPanel.beatFx) {
+      _suppressAndClosePanel();
+    }
+  }
+
   void _dismissOutside(HeaderPanel panel) {
     if (ref.read(headerPanelProvider) == panel) {
+      _capturePanelFocusBeforeClose();
       ref.read(headerPanelProvider.notifier).close();
     }
   }
@@ -209,14 +238,18 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
           ),
         ) ||
         ref.watch(mixerLibraryForcedDrawerProvider);
-    final showFxBar = ref.watch(
-      appSettingsProvider.select(
-        (settings) => settings.maybeWhen(
-          data: (s) => s.showFxBar,
-          orElse: () => defaultAppSettings().showFxBar,
-        ),
+    final showFxBarSelection = appSettingsProvider.select<bool>(
+      (settings) => settings.maybeWhen(
+        data: (s) => s.showFxBar,
+        orElse: () => defaultAppSettings().showFxBar,
       ),
     );
+    final showFxBar = ref.watch(showFxBarSelection);
+    ref.listen<bool>(showFxBarSelection, (previous, next) {
+      if ((previous ?? false) && !next) {
+        _closeBeatFxPanelIfOpen();
+      }
+    });
     final fx = ref.watch(
       fxSlotsProvider.select((slots) {
         final slot = slots.length > kBeatFxSlot ? slots[kBeatFxSlot] : null;
@@ -557,11 +590,13 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                     final triggerKey = current == HeaderPanel.levels
                         ? _levelsTriggerKey
                         : _fxSettingsTriggerKey;
-                    final box =
+                    final triggerBox =
                         triggerKey.currentContext?.findRenderObject()
                             as RenderBox?;
-                    if (box != null && box.hasSize) {
-                      final rect = box.localToGlobal(Offset.zero) & box.size;
+                    if (triggerBox != null && triggerBox.hasSize) {
+                      final rect =
+                          triggerBox.localToGlobal(Offset.zero) &
+                          triggerBox.size;
                       if (rect.contains(event.position)) {
                         return;
                       }

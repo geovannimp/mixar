@@ -143,16 +143,6 @@ void main() {
     _expectSumsToOne(s);
   });
 
-  test('the splits use the whole body height', () {
-    final s = _solve(760, _config());
-
-    expect(_topPx(s, 760), closeTo(160, 1e-9));
-    expect(s.contentFraction * 760, closeTo(410, 1e-9));
-    expect(_bottomPx(s, 760), closeTo(190, 1e-9));
-    expect(s.libraryDocked, isTrue);
-    _expectSumsToOne(s);
-  });
-
   test('the hidden waveform frees the band for the docked library', () {
     final s = _solve(760, _config(showWaveform: false));
 

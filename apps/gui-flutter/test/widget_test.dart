@@ -17,10 +17,12 @@ import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/mixer/waveform/waveform_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
+import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
 import 'package:gui_flutter/screens/app_shell.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
+import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_cover.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tempo_panel.dart';
@@ -422,8 +424,35 @@ void main() {
     expect(container.read(libraryDrawerOpenProvider), isFalse);
   });
 
+  testWidgets('leaving the mixer closes an open Beat FX panel', (tester) async {
+    await pumpShell(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AppShell)),
+    );
+    container.read(engineUiProvider.notifier).apply(engineSnapshotEvent());
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MTappable && widget.semanticsLabel == 'Beat FX settings',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BeatFxPanel), findsOneWidget);
+
+    await openSettings(tester);
+    expect(find.byType(BeatFxPanel), findsNothing);
+    expect(container.read(headerPanelProvider), HeaderPanel.none);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('mixer shell shows core regions', (tester) async {
     await pumpShell(tester);
+    ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+        .read(engineUiProvider.notifier)
+        .apply(engineSnapshotEvent());
+    await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('Mixar'), findsOneWidget);
     expect(_deck('DECK A'), findsOneWidget);
@@ -757,6 +786,10 @@ void main() {
         engineTransportProvider.overrideWith((ref) async => engine),
       ],
     );
+    ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+        .read(engineUiProvider.notifier)
+        .apply(engineSnapshotEvent());
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('master-meter')));
     await tester.pumpAndSettle();

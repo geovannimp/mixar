@@ -107,6 +107,50 @@ void main() {
     expect(masterCue.onPress, isNotNull);
   });
 
+  testWidgets('stopped engine disables all panel faders and blocks changes', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(tester, width: 1400, running: false);
+    harness.container
+        .read(engineUiProvider.notifier)
+        .apply(
+          engineSnapshotEvent(
+            running: false,
+            masterVolume: 0.4,
+            cueVolume: 0.6,
+            cueMix: 0.25,
+          ),
+        );
+    await tester.pumpAndSettle();
+    await openLevels(tester);
+
+    final faders = tester
+        .widgetList<FaderSlider>(inPanel(find.byType(FaderSlider)))
+        .toList();
+    expect(faders, hasLength(3));
+    for (final fader in faders) {
+      expect(fader.disabled, isTrue);
+    }
+    expect(tester.widget<FaderSlider>(slider('Master level')).value, 40);
+    expect(tester.widget<FaderSlider>(slider('Headphone level')).value, 60);
+    expect(tester.widget<FaderSlider>(slider('Cue/Mst')).value, 25);
+    expect(inPanel(find.text('40%')), findsOneWidget);
+    expect(inPanel(find.text('60%')), findsOneWidget);
+
+    await tester.drag(slider('Master level'), const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    await tester.drag(slider('Headphone level'), const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    await tester.drag(slider('Cue/Mst'), const Offset(30, 0));
+    await tester.pumpAndSettle();
+
+    expect(harness.container.read(engineRunningProvider), isFalse);
+    expect(harness.engine.masterVolumes, isEmpty);
+    expect(harness.engine.cueVolumes, isEmpty);
+    expect(harness.engine.cueMixes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('master, cue and mix sliders drive the engine', (tester) async {
     final harness = await pumpAppHeader(tester, width: 1400);
     await openLevels(tester);

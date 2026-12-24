@@ -7,6 +7,7 @@ import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart' show FxSlotState;
+import 'package:gui_flutter/src/rust/api/settings.dart' show AppSettings;
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
@@ -20,10 +21,15 @@ import 'fx_events.dart';
 import 'mixar_material_app.dart';
 
 class HeaderHarness {
-  const new({required this.container, required this.engine});
+  const new({
+    required this.container,
+    required this.engine,
+    required this.updateSettings,
+  });
 
   final ProviderContainer container;
   final FakeEngineTransport engine;
+  final void Function(AppSettings settings) updateSettings;
 }
 
 Future<HeaderHarness> pumpAppHeader(
@@ -55,7 +61,7 @@ Future<HeaderHarness> pumpAppHeader(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   final engine = FakeEngineTransport();
-  final settings = copyAppSettings(
+  var settings = copyAppSettings(
     defaultAppSettings(),
     libraryDrawerEnabled: libraryDrawerEnabled,
     showFxBar: showFxBar,
@@ -108,7 +114,14 @@ Future<HeaderHarness> pumpAppHeader(
     await precacheImage(const AssetImage(kMixarLogoAsset), logoContext);
   });
   await tester.pumpAndSettle();
-  return HeaderHarness(container: container, engine: engine);
+  return HeaderHarness(
+    container: container,
+    engine: engine,
+    updateSettings: (next) {
+      settings = next;
+      container.invalidate(appSettingsProvider);
+    },
+  );
 }
 
 Finder headerTappable(String label) => find.byWidgetPredicate(
