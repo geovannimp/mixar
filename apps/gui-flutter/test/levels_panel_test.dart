@@ -32,6 +32,15 @@ Future<void> openLevels(WidgetTester tester) async {
   expect(find.byType(LevelsPanel), findsOneWidget);
 }
 
+Future<void> dragAllPanelFaders(WidgetTester tester) async {
+  await tester.drag(slider('Master level'), const Offset(-40, 0));
+  await tester.pumpAndSettle();
+  await tester.drag(slider('Headphone level'), const Offset(-40, 0));
+  await tester.pumpAndSettle();
+  await tester.drag(slider('Cue/Mst'), const Offset(30, 0));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -137,12 +146,7 @@ void main() {
     expect(inPanel(find.text('40%')), findsOneWidget);
     expect(inPanel(find.text('60%')), findsOneWidget);
 
-    await tester.drag(slider('Master level'), const Offset(-40, 0));
-    await tester.pumpAndSettle();
-    await tester.drag(slider('Headphone level'), const Offset(-40, 0));
-    await tester.pumpAndSettle();
-    await tester.drag(slider('Cue/Mst'), const Offset(30, 0));
-    await tester.pumpAndSettle();
+    await dragAllPanelFaders(tester);
 
     expect(harness.container.read(engineRunningProvider), isFalse);
     expect(harness.engine.masterVolumes, isEmpty);
@@ -155,19 +159,12 @@ void main() {
     final harness = await pumpAppHeader(tester, width: 1400);
     await openLevels(tester);
 
-    await tester.drag(slider('Master level'), const Offset(-40, 0));
-    await tester.pumpAndSettle();
+    await dragAllPanelFaders(tester);
     expect(harness.engine.masterVolumes, isNotEmpty);
     expect(harness.engine.masterVolumes.last, lessThan(1.0));
     expect(harness.engine.masterVolumes.last, greaterThanOrEqualTo(0.0));
-
-    await tester.drag(slider('Headphone level'), const Offset(-40, 0));
-    await tester.pumpAndSettle();
     expect(harness.engine.cueVolumes, isNotEmpty);
     expect(harness.engine.cueVolumes.last, lessThan(1.0));
-
-    await tester.drag(slider('Cue/Mst'), const Offset(30, 0));
-    await tester.pumpAndSettle();
     expect(harness.engine.cueMixes, isNotEmpty);
     expect(harness.engine.cueMixes.last, inInclusiveRange(0.0, 1.0));
   });

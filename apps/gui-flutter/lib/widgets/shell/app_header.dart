@@ -210,9 +210,30 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   }
 
   void _closeBeatFxPanelIfOpen() {
-    if (ref.read(headerPanelProvider) == HeaderPanel.beatFx) {
-      _suppressAndClosePanel();
+    if (ref.read(headerPanelProvider) != HeaderPanel.beatFx) {
+      return;
     }
+    final trigger = _panelTriggerFocus;
+    final heldFocus =
+        _panelKeyboardOpened ||
+        _panelFocusEngaged ||
+        _panelHasFocus ||
+        (trigger?.hasFocus ?? false);
+    if (heldFocus) {
+      // The Beat FX trigger is about to disappear with showFxBar; hand focus
+      // to the always-available Levels trigger and let the close path restore
+      // it there.
+      _panelTriggerFocus = _levelsFocus;
+      _panelKeyboardOpened = true;
+      _panelFocusEngaged = true;
+      _suppressFocusReturn = false;
+      if (_levelsFocus.context != null) {
+        _levelsFocus.requestFocus();
+      }
+      ref.read(headerPanelProvider.notifier).close();
+      return;
+    }
+    _suppressAndClosePanel();
   }
 
   void _dismissOutside(HeaderPanel panel) {

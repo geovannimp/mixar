@@ -616,6 +616,59 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('turning showFxBar off moves Beat FX focus to Levels', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    final settingsTrigger = headerTappable('Beat FX settings');
+    final settingsNode = tester.widget<MTappable>(settingsTrigger).focusNode!;
+    settingsNode.requestFocus();
+    await tester.pump();
+    expect(settingsNode.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(BeatFxPanel), findsOneWidget);
+    expect(focusIsInside<BeatFxPanel>(), isTrue);
+
+    harness.updateSettings(
+      copyAppSettings(
+        defaultAppSettings(),
+        showFxBar: false,
+        libraryDrawerEnabled: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(BeatFxPanel), findsNothing);
+    expect(find.byType(HeaderBeatFxGroup), findsNothing);
+    final levelsNode = tester
+        .widget<MTappable>(headerTappable('Master levels'))
+        .focusNode!;
+    expect(levelsNode.hasFocus, isTrue);
+    expect(focusIsInside<BeatFxPanel>(), isFalse);
+
+    // Turning Beat FX back on rebuilds the group cleanly and can open again.
+    harness.updateSettings(
+      copyAppSettings(
+        defaultAppSettings(),
+        showFxBar: true,
+        libraryDrawerEnabled: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(headerTappable('Beat FX settings'), findsOneWidget);
+    await tester.tap(headerTappable('Beat FX settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BeatFxPanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('outside press and Escape close the open panel', (tester) async {
     await pumpAppHeader(tester, width: 932, height: 600);
 

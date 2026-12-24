@@ -205,6 +205,13 @@ void main() {
     }
   }
 
+  Future<void> applyEngineSnapshot(WidgetTester tester) async {
+    ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+        .read(engineUiProvider.notifier)
+        .apply(engineSnapshotEvent());
+    await tester.pumpAndSettle();
+  }
+
   /// A pages-menu row's label. Scoped to the panel: the header shows the open
   /// page's name too, so a bare text finder is not unique.
   Finder pageRow(String label) => find.descendant(
@@ -429,8 +436,7 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(AppShell)),
     );
-    container.read(engineUiProvider.notifier).apply(engineSnapshotEvent());
-    await tester.pumpAndSettle();
+    await applyEngineSnapshot(tester);
 
     await tester.tap(
       find.byWidgetPredicate(
@@ -449,10 +455,7 @@ void main() {
 
   testWidgets('mixer shell shows core regions', (tester) async {
     await pumpShell(tester);
-    ProviderScope.containerOf(tester.element(find.byType(AppShell)))
-        .read(engineUiProvider.notifier)
-        .apply(engineSnapshotEvent());
-    await tester.pumpAndSettle();
+    await applyEngineSnapshot(tester);
 
     expect(find.bySemanticsLabel('Mixar'), findsOneWidget);
     expect(_deck('DECK A'), findsOneWidget);
@@ -786,10 +789,7 @@ void main() {
         engineTransportProvider.overrideWith((ref) async => engine),
       ],
     );
-    ProviderScope.containerOf(tester.element(find.byType(AppShell)))
-        .read(engineUiProvider.notifier)
-        .apply(engineSnapshotEvent());
-    await tester.pumpAndSettle();
+    await applyEngineSnapshot(tester);
 
     await tester.tap(find.byKey(const ValueKey('master-meter')));
     await tester.pumpAndSettle();
