@@ -1,7 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:gui_flutter/providers/mixer/engine_providers.dart';
-import 'package:gui_flutter/widgets/mixer/level_meter.dart';
+import 'package:gui_flutter/widgets/mixer/master_meter.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/top_bar_pill.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -49,24 +47,10 @@ class HeaderLevelsButton extends StatelessWidget {
               key: ValueKey('master-meter'),
               width: 47,
               height: 13,
-              child: RepaintBoundary(child: _HeaderMasterMeter()),
+              child: RepaintBoundary(child: MasterMeter()),
             ),
         ],
       ),
-    );
-  }
-}
-
-class _HeaderMasterMeter extends ConsumerWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final levels = ref.watch(masterLevelsProvider);
-    return LevelMeter(
-      levels: levels,
-      mode: LevelMeterMode.stereo,
-      orientation: LevelMeterOrientation.horizontal,
     );
   }
 }

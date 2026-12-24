@@ -88,6 +88,8 @@ class _HeaderDragAreaState extends State<HeaderDragArea> {
       return;
     }
     _dragging = true;
+    _lastClickPosition = null;
+    _lastClickAt = null;
     widget.hooks.startDragging();
   }
 
@@ -100,6 +102,18 @@ class _HeaderDragAreaState extends State<HeaderDragArea> {
     _dragging = false;
   }
 
+  void _onPointerCancel(PointerCancelEvent event) {
+    if (_pointer != event.pointer) {
+      return;
+    }
+    _pointer = null;
+    _down = null;
+    _dragging = false;
+    // A cancelled press is not a click that should pair with the next one.
+    _lastClickPosition = null;
+    _lastClickAt = null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Listener(
@@ -107,7 +121,7 @@ class _HeaderDragAreaState extends State<HeaderDragArea> {
       onPointerDown: _onPointerDown,
       onPointerMove: _onPointerMove,
       onPointerUp: _onPointerUp,
-      onPointerCancel: _onPointerUp,
+      onPointerCancel: _onPointerCancel,
       child: const SizedBox.expand(),
     );
   }

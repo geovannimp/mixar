@@ -8,7 +8,7 @@ import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
 import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
-import 'package:gui_flutter/widgets/mixer/level_meter.dart';
+import 'package:gui_flutter/widgets/mixer/master_meter.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
@@ -231,7 +231,7 @@ class LevelsPanel extends ConsumerWidget {
               padding: EdgeInsets.only(left: 96, right: 68),
               child: SizedBox(
                 height: 13,
-                child: RepaintBoundary(child: _MasterMeter()),
+                child: RepaintBoundary(child: MasterMeter()),
               ),
             ),
             const SizedBox(height: 15),
@@ -343,20 +343,6 @@ class LevelsPanel extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MasterMeter extends ConsumerWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final levels = ref.watch(masterLevelsProvider);
-    return LevelMeter(
-      levels: levels,
-      mode: LevelMeterMode.stereo,
-      orientation: LevelMeterOrientation.horizontal,
     );
   }
 }

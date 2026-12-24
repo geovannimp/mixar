@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/shell_tab.dart';
+import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
@@ -101,6 +102,11 @@ Future<HeaderHarness> pumpAppHeader(
       ),
     ),
   );
+  await tester.pump();
+  final logoContext = tester.element(find.byType(AppHeader));
+  await tester.runAsync(() async {
+    await precacheImage(const AssetImage(kMixarLogoAsset), logoContext);
+  });
   await tester.pumpAndSettle();
   return HeaderHarness(container: container, engine: engine);
 }

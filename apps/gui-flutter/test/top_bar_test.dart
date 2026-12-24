@@ -237,6 +237,188 @@ void main() {
     await drainFontRelayout(tester);
   });
 
+  testWidgets('toggling FX at a constrained width never resets fit state', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    final harness = await pumpAppHeader(
+      tester,
+      width: 1024,
+      desktop: true,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      inGroup(find.text('50%')),
+      findsNothing,
+      reason: '1024 desktop + Library + controls starts at fit step 1',
+    );
+    final fxOnRect = tester.getRect(headerTappable('FX on'));
+    final settingsRect = tester.getRect(headerTappable('Beat FX settings'));
+    final groupRect = tester.getRect(find.byType(HeaderBeatFxGroup));
+
+    await tester.tap(headerTappable('FX on'));
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+      expect(
+        inGroup(find.text('50%')),
+        findsNothing,
+        reason: 'turning FX off must not flash the removed percentage ($i)',
+      );
+      expect(tester.getRect(find.byType(HeaderBeatFxGroup)), groupRect);
+    }
+    await tester.pumpAndSettle();
+    expect(harness.container.read(fxSlotsProvider).single.enabled, isFalse);
+    expect(tester.getRect(headerTappable('FX off')), fxOnRect);
+    expect(tester.getRect(headerTappable('Beat FX settings')), settingsRect);
+    expect(tester.getRect(find.byType(HeaderBeatFxGroup)), groupRect);
+
+    await tester.tap(headerTappable('FX off'));
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+      expect(
+        inGroup(find.text('50%')),
+        findsNothing,
+        reason: 'turning FX on must not flash the removed percentage ($i)',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(harness.container.read(fxSlotsProvider).single.enabled, isTrue);
+    expect(tester.getRect(headerTappable('FX on')), fxOnRect);
+    expect(tester.getRect(headerTappable('Beat FX settings')), settingsRect);
+    expect(tester.getRect(find.byType(HeaderBeatFxGroup)), groupRect);
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('fit step 2 drops beat length but keeps Library text and meter', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    await pumpAppHeader(
+      tester,
+      width: 960,
+      desktop: true,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true, divisionNorm: 0)],
+    );
+    expect(tester.takeException(), isNull);
+    expect(inGroup(find.text('50%')), findsNothing);
+    expect(inGroup(find.text('1/16')), findsNothing);
+    expect(find.text('Library'), findsOneWidget);
+    expect(find.byKey(const ValueKey('master-meter')), findsOneWidget);
+    expect(find.byType(HeaderBeatFxGroup), findsOneWidget);
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('shorter beat division restores beat length at fit step 2', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    final harness = await pumpAppHeader(
+      tester,
+      width: 1000,
+      desktop: true,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true, divisionNorm: 0)],
+    );
+    expect(inGroup(find.text('1/16')), findsNothing);
+    expect(inGroup(find.text('50%')), findsNothing);
+    expect(find.text('Library'), findsOneWidget);
+
+    // '2' is narrower than '1/16': recompute fit and restore beat length.
+    applyDeckFx(harness.container, [echoSlot(enabled: true, divisionNorm: 1)]);
+    await tester.pumpAndSettle();
+    expect(inGroup(find.text('2')), findsOneWidget);
+    expect(inGroup(find.text('1/16')), findsNothing);
+    expect(
+      inGroup(find.text('50%')),
+      findsNothing,
+      reason: 'step 1 still hides the percentage',
+    );
+    expect(find.text('Library'), findsOneWidget);
+
+    // Going back to the wide label needs beat length removed again.
+    applyDeckFx(harness.container, [echoSlot(enabled: true, divisionNorm: 0)]);
+    await tester.pumpAndSettle();
+    expect(inGroup(find.text('1/16')), findsNothing);
+    expect(inGroup(find.text('50%')), findsNothing);
+    expect(find.text('Library'), findsOneWidget);
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('fit step 3 drops Library text but keeps the Levels meter', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    await pumpAppHeader(
+      tester,
+      width: 850,
+      desktop: true,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    expect(tester.takeException(), isNull);
+    expect(inGroup(find.text('50%')), findsNothing);
+    expect(inGroup(find.text('1/2')), findsNothing);
+    expect(find.text('Library'), findsNothing);
+    expect(find.byType(HeaderLibraryButton), findsOneWidget);
+    expect(tester.getSize(find.byType(HeaderLibraryButton)).width, 44);
+    expect(find.byKey(const ValueKey('master-meter')), findsOneWidget);
+    expect(find.byType(HeaderBeatFxGroup), findsOneWidget);
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('fit step 4 drops the Levels meter when the left side is tight', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    await pumpAppHeader(tester, width: 250, showFxBar: false);
+    expect(tester.takeException(), isNull);
+    final levels = headerTappable('Master levels');
+    expect(levels, findsOneWidget);
+    expect(tester.getSize(levels).width, 40);
+    expect(find.byKey(const ValueKey('master-meter')), findsNothing);
+    final pages = tester.getRect(pagesMenuButton());
+    expect(tester.getRect(levels).right, lessThanOrEqualTo(pages.left));
+    expect(find.byType(HeaderBeatFxGroup), findsNothing);
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('widening the window restores reduced controls in order', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    await pumpAppHeader(
+      tester,
+      width: 850,
+      desktop: true,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    expect(inGroup(find.text('50%')), findsNothing);
+    expect(inGroup(find.text('1/2')), findsNothing);
+    expect(find.text('Library'), findsNothing);
+    expect(find.byType(HeaderLibraryButton), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1024, 600);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Library'), findsOneWidget);
+    expect(inGroup(find.text('1/2')), findsOneWidget);
+    expect(inGroup(find.text('50%')), findsNothing);
+
+    tester.view.physicalSize = const Size(1280, 600);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(inGroup(find.text('50%')), findsOneWidget);
+    expect(inGroup(find.text('1/2')), findsOneWidget);
+    expect(find.text('Library'), findsOneWidget);
+    await drainFontRelayout(tester);
+  });
+
   testWidgets('Levels is always shown, even with Beat FX turned off', (
     tester,
   ) async {
@@ -556,8 +738,11 @@ void main() {
       await tester.pump();
       expect(doubles, 0);
 
+      // A drag past the threshold clears the click history: the next single
+      // press does not pair with the drag's pointer-down as a double-click.
       await tester.tapAt(empty);
       await tester.pump(const Duration(milliseconds: 50));
+      expect(doubles, 0);
       await tester.tapAt(empty);
       await tester.pump(const Duration(milliseconds: 50));
       expect(doubles, 1);

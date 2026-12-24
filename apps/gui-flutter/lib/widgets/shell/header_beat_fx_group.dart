@@ -54,9 +54,7 @@ class HeaderBeatFxGroup extends StatelessWidget {
     final buttonHeight = headerButtonHeightFor(barHeight);
     final verticalInset = (barHeight - buttonHeight) / 2;
     final innerHeight = buttonHeight - 4;
-    final separator = theme.colors.brightness == Brightness.dark
-        ? MixarZinc.s700
-        : theme.colors.border;
+    final separator = _subtleLineColor(theme);
     final effectColor = on
         ? theme.colors.foreground
         : theme.colors.mutedForeground;
@@ -192,6 +190,13 @@ class HeaderBeatFxGroup extends StatelessWidget {
   }
 }
 
+/// Hairline separator / ring-track ink: zinc-700 in dark, the theme border in
+/// light.
+Color _subtleLineColor(MixarThemeData theme) =>
+    theme.colors.brightness == Brightness.dark
+    ? MixarZinc.s700
+    : theme.colors.border;
+
 /// Measures one line of top-bar text and disposes the temporary painter.
 double _measureTextWidth(BuildContext context, String text, TextStyle style) {
   final painter = TextPainter(
@@ -240,9 +245,7 @@ class _FxLevelReadout extends ConsumerWidget {
           child: CustomPaint(
             painter: _LevelRingPainter(
               value: wet,
-              trackColor: theme.colors.brightness == Brightness.dark
-                  ? MixarZinc.s700
-                  : theme.colors.border,
+              trackColor: _subtleLineColor(theme),
               valueColor: valueColor,
             ),
           ),

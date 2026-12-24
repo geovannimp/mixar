@@ -921,7 +921,8 @@ pub struct AppSettings {
     /// themselves stay visible either way.
     #[serde(default = "default_show_mixer")]
     pub show_mixer: bool,
-    /// Show the FX bar at the foot of the mixer pane (Settings → Layout).
+    /// Show the Beat FX group in the top bar (Settings → Layout). Levels
+    /// always stays in the top bar.
     #[serde(default = "default_show_fx_bar")]
     pub show_fx_bar: bool,
     /// Show the crossfader at the foot of the mixer strip (Settings → Layout).

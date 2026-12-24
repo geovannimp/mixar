@@ -42,7 +42,7 @@ typedef _FitKey = ({
   bool drawerAvailable,
   bool controlsVisible,
   FxKind fxKind,
-  bool fxOn,
+  String fxDivision,
 });
 
 /// Pages title (centre) | levels / back | Beat FX, library, window controls.
@@ -229,6 +229,12 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
     );
     final running = ref.watch(engineRunningProvider);
     final libraryOpen = ref.watch(libraryDrawerOpenProvider);
+    final divisions = fxDivisionLabels(fx.kind);
+    final fxDivisionLabel = divisions.isEmpty
+        ? ''
+        : fxDivisionDisplayLabel(
+            divisions[fx.divisionIndex.clamp(0, divisions.length - 1)],
+          );
     final leadingInset =
         (usesMacOSTitleBarLayout ? kMacOSWindowControlsInset : 0.0) + 8;
     const itemGap = 8.0;
@@ -280,7 +286,7 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                 drawerAvailable: drawerAvailable,
                 controlsVisible: controlsVisible,
                 fxKind: fx.kind,
-                fxOn: fx.enabled,
+                fxDivision: fxDivisionLabel,
               );
 
               if (booth) {
