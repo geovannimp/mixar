@@ -167,13 +167,13 @@ class LevelsPanel extends ConsumerWidget {
                           Widget box = DecoratedBox(
                             decoration: BoxDecoration(
                               color: masterCue
-                                  ? theme.colors.cueTint
+                                  ? theme.colors.primaryTint
                                   : (state.active
                                         ? theme.hoverWash
                                         : const Color(0x00000000)),
                               border: Border.all(
                                 color: masterCue
-                                    ? theme.colors.cueOn
+                                    ? theme.colors.primary
                                     : theme.colors.border,
                                 width: theme.style.borderWidth,
                               ),
@@ -187,7 +187,7 @@ class LevelsPanel extends ConsumerWidget {
                                   LucideIcons.headphones,
                                   size: 18,
                                   color: masterCue
-                                      ? theme.colors.cueOn
+                                      ? theme.colors.primary
                                       : theme.colors.mutedForeground,
                                 ),
                               ),

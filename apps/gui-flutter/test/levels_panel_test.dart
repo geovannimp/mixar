@@ -171,7 +171,7 @@ void main() {
     expect(harness.engine.cueMixes.last, closeTo(0.5, 1e-6));
   });
 
-  testWidgets('master cue uses cue state colours when on', (tester) async {
+  testWidgets('master cue uses primary state colours when on', (tester) async {
     final harness = await pumpAppHeader(tester, width: 1400);
     harness.container
         .read(engineUiProvider.notifier)
@@ -194,15 +194,17 @@ void main() {
               widget is DecoratedBox &&
               widget.decoration is BoxDecoration &&
               (widget.decoration as BoxDecoration).color ==
-                  theme.colors.cueTint,
+                  theme.colors.primaryTint,
         ),
       ),
     );
-    expect((box.decoration as BoxDecoration).color, theme.colors.cueTint);
+    final decoration = box.decoration as BoxDecoration;
+    expect(decoration.color, theme.colors.primaryTint);
+    expect((decoration.border as Border).top.color, theme.colors.primary);
     final icon = tester.widget<Icon>(
       inPanel(find.byIcon(LucideIcons.headphones)),
     );
-    expect(icon.color, theme.colors.cueOn);
+    expect(icon.color, theme.colors.primary);
   });
 
   testWidgets('Enable in settings links to the Preview bus and closes', (
