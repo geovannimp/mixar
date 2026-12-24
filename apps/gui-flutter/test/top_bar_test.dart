@@ -1,0 +1,438 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/models/shell_tab.dart';
+import 'package:gui_flutter/providers/library/drawer_providers.dart';
+import 'package:gui_flutter/providers/mixer/engine_providers.dart';
+import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
+import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
+import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
+import 'package:gui_flutter/widgets/shell/header_library_button.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
+import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
+
+import 'support/fx_events.dart';
+import 'support/header_harness.dart';
+import 'support/load_font.dart';
+
+bool focusIsInside<T extends Widget>() {
+  final context = FocusManager.instance.primaryFocus?.context;
+  return context is Element &&
+      context.findAncestorWidgetOfExactType<T>() != null;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  Finder inGroup(Finder matching) =>
+      find.descendant(of: find.byType(HeaderBeatFxGroup), matching: matching);
+
+  testWidgets('the top bar fits every window and text scale without overlap', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    final matrix =
+        <({double width, bool desktop, bool library, double scale, int decks})>[
+          (width: 640, desktop: false, library: false, scale: 1, decks: 2),
+          (width: 640, desktop: false, library: true, scale: 1.3, decks: 4),
+          (width: 640, desktop: true, library: true, scale: 1, decks: 2),
+          (width: 932, desktop: false, library: true, scale: 1, decks: 2),
+          (width: 932, desktop: true, library: true, scale: 1.3, decks: 4),
+          (width: 1024, desktop: true, library: true, scale: 1, decks: 4),
+          (width: 1024, desktop: false, library: false, scale: 1.3, decks: 2),
+          (width: 1280, desktop: true, library: true, scale: 1, decks: 2),
+          (width: 1280, desktop: false, library: true, scale: 1.3, decks: 4),
+          (width: 1641, desktop: true, library: true, scale: 1, decks: 4),
+          (width: 1641, desktop: false, library: true, scale: 1.3, decks: 2),
+        ];
+
+    for (final c in matrix) {
+      await pumpAppHeader(
+        tester,
+        width: c.width,
+        height: 600,
+        desktop: c.desktop,
+        libraryDrawerEnabled: c.library,
+        textScale: c.scale,
+        numDecks: c.decks,
+        fxSlots: [echoSlot(enabled: true)],
+      );
+
+      expect(tester.takeException(), isNull, reason: '${c.width} overflowed');
+      final barHeight = kAppHeaderHeight;
+      expect(
+        tester.getSize(find.byType(AppHeader)).height,
+        barHeight,
+        reason: 'bar height at ${c.width}',
+      );
+      final pages = tester.getRect(pagesMenuButton());
+      final levels = headerTappable('Master levels');
+      expect(levels, findsOneWidget);
+      final levelsRect = tester.getRect(levels);
+      expect(
+        levelsRect.right,
+        lessThanOrEqualTo(pages.left),
+        reason: 'Levels touches pages at ${c.width} ${c.desktop}',
+      );
+      expect(levelsRect.height, barHeight);
+
+      final fxVisible = find.byType(HeaderBeatFxGroup).evaluate().isNotEmpty;
+      if (fxVisible) {
+        final fx = tester.getRect(find.byType(HeaderBeatFxGroup));
+        expect(
+          fx.left,
+          greaterThanOrEqualTo(pages.right),
+          reason: 'Beat FX touches pages at ${c.width} ${c.desktop}',
+        );
+        expect(tester.getSize(headerTappable('FX on')).height, barHeight);
+        expect(
+          tester.getSize(headerTappable('Beat FX settings')).height,
+          barHeight,
+        );
+      }
+      final libraryVisible = find
+          .byType(HeaderLibraryButton)
+          .evaluate()
+          .isNotEmpty;
+      if (libraryVisible) {
+        final lib = tester.getRect(find.byType(HeaderLibraryButton));
+        expect(
+          lib.left,
+          greaterThanOrEqualTo(pages.right),
+          reason: 'Library touches pages at ${c.width} ${c.desktop}',
+        );
+        expect(tester.getSize(headerTappable('Library')).height, barHeight);
+        expect(lib.right, lessThanOrEqualTo(c.width));
+      }
+      final controlsVisible = find
+          .byType(WindowTitleBarControls)
+          .evaluate()
+          .isNotEmpty;
+      if (controlsVisible) {
+        final controls = tester.getRect(find.byType(WindowTitleBarControls));
+        expect(
+          controls.left,
+          greaterThanOrEqualTo(pages.right),
+          reason: 'window controls touch pages at ${c.width}',
+        );
+        expect(controls.right, lessThanOrEqualTo(c.width));
+      }
+    }
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('932 phone matches the frame with nothing removed', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    await pumpAppHeader(
+      tester,
+      width: 932,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+
+    expect(inGroup(find.text('FX')), findsOneWidget);
+    expect(inGroup(find.text('Echo')), findsOneWidget);
+    expect(inGroup(find.text('1/2')), findsOneWidget);
+    expect(inGroup(find.text('50%')), findsOneWidget);
+    expect(find.text('Library'), findsOneWidget);
+    expect(find.byType(HeaderLibraryButton), findsOneWidget);
+    expect(find.byKey(const ValueKey('master-meter')), findsOneWidget);
+    final levels = tester.getRect(headerTappable('Master levels'));
+    final pages = tester.getRect(pagesMenuButton());
+    final group = tester.getRect(find.byType(HeaderBeatFxGroup));
+    final library = tester.getRect(find.byType(HeaderLibraryButton));
+    expect(levels.left, 8);
+    expect(library.right, 932 - 8);
+    expect(group.right, lessThanOrEqualTo(library.left - 8));
+    expect(group.left, greaterThanOrEqualTo(pages.right));
+    expect(levels.right, lessThanOrEqualTo(pages.left));
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('1024 desktop with library and window controls needs a cut', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    await pumpAppHeader(
+      tester,
+      width: 1024,
+      desktop: true,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byType(WindowTitleBarControls), findsOneWidget);
+    expect(find.byType(HeaderLibraryButton), findsOneWidget);
+    final pages = tester.getRect(pagesMenuButton());
+    final group = tester.getRect(find.byType(HeaderBeatFxGroup));
+    expect(group.left, greaterThanOrEqualTo(pages.right));
+    expect(
+      inGroup(find.text('50%')),
+      findsNothing,
+      reason: 'the level percentage is the first thing removed at 1024',
+    );
+    // Library text is kept after only the percentage goes.
+    expect(find.text('Library'), findsOneWidget);
+    await drainFontRelayout(tester);
+  });
+
+  testWidgets('Levels is always shown, even with Beat FX turned off', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      showFxBar: false,
+      libraryDrawerEnabled: true,
+    );
+    expect(headerTappable('Master levels'), findsOneWidget);
+    expect(find.byType(HeaderBeatFxGroup), findsNothing);
+    expect(find.byType(HeaderLibraryButton), findsOneWidget);
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    expect(harness.engine.fxUnitSlotEnabled, isEmpty);
+  });
+
+  testWidgets('header height follows desktop versus touch', (tester) async {
+    await pumpAppHeader(tester, width: 932, desktop: true);
+    expect(kAppHeaderHeight, 40);
+    expect(tester.getSize(find.byType(AppHeader)).height, 40);
+
+    await pumpAppHeader(tester, width: 932);
+    expect(kAppHeaderHeight, 48);
+    expect(tester.getSize(find.byType(AppHeader)).height, 48);
+  });
+
+  testWidgets('panels switch with one press and other buttons still work', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    expect(find.byType(BeatFxPanel), findsNothing);
+
+    // One press closes Levels and opens Beat FX.
+    await tester.tap(headerTappable('Beat FX settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    expect(find.byType(BeatFxPanel), findsOneWidget);
+
+    // One press switches back.
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    expect(find.byType(BeatFxPanel), findsNothing);
+
+    // The FX arm button works and closes the panel in the same press.
+    await tester.tap(headerTappable('FX on'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    expect(harness.engine.fxUnitSlotEnabled, [(0, false)]);
+
+    // Opening the library drawer closes the panel and still opens the drawer.
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    await tester.tap(headerTappable('Library'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    expect(harness.container.read(libraryDrawerOpenProvider), isTrue);
+
+    // Opening the pages menu closes the panel and still opens the menu.
+    harness.container.read(libraryDrawerOpenProvider.notifier).set(false);
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    await tester.tap(pagesMenuButton());
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    expect(find.byType(MixarMenuPanel), findsOneWidget);
+  });
+
+  testWidgets('opening the library from code closes a panel too', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      libraryDrawerEnabled: true,
+    );
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+
+    harness.container.read(libraryDrawerOpenProvider.notifier).set(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+  });
+
+  testWidgets('outside press and Escape close the open panel', (tester) async {
+    await pumpAppHeader(tester, width: 932, height: 600);
+
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsOneWidget);
+    await tester.tapAt(const Offset(900, 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+
+    await tester.tap(headerTappable('Beat FX settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BeatFxPanel), findsOneWidget);
+    await tester.tapAt(const Offset(900, 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(BeatFxPanel), findsNothing);
+
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+  });
+
+  testWidgets(
+    'keyboard open focuses the panel and Escape restores the trigger',
+    (tester) async {
+      await pumpAppHeader(tester, width: 932, height: 600);
+
+      final levelsTrigger = tester.widget<MTappable>(
+        headerTappable('Master levels'),
+      );
+      final levelsNode = levelsTrigger.focusNode!;
+      levelsNode.requestFocus();
+      await tester.pump();
+      expect(levelsNode.hasFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(LevelsPanel), findsOneWidget);
+      expect(focusIsInside<LevelsPanel>(), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(LevelsPanel), findsNothing);
+      expect(levelsNode.hasFocus, isTrue);
+
+      final fxSettingsNode = tester
+          .widget<MTappable>(headerTappable('Beat FX settings'))
+          .focusNode!;
+      fxSettingsNode.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(BeatFxPanel), findsOneWidget);
+      expect(focusIsInside<BeatFxPanel>(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(BeatFxPanel), findsNothing);
+      expect(fxSettingsNode.hasFocus, isTrue);
+    },
+  );
+
+  testWidgets('panel geometry matches the frames and stays inside the window', (
+    tester,
+  ) async {
+    await pumpAppHeader(
+      tester,
+      width: 932,
+      height: 600,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    final levels = tester.getRect(find.byType(LevelsPanel));
+    expect(levels.left, 8);
+    expect(levels.top, 54);
+    expect(levels.width, 360);
+    expect(levels.height, closeTo(296, 0.5));
+
+    await tester.tap(headerTappable('Beat FX settings'));
+    await tester.pumpAndSettle();
+    final fx = tester.getRect(find.byType(BeatFxPanel));
+    expect(fx.top, 54);
+    expect(fx.width, 360);
+    expect(fx.right, 932 - 8);
+    expect(fx.left, 932 - 8 - 360);
+    expect(fx.height, closeTo(302, 0.5));
+  });
+
+  testWidgets('desktop panel aligns to the flush window-controls edge', (
+    tester,
+  ) async {
+    await pumpAppHeader(
+      tester,
+      width: 932,
+      height: 600,
+      desktop: true,
+      libraryDrawerEnabled: true,
+      fxSlots: [echoSlot(enabled: true)],
+    );
+    await tester.tap(headerTappable('Beat FX settings'));
+    await tester.pumpAndSettle();
+    final desktopFx = tester.getRect(find.byType(BeatFxPanel));
+    expect(desktopFx.top, 46);
+    expect(desktopFx.right, 932);
+    expect(desktopFx.width, 360);
+  });
+
+  testWidgets('a narrow window clamps a panel inside both margins', (
+    tester,
+  ) async {
+    await pumpAppHeader(tester, width: 320, height: 600);
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    final narrow = tester.getRect(find.byType(LevelsPanel));
+    expect(tester.takeException(), isNull);
+    expect(narrow.left, greaterThanOrEqualTo(8));
+    expect(narrow.right, lessThanOrEqualTo(320 - 8));
+  });
+
+  testWidgets('panel scrolls when the window leaves less room below the bar', (
+    tester,
+  ) async {
+    await pumpAppHeader(tester, width: 932, height: 240);
+    await tester.tap(headerTappable('Master levels'));
+    await tester.pumpAndSettle();
+    final panel = find.byType(LevelsPanel);
+    expect(panel, findsOneWidget);
+    final rect = tester.getRect(panel);
+    expect(tester.takeException(), isNull);
+    expect(rect.top, 54);
+    expect(rect.bottom, lessThanOrEqualTo(240 - 8));
+    expect(
+      find.descendant(of: panel, matching: find.byType(SingleChildScrollView)),
+      findsOneWidget,
+    );
+    final cue = find.descendant(of: panel, matching: find.text('Cue'));
+    final before = tester.getRect(cue).top;
+    await tester.drag(find.text('Master').first, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(cue).top, lessThan(before));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a non-mixer page keeps the back button in the Levels slot', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      tab: ShellTab.settings,
+    );
+    expect(headerTappable('Master levels'), findsNothing);
+    expect(find.byType(HeaderBeatFxGroup), findsNothing);
+    expect(find.byType(HeaderLibraryButton), findsNothing);
+    expect(harness.container.read(engineRunningProvider), isTrue);
+  });
+}

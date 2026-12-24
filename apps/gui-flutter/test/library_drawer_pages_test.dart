@@ -25,6 +25,7 @@ import 'package:gui_flutter/widgets/mixer/library_drawer.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/header_library_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_bar.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -545,7 +546,7 @@ void main() {
 
       final button = find.descendant(
         of: find.byType(AppHeader),
-        matching: find.widgetWithText(AppButton, 'Library'),
+        matching: find.byType(HeaderLibraryButton),
       );
       await tester.tap(button);
       await tester.pumpAndSettle();
@@ -637,7 +638,7 @@ void main() {
     final container = mixerContainer(tester);
     final button = find.descendant(
       of: find.byType(AppHeader),
-      matching: find.widgetWithText(AppButton, 'Library'),
+      matching: find.byType(HeaderLibraryButton),
     );
 
     await tester.tap(button);
@@ -774,7 +775,7 @@ void main() {
     // uses other Lucide icons.
     final button = find.descendant(
       of: find.byType(AppHeader),
-      matching: find.widgetWithText(AppButton, 'Library'),
+      matching: find.byType(HeaderLibraryButton),
     );
     expect(button, findsOneWidget);
     final container = ProviderScope.containerOf(
@@ -805,7 +806,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AppHeader),
-        matching: find.widgetWithText(AppButton, 'Library'),
+        matching: find.byType(HeaderLibraryButton),
       ),
       findsNothing,
     );
@@ -827,7 +828,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AppHeader),
-        matching: find.widgetWithText(AppButton, 'Library'),
+        matching: find.byType(HeaderLibraryButton),
       ),
       findsNothing,
     );

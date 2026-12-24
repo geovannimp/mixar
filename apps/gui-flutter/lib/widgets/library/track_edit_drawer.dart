@@ -180,7 +180,7 @@ Future<void> showTrackEditDrawer(
           return Padding(
             // The drawer stage is the body below the titlebar, as with the
             // library drawer: the panel never covers the window controls.
-            padding: const EdgeInsets.only(top: kAppHeaderHeight),
+            padding: EdgeInsets.only(top: kAppHeaderHeight),
             child: Align(
               alignment: Alignment.centerRight,
               child: SizedBox(

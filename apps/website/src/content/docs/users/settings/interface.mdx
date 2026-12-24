@@ -60,7 +60,7 @@ Section subtitle: "Which panels the mixer shows, where the waveform sits, and ho
 | --- | --- | --- | --- | --- |
 | **Preset** | select | **Desktop** / **Tablet** / **Mobile** | Desktop | Sets the panel switches below in one go. |
 
-| Preset | Waveform | Mixer strip | FX bar | Library |
+| Preset | Waveform | Mixer strip | Beat FX | Library |
 | --- | --- | --- | --- | --- |
 | **Desktop** | on | on | on | docked |
 | **Tablet** | on | on | on | drawer |
@@ -70,7 +70,7 @@ A preset is a shortcut, not a mode: it sets the switches below in one go. Change
 
 **Mobile** centers a top or bottom waveform between the decks, and either middle position keeps it reading **Mobile**. **Desktop** and **Tablet** lift a centered waveform back to **Top**, because they promise the mixer strip. No preset changes the deck count or the crossfader switch, and saving one does not restart the engine.
 
-The FX bar stays on in every preset. It is the only way into the **Levels** dialog, which holds the master and headphone levels.
+**Beat FX** stays on in every preset. **Levels** always stays in the top bar, so the level panel is reachable whether Beat FX is shown or not.
 
 ## Layout → Deck layout
 
@@ -94,23 +94,23 @@ Card subtitle: "Channels, faders, EQ, crossfader, and meters between the decks. 
 | **Crossfader** | checkbox | on / off | on | Shows the crossfader strip and its hairline. |
 | **Mixer meters** | select | **None** / **Mono** / **Stereo** | Mono | Deck VU ladders between the volume faders. |
 
-The decks are not a switch: they always stay on screen. **Mixer strip** is the shared mixer between the decks, meaning channels, faders, EQ, and meters. With the switch off the decks widen into the freed space and meet on a single hairline, with the mixer's gutter closed. Deck pads, transport, and the FX bar keep working.
+The decks are not a switch: they always stay on screen. **Mixer strip** is the shared mixer between the decks, meaning channels, faders, EQ, and meters. With the switch off the decks widen into the freed space and meet on a single hairline, with the mixer's gutter closed. Deck pads, transport, and the top-bar **Levels** and **Beat FX** buttons keep working.
 
 **Crossfader** hides the crossfader strip and its hairline at the foot of the mixer column. It hides the same strip under a **Middle horizontal** or **Middle vertical** waveform. The checkbox stays visible while either foot is on screen, so a mid-centered waveform with the strip off can still hide its crossfader.
 
-**Mixer meters** are the deck VU ladders between the volume faders; the master meter stays in the FX bar. **None** removes the meter lane. **Mono** draws one ladder per deck (max of left/right), and **Stereo** draws separate left and right ladders.
+**Mixer meters** are the deck VU ladders between the volume faders; the master meter stays in the **Levels** panel. **None** removes the meter lane. **Mono** draws one ladder per deck (max of left/right), and **Stereo** draws separate left and right ladders.
 
 The meters only show while the strip is on screen, which a **Middle horizontal** or **Middle vertical** waveform prevents even with the switch on. The crossfader switch also shows when a middle waveform carries the column in the strip's place.
 
-## Layout → FX bar
+## Layout → Beat FX
 
-Card subtitle: "The shared effect unit and master meter at the foot of the mixer pane. Master and headphone levels open from the meter."
+Card subtitle: "Shown in the top bar. Levels always stay there."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Show FX bar** | header switch | on / off | on | Draws the effect unit and master meter at the foot of the mixer pane. |
+| **Show Beat FX** | header switch | on / off | on | Draws the Beat FX group in the top bar. |
 
-Hiding the bar also removes the **Levels** dialog opener with the master meter it sits in. Master output level, master cue, headphone level, and the cue/master blend are reached from that meter, and the effect unit cannot replace them. Leave the bar on unless you only need the decks.
+Hiding the Beat FX group removes only the top-bar effect controls and its panel opener. **Levels** always stays in the top bar, so master output level, master cue, headphone level, and the cue/master blend remain reachable. The effect unit's engine state does not change while it is hidden.
 
 The library has no switch here: **Layout → Library drawer** decides whether it is docked or drawn. The waveform has its own card below, because visibility and position belong together.
 
@@ -125,7 +125,7 @@ Card subtitle: "Top keeps the waveform above the decks; bottom puts it between t
 
 **Show waveform** off removes the lanes everywhere and hands the center column back to the mixer; the **Position** select hides with it. The **Mobile** preset turns the lanes back on and picks a middle position.
 
-**Top** is the full-width waveform pane above the deck row, with one horizontal lane per deck. It is the only position with a draggable split. **Bottom** keeps horizontal lanes but moves them into a band between the deck row and the library. That band sits above the FX bar when the library drawer is on.
+**Top** is the full-width waveform pane above the deck row, with one horizontal lane per deck. It is the only position with a draggable split. **Bottom** keeps horizontal lanes but moves them into a band between the deck row and the library. The band keeps its place when the library drawer is on.
 
 **Middle horizontal** and **Middle vertical** replace the center mixer column with the lanes themselves, inside the deck row. Horizontal lanes stack; vertical lanes sit one per deck side by side. The vertical lanes run bottom to top, and dragging a lane still scrubs.
 

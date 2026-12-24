@@ -39,7 +39,7 @@ class _SliderHostState extends State<_SliderHost> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    // The FX bar's LEVEL size; ShadSlider's gesture area is the track itself.
+    // The Beat FX panel's level size; ShadSlider's gesture area is the track itself.
     width: 110,
     height: 16,
     child: MixarSlider(value: value, max: max, onChanged: (_) {}),

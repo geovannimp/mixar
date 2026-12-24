@@ -186,14 +186,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLayoutPresetDesktopSubtitle =>
-      'Waveform, mixer strip, FX bar, and the docked library.';
+      'Waveform, mixer strip, Beat FX, and the docked library.';
 
   @override
   String get settingsLayoutPresetTablet => 'Tablet';
 
   @override
   String get settingsLayoutPresetTabletSubtitle =>
-      'Waveform, mixer strip, FX bar, and the library in a drawer.';
+      'Waveform, mixer strip, Beat FX, and the library in a drawer.';
 
   @override
   String get settingsLayoutPresetMobile => 'Mobile';
@@ -247,14 +247,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Separate left and right ladders per deck.';
 
   @override
-  String get settingsLayoutFxBarTitle => 'FX bar';
+  String get settingsLayoutFxBarTitle => 'Beat FX';
 
   @override
   String get settingsLayoutFxBarDescription =>
-      'The shared effect unit and master meter at the foot of the mixer pane. Master and headphone levels open from the meter.';
+      'Shown in the top bar. Levels always stay there.';
 
   @override
-  String get settingsLayoutFxBarEnable => 'Show FX bar';
+  String get settingsLayoutFxBarEnable => 'Show Beat FX';
 
   @override
   String get settingsLayoutDeckCount => 'Deck layout';

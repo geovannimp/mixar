@@ -25,7 +25,6 @@ class MixerLayoutConfig {
     required this.showWaveform,
     required this.showMixer,
     required this.showCrossfader,
-    required this.showFxBar,
     required this.preferDockedLibrary,
     required this.mixerColumnWidth,
     required this.laneColumnWidth,
@@ -54,7 +53,6 @@ class MixerLayoutConfig {
       showWaveform: settings.showWaveform,
       showMixer: settings.showMixer,
       showCrossfader: settings.showCrossfader,
-      showFxBar: settings.showFxBar,
       preferDockedLibrary: !settings.libraryDrawerEnabled,
       // The mixer strip owns the deck gutter on each side; the centre pane is
       // pinned to its full outer width.
@@ -80,9 +78,6 @@ class MixerLayoutConfig {
   /// Whether the crossfader sits under a waveform centre column.
   final bool showCrossfader;
 
-  /// Whether the FX bar rides at the foot of the page.
-  final bool showFxBar;
-
   /// Whether a docked library is preferred; false keeps it in the drawer.
   final bool preferDockedLibrary;
 
@@ -103,7 +98,6 @@ class MixerLayoutConfig {
           other.showWaveform == showWaveform &&
           other.showMixer == showMixer &&
           other.showCrossfader == showCrossfader &&
-          other.showFxBar == showFxBar &&
           other.preferDockedLibrary == preferDockedLibrary &&
           other.mixerColumnWidth == mixerColumnWidth &&
           other.laneColumnWidth == laneColumnWidth;
@@ -115,7 +109,6 @@ class MixerLayoutConfig {
     showWaveform,
     showMixer,
     showCrossfader,
-    showFxBar,
     preferDockedLibrary,
     mixerColumnWidth,
     laneColumnWidth,

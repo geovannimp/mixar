@@ -12,7 +12,6 @@ MixerLayoutConfig _config({
   bool showWaveform = true,
   bool showMixer = true,
   bool showCrossfader = true,
-  bool showFxBar = true,
   bool preferDockedLibrary = true,
 }) => MixerLayoutConfig(
   kind: kind,
@@ -20,7 +19,6 @@ MixerLayoutConfig _config({
   showWaveform: showWaveform,
   showMixer: showMixer,
   showCrossfader: showCrossfader,
-  showFxBar: showFxBar,
   preferDockedLibrary: preferDockedLibrary,
   mixerColumnWidth: 196,
   laneColumnWidth: numDecks == 4
@@ -33,13 +31,11 @@ MixerLayoutSolution _solution({
   double content = 0.56,
   double? bottom = 0.22,
   bool libraryDocked = true,
-  bool barVisible = true,
 }) => MixerLayoutSolution(
   topFraction: top,
   contentFraction: content,
   bottomFraction: bottom,
   libraryDocked: libraryDocked,
-  barVisible: barVisible,
 );
 
 MixerPlan _plan(MixerLayoutConfig config, [MixerLayoutSolution? solution]) =>
@@ -70,7 +66,6 @@ void main() {
       expect(plan.content!.right!.content, isA<DeckContent>());
       expect(plan.bottom!.content, isA<LibraryContent>());
       expect(plan.bottom!.minPx, MixerPaneMetrics.libraryMin);
-      expect(plan.bar!.content, isA<FxBarContent>());
     });
 
     test('a hidden waveform leaves the top slot empty', () {
@@ -235,7 +230,8 @@ void main() {
     });
   });
 
-  test('the FX bar switch empties the bar slot', () {
-    expect(_plan(_config(showFxBar: false)).bar, isNull);
+  test('the plan has no bar slot: the body spans the full page', () {
+    expect(_plan(_config()).top, isNotNull);
+    expect(_plan(_config()).bottom, isNotNull);
   });
 }

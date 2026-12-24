@@ -1,0 +1,232 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
+import 'package:gui_flutter/providers/mixer/engine_providers.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/widgets/mixer/level_meter.dart';
+import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
+import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'support/bus_events.dart';
+import 'support/fx_events.dart';
+import 'support/header_harness.dart';
+
+Finder inPanel(Finder matching) =>
+    find.descendant(of: find.byType(LevelsPanel), matching: matching);
+
+Finder slider(String label) => find.descendant(
+  of: find.byType(LevelsPanel),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is MixarSlider && widget.semanticLabel == label,
+  ),
+);
+
+Future<void> openLevels(WidgetTester tester) async {
+  await tester.tap(headerTappable('Master levels'));
+  await tester.pumpAndSettle();
+  expect(find.byType(LevelsPanel), findsOneWidget);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('keeps the master, cue, headphone and mix controls', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 1400,
+      fxSlots: [echoSlot()],
+    );
+    await openLevels(tester);
+
+    expect(inPanel(find.text('Master')), findsNWidgets(2));
+    expect(inPanel(find.text('Headphones')), findsOneWidget);
+    expect(inPanel(find.text('Volume')), findsNWidgets(2));
+    expect(inPanel(find.text('Cue')), findsOneWidget);
+    expect(inPanel(find.byIcon(LucideIcons.headphones)), findsOneWidget);
+    expect(inPanel(find.byType(LevelMeter)), findsOneWidget);
+    expect(
+      tester.getSize(inPanel(find.byType(LevelMeter))),
+      const Size(196, 13),
+    );
+
+    final master = tester.widget<MixarSlider>(slider('Master level'));
+    final headphone = tester.widget<MixarSlider>(slider('Headphone level'));
+    final mix = tester.widget<MixarSlider>(slider('Cue/Mst'));
+    expect(master.value, 100);
+    expect(headphone.value, 100);
+    expect(mix.value, 50);
+    for (final s in [master, headphone, mix]) {
+      expect(s.trackHeight, 6);
+      expect(s.thumbRadius, 12);
+      expect(s.enabled, isTrue);
+    }
+
+    final masterCue = tester.widget<MTappable>(
+      find.descendant(
+        of: find.byType(LevelsPanel),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is MTappable && widget.semanticsLabel == 'Master cue',
+        ),
+      ),
+    );
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MTappable && widget.semanticsLabel == 'Master cue',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(harness.engine.masterCues, [true]);
+    expect(masterCue.onPress, isNotNull);
+  });
+
+  testWidgets('master, cue and mix sliders drive the engine', (tester) async {
+    final harness = await pumpAppHeader(tester, width: 1400);
+    await openLevels(tester);
+
+    await tester.drag(slider('Master level'), const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(harness.engine.masterVolumes, isNotEmpty);
+    expect(harness.engine.masterVolumes.last, lessThan(1.0));
+    expect(harness.engine.masterVolumes.last, greaterThanOrEqualTo(0.0));
+
+    await tester.drag(slider('Headphone level'), const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(harness.engine.cueVolumes, isNotEmpty);
+    expect(harness.engine.cueVolumes.last, lessThan(1.0));
+
+    await tester.drag(slider('Cue/Mst'), const Offset(30, 0));
+    await tester.pumpAndSettle();
+    expect(harness.engine.cueMixes, isNotEmpty);
+    expect(harness.engine.cueMixes.last, inInclusiveRange(0.0, 1.0));
+  });
+
+  testWidgets('volume and cue values follow engine snapshots', (tester) async {
+    final harness = await pumpAppHeader(tester, width: 1400);
+    harness.container
+        .read(engineUiProvider.notifier)
+        .apply(engineSnapshotEvent(masterVolume: 0.3, cueMix: 0.2));
+    await tester.pumpAndSettle();
+    await openLevels(tester);
+
+    expect(tester.widget<MixarSlider>(slider('Master level')).value, 30);
+    expect(tester.widget<MixarSlider>(slider('Cue/Mst')).value, 20);
+    expect(inPanel(find.text('30%')), findsOneWidget);
+  });
+
+  testWidgets('double-tap on a slider thumb resets to its default', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(tester, width: 1400);
+    harness.container
+        .read(engineUiProvider.notifier)
+        .apply(engineSnapshotEvent(masterVolume: 0.3, cueMix: 0.2));
+    await tester.pumpAndSettle();
+    await openLevels(tester);
+
+    Future<void> doubleTapThumb(
+      MixarSlider current,
+      Finder finder,
+      double value,
+    ) async {
+      final rect = tester.getRect(finder);
+      final thumbX = rect.left + 12 + value * (rect.width - 24);
+      final point = Offset(thumbX, rect.center.dy);
+      await tester.tapAt(point);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+    }
+
+    await doubleTapThumb(
+      tester.widget<MixarSlider>(slider('Master level')),
+      slider('Master level'),
+      0.3,
+    );
+    expect(harness.engine.masterVolumes, isNotEmpty);
+    expect(harness.engine.masterVolumes.last, closeTo(1.0, 1e-6));
+
+    await doubleTapThumb(
+      tester.widget<MixarSlider>(slider('Cue/Mst')),
+      slider('Cue/Mst'),
+      0.2,
+    );
+    expect(harness.engine.cueMixes, isNotEmpty);
+    expect(harness.engine.cueMixes.last, closeTo(0.5, 1e-6));
+  });
+
+  testWidgets('master cue uses cue state colours when on', (tester) async {
+    final harness = await pumpAppHeader(tester, width: 1400);
+    harness.container
+        .read(engineUiProvider.notifier)
+        .apply(engineSnapshotEvent(masterCue: true));
+    await tester.pumpAndSettle();
+    await openLevels(tester);
+
+    final theme = MixarThemeData.dark();
+    final cue = tester.widget<MTappable>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MTappable && widget.semanticsLabel == 'Master cue',
+      ),
+    );
+    expect(cue.selected, isTrue);
+    final box = tester.widget<DecoratedBox>(
+      inPanel(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color ==
+                  theme.colors.cueTint,
+        ),
+      ),
+    );
+    expect((box.decoration as BoxDecoration).color, theme.colors.cueTint);
+    final icon = tester.widget<Icon>(
+      inPanel(find.byIcon(LucideIcons.headphones)),
+    );
+    expect(icon.color, theme.colors.cueOn);
+  });
+
+  testWidgets('Enable in settings links to the Preview bus and closes', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(tester, width: 1400);
+    await openLevels(tester);
+
+    final link = find.descendant(
+      of: find.byType(LevelsPanel),
+      matching: find.widgetWithText(AppButton, 'Enable in settings'),
+    );
+    expect(link, findsOneWidget);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelsPanel), findsNothing);
+    final deepLink = harness.container.read(pendingSettingsDeepLinkProvider);
+    expect(deepLink, isNotNull);
+    expect(deepLink!.section, SettingsSection.audio);
+    expect(deepLink.scrollToPreviewBus, isTrue);
+  });
+
+  testWidgets('Enable in settings is absent when preview bus is on', (
+    tester,
+  ) async {
+    await pumpAppHeader(tester, width: 1400, previewEnabled: true);
+    await openLevels(tester);
+    expect(
+      find.descendant(
+        of: find.byType(LevelsPanel),
+        matching: find.widgetWithText(AppButton, 'Enable in settings'),
+      ),
+      findsNothing,
+    );
+  });
+}

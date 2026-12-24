@@ -86,7 +86,7 @@ class SettingsLayoutPanel extends StatelessWidget {
 
   /// Header-switch card: title, subtitle, the toggle, and an optional body.
   ///
-  /// The panel shows four of these (mixer strip, FX bar, waveform, drawer) and
+  /// The panel shows four of these (mixer strip, Beat FX, waveform, drawer) and
   /// they are all the same shape, so a change to the shape lands in one place.
   SettingsSectionCard _toggleCard({
     required String title,

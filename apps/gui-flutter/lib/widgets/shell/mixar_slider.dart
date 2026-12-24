@@ -55,6 +55,11 @@ class MixarSlider extends StatefulWidget {
     this.semanticFormatterCallback,
     this.trackHeight,
     this.thumbRadius,
+    this.activeTrackColor,
+    this.inactiveTrackColor,
+    this.thumbColor,
+    this.thumbBorderColor,
+    this.semanticLabel,
     this.readout,
   });
 
@@ -77,6 +82,16 @@ class MixarSlider extends StatefulWidget {
   /// Thumb radius; `null` uses the theme default (10). Compact rows pass
   /// smaller values so the thumb stops dominating the strip.
   final double? thumbRadius;
+
+  /// Optional per-call overrides for panel sliders. `null` keeps the shared
+  /// Shad theme colours used by every existing slider.
+  final Color? activeTrackColor;
+  final Color? inactiveTrackColor;
+  final Color? thumbColor;
+  final Color? thumbBorderColor;
+
+  /// Screen-reader label for the slider when the panel needs one.
+  final String? semanticLabel;
 
   /// Value shown in a pill to the right of the rail; `null` shows no pill.
   ///
@@ -227,11 +242,15 @@ class _MixarSliderState extends State<MixarSlider> {
     // fill's left edge. Paint the trail ourselves instead: one clip around the
     // full track height gives both ends a stadium cap at any value.
     final activeTrackColor = widget.enabled
-        ? shad.sliderTheme.activeTrackColor ?? shad.colorScheme.primary
+        ? widget.activeTrackColor ??
+              shad.sliderTheme.activeTrackColor ??
+              shad.colorScheme.primary
         : shad.sliderTheme.disabledActiveTrackColor ??
               shad.colorScheme.primary.withValues(alpha: 0.5);
     final inactiveTrackColor = widget.enabled
-        ? shad.sliderTheme.inactiveTrackColor ?? shad.colorScheme.secondary
+        ? widget.inactiveTrackColor ??
+              shad.sliderTheme.inactiveTrackColor ??
+              shad.colorScheme.secondary
         : shad.sliderTheme.disabledInactiveTrackColor ??
               shad.colorScheme.secondary.withValues(alpha: 0.5);
     // ShadSlider paints the thumb outside its short track box, so the whole
@@ -317,6 +336,8 @@ class _MixarSliderState extends State<MixarSlider> {
                           allowedInteraction: ShadSliderInteraction.slideOnly,
                           trackHeight: widget.trackHeight,
                           thumbRadius: widget.thumbRadius,
+                          thumbColor: widget.thumbColor,
+                          thumbBorderColor: widget.thumbBorderColor,
                           // The custom trail below supplies the paint; keep
                           // Shad's own track as the transparent hit area.
                           activeTrackColor: _transparent,
@@ -339,14 +360,16 @@ class _MixarSliderState extends State<MixarSlider> {
         },
       ),
     );
+    final label = widget.semanticLabel;
+    final staged = label == null ? rail : Semantics(label: label, child: rail);
     final readout = widget.readout;
     if (readout == null) {
-      return rail;
+      return staged;
     }
     return Row(
       spacing: _readoutGap,
       children: [
-        Expanded(child: rail),
+        Expanded(child: staged),
         _MixarSliderReadout(text: readout),
       ],
     );

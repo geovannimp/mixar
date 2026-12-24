@@ -8,6 +8,14 @@ const int kBeatFxSlot = 0;
 /// (`engine_dsp::fx::echo::ECHO_DIVISIONS`).
 const kFxDivisionLabels = ['1/16', '1/8', '1/4', '1/2', '3/4', '1/1', '2/1'];
 
+/// Label shown in the top bar and Beat FX panel: whole-beat divisions read as
+/// `1` and `2` while [kFxDivisionLabels] keeps the engine-facing fractions.
+String fxDivisionDisplayLabel(String label) => switch (label) {
+  '1/1' => '1',
+  '2/1' => '2',
+  _ => label,
+};
+
 /// Display label for the FX selector.
 String fxKindLabel(FxKind kind) => switch (kind) {
   FxKind.off => 'Off',

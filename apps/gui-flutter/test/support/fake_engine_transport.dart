@@ -18,6 +18,7 @@ class FakeEngineTransport implements EngineTransport {
   final List<double> masterVolumes = [];
   final List<double> cueVolumes = [];
   final List<double> cueMixes = [];
+  final List<bool> masterCues = [];
   final List<(int slot, FxKind kind)> fxUnitSlots = [];
   final List<(int slot, bool enabled)> fxUnitSlotEnabled = [];
   final List<(int slot, double wet)> fxUnitWets = [];
@@ -345,7 +346,9 @@ class FakeEngineTransport implements EngineTransport {
   }) async {}
 
   @override
-  Future<void> setMasterCue({required bool enabled}) async {}
+  Future<void> setMasterCue({required bool enabled}) async {
+    masterCues.add(enabled);
+  }
 
   @override
   Future<void> setMasterDeck({required int deckId}) async {}

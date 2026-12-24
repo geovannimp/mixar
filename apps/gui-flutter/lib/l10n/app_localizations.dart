@@ -429,7 +429,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutPresetDesktopSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Waveform, mixer strip, FX bar, and the docked library.'**
+  /// **'Waveform, mixer strip, Beat FX, and the docked library.'**
   String get settingsLayoutPresetDesktopSubtitle;
 
   /// No description provided for @settingsLayoutPresetTablet.
@@ -441,7 +441,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutPresetTabletSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Waveform, mixer strip, FX bar, and the library in a drawer.'**
+  /// **'Waveform, mixer strip, Beat FX, and the library in a drawer.'**
   String get settingsLayoutPresetTabletSubtitle;
 
   /// No description provided for @settingsLayoutPresetMobile.
@@ -537,19 +537,19 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutFxBarTitle.
   ///
   /// In en, this message translates to:
-  /// **'FX bar'**
+  /// **'Beat FX'**
   String get settingsLayoutFxBarTitle;
 
   /// No description provided for @settingsLayoutFxBarDescription.
   ///
   /// In en, this message translates to:
-  /// **'The shared effect unit and master meter at the foot of the mixer pane. Master and headphone levels open from the meter.'**
+  /// **'Shown in the top bar. Levels always stay there.'**
   String get settingsLayoutFxBarDescription;
 
   /// No description provided for @settingsLayoutFxBarEnable.
   ///
   /// In en, this message translates to:
-  /// **'Show FX bar'**
+  /// **'Show Beat FX'**
   String get settingsLayoutFxBarEnable;
 
   /// No description provided for @settingsLayoutDeckCount.

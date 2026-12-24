@@ -25,11 +25,9 @@ import 'package:gui_flutter/widgets/mixer/deck_cover.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tempo_panel.dart';
 import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
-import 'package:gui_flutter/widgets/mixer/fx_bar.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
+import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
-import 'package:gui_flutter/widgets/mixer/master_strip.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
 import 'package:gui_flutter/widgets/mixer/pads/loop_roll_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
@@ -43,9 +41,11 @@ import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
+import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_switch.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -273,10 +273,10 @@ void main() {
       tester.element(find.byType(AppShell)),
     );
     expect(container.read(mixerLibraryForcedDrawerProvider), isTrue);
-    // The decks take its room: only the band and the FX bar keep theirs.
+    // The decks take its room: the band keeps its height and the body fills
+    // the page down to the bottom of the window.
     final content = tester.getRect(mixerContentRow);
     expect(tester.getRect(find.byType(WaveformSection)).bottom, content.top);
-    expect(tester.getRect(find.byType(FxBar)).top, content.bottom);
     expect(content.height, greaterThan(500));
     expect(
       Scrollable.maybeOf(tester.element(mixerContentRow)),
@@ -443,131 +443,83 @@ void main() {
     expect(find.byKey(const ValueKey('crossfader-panel-toggle')), findsNothing);
     expect(find.text('Mixer'), findsOneWidget);
     expect(find.byKey(const ValueKey('master-panel-toggle')), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byType(FxBar),
-        matching: find.byKey(const ValueKey('master-meter')),
-      ),
-      findsOneWidget,
-    );
-    expect(find.byType(MasterStrip), findsNothing);
+    expect(find.byKey(const ValueKey('master-meter')), findsOneWidget);
+    expect(find.byType(LevelsPanel), findsNothing);
     await tester.tap(find.byKey(const ValueKey('master-meter')));
     await tester.pumpAndSettle();
+    final levels = find.byType(LevelsPanel);
+    expect(levels, findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byType(MasterStrip),
-        matching: find.text('Levels'),
-      ),
+      find.descendant(of: levels, matching: find.text('Master')),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(of: levels, matching: find.text('Headphones')),
       findsOneWidget,
     );
     expect(
       find.descendant(
-        of: find.byType(MasterStrip),
-        matching: find.text('Master'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(MasterStrip),
-        matching: find.text('Headphone'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(MasterStrip),
+        of: levels,
         matching: find.widgetWithText(AppButton, 'Enable in settings'),
       ),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: find.byType(MasterStrip),
-        matching: find.text('MIXING'),
-      ),
+      find.descendant(of: levels, matching: find.text('Cue')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: find.byType(MasterStrip), matching: find.text('Cue')),
-      findsOneWidget,
+      find.descendant(of: levels, matching: find.text('Volume')),
+      findsNWidgets(2),
     );
-    expect(
-      find.descendant(of: find.byType(MasterStrip), matching: find.text('Mst')),
-      findsOneWidget,
-    );
-    expect(
+    final masterCue = tester.widget<MTappable>(
       find.descendant(
-        of: find.byType(MasterStrip),
-        matching: find.text('OUTPUT LEVEL'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(MasterStrip),
-        matching: find.text('CUE LEVEL'),
-      ),
-      findsOneWidget,
-    );
-    final masterCue = tester.widget<MixerButton>(
-      find.descendant(
-        of: find.byType(MasterStrip),
+        of: levels,
         matching: find.byWidgetPredicate(
-          (w) => w is MixerButton && w.semanticsLabel == 'Master cue',
+          (w) => w is MTappable && w.semanticsLabel == 'Master cue',
         ),
       ),
     );
     expect(masterCue.onPress, isNotNull);
     expect(
       find.descendant(
-        of: find.byType(MasterStrip),
+        of: levels,
         matching: find.byIcon(LucideIcons.headphones),
       ),
       findsOneWidget,
     );
-    final masterLevel = tester.widget<FaderSlider>(
+    final masterLevel = tester.widget<MixarSlider>(
       find.descendant(
-        of: find.byType(MasterStrip),
+        of: levels,
         matching: find.byWidgetPredicate(
-          (w) => w is FaderSlider && w.semanticLabel == 'Master level',
+          (w) => w is MixarSlider && w.semanticLabel == 'Master level',
         ),
       ),
     );
     expect(masterLevel.value, 100);
-    expect(masterLevel.disabled, isFalse);
-    expect(masterLevel.showIndicator, isTrue);
-    expect(masterLevel.orientation, FaderOrientation.horizontal);
-    final headphoneLevel = tester.widget<FaderSlider>(
+    expect(masterLevel.enabled, isTrue);
+    expect(masterLevel.trackHeight, 6);
+    expect(masterLevel.thumbRadius, 12);
+    final headphoneLevel = tester.widget<MixarSlider>(
       find.descendant(
-        of: find.byType(MasterStrip),
+        of: levels,
         matching: find.byWidgetPredicate(
-          (w) => w is FaderSlider && w.semanticLabel == 'Headphone level',
+          (w) => w is MixarSlider && w.semanticLabel == 'Headphone level',
         ),
       ),
     );
     expect(headphoneLevel.value, 100);
-    expect(headphoneLevel.disabled, isFalse);
-    expect(headphoneLevel.showIndicator, isTrue);
-    final cueMix = tester.widget<FaderSlider>(
+    expect(headphoneLevel.enabled, isTrue);
+    final cueMix = tester.widget<MixarSlider>(
       find.descendant(
-        of: find.byType(MasterStrip),
+        of: levels,
         matching: find.byWidgetPredicate(
-          (w) => w is FaderSlider && w.semanticLabel == 'Cue/Mst',
+          (w) => w is MixarSlider && w.semanticLabel == 'Cue/Mst',
         ),
       ),
     );
-    expect(cueMix.disabled, isFalse);
-    expect(cueMix.centerNotch, isTrue);
     expect(cueMix.value, 50);
-    expect(cueMix.orientation, FaderOrientation.horizontal);
-    expect(
-      find.descendant(
-        of: find.byType(MasterStrip),
-        matching: find.widgetWithText(MixerButton, 'M'),
-      ),
-      findsNothing,
-    );
+    expect(cueMix.enabled, isTrue);
   });
 
   testWidgets('deck cards run to the window edges', (tester) async {
@@ -590,7 +542,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byType(MasterStrip),
+        of: find.byType(LevelsPanel),
         matching: find.widgetWithText(AppButton, 'Enable in settings'),
       ),
       findsOneWidget,
@@ -598,12 +550,12 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byType(MasterStrip),
+        of: find.byType(LevelsPanel),
         matching: find.widgetWithText(AppButton, 'Enable in settings'),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(MasterStrip), findsNothing);
+    expect(find.byType(LevelsPanel), findsNothing);
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.text('Preview bus'), findsOneWidget);
     // Overlay lifecycle is covered in settings_glow_flash_test; here we only
@@ -731,17 +683,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('master-meter')));
     await tester.pumpAndSettle();
 
-    final master = find.byType(MasterStrip);
-    final masterCue = tester.widget<MixerButton>(
+    final master = find.byType(LevelsPanel);
+    final masterCue = tester.widget<MTappable>(
       find.descendant(
         of: master,
         matching: find.byWidgetPredicate(
-          (w) => w is MixerButton && w.semanticsLabel == 'Master cue',
+          (w) => w is MTappable && w.semanticsLabel == 'Master cue',
         ),
       ),
     );
     expect(masterCue.onPress, isNotNull);
-    expect(masterCue.variant == .secondary, isTrue);
+    expect(masterCue.selected, isTrue);
     expect(
       find.descendant(
         of: master,
@@ -750,26 +702,26 @@ void main() {
       findsOneWidget,
     );
 
-    final masterLevel = tester.widget<FaderSlider>(
+    final masterLevel = tester.widget<MixarSlider>(
       find.descendant(
         of: master,
         matching: find.byWidgetPredicate(
-          (w) => w is FaderSlider && w.semanticLabel == 'Master level',
+          (w) => w is MixarSlider && w.semanticLabel == 'Master level',
         ),
       ),
     );
     expect(masterLevel.value, 100);
-    expect(masterLevel.showIndicator, isTrue);
+    expect(masterLevel.thumbRadius, 12);
 
-    final headphoneLevel = tester.widget<FaderSlider>(
+    final headphoneLevel = tester.widget<MixarSlider>(
       find.descendant(
         of: master,
         matching: find.byWidgetPredicate(
-          (w) => w is FaderSlider && w.semanticLabel == 'Headphone level',
+          (w) => w is MixarSlider && w.semanticLabel == 'Headphone level',
         ),
       ),
     );
-    expect(headphoneLevel.disabled, isFalse);
+    expect(headphoneLevel.enabled, isTrue);
     expect(headphoneLevel.value, 100);
     expect(
       find.descendant(
@@ -779,29 +731,20 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(
-        of: master,
-        matching: find.widgetWithText(AppButton, 'On'),
-      ),
+      find.descendant(of: master, matching: find.text('On')),
       findsNothing,
     );
 
-    expect(
-      find.descendant(of: master, matching: find.text('MIXING')),
-      findsOneWidget,
-    );
-
-    final cueMix = tester.widget<FaderSlider>(
+    final cueMix = tester.widget<MixarSlider>(
       find.descendant(
         of: master,
         matching: find.byWidgetPredicate(
-          (w) => w is FaderSlider && w.semanticLabel == 'Cue/Mst',
+          (w) => w is MixarSlider && w.semanticLabel == 'Cue/Mst',
         ),
       ),
     );
-    expect(cueMix.disabled, isFalse);
+    expect(cueMix.enabled, isTrue);
     expect(cueMix.value, 70);
-    expect(cueMix.centerNotch, isTrue);
   });
 
   testWidgets('Levels faders call master/cue volume transport', (tester) async {
@@ -817,9 +760,9 @@ void main() {
     await tester.pumpAndSettle();
 
     Finder fader(String label) => find.descendant(
-      of: find.byType(MasterStrip),
+      of: find.byType(LevelsPanel),
       matching: find.byWidgetPredicate(
-        (w) => w is FaderSlider && w.semanticLabel == label,
+        (w) => w is MixarSlider && w.semanticLabel == label,
       ),
     );
 

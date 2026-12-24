@@ -15,9 +15,9 @@ The preview bus must be on and have a device: **Settings → Audio → Preview b
 
 1. Press the **headphone cue** key at the bottom of the deck's volume column. It is the headphones icon, and it lights and stays lit for as long as the deck is cued.
 2. Cue a second deck the same way. Several decks can be cued at once and are summed, so you can compare two tracks before bringing either in.
-3. Click the master meter to open the **Levels** dialog.
-4. Set the headphone level with the top fader of the **Headphone** card.
-5. Blend the two sources with the **Cue** / **Mst** fader.
+3. Click the top-bar **Levels** button (volume icon and master meter at the left) to open the **Levels** panel.
+4. Set the headphone level with the slider in the **Headphones** section.
+5. Blend the two sources with the **Cue** / **Master** slider.
 
 ## Verify
 
@@ -25,13 +25,13 @@ The cue icon is lit and you hear the cued decks in the headphones. With the **Cu
 
 ## Levels
 
-The **Levels** dialog holds two cards.
+The **Levels** panel opens from the top bar and holds two sections.
 
-**Master**: "Output bus volume and master cue." The fader is the master output level; the headphones icon beside it is **Master cue**, which adds the master mix to the cue bus.
+**Master**: the title carries the master cue button at its right. The volume slider is the master output level; the headphones icon is **Master cue**, which adds the master mix to the cue bus. The stereo master meter sits under the slider.
 
-**Headphone**: "Cue volume and Cue/Master blend." The top fader is the headphone level. Below the **Mixing** label, the **Cue** / **Mst** fader (announced as "Cue/Mst") blends the two sources and has a centre notch.
+**Headphones**: the volume slider is the headphone level. Below it, the **Cue** / **Master** slider (announced as "Cue/Mst") blends the two sources and has a centre mark.
 
-When the preview bus is off, the Headphone card shows an **Enable** button. It jumps straight to **Settings → Audio** with the preview bus fields in view and closes the dialog.
+When the preview bus is off, the Headphones title carries an **Enable in settings** link. It jumps straight to **Settings → Audio** with the preview bus fields in view and closes the panel.
 
 ## What the headphones carry
 
@@ -51,7 +51,7 @@ The blend is a crossfade between pre-fader listen and the master tap:
 | --- | --- |
 | **Cue** end (0) | Pre-fader listen only |
 | Middle | Both, mixed |
-| **Mst** end (1) | Master tap only |
+| **Master** end (1) | Master tap only |
 
 The master contribution is gated by **Master cue**. With master cue off, the master side of the blend is silence, so the fader only attenuates the cue: at the **Mst** end you hear nothing at all rather than the mix.
 
@@ -59,4 +59,4 @@ The master contribution is gated by **Master cue**. With master cue off, the mas
 
 Start with the two checks that cover most cases: **Enable preview bus** is on in **Settings → Audio → Preview bus**, and a channel is cued, so its headphones icon is lit. [Troubleshooting sound](/docs/users/getting-started/troubleshooting#nothing-in-the-headphones) lists the full headphone path, including the headphone level and the blend position.
 
-For the strip, the crossfader sides and the master meter, see [Mixer overview](/docs/users/mixer); for per-control ranges, [Channels](/docs/users/mixer/channels).
+For the strip, the crossfader sides and the Levels button, see [Mixer overview](/docs/users/mixer); for per-control ranges, [Channels](/docs/users/mixer/channels).

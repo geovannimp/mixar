@@ -253,7 +253,7 @@ class _LibraryDrawerPanelState extends ConsumerState<_LibraryDrawerPanel> {
     // Inset by the header: the drawer's stage is the body below it, so a panel
     // on any edge — right included — can never cover the window controls.
     return Padding(
-      padding: const EdgeInsets.only(top: kAppHeaderHeight),
+      padding: EdgeInsets.only(top: kAppHeaderHeight),
       // Clipped to that stage. A top or bottom panel starts one full extent
       // outside it and has to travel through the padding, so without the clip
       // it slides across the titlebar on the way in and out.
