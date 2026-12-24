@@ -6,7 +6,6 @@ import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/drawer_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/mixer/fx_bar.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_layout_config.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_layout_solver.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_panes.dart';
@@ -26,8 +25,8 @@ typedef _PendingSplit = ({
 
 /// Mixer page: two fixed pane stacks whose slots hold the panels.
 ///
-/// The stacks never change — band, deck row, bottom slot, FX bar, and inside
-/// the deck row deck(s) | centre | deck(s). What changes with settings is what
+/// The stacks never change — band, deck row, bottom slot, and inside the deck
+/// row deck(s) | centre | deck(s). What changes with settings is what each
 /// each slot holds, decided by [mixerPlanFor], and how tall each slot is,
 /// decided by [solveMixerLayout]. The body never scrolls: when the library
 /// would get too little room it moves to the drawer instead, and the deck row
@@ -76,12 +75,6 @@ class _MixerPageState extends ConsumerState<MixerPage> {
           id: MixerPaneIds.bottom,
           initialSize: PaneSize.fraction(0.22),
           minSize: PaneSize.pixel(MixerPaneMetrics.libraryMin),
-        ),
-        PaneEntry(
-          id: MixerPaneIds.bar,
-          initialSize: PaneSize.pixel(FxBar.height),
-          minSize: PaneSize.pixel(FxBar.height),
-          maxSize: PaneSize.pixel(FxBar.height),
         ),
       ],
     );
@@ -166,8 +159,7 @@ class _MixerPageState extends ConsumerState<MixerPage> {
         final bandFraction =
             _main.getFractionalSize(MixerPaneIds.top) ??
             (MixerPaneMetrics.bandDefault /
-                (constraints.maxHeight - (config.showFxBar ? FxBar.height : 0))
-                    .clamp(1, double.infinity));
+                constraints.maxHeight.clamp(1, double.infinity));
         final solution = solveMixerLayout(
           height: constraints.maxHeight,
           config: config,
@@ -263,7 +255,6 @@ class _MixerPageState extends ConsumerState<MixerPage> {
     _setPane(_main, MixerPaneIds.top, solution.topFraction);
     _setPane(_main, MixerPaneIds.content, solution.contentFraction);
     _setPane(_main, MixerPaneIds.bottom, solution.bottomFraction);
-    _setVisible(_main, MixerPaneIds.bar, solution.barVisible);
 
     final row = plan.content;
     final center = row?.center;

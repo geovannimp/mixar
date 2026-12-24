@@ -386,7 +386,7 @@ void main() {
     expect(menuController!.isShowing, isTrue);
 
     // Barrier dismiss below the titlebar (same tap as mixar_dialog_test).
-    await tester.tapAt(const Offset(8, kAppHeaderHeight + 10));
+    await tester.tapAt(Offset(8, kAppHeaderHeight + 10));
     await tester.pumpAndSettle();
     expect(find.text('Analyze tracks…'), findsNothing);
     expect(menuController.isShowing, isFalse);

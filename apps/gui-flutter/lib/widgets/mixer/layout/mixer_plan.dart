@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Axis;
-import 'package:gui_flutter/widgets/mixer/fx_bar.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_content.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_layout_config.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_layout_solver.dart';
@@ -66,17 +65,11 @@ class MixerContentRowPlan {
 /// What each slot holds, for one solved layout.
 @immutable
 class MixerPlan {
-  const new({
-    required this.top,
-    required this.content,
-    required this.bottom,
-    required this.bar,
-  });
+  const new({required this.top, required this.content, required this.bottom});
 
   final MixerSlotSpec? top;
   final MixerContentRowPlan? content;
   final MixerSlotSpec? bottom;
-  final MixerSlotSpec? bar;
 
   @override
   bool operator ==(Object other) =>
@@ -84,11 +77,10 @@ class MixerPlan {
       other is MixerPlan &&
           other.top == top &&
           other.content == content &&
-          other.bottom == bottom &&
-          other.bar == bar;
+          other.bottom == bottom;
 
   @override
-  int get hashCode => Object.hash(top, content, bottom, bar);
+  int get hashCode => Object.hash(top, content, bottom);
 }
 
 /// Turns settings plus a solved split into the two stacks' contents.
@@ -166,18 +158,12 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
     bottom = null;
   }
 
-  return MixerPlan(
-    top: top,
-    content: MixerContentRowPlan(
-      left: left,
-      center: center,
-      right: right,
-      centerWidth: centerWidth,
-      seam: center == null,
-    ),
-    bottom: bottom,
-    bar: config.showFxBar
-        ? const MixerSlotSpec(content: FxBarContent(), minPx: FxBar.height)
-        : null,
+  final contentRow = MixerContentRowPlan(
+    left: left,
+    center: center,
+    right: right,
+    centerWidth: centerWidth,
+    seam: center == null,
   );
+  return MixerPlan(top: top, content: contentRow, bottom: bottom);
 }

@@ -51,7 +51,7 @@ const List<LayoutPreset> kLayoutPresets = [
   LayoutPreset.mobile,
 ];
 
-/// The panels Desktop and Tablet share: waveform, mixer strip, and FX bar on,
+/// The panels Desktop and Tablet share: waveform, mixer strip, and Beat FX on,
 /// with the library docked or drawn.
 ///
 /// Desktop and Tablet promise the mixer strip, and a centered waveform owns
@@ -79,8 +79,7 @@ AppSettings _mixerPanels(AppSettings base, {required bool drawer}) =>
 /// drawer library fit a phone. Mobile is the one preset that centers the
 /// waveform; desktop and tablet keep a top or bottom waveform where it is and
 /// only lift a centered one back on top, because they promise the strip. The
-/// FX bar stays on everywhere: it is the only entry to master and headphone
-/// levels. The library itself is never hidden: only docked or drawn.
+/// Beat FX stays on everywhere; Levels always lives in the top bar regardless. The library itself is never hidden: only docked or drawn.
 AppSettings applyLayoutPreset(AppSettings base, LayoutPreset preset) =>
     switch (preset) {
       LayoutPreset.desktop => _mixerPanels(base, drawer: false),

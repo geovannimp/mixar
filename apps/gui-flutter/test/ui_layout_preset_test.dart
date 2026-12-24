@@ -40,7 +40,7 @@ void main() {
     expect(layout.showWaveform, isTrue);
     expect(layout.waveformPosition, WaveformPositionSetting.middleHorizontal);
     expect(layout.showMixer, isFalse);
-    // The FX bar stays in every preset: it carries the Levels dialog opener.
+    // Beat FX stays in every preset; Levels always lives in the top bar.
     expect(layout.showFxBar, isTrue);
     expect(layout.libraryDrawerEnabled, isTrue);
     expect(layout.libraryDrawerSide, LibraryDrawerSideSetting.bottom);

@@ -530,7 +530,7 @@ void main() {
     expect(find.text('Quality'), findsOneWidget);
 
     // Barrier dismiss below the titlebar (same tap as mixar_dialog_test).
-    await tester.tapAt(const Offset(8, kAppHeaderHeight + 10));
+    await tester.tapAt(Offset(8, kAppHeaderHeight + 10));
     await tester.pumpAndSettle();
 
     expect(find.text('Quality'), findsNothing);

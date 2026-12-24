@@ -11,7 +11,6 @@ import 'package:gui_flutter/screens/mixer_page.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
-import 'package:gui_flutter/widgets/mixer/fx_bar.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/vertical_lane.dart';
@@ -69,7 +68,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('default layout shows waveform, decks, mixer, library, and FX', (
+  testWidgets('default layout shows waveform, decks, mixer, and library', (
     tester,
   ) async {
     await pumpMixer(tester, defaultAppSettings());
@@ -78,7 +77,6 @@ void main() {
     expect(contentRow, findsOneWidget);
     expect(find.byType(MixerStrip), findsOneWidget);
     expect(find.byType(LibraryPanel), findsOneWidget);
-    expect(find.byType(FxBar), findsOneWidget);
     // Two decks at 1200x800 dock the library: the remainder clears its floor.
     expect(tester.getSize(find.byType(LibraryPanel)).height, greaterThan(100));
   });
@@ -106,14 +104,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('hiding the FX bar keeps decks and library', (tester) async {
+  testWidgets('hiding Beat FX leaves the body spans unchanged', (tester) async {
     await pumpMixer(
       tester,
       copyAppSettings(defaultAppSettings(), showFxBar: false),
     );
-    expect(find.byType(FxBar), findsNothing);
     expect(contentRow, findsOneWidget);
     expect(find.byType(LibraryPanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('hiding the mixer keeps the decks and drops the channel strip', (
@@ -141,7 +139,6 @@ void main() {
     // The drawer is a route: the docked panel is gone until it is opened.
     expect(find.byType(LibraryPanel), findsNothing);
     expect(find.byType(MixerStrip), findsOneWidget);
-    expect(find.byType(FxBar), findsOneWidget);
   });
 
   testWidgets('an empty center closes the deck gutter', (tester) async {
@@ -203,7 +200,6 @@ void main() {
     expect(lane, findsOneWidget);
     expect(find.byType(MixerStrip), findsNothing);
     // The bar stays: hiding it would take the Levels dialog opener with it.
-    expect(find.byType(FxBar), findsOneWidget);
     // Centered: the lanes sit between the two decks, not above them.
     expect(tester.getCenter(lane).dx, closeTo(1200 / 2, 40));
     final deckA = tester.getRect(find.byKey(const ValueKey('deck-0')));

@@ -290,7 +290,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     // The body barrier, below the titlebar, is the dismiss target.
-    await tester.tapAt(const Offset(8, kAppHeaderHeight + 10));
+    await tester.tapAt(Offset(8, kAppHeaderHeight + 10));
     await tester.pumpAndSettle();
     expect(result, isNull);
   });

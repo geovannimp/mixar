@@ -146,7 +146,7 @@ void main() {
     expect(changed?.showWaveform, isTrue);
     expect(changed?.waveformPosition, WaveformPositionSetting.middleHorizontal);
     expect(changed?.showMixer, isFalse);
-    // The FX bar stays: it is the only entry to the Levels dialog.
+    // Beat FX stays: Levels always lives in the top bar regardless.
     expect(changed?.showFxBar, isTrue);
     expect(changed?.libraryDrawerEnabled, isTrue);
   }, semanticsEnabled: false);
@@ -215,7 +215,7 @@ void main() {
     expect(find.text('Presets'), findsOneWidget);
     expect(find.text('Deck layout'), findsOneWidget);
     expect(find.text('Mixer strip'), findsOneWidget);
-    expect(find.text('FX bar'), findsOneWidget);
+    expect(find.text('Beat FX'), findsOneWidget);
     expect(find.text('Waveform position'), findsOneWidget);
     expect(find.text('Library drawer'), findsOneWidget);
     expect(find.text('Select style'), findsOneWidget);
@@ -223,7 +223,7 @@ void main() {
     // The crossfader lives inside the mixer strip card.
     expect(find.text('Crossfader'), findsOneWidget);
     expect(panelSwitch('Mixer strip'), findsOneWidget);
-    expect(panelSwitch('FX bar'), findsOneWidget);
+    expect(panelSwitch('Beat FX'), findsOneWidget);
   }, semanticsEnabled: false);
 
   testWidgets('the deck layout card emits four decks with sampler defaults', (
@@ -324,7 +324,7 @@ void main() {
     AppSettings? changed;
     await pumpPanel(tester, onChanged: (next) => changed = next);
 
-    await tapAndSettle(tester, panelSwitch('FX bar'));
+    await tapAndSettle(tester, panelSwitch('Beat FX'));
 
     expect(changed?.showFxBar, isFalse);
     expect(changed?.showMixer, isTrue);

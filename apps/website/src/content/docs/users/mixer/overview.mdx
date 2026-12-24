@@ -5,7 +5,7 @@ section: "Mixer"
 order: 401
 ---
 
-The mixer screen is where you play: a waveform pane on top, the decks around the central channel strips, the library underneath, and a thin **Beat FX** strip pinned to the bottom. Every deck feeds one channel strip, and the strips are what reach the master output and the headphones.
+The mixer screen is where you play: a waveform pane on top, the decks around the central channel strips, and the library underneath. The top bar holds **Levels**, **Beat FX**, and the **Library** toggle. Every deck feeds one channel strip, and the strips are what reach the master output and the headphones.
 
 ## Signal flow
 
@@ -54,7 +54,7 @@ Every deck owns a channel in the mixer columns between the decks:
 
 Knob ranges, the filter's cutoffs, fader travel, the column layout, and what the meters show: [Channels](/docs/users/mixer/channels).
 
-The whole strip can be taken off screen: **Settings → Layout → Mixer strip**. The decks stay and widen into the freed space; deck transport, pads, and the FX bar keep working.
+The whole strip can be taken off screen: **Settings → Layout → Mixer strip**. The decks stay and widen into the freed space; deck transport, pads, and the top-bar **Levels** and **Beat FX** buttons keep working.
 
 With a **Middle horizontal** or **Middle vertical** waveform, the lanes already hold the center column. This switch then only changes the layout around them, and returning to **Top** or **Bottom** brings the strip back.
 
@@ -82,8 +82,8 @@ Two flags modify any curve. **Invert** swaps the A and B gains without mirroring
 
 ## Master output
 
-The **master meter** sits at the left of the FX bar under the library. Click it to open **Levels**, which holds the master output level, the master cue toggle, the headphone level, and the cue/master blend for the headphones. See [Cueing](/docs/users/mixer/cueing) for how the headphone bus is built and what each control does.
+The **Levels** button sits at the left of the top bar, with the volume icon and the stereo master meter. Click it to open the non-modal **Levels** panel under it, which holds the master output level, the master cue toggle, the headphone level, and the cue/master blend for the headphones. The panel closes on a press outside it or **Escape**. See [Cueing](/docs/users/mixer/cueing) for how the headphone bus is built and what each control does.
 
 ## Beat FX
 
-The strip under the library is the shared effect unit: pick an effect, set the beat division, set the level, arm it, and choose which decks feed it. It has its own page: [Beat FX](/docs/users/mixer/beat-fx).
+The **Beat FX** group in the top bar is the shared effect unit's always-visible control: arm it with **FX**, open its panel for the effect choice, beat lengths, deck routing, and level. It has its own page: [Beat FX](/docs/users/mixer/beat-fx). Turning **Show Beat FX** off in Settings hides only the Beat FX group; **Levels** always stays in the top bar.

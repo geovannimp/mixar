@@ -9,10 +9,10 @@ import 'package:panes/panes.dart';
 /// The mixer body: two fixed pane stacks whose slots hold whatever the plan
 /// puts in them.
 ///
-/// The outer stack is the band, the deck row, the bottom slot and the FX bar;
-/// the deck row is a nested horizontal stack of deck(s) | centre | deck(s).
-/// Splits are invisible — the rules the body needs are painted by the slots
-/// themselves — so the only chrome is the hairline at a slot's leading edge.
+/// The outer stack is the band, the deck row and the bottom slot; the deck row
+/// is a nested horizontal stack of deck(s) | centre | deck(s). Splits are
+/// invisible — the rules the body needs are painted by the slots themselves —
+/// so the only chrome is the hairline at a slot's leading edge.
 class MixerPanes extends StatelessWidget {
   const new({
     required this.main,
@@ -73,12 +73,6 @@ class MixerPanes extends StatelessWidget {
         id,
         buildMixerContent(context, plan.bottom?.content),
         leadingRule: plan.top != null || hasContent,
-      ),
-      MixerPaneIds.bar => _frame(
-        context,
-        id,
-        buildMixerContent(context, plan.bar?.content),
-        leadingRule: plan.top != null || hasContent || plan.bottom != null,
       ),
       _ => const SizedBox.shrink(),
     };

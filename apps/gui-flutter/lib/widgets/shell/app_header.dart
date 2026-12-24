@@ -1,33 +1,57 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/shell_tab.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
+import 'package:gui_flutter/core/utils/fx_params.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/drawer_providers.dart';
+import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
+import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
+import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
+import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_pages_menu.dart';
+import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
+import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
+import 'package:gui_flutter/widgets/shell/header_levels_button.dart';
+import 'package:gui_flutter/widgets/shell/header_library_button.dart';
+import 'package:gui_flutter/widgets/shell/header_panel_surface.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:window_manager/window_manager.dart';
 
-/// Height of the app header strip.
+/// Height of the app header strip: 40 on desktop windows, 48 on touch.
 ///
 /// Its body below is the stage for full-window overlays: the mixer's library
 /// drawer is inset by this, so it never covers the window controls.
-const double kAppHeaderHeight = 40;
+double get kAppHeaderHeight => isDesktopWindow ? 40 : 48;
 
-/// Pages title (centre) | drag region | library drawer | window controls.
-class AppHeader extends ConsumerWidget {
+typedef _FitKey = ({
+  double width,
+  double barHeight,
+  double textScale,
+  ShellTab tab,
+  bool showFxBar,
+  bool drawerAvailable,
+  bool controlsVisible,
+  FxKind fxKind,
+  String fxDivision,
+});
+
+/// Pages title (centre) | levels / back | Beat FX, library, window controls.
+class AppHeader extends ConsumerStatefulWidget {
   const new({
     required this.appTitle,
     required this.tab,
     required this.onTabChanged,
+    this.windowDragHooks,
     super.key,
   });
 
@@ -35,12 +59,196 @@ class AppHeader extends ConsumerWidget {
   final ShellTab tab;
   final Future<void> Function(ShellTab) onTabChanged;
 
+  /// Window drag hooks; defaults to the desktop host window.
+  final HeaderWindowDragHooks? windowDragHooks;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppHeader> createState() => _AppHeaderState();
+}
+
+class _AppHeaderState extends ConsumerState<AppHeader> {
+  final _panelPortal = OverlayPortalController();
+  final _pagesKey = GlobalKey();
+  final _leftGroupKey = GlobalKey();
+  final _rightGroupKey = GlobalKey();
+  final _backKey = GlobalKey();
+  final _levelsTriggerKey = GlobalKey();
+  final _fxSettingsTriggerKey = GlobalKey();
+  final _levelsFocus = FocusNode(debugLabel: 'Header Levels');
+  final _fxSettingsFocus = FocusNode(debugLabel: 'Header Beat FX settings');
+  final _levelsPanelFocus = FocusNode(debugLabel: 'Levels panel');
+  final _beatFxPanelFocus = FocusNode(debugLabel: 'Beat FX panel');
+  final _levelsGroup = Object();
+  final _beatFxGroup = Object();
+
+  FocusNode? _panelTriggerFocus;
+  var _panelKeyboardOpened = false;
+  var _panelFocusEngaged = false;
+  var _suppressFocusReturn = false;
+  var _fitStep = 0;
+  var _forceHideBeatFx = false;
+  var _forceHideLibrary = false;
+  _FitKey? _lastFitKey;
+  late final HeaderWindowDragHooks _windowDragHooks;
+
+  @override
+  void initState() {
+    super.initState();
+    _windowDragHooks =
+        widget.windowDragHooks ?? HeaderWindowDragHooks.fromWindow();
+    _levelsPanelFocus.addListener(_rememberPanelFocus);
+    _beatFxPanelFocus.addListener(_rememberPanelFocus);
+    _panelPortal.show();
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
+    ref.listenManual<HeaderPanel>(headerPanelProvider, (previous, next) {
+      if (next == HeaderPanel.none && previous != HeaderPanel.none) {
+        _handlePanelClosed();
+      }
+    });
+    ref.listenManual<bool>(libraryDrawerOpenProvider, (previous, next) {
+      if (next && !(previous ?? false)) {
+        _suppressAndClosePanel();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
+    _levelsPanelFocus.removeListener(_rememberPanelFocus);
+    _beatFxPanelFocus.removeListener(_rememberPanelFocus);
+    _levelsFocus.dispose();
+    _fxSettingsFocus.dispose();
+    _levelsPanelFocus.dispose();
+    _beatFxPanelFocus.dispose();
+    super.dispose();
+  }
+
+  bool get _panelHasFocus =>
+      _levelsPanelFocus.hasFocus || _beatFxPanelFocus.hasFocus;
+
+  void _rememberPanelFocus() {
+    if (_panelHasFocus) {
+      _panelFocusEngaged = true;
+    }
+  }
+
+  void _capturePanelFocusBeforeClose() {
+    if (_panelHasFocus) {
+      _panelKeyboardOpened = true;
+      _panelFocusEngaged = true;
+    }
+  }
+
+  bool _onHardwareKey(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      final panel = ref.read(headerPanelProvider);
+      if (panel != HeaderPanel.none) {
+        _capturePanelFocusBeforeClose();
+        ref.read(headerPanelProvider.notifier).close();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _handlePanelClosed() {
+    final trigger = _panelTriggerFocus;
+    final shouldReturn = _panelKeyboardOpened || _panelFocusEngaged;
+    final suppress = _suppressFocusReturn;
+    _panelTriggerFocus = null;
+    _panelKeyboardOpened = false;
+    _panelFocusEngaged = false;
+    _suppressFocusReturn = false;
+    if (!shouldReturn || suppress || trigger == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (ref.read(headerPanelProvider) != HeaderPanel.none) {
+        return;
+      }
+      if (trigger.context != null && trigger.canRequestFocus) {
+        trigger.requestFocus();
+      }
+    });
+  }
+
+  void _togglePanel(HeaderPanel panel, FocusNode trigger) {
+    final keyboard = trigger.hasFocus;
+    if (ref.read(headerPanelProvider) == panel) {
+      _capturePanelFocusBeforeClose();
+      ref.read(headerPanelProvider.notifier).close();
+      return;
+    }
+    _panelTriggerFocus = trigger;
+    _panelKeyboardOpened = keyboard;
+    _panelFocusEngaged = false;
+    ref.read(headerPanelProvider.notifier).open(panel);
+    if (keyboard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ref.read(headerPanelProvider) != panel) {
+          return;
+        }
+        final target = panel == HeaderPanel.levels
+            ? _levelsPanelFocus
+            : _beatFxPanelFocus;
+        target.requestFocus();
+      });
+    }
+  }
+
+  void _suppressAndClosePanel() {
+    if (ref.read(headerPanelProvider) == HeaderPanel.none) {
+      return;
+    }
+    _suppressFocusReturn = true;
+    ref.read(headerPanelProvider.notifier).close();
+  }
+
+  void _closeBeatFxPanelIfOpen() {
+    if (ref.read(headerPanelProvider) != HeaderPanel.beatFx) {
+      return;
+    }
+    final trigger = _panelTriggerFocus;
+    final heldFocus =
+        _panelKeyboardOpened ||
+        _panelFocusEngaged ||
+        _panelHasFocus ||
+        (trigger?.hasFocus ?? false);
+    if (heldFocus) {
+      // The Beat FX trigger is about to disappear with showFxBar; hand focus
+      // to the always-available Levels trigger and let the close path restore
+      // it there.
+      _panelTriggerFocus = _levelsFocus;
+      _panelKeyboardOpened = true;
+      _panelFocusEngaged = true;
+      _suppressFocusReturn = false;
+      if (_levelsFocus.context != null) {
+        _levelsFocus.requestFocus();
+      }
+      ref.read(headerPanelProvider.notifier).close();
+      return;
+    }
+    _suppressAndClosePanel();
+  }
+
+  void _dismissOutside(HeaderPanel panel) {
+    if (ref.read(headerPanelProvider) == panel) {
+      _capturePanelFocusBeforeClose();
+      ref.read(headerPanelProvider.notifier).close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = context.theme;
     final desktop = isDesktopWindow;
-    // The mixer forces the drawer when the body leaves too little room to dock
-    // the library, so the toggle has to appear even with docked mode set.
+    final barHeight = kAppHeaderHeight;
+    final panel = ref.watch(headerPanelProvider);
     final drawerAvailable =
         ref.watch(
           appSettingsProvider.select(
@@ -51,6 +259,54 @@ class AppHeader extends ConsumerWidget {
           ),
         ) ||
         ref.watch(mixerLibraryForcedDrawerProvider);
+    final showFxBarSelection = appSettingsProvider.select<bool>(
+      (settings) => settings.maybeWhen(
+        data: (s) => s.showFxBar,
+        orElse: () => defaultAppSettings().showFxBar,
+      ),
+    );
+    final showFxBar = ref.watch(showFxBarSelection);
+    ref.listen<bool>(showFxBarSelection, (previous, next) {
+      if ((previous ?? false) && !next) {
+        _closeBeatFxPanelIfOpen();
+      }
+    });
+    final fx = ref.watch(
+      fxSlotsProvider.select((slots) {
+        final slot = slots.length > kBeatFxSlot ? slots[kBeatFxSlot] : null;
+        return (
+          kind: slot?.kind ?? FxKind.echo,
+          enabled: slot?.enabled ?? false,
+          divisionIndex: fxDivisionIndexFrom(slot?.params),
+        );
+      }),
+    );
+    final running = ref.watch(engineRunningProvider);
+    final libraryOpen = ref.watch(libraryDrawerOpenProvider);
+    final divisions = fxDivisionLabels(fx.kind);
+    final fxDivisionLabel = divisions.isEmpty
+        ? ''
+        : fxDivisionDisplayLabel(
+            divisions[fx.divisionIndex.clamp(0, divisions.length - 1)],
+          );
+    final leadingInset =
+        (usesMacOSTitleBarLayout ? kMacOSWindowControlsInset : 0.0) + 8;
+    const itemGap = 8.0;
+    const fitGap = 0.0;
+    final booth = widget.tab == ShellTab.mixer;
+    final beatFxVisible = booth && showFxBar;
+    final libraryVisible = booth && drawerAvailable;
+    final controlsVisible = desktop && !usesMacOSTitleBarLayout;
+    // The window controls sit flush to the right edge, as native chrome; with
+    // no controls the bar keeps the shared 8px edge margin.
+    final trailingInset = controlsVisible ? 0.0 : kHeaderPanelEdgeMargin;
+    final step = _fitStep;
+    final showPercent = step < 1;
+    final showBeatLength = step < 2;
+    final showLibraryText = step < 3;
+    final showLevelsMeter = step < 4;
+    final hideBeatFx = _forceHideBeatFx;
+    final hideLibrary = _forceHideLibrary;
 
     // Card, not the app canvas: the header sits directly on the decks/mixer
     // panel, so both read as one piece of chrome in every theme.
@@ -71,99 +327,334 @@ class AppHeader extends ConsumerWidget {
       child: ColoredBox(
         color: theme.colors.card,
         child: MacOSTitleBarChrome(
-          child: SizedBox(
-            height: kAppHeaderHeight,
-            // A stack, not a row: the title is pinned to the window's centre.
-            // In a row it would drift every time the trailing chrome changed,
-            // and the Library toggle only exists on the mixer.
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // The chrome the buttons leave free moves the window. It sits
-                // under the controls, so a press on one never drags.
-                _maybeDrag(desktop: desktop, child: const SizedBox.expand()),
-                // The wordmark names the app and the page beside it opens the
-                // pages menu; macOS keeps its traffic lights in the far corner
-                // and draws them over this strip.
-                Center(
-                  child: SizedBox(
-                    height: kAppHeaderHeight,
-                    child: AppPagesMenu(
-                      appTitle: appTitle,
-                      current: tab,
-                      onSelect: onTabChanged,
-                      // A top-docked library drawer paints above the shell's
-                      // anchored menus; close it first so the pages it would
-                      // cover can be picked.
-                      onBeforeOpen: () => ref
-                          .read(libraryDrawerOpenProvider.notifier)
-                          .set(false),
-                    ),
-                  ),
-                ),
-                // The way back sits where the old hamburger did, on every page
-                // that has one; the slot stays mounted so the button animates
-                // out as the page changes instead of snapping away.
-                Positioned(
-                  left: usesMacOSTitleBarLayout ? kMacOSWindowControlsInset : 0,
-                  top: 0,
-                  bottom: 0,
-                  child: SizedBox(
-                    height: kAppHeaderHeight,
-                    child: AppBackButton(
-                      visible: tab != ShellTab.mixer,
-                      onPress: () => unawaited(onTabChanged(ShellTab.mixer)),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final fitKey = (
+                width: width,
+                barHeight: barHeight,
+                textScale: textScale,
+                tab: widget.tab,
+                showFxBar: showFxBar,
+                drawerAvailable: drawerAvailable,
+                controlsVisible: controlsVisible,
+                fxKind: fx.kind,
+                fxDivision: fxDivisionLabel,
+              );
+
+              if (booth) {
+                _scheduleFitCheck(
+                  fitKey: fitKey,
+                  width: width,
+                  leadingInset: leadingInset,
+                  trailingInset: trailingInset,
+                  gap: fitGap,
+                  step: step,
+                  beatFxVisible: beatFxVisible,
+                  libraryVisible: libraryVisible,
+                  hideBeatFx: hideBeatFx,
+                  hideLibrary: hideLibrary,
+                );
+              }
+
+              return OverlayPortal(
+                controller: _panelPortal,
+                overlayChildBuilder: _buildPanelOverlay,
+                child: SizedBox(
+                  height: barHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      // Only when the library lives in a drawer, and only on
-                      // the mixer: the docked mode has nothing to toggle.
-                      if (drawerAvailable && tab == ShellTab.mixer)
-                        SizedBox(
-                          height: kAppHeaderHeight,
-                          child: AppButton(
-                            variant: .ghost,
-                            size: .sm,
-                            mainAxisSize: .min,
-                            // Titlebar chrome stays square.
-                            borderRadius: theme.style.borderRadius.md,
-                            onPress: () => ref
-                                .read(libraryDrawerOpenProvider.notifier)
-                                .toggle(),
-                            child: const Row(
-                              mainAxisSize: .min,
-                              children: [
-                                Icon(LucideIcons.libraryBig),
-                                SizedBox(width: 6),
-                                Text('Library'),
-                              ],
-                            ),
+                      // The chrome the buttons leave free moves the window. It
+                      // sits under the controls, so a press on one never
+                      // drags.
+                      if (desktop)
+                        HeaderDragArea(
+                          isOverControl: _pointerOverControl,
+                          hooks: _windowDragHooks,
+                        )
+                      else
+                        const SizedBox.expand(),
+                      // The wordmark names the app and the page beside it
+                      // opens the pages menu; macOS keeps its traffic lights
+                      // in the far corner and draws them over this strip.
+                      Align(
+                        child: SizedBox(
+                          key: _pagesKey,
+                          height: barHeight,
+                          child: AppPagesMenu(
+                            appTitle: widget.appTitle,
+                            current: widget.tab,
+                            onSelect: widget.onTabChanged,
+                            // A top-docked library drawer paints above the
+                            // shell's anchored menus; close it first so the
+                            // pages it would cover can be picked.
+                            onBeforeOpen: () {
+                              _suppressAndClosePanel();
+                              ref
+                                  .read(libraryDrawerOpenProvider.notifier)
+                                  .set(false);
+                            },
                           ),
                         ),
-                      if (desktop && !usesMacOSTitleBarLayout)
-                        const WindowTitleBarControls(),
+                      ),
+                      // Other pages keep the back way in the leading slot.
+                      Positioned(
+                        left: usesMacOSTitleBarLayout
+                            ? kMacOSWindowControlsInset
+                            : 0.0,
+                        top: 0,
+                        bottom: 0,
+                        child: SizedBox(
+                          key: _backKey,
+                          height: barHeight,
+                          child: AppBackButton(
+                            visible: widget.tab != ShellTab.mixer,
+                            onPress: () =>
+                                unawaited(widget.onTabChanged(ShellTab.mixer)),
+                          ),
+                        ),
+                      ),
+                      if (booth)
+                        Positioned(
+                          left: leadingInset,
+                          top: 0,
+                          height: barHeight,
+                          child: Row(
+                            key: _leftGroupKey,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TapRegion(
+                                groupId: _levelsGroup,
+                                child: HeaderLevelsButton(
+                                  key: _levelsTriggerKey,
+                                  barHeight: barHeight,
+                                  selected: panel == HeaderPanel.levels,
+                                  showMeter: showLevelsMeter,
+                                  focusNode: _levelsFocus,
+                                  onPress: () => _togglePanel(
+                                    HeaderPanel.levels,
+                                    _levelsFocus,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Positioned(
+                        right: trailingInset,
+                        top: 0,
+                        height: barHeight,
+                        child: Row(
+                          key: _rightGroupKey,
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: itemGap,
+                          children: [
+                            if (beatFxVisible && !hideBeatFx)
+                              HeaderBeatFxGroup(
+                                barHeight: barHeight,
+                                kind: fx.kind,
+                                on: fx.enabled,
+                                divisionIndex: fx.divisionIndex,
+                                running: running,
+                                panelOpen: panel == HeaderPanel.beatFx,
+                                showPercent: showPercent,
+                                showBeatLength: showBeatLength,
+                                settingsFocusNode: _fxSettingsFocus,
+                                settingsGroupId: _beatFxGroup,
+                                settingsTriggerKey: _fxSettingsTriggerKey,
+                                onFxPress: () {
+                                  unawaited(
+                                    runHeaderFxArm(context, ref, !fx.enabled),
+                                  );
+                                },
+                                onSettingsPress: () => _togglePanel(
+                                  HeaderPanel.beatFx,
+                                  _fxSettingsFocus,
+                                ),
+                              ),
+                            if (libraryVisible && !hideLibrary)
+                              HeaderLibraryButton(
+                                barHeight: barHeight,
+                                selected: libraryOpen,
+                                showLabel: showLibraryText,
+                                onPress: () {
+                                  _suppressAndClosePanel();
+                                  ref
+                                      .read(libraryDrawerOpenProvider.notifier)
+                                      .toggle();
+                                },
+                              ),
+                            if (controlsVisible) const WindowTitleBarControls(),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  Widget _maybeDrag({required bool desktop, required Widget child}) {
-    if (!desktop) {
-      return child;
+  void _scheduleFitCheck({
+    required _FitKey fitKey,
+    required double width,
+    required double leadingInset,
+    required double trailingInset,
+    required double gap,
+    required int step,
+    required bool beatFxVisible,
+    required bool libraryVisible,
+    required bool hideBeatFx,
+    required bool hideLibrary,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (_lastFitKey != fitKey) {
+        _lastFitKey = fitKey;
+        if (_fitStep != 0 || _forceHideBeatFx || _forceHideLibrary) {
+          setState(() {
+            _fitStep = 0;
+            _forceHideBeatFx = false;
+            _forceHideLibrary = false;
+          });
+          return;
+        }
+      }
+      final pagesBox =
+          _pagesKey.currentContext?.findRenderObject() as RenderBox?;
+      final leftBox =
+          _leftGroupKey.currentContext?.findRenderObject() as RenderBox?;
+      final rightBox =
+          _rightGroupKey.currentContext?.findRenderObject() as RenderBox?;
+      if (pagesBox == null || leftBox == null || rightBox == null) {
+        return;
+      }
+      final pagesWidth = pagesBox.size.width;
+      final pagesLeft = (width - pagesWidth) / 2;
+      final pagesRight = (width + pagesWidth) / 2;
+      final leftEnd = leadingInset + leftBox.size.width;
+      final rightStart = width - trailingInset - rightBox.size.width;
+      final overlap =
+          leftEnd > pagesLeft - gap || rightStart < pagesRight + gap;
+      if (!overlap) {
+        return;
+      }
+      if (step < 4) {
+        setState(() => _fitStep = step + 1);
+      } else if (beatFxVisible && !hideBeatFx) {
+        setState(() => _forceHideBeatFx = true);
+      } else if (libraryVisible && !hideLibrary) {
+        setState(() => _forceHideLibrary = true);
+      }
+    });
+  }
+
+  Widget _buildPanelOverlay(BuildContext overlayContext) {
+    return Consumer(
+      builder: (overlayContext, ref, _) {
+        final current = ref.watch(headerPanelProvider);
+        if (current == HeaderPanel.none) {
+          return const SizedBox.shrink();
+        }
+        final box = context.findRenderObject() as RenderBox?;
+        final origin = box != null && box.hasSize
+            ? box.localToGlobal(Offset.zero)
+            : Offset.zero;
+        final windowWidth = box != null && box.hasSize
+            ? box.size.width
+            : MediaQuery.sizeOf(overlayContext).width;
+        final panelWidth = headerPanelWidthFor(windowWidth);
+        final minLeft = origin.dx + kHeaderPanelEdgeMargin;
+        final maxLeft = math.max(
+          minLeft,
+          origin.dx + windowWidth - kHeaderPanelEdgeMargin - panelWidth,
+        );
+        final anchorLeft =
+            origin.dx +
+            (usesMacOSTitleBarLayout ? kMacOSWindowControlsInset : 0.0) +
+            kHeaderPanelEdgeMargin;
+        final left = current == HeaderPanel.levels
+            ? anchorLeft.clamp(minLeft, maxLeft)
+            : maxLeft;
+        final screenHeight = MediaQuery.sizeOf(overlayContext).height;
+        final top = origin.dy + kAppHeaderHeight + kHeaderPanelTopGap;
+        final maxHeight = math.max<double>(
+          0,
+          screenHeight - top - kHeaderPanelEdgeMargin,
+        );
+        final groupId = current == HeaderPanel.levels
+            ? _levelsGroup
+            : _beatFxGroup;
+        final activePanel = current == HeaderPanel.levels
+            ? LevelsPanel(focusNode: _levelsPanelFocus)
+            : BeatFxPanel(focusNode: _beatFxPanelFocus);
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              top: top,
+              left: left,
+              width: panelWidth,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: TapRegion(
+                  groupId: groupId,
+                  onTapOutside: (event) {
+                    final triggerKey = current == HeaderPanel.levels
+                        ? _levelsTriggerKey
+                        : _fxSettingsTriggerKey;
+                    final triggerBox =
+                        triggerKey.currentContext?.findRenderObject()
+                            as RenderBox?;
+                    if (triggerBox != null && triggerBox.hasSize) {
+                      final rect =
+                          triggerBox.localToGlobal(Offset.zero) &
+                          triggerBox.size;
+                      if (rect.contains(event.position)) {
+                        return;
+                      }
+                    }
+                    _dismissOutside(current);
+                  },
+                  child: activePanel,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  bool _pointerOverControl(Offset globalPosition) {
+    for (final key in [_pagesKey, _leftGroupKey, _rightGroupKey, _backKey]) {
+      final box = key.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) {
+        continue;
+      }
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      if (rect.contains(globalPosition)) {
+        return true;
+      }
     }
-    return DragToMoveArea(child: child);
+    return false;
   }
 }
+
+/// Arms or disarms the shared Beat FX unit from the top bar.
+Future<void> runHeaderFxArm(
+  BuildContext context,
+  WidgetRef ref,
+  bool enabled,
+) => runMixerCommand(
+  context,
+  () => setFxUnitSlotEnabled(ref, kBeatFxSlot, enabled),
+);

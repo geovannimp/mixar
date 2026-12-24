@@ -188,14 +188,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsLayoutPresetDesktopSubtitle =>
-      'Forma de onda, faixa do mixer, barra de FX e biblioteca acoplada.';
+      'Forma de onda, faixa do mixer, Beat FX e biblioteca acoplada.';
 
   @override
   String get settingsLayoutPresetTablet => 'Tablet';
 
   @override
   String get settingsLayoutPresetTabletSubtitle =>
-      'Forma de onda, faixa do mixer, barra de FX e biblioteca numa gaveta.';
+      'Forma de onda, faixa do mixer, Beat FX e biblioteca numa gaveta.';
 
   @override
   String get settingsLayoutPresetMobile => 'Telemóvel';
@@ -249,14 +249,14 @@ class AppLocalizationsPt extends AppLocalizations {
       'Escadas esquerda e direita separadas por deck.';
 
   @override
-  String get settingsLayoutFxBarTitle => 'Barra de FX';
+  String get settingsLayoutFxBarTitle => 'Beat FX';
 
   @override
   String get settingsLayoutFxBarDescription =>
-      'A unidade de efeitos partilhada e o medidor master no fundo do painel do mixer. Os níveis master e de auscultadores abrem a partir do medidor.';
+      'Mostrado na barra superior. Os níveis ficam sempre lá.';
 
   @override
-  String get settingsLayoutFxBarEnable => 'Mostrar barra de FX';
+  String get settingsLayoutFxBarEnable => 'Mostrar Beat FX';
 
   @override
   String get settingsLayoutDeckCount => 'Layout dos decks';
@@ -2197,7 +2197,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get settingsLayoutFxBarDescription =>
-      'A unidade de efeitos compartilhada e o medidor master no fundo do painel do mixer. Os níveis master e de fones de ouvido abrem a partir do medidor.';
+      'Exibido na barra superior. Os níveis sempre ficam lá.';
 
   @override
   String get settingsDeckVinylBrakePause => 'Freio de vinil no pause';

@@ -1,5 +1,5 @@
 /// Slots in the mixer page's main pane stack, top to bottom.
-enum MixerMainSlot { top, content, bottom, bar }
+enum MixerMainSlot { top, content, bottom }
 
 /// Slots in the content row, left to right.
 enum MixerContentSlot { left, center, right }
@@ -10,7 +10,6 @@ abstract final class MixerPaneIds {
   static const top = 'mixer.top';
   static const content = 'mixer.content';
   static const bottom = 'mixer.bottom';
-  static const bar = 'mixer.bar';
   static const left = 'mixer.left';
   static const center = 'mixer.center';
   static const right = 'mixer.right';

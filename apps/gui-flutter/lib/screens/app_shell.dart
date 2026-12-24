@@ -9,6 +9,7 @@ import 'package:gui_flutter/providers/mixer/deck_load.dart';
 import 'package:gui_flutter/providers/settings/settings_leave_guard.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/bus_providers.dart';
+import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
 import 'package:gui_flutter/screens/mixer_page.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
 import 'package:gui_flutter/widgets/library/history_restore_bridge.dart';
@@ -36,6 +37,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// lives in a route above the whole shell, so otherwise it would sit on top
   /// of the settings page.
   void _closeLibraryDrawer() {
+    ref.read(headerPanelProvider.notifier).close();
     ref.read(libraryDrawerOpenProvider.notifier).set(false);
   }
 
@@ -67,6 +69,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       if (tab != ShellTab.mixer) {
         _closeLibraryDrawer();
       }
+      ref.read(headerPanelProvider.notifier).close();
       setState(() {
         _tab = tab;
         // Manual tab changes never carry a deep link; listen sets it.
@@ -84,6 +87,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     ref.watch(focusedDeckLoadBootstrapProvider);
     ref.watch(historySettingsBootstrapProvider);
     ref.watch(librarySettingsBootstrapProvider);
+    ref.listen<bool>(libraryDrawerOpenProvider, (_, open) {
+      if (open) {
+        ref.read(headerPanelProvider.notifier).close();
+      }
+    });
     ref.listen<SettingsDeepLink?>(pendingSettingsDeepLinkProvider, (
       prev,
       next,

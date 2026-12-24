@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
-import 'package:gui_flutter/widgets/mixer/fx_bar.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
@@ -68,11 +67,6 @@ final class LibraryContent extends MixerContent {
   const new();
 }
 
-/// The FX bar at the foot of the page.
-final class FxBarContent extends MixerContent {
-  const new();
-}
-
 /// Several contents sharing one slot along [axis].
 final class GroupContent extends MixerContent {
   const new(this.axis, this.children);
@@ -128,7 +122,6 @@ Widget buildMixerContent(BuildContext context, MixerContent? content) =>
         edgeFill: MixerPaneMetrics.mixerBleed,
       ),
       LibraryContent() => const LibraryPanel(),
-      FxBarContent() => const FxBar(),
       GroupContent(:final axis, :final children) => _group(
         context,
         axis,
