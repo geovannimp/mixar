@@ -6,6 +6,7 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/track_artwork_thumb.dart';
+import 'package:gui_flutter/widgets/library/track_meta_column.dart';
 import 'package:gui_flutter/widgets/library/track_row_fields.dart';
 import 'package:gui_flutter/widgets/library/track_row_meta.dart';
 import 'package:gui_flutter/widgets/library/track_status_pills.dart';
@@ -169,65 +170,53 @@ class TrackListComfortableRow extends StatelessWidget {
     final fixed = <Widget>[];
     if (ratingEnabled) {
       fixed.add(
-        SizedBox(
+        TrackMetaColumn(
           width: kRatingColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasRating
-                ? TrackRatingCell(rating: rating!, alignEnd: true)
-                : null,
-          ),
+          child: hasRating
+              ? TrackRatingCell(rating: rating!, alignEnd: true)
+              : null,
         ),
       );
     }
     if (durationEnabled) {
       fixed.add(
-        SizedBox(
+        TrackMetaColumn(
           width: kDurationColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasDuration
-                ? Text(
-                    duration,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.mono.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                    ),
-                  )
-                : null,
-          ),
+          child: hasDuration
+              ? Text(
+                  duration,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.mono.sm.copyWith(
+                    color: theme.colors.mutedForeground,
+                  ),
+                )
+              : null,
         ),
       );
     }
     if (bpmEnabled) {
       fixed.add(
-        SizedBox(
+        TrackMetaColumn(
           width: kBpmColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasBpm
-                ? TrackBpmText(bpm: bpm, style: theme.typography.mono.md)
-                : null,
-          ),
+          child: hasBpm
+              ? TrackBpmText(bpm: bpm, style: theme.typography.mono.md)
+              : null,
         ),
       );
     }
     if (keyEnabled) {
       fixed.add(
-        SizedBox(
+        TrackMetaColumn(
           width: kKeyColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasKey
-                ? TrackKeyText(
-                    rawKey: rawKey,
-                    keyDisplayMode: keyDisplayMode,
-                    keyColorMode: keyColorMode,
-                    style: theme.typography.body.md,
-                  )
-                : null,
-          ),
+          child: hasKey
+              ? TrackKeyText(
+                  rawKey: rawKey,
+                  keyDisplayMode: keyDisplayMode,
+                  keyColorMode: keyColorMode,
+                  style: theme.typography.body.md,
+                )
+              : null,
         ),
       );
     }

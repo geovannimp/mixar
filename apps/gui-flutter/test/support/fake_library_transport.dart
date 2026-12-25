@@ -56,6 +56,7 @@ class FakeLibraryTransport implements LibraryTransport {
     this.trackPlayCountHandler,
     this.exportCdjUsbHandler,
     this.historySessionPreviewHandler,
+    this.resolveTracksForPathsHandler,
     this.renameCollectionHandler,
     this.entries = const [],
     this.collections = const [],
@@ -74,6 +75,10 @@ class FakeLibraryTransport implements LibraryTransport {
   ExportCdjUsbHandler? exportCdjUsbHandler;
   Future<HistorySessionPreview> Function(String sessionId)?
   historySessionPreviewHandler;
+  Future<List<ResolvedLibraryTrack>> Function(List<String> paths)?
+  resolveTracksForPathsHandler;
+  final List<String> historySessionPreviewCalls = [];
+  final List<List<String>> resolveTracksForPathsCalls = [];
   Future<void> Function(String collectionId, String name)?
   renameCollectionHandler;
   final List<({String collectionId, String name})> renameCollectionCalls = [];
@@ -402,6 +407,7 @@ class FakeLibraryTransport implements LibraryTransport {
   Future<HistorySessionPreview> historySessionPreview({
     required String sessionId,
   }) async {
+    historySessionPreviewCalls.add(sessionId);
     final handler = historySessionPreviewHandler;
     if (handler != null) {
       return handler(sessionId);
@@ -444,7 +450,14 @@ class FakeLibraryTransport implements LibraryTransport {
   @override
   Future<List<ResolvedLibraryTrack>> resolveTracksForPaths({
     required List<String> paths,
-  }) async => const [];
+  }) async {
+    resolveTracksForPathsCalls.add(paths);
+    final handler = resolveTracksForPathsHandler;
+    if (handler != null) {
+      return handler(paths);
+    }
+    return const [];
+  }
 
   @override
   Future<void> revealHistoryFolder() async {}

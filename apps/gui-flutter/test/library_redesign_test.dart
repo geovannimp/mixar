@@ -550,6 +550,62 @@ void main() {
     },
   );
 
+  testWidgets(
+    'history previews batch unresolved path resolution across sessions',
+    (tester) async {
+      final transport = FakeLibraryTransport(
+        historySessionPreviewHandler: (sessionId) async {
+          return HistorySessionPreview(
+            tracks: [
+              HistorySessionPreviewTrack(location: 'file:///$sessionId.wav'),
+            ],
+            minBpm: 80,
+            maxBpm: 100,
+          );
+        },
+        resolveTracksForPathsHandler: (paths) async => [
+          for (final path in paths)
+            ResolvedLibraryTrack(
+              requestPath: path,
+              track: _track('resolved-${path.split('/').last}', 'Resolved'),
+            ),
+        ],
+      );
+      await pumpLibrary(
+        tester,
+        width: 480,
+        sessions: [historyOpen, historyOld],
+        transport: transport,
+      );
+      await tester.tap(find.bySemanticsLabel('History'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HistorySessionRow), findsNWidgets(2));
+      expect(transport.historySessionPreviewCalls, [
+        historyOpen.id,
+        historyOld.id,
+      ]);
+      expect(transport.resolveTracksForPathsCalls, hasLength(1));
+      expect(
+        transport.resolveTracksForPathsCalls.single,
+        unorderedEquals(['/s-open.wav', '/s-old.wav']),
+      );
+      expect(find.textContaining('80–100 BPM'), findsNWidgets(2));
+      final mosaics = tester.widgetList<HistoryCoverMosaic>(
+        find.byType(HistoryCoverMosaic),
+      );
+      expect(
+        mosaics.map((mosaic) => mosaic.tracks.single.trackId),
+        containsAll(['resolved-s-open.wav', 'resolved-s-old.wav']),
+      );
+
+      // Opening the session detail reuses the same batched previews.
+      await tester.tap(find.text('Tuesday practice'));
+      await tester.pumpAndSettle();
+      expect(transport.historySessionPreviewCalls, hasLength(2));
+      expect(transport.resolveTracksForPathsCalls, hasLength(1));
+    },
+  );
+
   testWidgets('missing history preview leaves plain tiles and the row works', (
     tester,
   ) async {

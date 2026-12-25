@@ -7,6 +7,7 @@ import 'package:gui_flutter/widgets/library/history_deck_badge.dart';
 import 'package:gui_flutter/widgets/library/history_detail_pane.dart';
 import 'package:gui_flutter/widgets/library/history_index_badge.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
+import 'package:gui_flutter/widgets/library/track_meta_column.dart';
 import 'package:gui_flutter/widgets/library/track_row_meta.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -77,25 +78,19 @@ class HistoryComfortableEntryRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (showBpm)
-            SizedBox(
+            TrackMetaColumn(
               width: kBpmColumnWidth,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: TrackBpmText(bpm: bpm),
-              ),
+              child: TrackBpmText(bpm: bpm),
             ),
           if (showBpm && showKey) const SizedBox(width: kRowGutter),
           if (showKey)
-            SizedBox(
+            TrackMetaColumn(
               width: kKeyColumnWidth,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: TrackKeyText(
-                  rawKey: rawKey,
-                  keyDisplayMode: keyDisplayMode,
-                  keyColorMode: keyColorMode,
-                  style: theme.typography.body.md,
-                ),
+              child: TrackKeyText(
+                rawKey: rawKey,
+                keyDisplayMode: keyDisplayMode,
+                keyColorMode: keyColorMode,
+                style: theme.typography.body.md,
               ),
             ),
         ],
@@ -130,16 +125,9 @@ class HistoryComfortableEntryRow extends StatelessWidget {
             ],
           ),
         ),
-        if (narrow) ...[
-          if (showBpm || showKey) ...[
-            const SizedBox(width: kRowGutter),
-            trailingMeta,
-          ],
-        ] else ...[
-          if (showBpm || showKey) ...[
-            const SizedBox(width: kRowGutter),
-            trailingMeta,
-          ],
+        if ((showBpm || showKey)) ...[
+          const SizedBox(width: kRowGutter),
+          trailingMeta,
         ],
         const SizedBox(width: kRowGutter),
         actionsSlot,

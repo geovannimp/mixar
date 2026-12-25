@@ -29,6 +29,7 @@ import 'package:gui_flutter/widgets/library/library_list_message.dart';
 import 'package:gui_flutter/widgets/library/library_row_density_button.dart';
 import 'package:gui_flutter/widgets/library/library_row_layout_switch.dart';
 import 'package:gui_flutter/widgets/library/track_list_view.dart';
+import 'package:gui_flutter/widgets/library/track_meta_column.dart';
 import 'package:gui_flutter/widgets/library/track_row_meta.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
@@ -385,50 +386,32 @@ class _CompactEntryRow extends StatelessWidget {
     final played = formatPlayedDurationMs(entry.playedDurationMs);
     final bpm = entry.bpm;
     final rawKey = entry.key?.trim() ?? '';
-    final candidates = <({Widget widget, double width})>[
+    final candidates = <TrackMetaCandidate>[
       if (played != '—')
-        (
-          width: kDurationColumnWidth,
-          widget: SizedBox(
-            width: kDurationColumnWidth,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                played,
-                maxLines: 1,
-                style: theme.typography.mono.sm.copyWith(
-                  color: theme.colors.mutedForeground,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+        trackMetaCandidate(
+          kDurationColumnWidth,
+          Text(
+            played,
+            maxLines: 1,
+            style: theme.typography.mono.sm.copyWith(
+              color: theme.colors.mutedForeground,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
       if (bpm != null)
-        (
-          width: kBpmColumnWidth,
-          widget: SizedBox(
-            width: kBpmColumnWidth,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TrackBpmText(bpm: bpm, style: theme.typography.mono.sm),
-            ),
-          ),
+        trackMetaCandidate(
+          kBpmColumnWidth,
+          TrackBpmText(bpm: bpm, style: theme.typography.mono.sm),
         ),
       if (rawKey.isNotEmpty)
-        (
-          width: kKeyColumnWidth,
-          widget: SizedBox(
-            width: kKeyColumnWidth,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TrackKeyText(
-                rawKey: rawKey,
-                keyDisplayMode: keyDisplayMode,
-                keyColorMode: keyColorMode,
-                style: theme.typography.body.sm,
-              ),
-            ),
+        trackMetaCandidate(
+          kKeyColumnWidth,
+          TrackKeyText(
+            rawKey: rawKey,
+            keyDisplayMode: keyDisplayMode,
+            keyColorMode: keyColorMode,
+            style: theme.typography.body.sm,
           ),
         ),
     ];
@@ -436,7 +419,7 @@ class _CompactEntryRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final kept = [...candidates];
-        double usedWith(List<({Widget widget, double width})> items) {
+        double usedWith(List<TrackMetaCandidate> items) {
           return kHistoryLeadingWidth +
               actionsWidth +
               (items.length + 1) * kRowGutter +

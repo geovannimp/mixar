@@ -35,67 +35,121 @@ class HistoryPreviewData {
   final double? maxBpm;
 }
 
-/// Cached summary of one history session: up to four distinct cover tracks and
-/// its BPM span. Missing/unreadable files and transport failures render as an
-/// empty preview, so the row still works with plain tiles.
-final historySessionPreviewProvider =
-    FutureProvider.family<HistoryPreviewData, String>((ref, sessionId) async {
-      ref.watch(historyRefreshTickProvider);
+class _HistoryPreviewFetch {
+  const new({
+    required this.sessionId,
+    required this.tracks,
+    this.minBpm,
+    this.maxBpm,
+  });
+
+  final String sessionId;
+  final List<HistoryPreviewTrackData> tracks;
+  final double? minBpm;
+  final double? maxBpm;
+}
+
+Future<_HistoryPreviewFetch> _fetchHistoryPreview(
+  LibraryTransport transport,
+  String sessionId,
+) async {
+  try {
+    final preview = await transport.historySessionPreview(sessionId: sessionId);
+    return _HistoryPreviewFetch(
+      sessionId: sessionId,
+      tracks: [
+        for (final track in preview.tracks.take(4))
+          HistoryPreviewTrackData(
+            trackId: track.trackId,
+            location: track.location,
+          ),
+      ],
+      minBpm: preview.minBpm,
+      maxBpm: preview.maxBpm,
+    );
+  } on Object {
+    return _HistoryPreviewFetch(sessionId: sessionId, tracks: const []);
+  }
+}
+
+/// Cached summaries for every history session in one provider, so a refresh
+/// tick or an open drawer resolves unresolved cover paths once for the whole
+/// list instead of once per mounted row.
+///
+/// Missing/unreadable files and transport failures render as empty previews,
+/// so rows still work with plain tiles.
+final historySessionPreviewsProvider =
+    FutureProvider<Map<String, HistoryPreviewData>>((ref) async {
+      ref.keepAlive();
+      final sessions = await ref.watch(historySessionsProvider.future);
       final transport = await ref.watch(libraryTransportProvider.future);
-      try {
-        final preview = await transport.historySessionPreview(
-          sessionId: sessionId,
-        );
-        var tracks = [
-          for (final track in preview.tracks.take(4))
-            HistoryPreviewTrackData(
-              trackId: track.trackId,
-              location: track.location,
-            ),
-        ];
-        final unresolved = <String>{
-          for (final track in tracks)
+      final fetched = await Future.wait([
+        for (final session in sessions)
+          _fetchHistoryPreview(transport, session.id),
+      ]);
+
+      final unresolved = <String>{
+        for (final preview in fetched)
+          for (final track in preview.tracks)
             if (track.trackId == null || track.trackId!.isEmpty)
               normalizeHistoryLocation(track.location),
-        }..remove('');
-        if (unresolved.isNotEmpty) {
-          try {
-            final resolved = await transport.resolveTracksForPaths(
-              paths: unresolved.toList(),
+      }..remove('');
+      final resolvedPreviews = [...fetched];
+      if (unresolved.isNotEmpty) {
+        try {
+          final resolved = await transport.resolveTracksForPaths(
+            paths: unresolved.toList(),
+          );
+          final byPath = {
+            for (final hit in resolved)
+              normalizeHistoryLocation(hit.requestPath): hit.track.id,
+          };
+          for (var i = 0; i < resolvedPreviews.length; i++) {
+            final preview = resolvedPreviews[i];
+            resolvedPreviews[i] = _HistoryPreviewFetch(
+              sessionId: preview.sessionId,
+              tracks: [
+                for (final track in preview.tracks)
+                  if (track.trackId == null || track.trackId!.isEmpty)
+                    HistoryPreviewTrackData(
+                      trackId: byPath[normalizeHistoryLocation(track.location)],
+                      location: track.location,
+                    )
+                  else
+                    track,
+              ],
+              minBpm: preview.minBpm,
+              maxBpm: preview.maxBpm,
             );
-            final byPath = {
-              for (final hit in resolved)
-                normalizeHistoryLocation(hit.requestPath): hit.track.id,
-            };
-            tracks = [
-              for (final track in tracks)
-                if (track.trackId == null || track.trackId!.isEmpty)
-                  HistoryPreviewTrackData(
-                    trackId: byPath[normalizeHistoryLocation(track.location)],
-                    location: track.location,
-                  )
-                else
-                  track,
-            ];
-          } on Object {
-            // Cover resolution is best-effort; plain tiles are the fallback.
           }
+        } on Object {
+          // Cover resolution is best-effort; plain tiles are the fallback.
         }
-        final ids = [
-          for (final track in tracks)
-            if (track.trackId case final id? when id.isNotEmpty) id,
-        ];
-        if (ids.isNotEmpty) {
-          unawaited(ref.read(artworkCacheProvider.notifier).ensureLoaded(ids));
-        }
-        return HistoryPreviewData(
-          tracks: tracks,
-          minBpm: preview.minBpm,
-          maxBpm: preview.maxBpm,
-        );
-      } on Object {
-        return HistoryPreviewData.empty;
       }
+
+      final ids = [
+        for (final preview in resolvedPreviews)
+          for (final track in preview.tracks)
+            if (track.trackId case final id? when id.isNotEmpty) id,
+      ];
+      if (ids.isNotEmpty) {
+        unawaited(ref.read(artworkCacheProvider.notifier).ensureLoaded(ids));
+      }
+      return {
+        for (final preview in resolvedPreviews)
+          preview.sessionId: HistoryPreviewData(
+            tracks: preview.tracks,
+            minBpm: preview.minBpm,
+            maxBpm: preview.maxBpm,
+          ),
+      };
+    });
+
+/// One session's slice of the batched preview map.
+final historySessionPreviewProvider =
+    FutureProvider.family<HistoryPreviewData, String>((ref, sessionId) async {
+      final previews = await ref.watch(historySessionPreviewsProvider.future);
+      return previews[sessionId] ?? HistoryPreviewData.empty;
     });
 
 final historyCanResumeProvider = FutureProvider<bool>((ref) async {

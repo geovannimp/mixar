@@ -7,6 +7,7 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/track_artwork_thumb.dart';
 import 'package:gui_flutter/widgets/library/track_energy_cell.dart';
+import 'package:gui_flutter/widgets/library/track_meta_column.dart';
 import 'package:gui_flutter/widgets/library/track_row_meta.dart';
 import 'package:gui_flutter/widgets/library/track_status_pills.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -65,27 +66,23 @@ class TrackListCompactRow extends StatelessWidget {
     final hasBpm = bpm != null;
     final hasKey = rawKey.isNotEmpty;
 
-    final candidates = <({Widget widget, double width})>[];
+    final candidates = <TrackMetaCandidate>[];
     if (durationEnabled) {
-      candidates.add((
-        width: kDurationColumnWidth,
-        widget: SizedBox(
-          width: kDurationColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasDuration
-                ? Text(
-                    duration,
-                    maxLines: 1,
-                    style: theme.typography.mono.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  )
-                : null,
-          ),
+      candidates.add(
+        trackMetaCandidate(
+          kDurationColumnWidth,
+          hasDuration
+              ? Text(
+                  duration,
+                  maxLines: 1,
+                  style: theme.typography.mono.sm.copyWith(
+                    color: theme.colors.mutedForeground,
+                    fontWeight: FontWeight.w500,
+                  ),
+                )
+              : null,
         ),
-      ));
+      );
     }
     if (showEnergy) {
       candidates.add((
@@ -94,62 +91,46 @@ class TrackListCompactRow extends StatelessWidget {
       ));
     }
     if (colorEnabled) {
-      candidates.add((
-        width: kColorColumnWidth,
-        widget: SizedBox(
-          width: kColorColumnWidth,
-          child: Center(
-            child: hasColor ? TrackColorDot(colorLabel: colorLabel!) : null,
-          ),
+      candidates.add(
+        trackMetaCandidate(
+          kColorColumnWidth,
+          hasColor ? TrackColorDot(colorLabel: colorLabel!) : null,
+          alignment: Alignment.center,
         ),
-      ));
+      );
     }
     if (ratingEnabled) {
-      candidates.add((
-        width: kRatingColumnWidth,
-        widget: SizedBox(
-          width: kRatingColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasRating
-                ? TrackRatingCell(rating: rating!, alignEnd: true)
-                : null,
-          ),
+      candidates.add(
+        trackMetaCandidate(
+          kRatingColumnWidth,
+          hasRating ? TrackRatingCell(rating: rating!, alignEnd: true) : null,
         ),
-      ));
+      );
     }
     if (bpmEnabled) {
-      candidates.add((
-        width: kBpmColumnWidth,
-        widget: SizedBox(
-          width: kBpmColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasBpm
-                ? TrackBpmText(bpm: bpm, style: theme.typography.mono.sm)
-                : null,
-          ),
+      candidates.add(
+        trackMetaCandidate(
+          kBpmColumnWidth,
+          hasBpm
+              ? TrackBpmText(bpm: bpm, style: theme.typography.mono.sm)
+              : null,
         ),
-      ));
+      );
     }
     if (keyEnabled) {
-      candidates.add((
-        width: kKeyColumnWidth,
-        widget: SizedBox(
-          width: kKeyColumnWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: hasKey
-                ? TrackKeyText(
-                    rawKey: rawKey,
-                    keyDisplayMode: keyDisplayMode,
-                    keyColorMode: keyColorMode,
-                    style: textStyle,
-                  )
-                : null,
-          ),
+      candidates.add(
+        trackMetaCandidate(
+          kKeyColumnWidth,
+          hasKey
+              ? TrackKeyText(
+                  rawKey: rawKey,
+                  keyDisplayMode: keyDisplayMode,
+                  keyColorMode: keyColorMode,
+                  style: textStyle,
+                )
+              : null,
         ),
-      ));
+      );
     }
     final actionsWidth = trackActionsColumnWidth(narrow);
 
