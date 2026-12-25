@@ -361,21 +361,22 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
     }
 
     final maxWidth = widget.narrowMaxWidth ?? double.infinity;
+    final widthLimit = math.max(0.0, maxWidth);
     final hasActive = active.isNotEmpty;
     final open = _menuEntry != null;
     final List<_SummaryOption> shown;
     final String? plusText;
-    final double width;
+    final double rawWidth;
     if (!hasActive) {
       shown = const [];
       plusText = null;
-      width = padding + emptyIcon + gap + chevron;
+      rawWidth = padding + emptyIcon + gap + chevron;
     } else {
       final fullWidth = widthFor(active.length, null);
       if (fullWidth <= maxWidth) {
         shown = active;
         plusText = null;
-        width = fullWidth;
+        rawWidth = fullWidth;
       } else {
         var chosen = 0;
         var chosenPlus = '+${active.length}';
@@ -393,14 +394,15 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
         if (chosenWidth > maxWidth) {
           shown = const [];
           plusText = null;
-          width = padding + emptyIcon + gap + chevron;
+          rawWidth = padding + emptyIcon + gap + chevron;
         } else {
           shown = active.take(chosen).toList();
           plusText = chosenPlus;
-          width = chosenWidth;
+          rawWidth = chosenWidth;
         }
       }
     }
+    final width = math.min(rawWidth, widthLimit);
 
     final children = <Widget>[];
     void addGap() {

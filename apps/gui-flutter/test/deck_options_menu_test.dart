@@ -85,6 +85,27 @@ EngineUiSnapshot _offSnapshot({
   keyLocks: const {0: false},
 );
 
+Widget _deckHarness({
+  required EngineUiSnapshot snapshot,
+  required FakeEngineTransport transport,
+  required Widget home,
+  List<Override> extraOverrides = const [],
+}) => ProviderScope(
+  overrides: [
+    engineUiProvider.overrideWith(() => _SnapshotEngineUi(snapshot)),
+    engineTransportProvider.overrideWith((ref) async => transport),
+    libraryTransportProvider.overrideWith(
+      (ref) async => FakeLibraryTransport(),
+    ),
+    appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
+    audioDevicesProvider.overrideWith((ref) async => const []),
+    samplerBanksProvider.overrideWith((ref) async => const []),
+    controllerTransportProvider.overrideWith((ref) async => null),
+    ...extraOverrides,
+  ],
+  child: mixarTestMaterialApp(theme: MixarThemeData.dark(), home: home),
+);
+
 Future<void> _pumpDeck(
   WidgetTester tester, {
   required Size size,
@@ -99,24 +120,12 @@ Future<void> _pumpDeck(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        engineUiProvider.overrideWith(() => _SnapshotEngineUi(snapshot)),
-        engineTransportProvider.overrideWith((ref) async => transport),
-        libraryTransportProvider.overrideWith(
-          (ref) async => FakeLibraryTransport(),
-        ),
-        appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
-        audioDevicesProvider.overrideWith((ref) async => const []),
-        samplerBanksProvider.overrideWith((ref) async => const []),
-        controllerTransportProvider.overrideWith((ref) async => null),
-        ...overrides,
-      ],
-      child: mixarTestMaterialApp(
-        theme: MixarThemeData.dark(),
-        home: const Scaffold(
-          body: DeckPanel(deckId: 0, label: 'Deck A', accent: DeckAccent.a),
-        ),
+    _deckHarness(
+      snapshot: snapshot,
+      transport: transport,
+      extraOverrides: overrides,
+      home: const Scaffold(
+        body: DeckPanel(deckId: 0, label: 'Deck A', accent: DeckAccent.a),
       ),
     ),
   );
@@ -637,40 +646,24 @@ void main() {
   ) async {
     final transport = _RecordingTransport();
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          engineUiProvider.overrideWith(
-            () => _SnapshotEngineUi(
-              const EngineUiSnapshot(
-                running: true,
-                trackPaths: {0: '/song.wav'},
-                quantize: {0: true},
-                slipEnabled: {0: true},
-                stemsAudible: {0: true},
-                stemEqEnabled: {0: true},
-                channels: {0: MixerChannelUi(fxRouted: true)},
-              ),
-            ),
-          ),
-          engineTransportProvider.overrideWith((ref) async => transport),
-          libraryTransportProvider.overrideWith(
-            (ref) async => FakeLibraryTransport(),
-          ),
-          appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
-          audioDevicesProvider.overrideWith((ref) async => const []),
-          samplerBanksProvider.overrideWith((ref) async => const []),
-          controllerTransportProvider.overrideWith((ref) async => null),
-        ],
-        child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
-          home: const Scaffold(
-            body: Center(
-              child: DeckToggles(
-                deckId: 0,
-                layout: DeckLayout(wide: false, tall: true),
-                pressHeight: MixerPaneMetrics.deckOptionsNarrowPressHeight,
-                narrowMaxWidth: 48,
-              ),
+      _deckHarness(
+        snapshot: const EngineUiSnapshot(
+          running: true,
+          trackPaths: {0: '/song.wav'},
+          quantize: {0: true},
+          slipEnabled: {0: true},
+          stemsAudible: {0: true},
+          stemEqEnabled: {0: true},
+          channels: {0: MixerChannelUi(fxRouted: true)},
+        ),
+        transport: transport,
+        home: const Scaffold(
+          body: Center(
+            child: DeckToggles(
+              deckId: 0,
+              layout: DeckLayout(wide: false, tall: true),
+              pressHeight: MixerPaneMetrics.deckOptionsNarrowPressHeight,
+              narrowMaxWidth: 48,
             ),
           ),
         ),
@@ -680,8 +673,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(
       tester.getSize(_optionsVisual()).width,
-      50,
-      reason: 'falls back to padding + icon + gap + chevron',
+      48,
+      reason: 'fallback width is clamped to the fitted maxWidth',
     );
     expect(
       find.descendant(
