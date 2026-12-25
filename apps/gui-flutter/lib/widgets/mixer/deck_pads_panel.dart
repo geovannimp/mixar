@@ -4,20 +4,21 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
-import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/track_drag.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/shell/mixar_overlay_controller.dart';
+import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/mixer/pads/beat_jump_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/hot_cue_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/key_shift_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/keyboard_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/loop_roll_pads.dart';
-import 'package:gui_flutter/widgets/mixer/pads/pad_grid.dart';
 import 'package:gui_flutter/widgets/mixer/pads/sampler_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/stems_pads.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
@@ -28,50 +29,6 @@ import 'package:gui_flutter/widgets/shell/mixar_menu_label.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-
-/// Header width at which the full-size gear and eight-pixel insets fit beside
-/// the mode select.
-const _kWideHeaderWidth = 112.0;
-
-/// Narrowest header that can hold the select's 42 px label row and the small
-/// gear with their 4 px gap. Below it the gear yields so the select stays
-/// usable instead of overflowing.
-const _kMinHeaderWithGear = 72.0;
-
-/// Widest-mode horizontal inset on the side that holds the performance rail.
-const _kRailInset = 4.0;
-
-/// Snaps a padding value to the device pixel grid.
-double _snapInset(double value, double dpr) => (value * dpr).round() / dpr;
-
-/// Horizontal insets shared by the mode header and the pad grid.
-///
-/// Once the pane is wide enough for the full-size header controls, content
-/// sits closer to the rail side and leaves more room on the outer edge. A
-/// narrow pane stays flush on both sides. The total horizontal inset is twice
-/// the snapped 8 px inset, split asymmetrically around the rail.
-({double leading, double trailing}) _horizontalInsets({
-  required double width,
-  required bool railOnRight,
-  required double dpr,
-}) {
-  if (width < _kWideHeaderWidth) {
-    return (leading: 0.0, trailing: 0.0);
-  }
-  final rail = _snapInset(_kRailInset, dpr);
-  final total = 2 * _snapInset(kPadSpacing, dpr);
-  final outer = total - rail;
-  return railOnRight
-      ? (leading: outer, trailing: rail)
-      : (leading: rail, trailing: outer);
-}
-
-/// Vertical inset shared by the mode header and the pad grid: 8 px once the
-/// pane is wide enough for the full-size header controls, otherwise flush. The
-/// grid applies it to every edge; the header applies it to its top and sides,
-/// leaving the grid's top inset as the gap between them.
-double _verticalInset(double width, double dpr) =>
-    width >= _kWideHeaderWidth ? _snapInset(kPadSpacing, dpr) : 0.0;
 
 /// Presentational deck pads panel (mode select + per-mode grids).
 class DeckPadsPanel extends StatelessWidget {
@@ -187,77 +144,55 @@ class DeckPadsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final layout =
+        DeckLayoutScope.maybeOf(context) ??
+        const DeckLayout(wide: true, tall: true);
+    final inset = layout.padInset;
+    final selectHeight = layout.padSelectHeight;
 
     // A squeezed deck keeps its pads: the mode header is the first thing to
     // go when the panel is too short to hold it and any pad at all.
-    final header = LayoutBuilder(
-      builder: (context, constraints) {
-        // The narrow header uses a smaller step for both controls and
-        // reduces the insets to leave room for the select's label and chevron.
-        final wide = constraints.maxWidth >= _kWideHeaderWidth;
-        final horizontal = _horizontalInsets(
-          width: constraints.maxWidth,
-          railOnRight: railOnRight,
-          dpr: dpr,
-        );
-        final vertical = _verticalInset(constraints.maxWidth, dpr);
-        final gap = wide ? _snapInset(kPadSpacing, dpr) : 4.0;
-        final headerControlSize = wide ? MixarSize.sm : MixarSize.xs;
-        final showGear =
-            _showsConfig && constraints.maxWidth >= _kMinHeaderWithGear;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            horizontal.leading,
-            vertical,
-            horizontal.trailing,
-            0,
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(inset, inset, inset, 0),
+      child: Row(
+        spacing: MixerPaneMetrics.deckPadSettingsGap,
+        children: [
+          Expanded(
+            child: MixarSelect<PadMode>(
+              dialogTitle: 'Pad mode',
+              height: selectHeight,
+              horizontalPadding: MixerPaneMetrics.deckPadSelectHorizontalInset,
+              value: padMode,
+              options: kPadModes,
+              labelBuilder: (mode) => _modeLabel(mode, l10n),
+              optionLabelBuilder: padModeShortLabel,
+              labelSpanBuilder: (mode) =>
+                  _modeLabelSpan(mode, theme.colors.mutedForeground, l10n),
+              unfocusAfterPointerSelection: true,
+              onChanged: onPadMode,
+              enabled: !disabled,
+            ),
           ),
-          child: Row(
-            spacing: gap,
-            children: [
-              Expanded(
-                child: MixarSelect<PadMode>(
-                  size: headerControlSize,
-                  dialogTitle: 'Pad mode',
-                  value: padMode,
-                  options: kPadModes,
-                  labelBuilder: (mode) => _modeLabel(mode, l10n),
-                  optionLabelBuilder: padModeShortLabel,
-                  labelSpanBuilder: (mode) =>
-                      _modeLabelSpan(mode, theme.colors.mutedForeground, l10n),
-                  unfocusAfterPointerSelection: true,
-                  onChanged: onPadMode,
-                  enabled: !disabled,
-                ),
-              ),
-              if (showGear)
-                SizedBox.square(
-                  dimension: theme.style.sizes.height(headerControlSize),
-                  child: _configButton(context, headerControlSize),
-                ),
-            ],
-          ),
-        );
-      },
+          if (_showsConfig)
+            SizedBox.square(
+              dimension: selectHeight,
+              child: _configButton(context, selectHeight),
+            ),
+        ],
+      ),
     );
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final horizontal = _horizontalInsets(
-          width: constraints.maxWidth,
-          railOnRight: railOnRight,
-          dpr: dpr,
-        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (constraints.maxHeight > _headerMinHeight) header,
             Expanded(
               child: _modeBody(
-                inset: _verticalInset(constraints.maxWidth, dpr),
-                leadingInset: horizontal.leading,
-                trailingInset: horizontal.trailing,
+                inset: inset,
+                leadingInset: inset,
+                trailingInset: inset,
               ),
             ),
           ],
@@ -435,7 +370,7 @@ class DeckPadsPanel extends StatelessWidget {
     );
   }
 
-  Widget _configButton(BuildContext context, MixarSize size) {
+  Widget _configButton(BuildContext context, double dimension) {
     return MixarMenuAnchor(
       dialogTitle: '${padModeShortLabel(padMode)} settings',
       minWidth: 220,
@@ -448,19 +383,47 @@ class DeckPadsPanel extends StatelessWidget {
           builder: (context, _) {
             final showing = controller.isShowing;
             final theme = context.theme;
-            return MixerButton.icon(
+            return MTappable(
               semanticsLabel: '${padModeShortLabel(padMode)} settings',
-              // Outline on the icon construction's circle, so the gear reads
-              // as a control beside the standard mode select.
-              variant: MixarButtonVariant.outline,
-              size: size,
               selected: showing,
-              onPress: controller.toggle,
-              child: Icon(
-                LucideIcons.settings2,
-                size: 16,
-                color: showing ? theme.colors.selectionForeground : null,
-              ),
+              onPress: disabled ? null : controller.toggle,
+              builder: (context, state) {
+                final disabledState = state.disabled;
+                final baseFill = showing
+                    ? theme.colors.primaryTint
+                    : const Color(0x00000000);
+                final fill = state.hovered || state.pressed
+                    ? Color.alphaBlend(theme.hoverWash, baseFill)
+                    : baseFill;
+                final border = state.focused && !disabledState
+                    ? Border.all(
+                        color: theme.colors.primary,
+                        width: theme.style.borderWidth * 2,
+                      )
+                    : null;
+                return Opacity(
+                  opacity: disabledState ? theme.colors.disabledOpacity : 1,
+                  child: SizedBox.square(
+                    dimension: dimension,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: fill,
+                        shape: BoxShape.circle,
+                        border: border,
+                      ),
+                      child: Center(
+                        child: Icon(
+                          LucideIcons.settings2,
+                          size: MixerPaneMetrics.deckPadSettingsIconSize,
+                          color: showing
+                              ? theme.colors.primary
+                              : theme.colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
             );
           },
         ),

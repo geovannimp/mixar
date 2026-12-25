@@ -373,21 +373,24 @@ void main() {
     );
   });
 
-  testWidgets('the grid tab stacks without clipping in a real narrow deck', (
+  testWidgets('the grid tab fits without clipping in a real narrow deck', (
     tester,
   ) async {
-    // A narrow deck leaves the performance panel stacked-branch width.
+    // A narrow deck leaves the performance panel 170 px beside its tool rail.
     await pumpDeck(tester, size: const Size(210, 400));
     await tester.tap(find.byIcon(LucideIcons.audioLines));
     await tester.pumpAndSettle();
 
     expect(find.text('Set downbeat'), findsOneWidget);
+    expect(find.text('Tempo'), findsOneWidget);
+    expect(find.text('Alignment'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // The narrow deck actually takes the stacked branch.
+    // The end button and the editable BPM share one pill row.
     final field = tester.getRect(find.byType(EditableText));
     final decrease = tester.getRect(find.bySemanticsLabel('Decrease BPM'));
-    expect(decrease.top, greaterThan(field.bottom));
+    expect(decrease.center.dy, closeTo(field.center.dy, 1));
+    expect(decrease.width, 56);
 
     final forward = find.bySemanticsLabel('Nudge grid forward');
     await tester.ensureVisible(forward);

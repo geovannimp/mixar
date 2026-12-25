@@ -1,6 +1,6 @@
 ---
 title: "Overview"
-description: "How a deck is built and how its parts relate: track info, header keys, performance tabs, and track loading."
+description: "How a deck is built and how its parts relate: track info, header keys, performance tools, and track loading."
 section: "Decks"
 order: 301
 ---
@@ -15,7 +15,7 @@ Each part of the card has one job. The title row carries the cover, title, artis
 | --- | --- |
 | Title row | Artwork cover, title, artist, key, deck options, key lock |
 | Overview | Remaining time, total time, overview waveform |
-| Performance panel | **Pads**, **Loop**, **Grid** and **Jog** tabs |
+| Performance panel | **Pads**, **Loop**, **Grid** and **Jog** tools |
 | Tempo | Wide decks: vertical rail on the mixer side. Narrow decks: horizontal bar under the overview |
 | Transport | **Cue** and **Play** / **Pause**, in a row or as a round pair |
 
@@ -58,18 +58,18 @@ Loading and unloading belong to the track, so they sit on the cover instead of t
 
 With the library docked, opening it scrolls the library pane into view; in drawer mode it opens the drawer. Unload needs a running engine and dims while it is stopped or a load is in flight; opening the library from an empty cover never does. A stopped engine leaves a loaded deck's cover inert.
 
-## Performance tabs
+## Performance tools
 
-Four vertical icon tabs run down the panel. Each has a tooltip and a screen-reader label.
+Four round tool buttons run down a rail beside the panel: **Pads**, **Loop**, **Grid** and **Jog**, in that order. Each has an 18 px icon, a tooltip and a screen-reader label, and the buttons are evenly spaced over the available height. The selected button takes the primary tint and primary icon; the others use muted icons on the deck card. Each tool has a page:
 
-| Tab | Page |
+| Tool | Page |
 | --- | --- |
 | **Pads** | [Performance pads](/docs/users/performance-pads) |
 | **Loop** | [Loops](/docs/users/decks/loops) |
 | **Grid** | [Beat grid](/docs/users/decks/beat-grid) |
 | **Jog** | [Jog and waveform](/docs/users/decks/jog-and-waveform) |
 
-The surfaces need a loaded track before their controls work. The selected tab survives an empty deck, and the pad mode inside **Pads** stays selectable.
+The surfaces need a loaded track before their controls work. The selected tool survives an empty deck, and the pad mode inside **Pads** stays selectable.
 
 ## Loading a track
 

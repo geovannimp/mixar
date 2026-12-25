@@ -34,12 +34,21 @@ bool debugReadJogPlatterDragging(State state) {
   return state.debugDragging;
 }
 
-/// Centre label diameter, as a fraction of the disc diameter. The needle takes
-/// its start from the same number, so it always begins at the label edge.
-const double _labelDiameterFraction = 0.36;
+/// Cover diameter as a fraction of the platter diameter.
+const double kJogCoverDiameterFraction = 0.78;
+
+/// Ring geometry: 48 ticks, each 5° wide with a 2.5° gap, as thick as 10% of
+/// the ring radius.
+const int kJogTickCount = 48;
+const double kJogTickSweepDeg = 5;
+const double kJogTickGapDeg = 2.5;
+const double kJogTickThicknessFraction = 0.10;
+
+/// Tick ring outer edge, as a fraction of the plate radius.
+const double kJogTickOuterFraction = 0.976;
 
 /// Platter angles are tracked in degrees (matching the jog tick maths); the
-/// painter and the turning label both convert through here so they cannot
+/// painter and the turning cover both convert through here so they cannot
 /// drift apart.
 double _degreesToRadians(double degrees) => degrees * math.pi / 180;
 
@@ -60,13 +69,14 @@ class JogPlatter extends StatefulWidget {
     super.key,
   });
 
+  /// Retained for caller compatibility; the platter paints no deck colour.
   final DeckAccent accent;
   final bool playing;
   final double? bpm;
   final bool hasTrack;
 
-  /// Cover art for the centre label (the loaded track's artwork bytes). Null
-  /// falls back to a plain label disc.
+  /// Cover art for the turning cover disc (the loaded track's artwork bytes).
+  /// Null falls back to the plain disc.
   final Uint8List? artwork;
   final bool enabled;
   final bool jogTouching;
@@ -234,16 +244,13 @@ class _JogPlatterState extends State<JogPlatter> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final accent = deckInk(widget.accent, theme.colors.brightness);
-    // Rim ring is neutral on purpose: the plate is the instrument, the deck's
-    // colour only marks the elapsed part of the ring and the touch state.
-    final ring = theme.colors.brightness == Brightness.dark
-        ? MixarZinc.s700
-        : MixarZinc.s300;
+    final light = theme.colors.brightness == Brightness.light;
+    final restTick = light ? MixarZinc.s300 : MixarZinc.s700;
     final progress =
         widget.hasTrack && widget.durationMs != null && widget.durationMs! > 0
         ? (widget.positionMs / widget.durationMs!).clamp(0.0, 1.0)
         : 0.0;
+    final touched = widget.jogTouching || _dragging;
 
     return Padding(
       padding: const .symmetric(vertical: 8),
@@ -254,7 +261,7 @@ class _JogPlatterState extends State<JogPlatter> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final size = Size(constraints.maxWidth, constraints.maxHeight);
-              final labelSide = size.shortestSide * _labelDiameterFraction;
+              final coverSide = size.shortestSide * kJogCoverDiameterFraction;
               return MouseRegion(
                 cursor: _interactive
                     ? (_dragging
@@ -276,29 +283,44 @@ class _JogPlatterState extends State<JogPlatter> {
                     children: [
                       RepaintBoundary(
                         child: CustomPaint(
-                          painter: _JogPainter(
-                            border: theme.colors.border,
-                            plate: theme.colors.card,
-                            ring: ring,
-                            accent: accent,
-                            marker: theme.colors.foreground,
+                          key: const ValueKey('jog-plate'),
+                          painter: _JogPlatePainter(
+                            plate: theme.colors.background,
+                            outline: touched
+                                ? theme.colors.foreground
+                                : theme.colors.border,
+                            outlineWidth: touched ? 2.0 : 1.0,
+                            elapsed: theme.colors.foreground,
+                            rest: restTick,
                             progress: progress,
-                            rotationDeg: _rotationDeg,
                             hasTrack: widget.hasTrack,
-                            touching: widget.jogTouching || _dragging,
                           ),
                         ),
                       ),
                       Center(
                         child: SizedBox.square(
-                          dimension: labelSide,
+                          key: const ValueKey('jog-cover'),
+                          dimension: coverSide,
                           child: RepaintBoundary(
-                            child: _JogLabel(
+                            child: _JogCover(
                               artwork: widget.artwork,
+                              rotationDeg: _rotationDeg,
                               fill: theme.colors.card,
                               border: theme.colors.border,
-                              accent: widget.hasTrack ? accent : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IgnorePointer(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            key: const ValueKey('jog-marker-layer'),
+                            painter: _JogMarkerPainter(
+                              spindle: theme.colors.background,
+                              marker: theme.colors.foreground,
+                              markerOutline: theme.colors.background,
                               rotationDeg: _rotationDeg,
+                              hasTrack: widget.hasTrack,
                             ),
                           ),
                         ),
@@ -315,39 +337,29 @@ class _JogPlatterState extends State<JogPlatter> {
   }
 }
 
-/// Draws the deck's platter: a flat dark disc, a thick neutral rim ring whose
-/// elapsed part is painted in the deck's colour, and a barred position marker.
-/// The centre label (track artwork) sits on top as a widget, so it turns with
-/// the record instead of being repainted here.
-class _JogPainter extends CustomPainter {
+/// Draws the plate, its 48-tick progress ring and the outline.
+///
+/// The elapsed part of the ring is `foreground`; the remainder is
+/// `MixarZinc.s700` in dark and `MixarZinc.s300` in light. While touched, the
+/// outline is `foreground`. No deck colour is used anywhere on the jog.
+class _JogPlatePainter extends CustomPainter {
   const new({
-    required this.border,
     required this.plate,
-    required this.ring,
-    required this.accent,
-    required this.marker,
+    required this.outline,
+    required this.outlineWidth,
+    required this.elapsed,
+    required this.rest,
     required this.progress,
-    required this.rotationDeg,
     required this.hasTrack,
-    required this.touching,
   });
 
-  final Color border;
-
-  /// Disc body over the panel floor.
   final Color plate;
-
-  /// Neutral band that reads as the platter's rim.
-  final Color ring;
-  final Color accent;
-
-  /// Ink for the position marker (`foreground`): the one near-white element on
-  /// the plate, so the angle reads first.
-  final Color marker;
+  final Color outline;
+  final double outlineWidth;
+  final Color elapsed;
+  final Color rest;
   final double progress;
-  final double rotationDeg;
   final bool hasTrack;
-  final bool touching;
 
   static const double _top = -math.pi / 2;
 
@@ -355,174 +367,194 @@ class _JogPainter extends CustomPainter {
   // Cap the local radius so those distances stay small as the wheel grows.
   static const double _maxLocalRadius = 100;
 
-  /// Rim ring: centre line and thickness, as fractions of the disc radius.
-  static const double _ringRadius = 0.90;
-  static const double _ringWidth = 0.12;
-
-  /// Below this sweep the elapsed arc is not worth a pixel: drawing it would
-  /// only stack stroke ends at 12 o'clock.
-  static const double _minSweep = 0.01;
-
-  /// Marker end, as a fraction of the radius: it runs into the rim ring, which
-  /// paints over its tip — so the needle reads as passing behind the ring
-  /// instead of stopping short of it. It ends inside the band (not past it) so
-  /// no tip pokes out at the disc edge. The start is derived from the label
-  /// size in [paint], so the needle always begins at the label edge.
-  static const double _markerEnd = 0.95;
-
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
+    final center = Offset(size.width / 2, size.height / 2);
     final discR = size.shortestSide / 2 - 1.5;
     if (discR <= 0) {
       return;
     }
-
     final scale = math.max<double>(1, discR / _maxLocalRadius);
     final radius = discR / scale;
     canvas
       ..save()
-      ..translate(c.dx, c.dy)
-      ..scale(scale)
-      ..drawCircle(Offset.zero, radius, Paint()..color = plate);
+      ..translate(center.dx, center.dy)
+      ..scale(scale);
 
-    // Marker first, so the rim ring and the elapsed arc paint over its tip.
-    final markerStart = _labelDiameterFraction * size.shortestSide / 2 / scale;
-    _paintMarker(canvas, radius, markerStart, scale);
+    // Plate.
+    canvas.drawCircle(Offset.zero, radius, Paint()..color = plate);
 
-    // Rim ring, and the elapsed part of it in the deck's colour.
-    final ringR = radius * _ringRadius;
-    final ringW = radius * _ringWidth;
-    canvas.drawCircle(
-      Offset.zero,
-      ringR,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = ringW
-        ..color = ring,
-    );
-
-    // Square ends: a round cap turns a near-zero sweep into a large dot at
-    // 12 o'clock, which reads as a stuck control at the very start of a track.
-    final sweep = hasTrack ? progress * 2 * math.pi : 0.0;
-    if (sweep > _minSweep) {
+    // 48 equal ticks: 5° each with a 2.5° gap, radial thickness 10% of the
+    // tick ring's outer radius.
+    final tickOuter = radius * kJogTickOuterFraction;
+    final tickThickness = tickOuter * kJogTickThicknessFraction;
+    final tickRadius = tickOuter - tickThickness / 2;
+    final sweep = _degreesToRadians(kJogTickSweepDeg);
+    final period = _degreesToRadians(kJogTickSweepDeg + kJogTickGapDeg);
+    final tickRect = Rect.fromCircle(center: Offset.zero, radius: tickRadius);
+    for (var i = 0; i < kJogTickCount; i++) {
+      final isElapsed =
+          hasTrack && progress > 0 && (i + 0.5) / kJogTickCount <= progress;
       canvas.drawArc(
-        Rect.fromCircle(center: Offset.zero, radius: ringR),
-        _top,
+        tickRect,
+        _top + i * period,
         sweep,
         false,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = ringW
-          ..color = accent,
+          ..strokeWidth = tickThickness
+          ..strokeCap = StrokeCap.butt
+          ..color = isElapsed ? elapsed : rest,
       );
     }
 
-    // Bezel hairline: the disc edge, and the tell that a hand is on the wheel.
-    canvas
-      ..drawCircle(
-        Offset.zero,
-        radius,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = (touching ? 2.5 : 1.5) / scale
-          ..color = touching ? accent : border,
-      )
-      ..restore();
-  }
+    // Plate outline; touched takes foreground.
+    canvas.drawCircle(
+      Offset.zero,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = outlineWidth / scale
+        ..color = outline,
+    );
 
-  /// Position marker: a bar rather than a hairline, so the angle is readable
-  /// across a booth without adding weight to the rest of the wheel.
-  void _paintMarker(Canvas canvas, double radius, double start, double scale) {
-    if (!hasTrack) {
-      return;
-    }
-    canvas
-      ..save()
-      ..rotate(_degreesToRadians(rotationDeg))
-      ..drawLine(
-        Offset(0, -start),
-        Offset(0, -radius * _markerEnd),
-        Paint()
-          ..color = marker
-          ..strokeWidth = math.max<double>(4 / scale, radius * 0.06),
-      )
-      ..restore();
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _JogPainter old) =>
-      old.progress != progress ||
-      old.rotationDeg != rotationDeg ||
-      old.hasTrack != hasTrack ||
-      old.touching != touching ||
-      old.accent != accent ||
-      old.border != border ||
+  bool shouldRepaint(covariant _JogPlatePainter old) =>
       old.plate != plate ||
-      old.ring != ring ||
-      old.marker != marker;
+      old.outline != outline ||
+      old.outlineWidth != outlineWidth ||
+      old.elapsed != elapsed ||
+      old.rest != rest ||
+      old.progress != progress ||
+      old.hasTrack != hasTrack;
 }
 
-/// Centre label of the record: the loaded track's artwork clipped to a circle
-/// and turning with the platter. Without artwork it falls back to a plain label
-/// disc with one pin, so the centre never reads as empty.
-class _JogLabel extends StatelessWidget {
+/// Draws the centre spindle and the turning foreground marker above the cover.
+class _JogMarkerPainter extends CustomPainter {
+  const new({
+    required this.spindle,
+    required this.marker,
+    required this.markerOutline,
+    required this.rotationDeg,
+    required this.hasTrack,
+  });
+
+  final Color spindle;
+  final Color marker;
+  final Color markerOutline;
+  final double rotationDeg;
+  final bool hasTrack;
+
+  static const double _maxLocalRadius = 100;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final discR = size.shortestSide / 2 - 1.5;
+    if (discR <= 0) {
+      return;
+    }
+    final scale = math.max<double>(1, discR / _maxLocalRadius);
+    final radius = discR / scale;
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..scale(scale);
+
+    // Small background spindle in the centre.
+    canvas.drawCircle(Offset.zero, radius * 0.047, Paint()..color = spindle);
+
+    // Foreground marker turning with the platter; its tip ends inside the
+    // cover's edge (78% diameter) and starts clear of the spindle.
+    final markerWidth = radius * 0.0566;
+    final inner = radius * 0.345;
+    final outer = radius * 0.745;
+    canvas
+      ..save()
+      ..rotate(_degreesToRadians(rotationDeg));
+    canvas.drawLine(
+      Offset(0, -inner),
+      Offset(0, -outer),
+      Paint()
+        ..color = markerOutline
+        ..strokeWidth = markerWidth + 2 / scale
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      Offset(0, -inner),
+      Offset(0, -outer),
+      Paint()
+        ..color = marker
+        ..strokeWidth = markerWidth
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.restore();
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _JogMarkerPainter old) =>
+      old.spindle != spindle ||
+      old.marker != marker ||
+      old.markerOutline != markerOutline ||
+      old.rotationDeg != rotationDeg ||
+      old.hasTrack != hasTrack;
+}
+
+/// Turning cover disc: artwork clipped to a circle, or the plain disc.
+class _JogCover extends StatelessWidget {
   const new({
     required this.artwork,
+    required this.rotationDeg,
     required this.fill,
     required this.border,
-    required this.accent,
-    required this.rotationDeg,
   });
 
   final Uint8List? artwork;
+  final double rotationDeg;
   final Color fill;
   final Color border;
-
-  /// Null on an empty deck: the pin stays hairline-quiet.
-  final Color? accent;
-  final double rotationDeg;
 
   @override
   Widget build(BuildContext context) {
     final bytes = artwork;
-    return DecoratedBox(
-      decoration: BoxDecoration(shape: BoxShape.circle, color: fill),
-      child: ClipOval(
-        // Empty bytes fail to decode just like corrupt ones, so both take the
-        // plain-label path rather than asking the decoder to guess.
-        child: bytes == null || bytes.isEmpty
-            ? _emptyLabel()
-            : Transform.rotate(
-                angle: _degreesToRadians(rotationDeg),
-                child: Image.memory(
-                  bytes,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  // A corrupt cover must not blank the centre: fall back to
-                  // the same disc the empty deck draws.
-                  errorBuilder: (context, error, stackTrace) => _emptyLabel(),
-                ),
-              ),
-      ),
-    );
-  }
-
-  /// Plain label with one pin, turning with the record so it still reads as
-  /// spinning when there is no artwork to carry the motion.
-  Widget _emptyLabel() {
-    return Transform.rotate(
-      angle: _degreesToRadians(rotationDeg),
-      child: Center(
-        child: SizedBox.square(
-          dimension: 8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: accent ?? border,
-            ),
+    final Widget disc;
+    if (bytes == null || bytes.isEmpty) {
+      disc = Transform.rotate(
+        key: const ValueKey('jog-cover-rotation'),
+        angle: _degreesToRadians(rotationDeg),
+        child: _plainDisc(),
+      );
+    } else {
+      disc = Transform.rotate(
+        key: const ValueKey('jog-cover-rotation'),
+        angle: _degreesToRadians(rotationDeg),
+        child: ClipOval(
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            // A corrupt cover must not blank the centre: fall back to the same
+            // plain disc the empty cover draws.
+            errorBuilder: (context, error, stackTrace) => _plainDisc(),
           ),
         ),
+      );
+    }
+    return disc;
+  }
+
+  Widget _plainDisc() {
+    return DecoratedBox(
+      key: const ValueKey('jog-cover-plain'),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: fill,
+        border: Border.all(color: border),
       ),
     );
   }

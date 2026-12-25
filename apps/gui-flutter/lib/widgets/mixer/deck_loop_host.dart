@@ -237,15 +237,8 @@ class _DeckLoopHostState extends ConsumerState<DeckLoopHost> {
           ),
         );
       },
-      onHalveBeats: () {
-        unawaited(
-          _setBeats(stepAutoLoopBeats(_loopBeats, -1), loopActive: loopActive),
-        );
-      },
-      onDoubleBeats: () {
-        unawaited(
-          _setBeats(stepAutoLoopBeats(_loopBeats, 1), loopActive: loopActive),
-        );
+      onSelectBeats: (beats) {
+        unawaited(_setBeats(beats, loopActive: loopActive));
       },
       onLoopIn: () {
         final ms = ref.read(deckPositionMsProvider(widget.deckId));

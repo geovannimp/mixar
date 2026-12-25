@@ -109,6 +109,35 @@ abstract final class MixerPaneMetrics {
   static const double deckPadSelectNarrowTall = 32;
   static const double deckPadSelectNarrowShort = 28;
 
+  /// Tool rail and pad header/tool sizes shared by the performance panels.
+  static const double deckToolIconSize = 18;
+  static const double deckPadInsetWide = 8;
+  static const double deckPadInsetNarrow = 6;
+  static const double deckPadSettingsGap = 6;
+  static const double deckPadSettingsIconSize = 18;
+  static const double deckPadSelectHorizontalInset = 14;
+
+  /// Loop panel rows and buttons.
+  static const double deckLoopRowHeightWide = 52;
+  static const double deckLoopRowHeightNarrow = 48;
+  static const double deckLoopGapWide = 8;
+  static const double deckLoopGapNarrow = 6;
+  static const double deckLoopIconSize = 16;
+  static const double deckLoopLabelSize = 16;
+
+  /// Beat-grid panel rows and captions.
+  static const double deckGridRowHeight = 48;
+  static const double deckGridEndButtonWidth = 56;
+  static const double deckGridMaxWidth = 420;
+  static const double deckGridHorizontalInset = 6;
+  static const double deckGridCaptionHeight = 16;
+  static const double deckGridCaptionGap = 4;
+  static const double deckGridGroupGap = 16;
+  static const double deckGridRowGap = 8;
+  static const double deckGridMinRowHeight = 24;
+  static const double deckGridIconSize = 20;
+  static const double deckGridValueSize = 16;
+
   static const double deckOptionsPillWidthTall = 200;
   static const double deckOptionsPillWidthShort = 164;
   static const double deckOptionsPillHeight = 32;

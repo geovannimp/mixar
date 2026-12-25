@@ -163,7 +163,10 @@ void main() {
     expect(panel.bottom, closeTo(290, _kEpsilon));
 
     final padBottom = tester.getRect(find.byType(PadButton).at(7)).bottom;
-    expect(padBottom, closeTo(panel.bottom - 8, _kEpsilon));
+    expect(
+      padBottom,
+      closeTo(panel.bottom - MixerPaneMetrics.deckPadInsetNarrow, _kEpsilon),
+    );
   });
 
   testWidgets('right-hand deck puts the compact transport left of the panel', (

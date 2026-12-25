@@ -5,14 +5,13 @@ section: "Decks"
 order: 305
 ---
 
-Fix the BPM and the first downbeat so sync, quantize, and beat jump land on the beat. The **Grid** tab holds both numbers, and analysis guesses both, so a track can arrive with a grid that needs work.
+Fix the BPM and the first downbeat so sync, quantize, and beat jump land on the beat. The **Grid** tool holds both numbers, and analysis guesses both, so a track can arrive with a grid that needs work.
 
 ```
-Grid
 Tempo
-−  [128.00]  +
-Downbeat
-⇤  Now  ⇥
+[−]  [128.00]  [+]
+Alignment
+[←]  [Set downbeat]  [→]
 ```
 
 ## Correct the tempo
@@ -30,25 +29,27 @@ Typing commits on Enter or when the field loses focus. A value that does not par
 
 The field also takes the wheel: one notch is the fine step, **Shift** with the wheel takes the coarse step of `1`.
 
+The two rows carry **Tempo** and **Alignment** captions on wide panels. On a short panel the captions drop before the rows shrink; below the minimum row height the panel scrolls like the other tools.
+
 ## Set the downbeat
 
 | Control | Action |
 | --- | --- |
-| Left arrow button | **Nudge grid back**: shifts the grid 10 ms earlier |
-| **Now** | Sets the downbeat to the playhead |
-| Right arrow button | **Nudge grid forward**: shifts the grid 10 ms later |
+| **←** | **Nudge grid back** (tooltip "Nudge grid back"): shifts the grid 10 ms earlier |
+| **Set downbeat** | Sets the downbeat to the playhead |
+| **→** | **Nudge grid forward** (tooltip "Nudge grid forward"): shifts the grid 10 ms later |
 
 1. Park the playhead on a kick where beat one should fall.
-2. Press **Now**. The downbeat moves to the playhead.
+2. Press **Set downbeat**. The downbeat moves to the playhead.
 3. Click the left or right arrow button to shift it 10 ms at a time.
 
-If **Now** would put the first beat before the start of the track, move the playhead forward and try again.
+If **Set downbeat** would put the first beat before the start of the track, move the playhead forward and try again.
 
 Nudge a few times to hear the grid slide against the track; the painted beat lines follow as you go.
 
 ## What an edit changes
 
-Mixar saves each edit to the track's beat grid in the library database. If the grid already has tempo changes, **Now** and the nudge buttons move the whole grid without changing its tempos. A nudge cannot move the first marker before the start of the track. The BPM controls change the first segment's tempo and move the later markers together to meet the new beat boundary. Later segments keep their tempos and their spacing.
+Mixar saves each edit to the track's beat grid in the library database. If the grid already has tempo changes, **Set downbeat** and the nudge buttons move the whole grid without changing its tempos. A nudge cannot move the first marker before the start of the track. The BPM controls change the first segment's tempo and move the later markers together to meet the new beat boundary. Later segments keep their tempos and their spacing.
 
 The saved grid drives:
 
@@ -67,7 +68,7 @@ Edits are queued one at a time, so clicking **+** several times in a row writes 
 | --- | --- |
 | Sync pulls a matched pair out of time | Correct the deck whose BPM is wrong |
 | Cues and loops land consistently off the beat | Nudge the downbeat until the lines sit on the kicks |
-| The grid drifts against a live drummer | If the track changes tempo but has a constant grid, a single BPM edit cannot line up the whole track. The Grid tab preserves existing tempo changes, but does not add new markers. |
+| The grid drifts against a live drummer | If the track changes tempo but has a constant grid, a single BPM edit cannot line up the whole track. The Grid tool preserves existing tempo changes, but does not add new markers. |
 | Typed BPM keeps reverting | The value was outside 20 to 400 |
 
 ## Empty and inert states

@@ -232,6 +232,8 @@ class MixarSelect<T> extends StatefulWidget {
     this.borderSides,
     this.style,
     this.size = MixarSize.md,
+    this.height,
+    this.horizontalPadding,
     this.dialogTitle,
   });
 
@@ -265,6 +267,13 @@ class MixarSelect<T> extends StatefulWidget {
   /// Control-size step; drives the trigger's minimum height and horizontal
   /// inset, using the same body line-height as text inputs.
   final MixarSize size;
+
+  /// Explicit trigger height overriding [size], for deck controls whose sizes
+  /// come from the shared deck layout rather than the generic size steps.
+  final double? height;
+
+  /// Explicit horizontal inset overriding the [size]-derived inset.
+  final double? horizontalPadding;
 
   /// Title shown above options in the mobile dialog.
   final String? dialogTitle;
@@ -311,7 +320,8 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
   @override
   void didUpdateWidget(covariant MixarSelect<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.size != widget.size && _popoverController.isOpen) {
+    if ((oldWidget.size != widget.size || oldWidget.height != widget.height) &&
+        _popoverController.isOpen) {
       // Keep the join in place until the resized trigger is laid out.
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _detectOpenDirection(),
@@ -457,12 +467,23 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
 
   Widget _buildForStyle(SelectStyleSetting style) {
     final theme = context.theme;
-    final minHeight = theme.style.sizes.height(widget.size);
+    final minHeight = widget.height ?? theme.style.sizes.height(widget.size);
+    final textScaler =
+        MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
+    final textScale = textScaler.scale(1);
+    // Enlarged text trims vertical padding to stay inside the trigger height;
+    // reduced text keeps the stock padding so the control does not collapse.
+    final paddingStyle = textScale > 1
+        ? theme.typography.body.sm.copyWith(
+            fontSize: textScaler.scale(theme.typography.body.sm.fontSize ?? 14),
+          )
+        : theme.typography.body.sm;
     final basePadding = EdgeInsets.symmetric(
-      horizontal: mixarFieldHorizontalInset(widget.size),
+      horizontal:
+          widget.horizontalPadding ?? mixarFieldHorizontalInset(widget.size),
       vertical: mixarTextControlVerticalPadding(
         minHeight,
-        theme.typography.body.sm,
+        paddingStyle,
         borderWidth: theme.style.borderWidth,
       ),
     );

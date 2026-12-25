@@ -82,6 +82,18 @@ class DeckLayout {
     (false, false) => MixerPaneMetrics.deckPadSelectNarrowShort,
   };
 
+  double get padInset => wide
+      ? MixerPaneMetrics.deckPadInsetWide
+      : MixerPaneMetrics.deckPadInsetNarrow;
+
+  double get loopRowHeight => wide
+      ? MixerPaneMetrics.deckLoopRowHeightWide
+      : MixerPaneMetrics.deckLoopRowHeightNarrow;
+
+  double get loopGap => wide
+      ? MixerPaneMetrics.deckLoopGapWide
+      : MixerPaneMetrics.deckLoopGapNarrow;
+
   double get optionsPillWidth => tall
       ? MixerPaneMetrics.deckOptionsPillWidthTall
       : MixerPaneMetrics.deckOptionsPillWidthShort;

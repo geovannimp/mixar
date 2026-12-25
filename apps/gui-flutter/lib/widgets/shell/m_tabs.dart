@@ -31,6 +31,7 @@ class MTabs extends StatefulWidget {
     this.verticalBarBorder = true,
     this.verticalBarBackgroundColor,
     this.circularIndicator = false,
+    this.verticalBarButtonSize,
     this.lazy = false,
     super.key,
   }) : assert(children.length > 0, 'Must provide at least 1 tab.');
@@ -79,6 +80,11 @@ class MTabs extends StatefulWidget {
   /// Paints the expanded selected indicator as a centered circle instead of the
   /// full-slot rounded square.
   final bool circularIndicator;
+
+  /// When set on a vertical bar, renders round icon buttons of this size
+  /// evenly spaced over the height instead of equal expanded slots with a
+  /// sliding indicator.
+  final double? verticalBarButtonSize;
 
   @override
   State<MTabs> createState() => _MTabsState();
@@ -142,6 +148,7 @@ class _MTabsState extends State<MTabs> {
       verticalBarBorder: widget.verticalBarBorder,
       verticalBarBackgroundColor: widget.verticalBarBackgroundColor,
       circularIndicator: widget.circularIndicator,
+      verticalBarButtonSize: widget.verticalBarButtonSize,
     );
     final stack = IndexedStack(
       index: current,
