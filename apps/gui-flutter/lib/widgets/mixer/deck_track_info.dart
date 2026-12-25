@@ -1,11 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/app_typography.dart';
 import 'package:gui_flutter/core/utils/key_format.dart';
 import 'package:gui_flutter/core/utils/pad_format.dart';
-import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/artwork_cache.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
@@ -14,46 +14,29 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/mixer/deck_cover.dart';
 import 'package:gui_flutter/widgets/mixer/deck_drop_hover.dart';
 import 'package:gui_flutter/widgets/mixer/deck_key_lock_button.dart';
+import 'package:gui_flutter/widgets/mixer/deck_key_lock_label.dart';
 import 'package:gui_flutter/widgets/mixer/deck_toggles.dart';
+import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/track_end_blink.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/overview_strip.dart';
-import 'package:gui_flutter/widgets/shell/m_card.dart';
-import 'package:gui_flutter/widgets/shell/m_divider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
-import 'package:silky_scroll/silky_scroll.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-/// Square cover thumbnail size in the deck track-info card.
-const _artworkThumbSize = 64.0;
-
-/// Horizontal padding inside the card's text column.
-const _titleRowPadding = 8.0;
-
-/// Narrowest the title/artist gets before the toggle cluster starts scrolling.
-const _minTitleWidth = 56.0;
-
-/// Narrowest the toggle cluster viewport may get before the title gives way.
-/// Below this the key chip and a neighbour cannot both be reached; at that
-/// point the cluster is more useful than a title that has nothing to say.
-/// Keep this low enough that the supported 1024px window (four decks, mixer
-/// open, ~300px per deck) still gets its 56px title.
-const _kMinClusterViewport = 48.0;
-
-/// Space between the title column and the toggle cluster.
-const _titleClusterGap = 8.0;
-
-/// Artwork + title/artist/key stacked over remaining time and overview.
+/// Deck title row, overview strip, and the narrow options button's menu anchor.
 class DeckTrackInfo extends ConsumerStatefulWidget {
   const new({
     required this.deckId,
     required this.hasTrack,
     required this.title,
+    this.layout,
     super.key,
   });
 
   final int deckId;
   final bool hasTrack;
   final String? title;
+  final DeckLayout? layout;
 
   @override
   ConsumerState<DeckTrackInfo> createState() => _DeckTrackInfoState();
@@ -61,6 +44,7 @@ class DeckTrackInfo extends ConsumerStatefulWidget {
 
 class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
   ProviderSubscription<String?>? _trackIdSub;
+  final LayerLink _headerLink = LayerLink();
 
   @override
   void initState() {
@@ -116,210 +100,387 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
     final skeleton = ref.watch(deckSkeletonProvider(widget.deckId));
     final dropHover = DeckDropHover.of(context);
 
-    // Drop target stays deck-wide; only this card takes the hover chrome.
-    // In-bounds border (not an outward glow) so ClipRect cannot eat an edge.
-    // Blinks as a whole once the track is about to end; a gentler floor than
-    // the waveform's keeps the title and times readable through the blink.
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Room the toggle cluster may take before it starts scrolling; the
-        // title keeps a readable minimum. Measured here because the card's
-        // title row sits inside an [IntrinsicHeight], which cannot host a
-        // LayoutBuilder of its own. The card paints one vertical hairline
-        // (the cover's divider); the drop-hover outline is a foreground
-        // overlay, so it reserves no room and the row must not reflow when a
-        // drag enters. The gap separates the title from the cluster.
-        final contentWidth =
-            constraints.maxWidth -
-            _artworkThumbSize -
-            theme.style.borderWidth -
-            _titleRowPadding * 2;
-        final clusterRoom = contentWidth - _titleClusterGap;
-        // The title keeps its floor only while the cluster still gets a
-        // usable viewport. On a deck too narrow for both, the cluster takes
-        // the row and the title degrades first: a zero-width scroller would
-        // make every moved control unreachable.
-        final titleFloor =
-            (clusterRoom - _minTitleWidth) >= _kMinClusterViewport
-            ? _minTitleWidth
-            : 0.0;
-        final controlsMax = (clusterRoom - titleFloor).clamp(
-          0.0,
-          constraints.maxWidth,
+        final layout =
+            widget.layout ??
+            DeckLayoutScope.maybeOf(context) ??
+            DeckLayout.of(constraints);
+        final borderWidth = theme.style.borderWidth;
+        final titleStyle = theme.typography.display.sm.copyWith(
+          fontFamily: MixarFonts.spaceGrotesk,
+          fontSize: 16,
+          fontWeight: .w700,
+          height: 1,
+          letterSpacing: -0.02,
         );
-        final compactTime = contentWidth < _kTimeRowFullMinWidth;
+        final artistStyle = theme.typography.body.sm.copyWith(
+          fontSize: 14,
+          color: theme.colors.mutedForeground,
+          height: 1.1,
+        );
+        final titleWidget = _DeckTitleText(
+          title: widget.title,
+          skeleton: skeleton,
+          style: titleStyle,
+        );
+        final artistWidget = _DeckArtistText(
+          hasTrack: widget.hasTrack,
+          artist: artist,
+          style: artistStyle,
+        );
+
+        // Blinks as a whole once the track is about to end; a gentler floor
+        // than the waveform's keeps the title, times and overview readable
+        // through the blink.
         return TrackEndBlink(
           deckId: widget.deckId,
           minOpacity: 0.7,
-          child: MCard(
-            clipBehavior: .antiAlias,
-            sideBorders: false,
-            topBorder: false,
-            // The deck card runs flush to the window edge, where the window
-            // frame paints over the card's outermost column. Keep the closed
-            // hover outline one hairline inside so both outer decks show it
-            // whole.
-            borderColor: dropHover ? theme.colors.primary : null,
-            outlineInset: EdgeInsets.symmetric(
-              horizontal: theme.style.borderWidth,
-            ),
-            child: Column(
-              mainAxisSize: .min,
-              children: [
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      // Square cover — the deck's load surface. Fixed size so a
-                      // large decoded image's intrinsic size cannot expand the
-                      // row.
-                      SizedBox.square(
-                        dimension: _artworkThumbSize,
-                        child: DeckCover(
-                          deckId: widget.deckId,
-                          hasTrack: widget.hasTrack,
-                          artwork: artwork,
-                        ),
-                      ),
-                      MDivider(
-                        axis: .vertical,
-                        padding: .zero,
-                        color: theme.colors.border,
-                        thickness: theme.style.borderWidth,
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: const .symmetric(
-                            horizontal: _titleRowPadding,
-                            vertical: 4,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: .stretch,
-                            mainAxisAlignment: .spaceBetween,
-                            children: [
-                              Row(
-                                spacing: _titleClusterGap,
-                                children: [
-                                  Expanded(
-                                    child: _DeckTitleArtist(
-                                      key: const ValueKey('deck-title-artist'),
-                                      hasTrack: widget.hasTrack,
-                                      title: widget.title,
-                                      artist: artist,
-                                      skeleton: skeleton,
-                                    ),
-                                  ),
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth: controlsMax,
-                                    ),
-                                    child: SilkySingleChildScrollView(
-                                      physics: mixarScrollPhysics(context),
-                                      decayLogFactor: kMixarSilkyDecayLogFactor,
-                                      blockWebOverscrollBehaviorX:
-                                          kMixarSilkyBlockWebOverscrollBehaviorX,
-                                      mouseWheelVerticalDeltaBehavior:
-                                          MouseWheelVerticalDeltaBehavior
-                                              .shiftOnly,
-                                      scrollDirection: Axis.horizontal,
-                                      reverse: true,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        spacing: 4,
-                                        children: [
-                                          DeckToggles(deckId: widget.deckId),
-                                          // Harmonic ref flips on play/pause — keep
-                                          // it off the parent so artwork / title do
-                                          // not rebuild.
-                                          _DeckKeyLockControl(
-                                            deckId: widget.deckId,
-                                            hasTrack: widget.hasTrack,
-                                            rawKey: lib?.key,
-                                            keyMode: keyMode,
-                                            keyColorMode: keyColorMode,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              // Playhead ticks must not rebuild artwork / title / key.
-                              RepaintBoundary(
-                                child: _DeckTimeRow(
-                                  deckId: widget.deckId,
-                                  hasTrack: widget.hasTrack,
-                                  compact: compactTime,
-                                ),
-                              ),
-                            ],
+          child: Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              ColoredBox(
+                color: theme.colors.card,
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    _buildHeader(
+                      context,
+                      layout: layout,
+                      artwork: artwork,
+                      rawKey: lib?.key,
+                      artist: artist,
+                      keyMode: keyMode,
+                      keyColorMode: keyColorMode,
+                      titleWidget: titleWidget,
+                      artistWidget: artistWidget,
+                      artistStyle: artistStyle,
+                    ),
+                    _buildOverview(context, layout: layout, theme: theme),
+                  ],
+                ),
+              ),
+              if (dropHover)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: borderWidth),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: theme.colors.primary,
+                            width: borderWidth,
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-                MDivider(
-                  padding: .zero,
-                  color: theme.colors.border,
-                  thickness: theme.style.borderWidth,
-                ),
-                RepaintBoundary(
-                  child: OverviewStrip(deckId: widget.deckId, height: 36),
-                ),
-              ],
-            ),
+            ],
           ),
         );
       },
     );
   }
+
+  Widget _buildHeader(
+    BuildContext context, {
+    required DeckLayout layout,
+    required Uint8List? artwork,
+    required String? rawKey,
+    required String? artist,
+    required KeyDisplayMode keyMode,
+    required KeyColorMode keyColorMode,
+    required Widget titleWidget,
+    required Widget artistWidget,
+    required TextStyle artistStyle,
+  }) {
+    final height = layout.titleRowHeight;
+    final cover = SizedBox.square(
+      dimension: height,
+      child: DeckCover(
+        deckId: widget.deckId,
+        hasTrack: widget.hasTrack,
+        artwork: artwork,
+      ),
+    );
+
+    if (layout.wide) {
+      return CompositedTransformTarget(
+        link: _headerLink,
+        child: SizedBox(
+          height: height,
+          child: Row(
+            crossAxisAlignment: .stretch,
+            children: [
+              cover,
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: MixerPaneMetrics.deckTitleHorizontalInset,
+                  ),
+                  child: Column(
+                    key: const ValueKey('deck-title-artist'),
+                    mainAxisAlignment: .center,
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      titleWidget,
+                      const SizedBox(height: 1),
+                      artistWidget,
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(
+                  right: MixerPaneMetrics.deckOptionsEdgeInset,
+                ),
+                child: Row(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    DeckToggles(
+                      deckId: widget.deckId,
+                      hasTrack: widget.hasTrack,
+                      layout: layout,
+                      pressHeight: height,
+                    ),
+                    const SizedBox(width: MixerPaneMetrics.deckOptionsGap),
+                    Center(
+                      child: _DeckKeyLockControl(
+                        deckId: widget.deckId,
+                        hasTrack: widget.hasTrack,
+                        rawKey: rawKey,
+                        keyMode: keyMode,
+                        keyColorMode: keyColorMode,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return CompositedTransformTarget(
+      link: _headerLink,
+      child: SizedBox(
+        height: height,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final maxOptionsWidth =
+                (width -
+                        height -
+                        MixerPaneMetrics.deckTitleHorizontalInset -
+                        MixerPaneMetrics.deckTitleHorizontalInset -
+                        MixerPaneMetrics.deckTitleControlGap -
+                        MixerPaneMetrics.deckTitleMinWidth)
+                    .clamp(0.0, double.infinity);
+            return Row(
+              crossAxisAlignment: .stretch,
+              children: [
+                cover,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      left: MixerPaneMetrics.deckTitleHorizontalInset,
+                      right: MixerPaneMetrics.deckTitleControlGap,
+                    ),
+                    child: Column(
+                      key: const ValueKey('deck-title-artist'),
+                      mainAxisAlignment: .center,
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        titleWidget,
+                        const SizedBox(height: 1),
+                        _DeckNarrowSubtitle(
+                          deckId: widget.deckId,
+                          hasTrack: widget.hasTrack,
+                          rawKey: rawKey,
+                          keyMode: keyMode,
+                          keyColorMode: keyColorMode,
+                          artist: artist,
+                          style: artistStyle,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(
+                    right: MixerPaneMetrics.deckTitleHorizontalInset,
+                  ),
+                  child: Center(
+                    child: DeckToggles(
+                      deckId: widget.deckId,
+                      hasTrack: widget.hasTrack,
+                      layout: layout,
+                      pressHeight: height,
+                      narrowMaxWidth: maxOptionsWidth,
+                      menuLink: _headerLink,
+                      menuOffset: Offset(
+                        MixerPaneMetrics.deckOptionsGap,
+                        height + 4,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverview(
+    BuildContext context, {
+    required DeckLayout layout,
+    required MixarThemeData theme,
+  }) {
+    final height = layout.overviewHeight;
+    return SizedBox(
+      height: height,
+      child: ColoredBox(
+        color: theme.colors.background,
+        child: Row(
+          crossAxisAlignment: .stretch,
+          children: [
+            SizedBox(
+              key: const ValueKey('deck-overview-remaining'),
+              width: layout.overviewRemainingWidth,
+              child: Center(
+                child: _OverviewRemaining(
+                  deckId: widget.deckId,
+                  hasTrack: widget.hasTrack,
+                  compact: !layout.wide,
+                ),
+              ),
+            ),
+            Expanded(
+              child: RepaintBoundary(
+                child: OverviewStrip(deckId: widget.deckId, height: height),
+              ),
+            ),
+            if (layout.wide)
+              SizedBox(
+                key: const ValueKey('deck-overview-total'),
+                width: MixerPaneMetrics.deckOverviewTotalWidth,
+                child: Center(child: _OverviewTotal(deckId: widget.deckId)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _DeckTitleArtist extends StatelessWidget {
-  const new({
-    required this.hasTrack,
-    required this.skeleton,
-    this.title,
-    this.artist,
-    super.key,
-  });
+class _DeckTitleText extends StatelessWidget {
+  const new({required this.title, required this.skeleton, required this.style});
 
-  final bool hasTrack;
-  final bool skeleton;
   final String? title;
-  final String? artist;
+  final bool skeleton;
+  final TextStyle style;
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
+    return Skeletonizer(
+      enabled: skeleton,
+      child: Text(
+        title ?? 'No track loaded',
+        maxLines: 1,
+        overflow: .ellipsis,
+        style: style,
+      ),
+    );
+  }
+}
+
+class _DeckArtistText extends StatelessWidget {
+  const new({
+    required this.hasTrack,
+    required this.artist,
+    required this.style,
+  });
+
+  final bool hasTrack;
+  final String? artist;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
     final artistName = artist;
-    return Column(
-      crossAxisAlignment: .start,
-      mainAxisSize: .min,
+    return Text(
+      hasTrack
+          ? (artistName == null || artistName.isEmpty ? '—' : artistName)
+          : 'Drop a track or click the cover',
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: style,
+    );
+  }
+}
+
+class _DeckNarrowSubtitle extends ConsumerWidget {
+  const new({
+    required this.deckId,
+    required this.hasTrack,
+    required this.rawKey,
+    required this.keyMode,
+    required this.keyColorMode,
+    required this.artist,
+    required this.style,
+  });
+
+  final int deckId;
+  final bool hasTrack;
+  final String? rawKey;
+  final KeyDisplayMode keyMode;
+  final KeyColorMode keyColorMode;
+  final String? artist;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final keyLock = ref.watch(deckKeyLockProvider(deckId));
+    final keyShift = ref.watch(deckKeyShiftProvider(deckId)).round();
+    final engineRunning = ref.watch(engineRunningProvider);
+    final harmonicReference = ref.watch(harmonicReferenceKeyProvider);
+    final soundingKey = transposeKey(rawKey, keyShift) ?? rawKey;
+    final keyLabel = hasTrack
+        ? deckSoundingKeyLabel(rawKey, keyShift, keyMode)
+        : '—';
+    final keyColor = hasTrack
+        ? colorForKey(
+            soundingKey,
+            keyColorMode,
+            harmonicReferenceKey: harmonicReference,
+          )
+        : null;
+    final artistName = artist;
+    final artistText = hasTrack
+        ? (artistName == null || artistName.isEmpty ? '—' : artistName)
+        : 'Drop a track or click the cover';
+    return Row(
       children: [
-        Skeletonizer(
-          enabled: skeleton,
+        DeckKeyLockLabel(
+          keyLabel: keyLabel,
+          keyLock: keyLock,
+          keyColor: keyColor,
+          enabled: hasTrack && engineRunning,
+        ),
+        const SizedBox(width: 5),
+        Flexible(
           child: Text(
-            title ?? 'No track loaded',
+            artistText,
             maxLines: 1,
             overflow: .ellipsis,
-            style: theme.typography.display.sm.copyWith(
-              fontFamily: MixarFonts.spaceGrotesk,
-              fontWeight: .w700,
-              height: 1.15,
-              letterSpacing: -0.02,
-            ),
-          ),
-        ),
-        Text(
-          hasTrack
-              ? (artistName == null || artistName.isEmpty ? '—' : artistName)
-              : 'Drop a track or click the cover',
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: theme.typography.body.xs.copyWith(
-            color: theme.colors.mutedForeground,
+            style: style,
           ),
         ),
       ],
@@ -327,11 +488,7 @@ class _DeckTitleArtist extends StatelessWidget {
   }
 }
 
-/// Content width below which the deck's total time gives way to the remaining
-/// time, so a narrow deck keeps its readout inside the card.
-const _kTimeRowFullMinWidth = 108.0;
-
-class _DeckTimeRow extends ConsumerWidget {
+class _OverviewRemaining extends ConsumerWidget {
   const new({
     required this.deckId,
     required this.hasTrack,
@@ -340,8 +497,6 @@ class _DeckTimeRow extends ConsumerWidget {
 
   final int deckId;
   final bool hasTrack;
-
-  /// No room for the total next to the remaining time.
   final bool compact;
 
   @override
@@ -350,7 +505,7 @@ class _DeckTimeRow extends ConsumerWidget {
     final durationMs = ref.watch(deckDurationMsProvider(deckId));
     // Position ticks arrive at ~30 Hz, but the readout only changes every
     // 100 ms (or every second when compact). Select the formatted text so the
-    // small time row does not rebuild on unchanged samples.
+    // readout does not rebuild on unchanged samples.
     final remaining = ref.watch(
       deckPositionMsProvider(deckId).select(
         (positionMs) => compact
@@ -364,37 +519,50 @@ class _DeckTimeRow extends ConsumerWidget {
               ),
       ),
     );
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            remaining,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style:
-                (compact ? theme.typography.body.xs : theme.typography.body.sm)
-                    .copyWith(
-                      fontFamily: MixarFonts.notoSansMono,
-                      fontWeight: .w700,
-                      fontFeatures: const [
-                        FontFeature.tabularFigures(),
-                        FontFeature.slashedZero(),
-                      ],
-                    ),
-          ),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        remaining,
+        maxLines: 1,
+        style: theme.typography.body.sm.copyWith(
+          fontFamily: MixarFonts.notoSansMono,
+          fontSize: 14,
+          fontWeight: .w600,
+          height: 1,
+          color: theme.colors.foreground,
+          fontFeatures: const [
+            FontFeature.tabularFigures(),
+            FontFeature.slashedZero(),
+          ],
         ),
-        if (!compact) ...[
-          const SizedBox(width: 4),
-          Text(
-            formatDeckTotalDisplay(durationMs),
-            style: theme.typography.body.xs.copyWith(
-              fontFamily: MixarFonts.notoSansMono,
-              color: theme.colors.mutedForeground,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ],
+      ),
+    );
+  }
+}
+
+class _OverviewTotal extends ConsumerWidget {
+  const new({required this.deckId});
+
+  final int deckId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = context.theme;
+    final durationMs = ref.watch(deckDurationMsProvider(deckId));
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        formatDeckTotalDisplay(durationMs),
+        maxLines: 1,
+        style: theme.typography.body.sm.copyWith(
+          fontFamily: MixarFonts.notoSansMono,
+          fontSize: 14,
+          fontWeight: .w400,
+          height: 1,
+          color: theme.colors.mutedForeground,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }

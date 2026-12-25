@@ -5,56 +5,58 @@ section: "Decks"
 order: 301
 ---
 
-A deck is one player: a track, a transport, a tempo column, and a performance surface. Mixar shows two or four of them. A deck's identity colour (**A blue**, **B rose**, **C amber**, **D violet**) follows it through the header, the waveform, the mixer channel, and the library's load actions. [Mixer](/docs/users/mixer) covers how the decks sit around the channel strips.
+A deck is one player: a track, a transport, a tempo control, and a performance surface. Mixar shows two or four of them. A deck's identity colour (**A blue**, **B rose**, **C amber**, **D violet**) follows it through the header, the waveform, the mixer channel, and the library's load actions. [Mixer](/docs/users/mixer) covers how the decks sit around the channel strips.
 
-Each part of the card has one job. The header carries deck-wide switches. The track info carries the track and the cover that loads or ejects it. The panel carries the four performance surfaces, and the transport, the key pair under the panel, starts and stops. One beat grid per track sits behind all of them, and the deck's beat features read it. A wrong BPM or downbeat shows up across those features, so [Beat grid](/docs/users/decks/beat-grid) is where you correct it.
+Each part of the card has one job. The title row carries the cover, title, artist, deck options and key lock. The overview strip below it carries the track times and the overview waveform. The tempo control bends and syncs the track; the panel carries the four performance surfaces; and the transport, either a row under the panel or a round pair beside it, starts and stops. One beat grid per track sits behind all of them, and the deck's beat features read it. A wrong BPM or downbeat shows up across those features, so [Beat grid](/docs/users/decks/beat-grid) is where you correct it.
 
 ## The deck card
 
 | Part | What it holds |
 | --- | --- |
-| Header | Deck letter, gain details, master, **Q**, **S**, **FX** |
-| Track info | Artwork, title, artist, key, times, and the overview strip |
+| Title row | Artwork cover, title, artist, key, deck options, key lock |
+| Overview | Remaining time, total time, overview waveform |
 | Performance panel | **Pads**, **Loop**, **Grid** and **Jog** tabs |
-| Tempo column | BPM, pitch, sync status, tempo fader, tempo range |
-| Transport | **Play** / **Pause** and **Cue** |
+| Tempo | Wide decks: vertical rail on the mixer side. Narrow decks: horizontal bar under the overview |
+| Transport | **Cue** and **Play** / **Pause**, in a row or as a round pair |
 
-The tempo column faces the mixer: it sits on the right edge of decks A and C, and on the left edge of B and D. It is a full-height rail with a hairline down each side. It runs edge to edge between the waveform/strip boundary and the deck/library divider strip instead of floating as a card. In four-deck mode a 5px divider strip (1px border, 3px secondary fill, 1px border) splits each stacked pair of decks and stops at the deck edges, and the rails end on it.
+Deck layout follows the pane's own size. At **480 px wide or more** the deck is wide and uses the vertical tempo rail; below 480 it is narrow and uses the horizontal tempo bar. At **340 px tall or more** it is tall; below 340 it is short.
+
+Decks A and C put the tempo rail next to the mixer on the right; B and D mirror it to the left. The tool rail sits on the side away from the mixer. Title row and overview never mirror: the cover is on the left and the options on the right on every deck. In four-deck mode a 5px divider strip (1px border, 3px secondary fill, 1px border) splits each stacked pair of decks and stops at the deck edges.
 
 ## Track info
 
-- 64 px artwork, with a disc icon when the track has no cover. The cover is also the deck's load surface; see [Cover actions](#cover-actions).
-- Title, falling back to the file name. An empty deck reads **No track loaded** over **Drop a track or click the cover**.
-- Artist, or **—** when the file has none.
-- Key chip with a lock icon, which is the key lock control.
-- Time left as `-m:ss.t` on the left, total duration as `m:ss.t` on the right.
-- The overview strip along the bottom: the whole track in one bar.
+- Cover artwork filling the full title-row height (64 px wide tall, 44 px wide short, 48 px narrow tall, 44 px narrow short), flush to the corner. Without cover art it shows a disc icon. The cover is the deck's load surface; see [Cover actions](#cover-actions).
+- Title in 16 px bold Space Grotesk, falling back to **No track loaded**. An empty deck reads **No track loaded** over **Drop a track or click the cover**. The title shrinks to make room for the controls before it truncates, keeping at least 56 px where the layout allows it.
+- Artist in muted 14 px, or **—** when the file has none.
+- Key on a 64 × 32 pill with a lock icon on wide decks, and inline before the artist on narrow decks (a 12 px lock icon when locked, then the key). The key lock control lives there on wide decks and in the options menu on narrow decks.
+- The times moved to the **overview**, not the title row: remaining time on the left (`-m:ss.t`, `-m:ss` on narrow decks) and total duration on the right (`m:ss.t`, hidden on narrow decks) in Noto Sans Mono.
+- The overview waveform fills the middle: the whole track in one bar, with seeking, cue marks and the end-of-track blink.
 
 ## Header keys
 
-The header row scrolls sideways when the deck is narrow, so the last keys stay reachable.
+On wide decks the five options join into one 200 × 32 pill (164 × 32 when short) with two pixels of padding and five equal segments in this order: crown, **Q**, **S**, **ST**, **FX**. The key lock pill sits beside it. Each segment keeps its own action, tooltip and disabled rule, and its press area spans the whole title-row height.
+
+On narrow decks the five options collapse into one content-sized options button, 28 px high with a 48 px press area. It shows the options that are on in the order above with a chevron, or `slidersHorizontal` with a chevron when nothing is on. When the button would take more than the title can spare, it shows the first options that fit followed by `+n`. Clicking it opens a 290 px menu with 12 px corners and six 48 px rows: **Master**, **Quantize**, **Slip**, **Stem EQ**, **FX**, and **Key lock**. A row that is on carries a check, disabled rows follow the same rules as the wide buttons, and the menu stays open while you change options.
 
 | Key | What it does |
 | --- | --- |
-| Info icon | Opens the gain popover (tooltip **Deck gain details**) |
-| **Set master** / **Master** | Crowns this deck as the tempo reference; the crown fills in when it is master |
+| **Master** (crown) | Crowns this deck as the tempo reference; the crown fills in when it is master |
 | **Q** | Quantize: "Snap cues, loops, and hot cues to the grid, and start in time with the playing deck." |
 | **S** | Slip: a shadow playhead keeps moving through loops and scratch, then catches up |
 | **ST** | Stem EQ: routes the mixer's EQ knobs to the stems, see [Stems](/docs/users/performance-pads/stems#stem-eq-on-the-mixer-knobs). Only available while the deck is really playing stems |
 | **FX** | Routes the deck through the shared effect unit, see [Beat FX](/docs/users/mixer/beat-fx) |
-
-The gain popover is titled **Gain** and lists **Loudness**, **ReplayGain**, **Auto gain**, **Gain trim**, and **Total gain**.
+| **Key lock** | Toggles key lock on the sounding key; see [Tempo and sync](/docs/users/decks/tempo-and-sync#key-lock) |
 
 ## Cover actions
 
-Loading and unloading belong to the track, so they sit on the artwork instead of taking a header key:
+Loading and unloading belong to the track, so they sit on the cover instead of taking a header key:
 
 - **Empty deck**: click the cover to open the library. The cover is a ghost button filling the whole square: a plus that takes a ghost wash on hover. Pick the track in the library and drag it onto the deck.
-- **Loaded deck**: hover or tab to the cover. The eject chip in its corner grows until it fills the cover, so the whole artwork becomes the unload button. Clicking it clears the deck. The library entry, cues, loops and beat grid stay; you are unloading the player, not the track.
-- **Playing deck**: unload asks first. Clearing a live deck is audible, so the click opens **Unload Deck A?** with **Cancel** and **Unload**; the track keeps playing until you confirm.
-- **Drag over the deck**: load without opening anything. While a library row or an audio file is over the deck, the card's border lights up and the cover shows a drop icon. Drops, like unload, need a running engine: a stopped engine installs no drop target.
+- **Loaded deck**: the cover stays the load surface. Clicking it opens the library to load another track. The **eject** button, 18 px in the top-right corner with a press area up to 32 px, unloads the deck. It clears the deck; the library entry, cues, loops and beat grid stay, because you are unloading the player, not the track.
+- **Playing deck**: eject asks first. Clearing a live deck is audible, so the click opens **Unload Deck A?** with **Cancel** and **Unload**; the track keeps playing until you confirm.
+- **Drag over the deck**: load without opening anything. While a library row or an audio file is over the deck, the card's outline lights up and the cover shows a drop icon. Drops, like unload, need a running engine: a stopped engine installs no drop target.
 
-With the library docked, opening it scrolls the library pane into view; in drawer mode it opens the drawer. Unload needs a running engine and dims while it is stopped or a load is in flight; opening the library never does.
+With the library docked, opening it scrolls the library pane into view; in drawer mode it opens the drawer. Unload needs a running engine and dims while it is stopped or a load is in flight; opening the library from an empty cover never does. A stopped engine leaves a loaded deck's cover inert.
 
 ## Performance tabs
 

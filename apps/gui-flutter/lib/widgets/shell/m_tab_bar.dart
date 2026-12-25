@@ -17,6 +17,7 @@ class MTabBar extends StatelessWidget {
     this.barBottomBorder,
     this.verticalBarOnRight = false,
     this.verticalBarBorder = true,
+    this.verticalBarBackgroundColor,
     this.circularIndicator = false,
   });
 
@@ -34,6 +35,9 @@ class MTabBar extends StatelessWidget {
 
   /// Whether a vertical bar paints its trailing hairline at all.
   final bool verticalBarBorder;
+
+  /// Fill behind a vertical bar; null keeps the muted bar fill.
+  final Color? verticalBarBackgroundColor;
 
   /// Paints the expanded selected indicator as a centered circle instead of the
   /// full-slot rounded square.
@@ -128,7 +132,9 @@ class MTabBar extends StatelessWidget {
     // being covered by it (DecoratedBox under-fill).
     return Container(
       key: kMTabBarKey,
-      decoration: BoxDecoration(color: theme.colors.muted),
+      decoration: BoxDecoration(
+        color: verticalBarBackgroundColor ?? theme.colors.muted,
+      ),
       foregroundDecoration: BoxDecoration(border: border),
       child: strip,
     );

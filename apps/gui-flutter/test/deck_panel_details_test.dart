@@ -10,12 +10,12 @@ import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_key_lock_button.dart';
+import 'package:gui_flutter/widgets/mixer/deck_key_lock_label.dart';
 import 'package:gui_flutter/widgets/mixer/deck_pads_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tempo_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
-import 'package:gui_flutter/widgets/shell/m_card.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
@@ -122,6 +122,56 @@ void main() {
     );
   });
 
+  testWidgets('play updates rebuild only the play control, not the cover', (
+    tester,
+  ) async {
+    await pumpDeck(tester, size: const Size(600, 560));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DeckPanel)),
+    );
+    container
+        .read(engineUiProvider.notifier)
+        .apply(
+          deckUpdatedEvent(
+            update: deckUpdated(
+              trackPath: '/t.flac',
+              trackId: 't1',
+              durationMs: 180000,
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    var coverRebuilds = 0;
+    var playRebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      final type = element.widget.runtimeType.toString();
+      if (type == 'DeckCover') coverRebuilds++;
+      if (type == '_DeckPlayButton') playRebuilds++;
+      previous?.call(element, builtOnce);
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+
+    for (final playing in [true, false, true]) {
+      container
+          .read(engineUiProvider.notifier)
+          .apply(
+            deckUpdatedEvent(
+              update: deckUpdated(
+                trackPath: '/t.flac',
+                trackId: 't1',
+                durationMs: 180000,
+                playing: playing,
+              ),
+            ),
+          );
+      await tester.pump();
+    }
+    expect(playRebuilds, greaterThan(0));
+    expect(coverRebuilds, 0, reason: 'play must not rebuild the cover');
+  });
+
   testWidgets('deck header drops the deck name and gain details control', (
     tester,
   ) async {
@@ -134,7 +184,7 @@ void main() {
   testWidgets('deck body runs from the column edge to the tempo rail', (
     tester,
   ) async {
-    await pumpDeck(tester);
+    await pumpDeck(tester, size: const Size(600, 560));
 
     final info = tester.getRect(find.byType(DeckTrackInfo));
     final rail = tester.getRect(find.byType(DeckTempoPanel));
@@ -145,42 +195,77 @@ void main() {
       rail.left,
       reason: 'the details meet the tempo rail, no gap between them',
     );
+    expect(rail.width, 88);
+    expect(rail.top, 0);
+    expect(rail.height, 560);
   });
 
-  testWidgets('toggle cluster keeps the title floor and scrolls into reach', (
+  testWidgets('wide deck joins toggles in a pill beside the key lock', (
     tester,
   ) async {
-    await pumpDeck(tester);
+    await pumpDeck(tester, size: const Size(600, 560));
 
-    final title = tester.getRect(
-      find.byKey(const ValueKey('deck-title-artist')),
+    final info = find.byType(DeckTrackInfo);
+    expect(info, findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('deck-options-pill'))),
+      const Size(200, 32),
     );
-    expect(title.width, 56, reason: 'the cluster cap keeps the title floor');
+    expect(
+      tester.getSize(find.byKey(const ValueKey('deck-options-press-area'))),
+      const Size(200, 64),
+      reason: 'the options press area spans the title row',
+    );
+    for (final label in ['Q', 'S', 'ST', 'FX']) {
+      expect(
+        find.descendant(of: info, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: info, matching: find.byIcon(LucideIcons.crown)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: info, matching: find.byType(DeckKeyLockButton)),
+      findsOneWidget,
+    );
+    expect(tester.getSize(find.byType(DeckKeyLockButton)), const Size(64, 32));
+    expect(
+      tester.getRect(find.byKey(const ValueKey('deck-title-artist'))).width,
+      greaterThanOrEqualTo(56),
+    );
+  });
 
-    final crown = find.descendant(
-      of: find.byType(DeckTrackInfo),
-      matching: find.byIcon(LucideIcons.crown),
-    );
-    final scroll = find.descendant(
-      of: find.byType(DeckTrackInfo),
-      matching: find.byType(SingleChildScrollView),
-    );
-    final viewport = tester.getRect(scroll);
+  testWidgets('wide short deck uses the 164 px options pill', (tester) async {
+    await pumpDeck(tester, size: const Size(490, 280));
 
     expect(
-      tester.getRect(crown).left,
-      lessThan(viewport.left),
-      reason: 'the narrow deck clips the leading toggle first',
+      tester.getSize(find.byKey(const ValueKey('deck-options-pill'))),
+      const Size(164, 32),
     );
-
-    await tester.drag(scroll, const Offset(200, 0));
-    await tester.pumpAndSettle();
-
     expect(
-      tester.getRect(crown).left,
-      greaterThanOrEqualTo(viewport.left - 0.5),
-      reason: 'the clipped toggle can be scrolled into reach',
+      tester.getSize(find.byKey(const ValueKey('deck-options-press-area'))),
+      const Size(164, 44),
     );
+  });
+
+  testWidgets('narrow deck shows the options button and inline key', (
+    tester,
+  ) async {
+    await pumpDeck(tester, size: const Size(306, 390));
+
+    expect(find.byKey(const ValueKey('deck-options-pill')), findsNothing);
+    expect(find.byKey(const ValueKey('deck-options-button')), findsOneWidget);
+    expect(find.byType(DeckKeyLockButton), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(DeckTrackInfo),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsNothing,
+    );
+    expect(find.byType(DeckKeyLockLabel), findsOneWidget);
   });
 
   testWidgets('performance panel runs full-bleed with the track info', (
@@ -197,7 +282,7 @@ void main() {
   });
 
   testWidgets('deck content starts at the pane top', (tester) async {
-    await pumpDeck(tester);
+    await pumpDeck(tester, size: const Size(600, 560));
 
     final info = tester.getTopLeft(find.byType(DeckTrackInfo));
     final rail = tester.getTopLeft(find.byType(DeckTempoPanel));
@@ -206,28 +291,27 @@ void main() {
     expect(info.dy, 0, reason: 'no 1 px margin above the deck content');
   });
 
-  testWidgets('track info card keeps only its bottom hairline', (tester) async {
-    await pumpDeck(tester);
+  testWidgets('track info paints the card and overview background tokens', (
+    tester,
+  ) async {
+    await pumpDeck(tester, size: const Size(600, 560));
 
     final theme = MixarThemeData.dark();
-    final decorated = tester.widget<DecoratedBox>(
-      find
-          .descendant(
-            of: find.byType(MCard),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
-    );
-    final border = (decorated.decoration as BoxDecoration).border! as Border;
-
-    expect(border.left, BorderSide.none);
-    expect(border.right, BorderSide.none);
-    expect(border.top, BorderSide.none);
-    expect(border.bottom.width, theme.style.borderWidth);
+    final boxes = tester
+        .widgetList<ColoredBox>(
+          find.descendant(
+            of: find.byType(DeckTrackInfo),
+            matching: find.byType(ColoredBox),
+          ),
+        )
+        .map((box) => box.color)
+        .toSet();
+    expect(boxes, contains(theme.colors.card));
+    expect(boxes, contains(theme.colors.background));
   });
 
   testWidgets('deck toggles move into the track info card', (tester) async {
-    await pumpDeck(tester);
+    await pumpDeck(tester, size: const Size(600, 560));
 
     final info = find.byType(DeckTrackInfo);
 
@@ -255,35 +339,26 @@ void main() {
     );
   });
 
-  testWidgets('a narrow deck keeps the toggle cluster reachable', (
+  testWidgets('a narrow deck keeps the options button and key reachable', (
     tester,
   ) async {
     final transport = FakeEngineTransport();
     await pumpDeck(tester, size: const Size(205, 300), transport: transport);
 
-    final viewport = find.descendant(
-      of: find.byType(DeckTrackInfo),
-      matching: find.byType(SingleChildScrollView),
-    );
-    expect(
-      tester.getRect(viewport).width,
-      greaterThan(0),
-      reason: 'a zero-width scroller would strand every moved control',
-    );
-    expect(
-      tester.getRect(find.byKey(const ValueKey('deck-title-artist'))).width,
-      0,
-      reason: 'the cluster takes the row when both cannot fit',
-    );
-
-    // Scroll the cluster to the FX chip and operate it (ST needs audible
-    // stems; FX is live whenever the engine runs).
-    await tester.ensureVisible(find.text('FX'));
+    expect(find.byKey(const ValueKey('deck-options-button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('deck-options-button')));
     await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('deck-options-menu')), findsOneWidget);
     await tester.tap(find.text('FX'));
     await tester.pumpAndSettle();
 
     expect(transport.deckFxRouted, [(0, true)]);
+    expect(
+      find.byKey(const ValueKey('deck-options-menu')),
+      findsOneWidget,
+      reason: 'the menu stays open while options change',
+    );
   });
 
   testWidgets('the minimum desktop width keeps the title floor', (
@@ -294,18 +369,15 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(
       tester.getRect(find.byKey(const ValueKey('deck-title-artist'))).width,
-      56,
-      reason: 'the cluster may shrink below 72px before the title gives way',
+      greaterThanOrEqualTo(56),
     );
   });
 
   testWidgets('the grid tab stacks without clipping in a real narrow deck', (
     tester,
   ) async {
-    // The minimum deck width leaves 216px for the performance panel after the
-    // 84px tempo rail. This height is a short four-deck pane's performance
-    // area, which is where the stacked grid used to clip its nudge row.
-    await pumpDeck(tester, size: const Size(300, 400));
+    // A narrow deck leaves the performance panel stacked-branch width.
+    await pumpDeck(tester, size: const Size(210, 400));
     await tester.tap(find.byIcon(LucideIcons.audioLines));
     await tester.pumpAndSettle();
 

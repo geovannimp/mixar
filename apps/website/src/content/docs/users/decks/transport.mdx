@@ -5,7 +5,7 @@ section: "Decks"
 order: 302
 ---
 
-The transport starts, stops, and cues the loaded track. Its keys sit under the performance panel: **Play** reads **Pause** while a track plays, and **Cue** sets or auditions the cue point. The click that unloads the deck sits on the track cover instead, and [Unload the deck](#unload-the-deck) covers it.
+The transport starts, stops, and cues the loaded track. **Play** reads **Pause** while a track plays, and **Cue** sets or auditions the cue point. The eject button that unloads the deck sits on the track cover instead, and [Unload the deck](#unload-the-deck) covers it.
 
 | Key | Label |
 | --- | --- |
@@ -13,6 +13,15 @@ The transport starts, stops, and cues the loaded track. Its keys sit under the p
 | Cue | **Cue** |
 
 Both keys use the same deck-wide enable rule. They are dead (and drawn at half opacity) in three cases: the engine is not running, a track is loading, or the deck holds no track.
+
+## Transport layout
+
+Cue and Play take one of two shapes:
+
+- A full-width **row** under the performance panel when the space below the overview (and below the tempo bar, on narrow decks) is at least 150 px plus the transport block. The block is 64 px on wide decks (a 50 px row with 7 px above and below) and 54 px on narrow decks (a 40 px row with 7 px above and below). The row has 10 px side margins and an 8 px gap; **Play is always the one nearer the mixer**.
+- Otherwise a **round pair** beside the performance panel, on the mixer side. The circles are 64 px on wide decks with a 6 px gap, and 68 px on narrow decks with an 8 px gap. **Cue is always above Play.** If the circles would fall under 48 px, the row is used instead.
+
+A 1 px border separates the transport from the tools: above the row, or beside the round pair. Each button wears the full pill. **Cue** uses the secondary fill and `cueOn` text at 16 px semibold. **Play** uses a 22 px icon: primary-tinted fill and a primary pause icon while playing, secondary fill and a foreground play icon while stopped.
 
 ## Play and pause
 
@@ -27,14 +36,14 @@ Nothing is re-cued when you pause and play again.
 1. Park the playhead where the cue belongs, by clicking the overview strip or scrubbing the waveform ([Jog and waveform](/docs/users/decks/jog-and-waveform)).
 2. **Tap**: release **Cue** under 180 ms. The cue point is set at the playhead.
 
-With **Q** on, the point snaps to the beat grid. The key lights up while you press it.
+With **Q** on, the point snaps to the beat grid. The key keeps its `cueOn` label and shows the active border while you press it.
 
 ## Audition from the cue point
 
 1. **Hold**: keep **Cue** down past 180 ms. The deck plays forwards from the cue point.
 2. Release. The deck returns to where it was before the hold, in the state it was in.
 
-Playing stays playing, and paused stays paused. The key stays lit through an audition. A deck with no cue point yet auditions from its current position on the first hold.
+Playing stays playing, and paused stays paused. The key stays active through an audition. A deck with no cue point yet auditions from its current position on the first hold.
 
 ## Turn on the vinyl brake
 
@@ -54,16 +63,16 @@ With the brake on, pausing ramps the platter to a stop instead of muting. Pausin
 
 ## Unload the deck
 
-Loading and unloading live on the track cover, next to the title, rather than in the header. The state of the deck decides which action the cover offers:
+Loading and unloading live on the track cover, next to the title, rather than in the header:
 
 - **Empty deck**: click the cover to open the library and pick the track there.
-- **Loaded deck**: hover or focus the cover and click the eject chip once it fills the cover. The deck clears.
-- **Playing deck**: the same click asks **Unload Deck A?**. **Cancel** keeps the track playing, and **Unload** clears it.
+- **Loaded deck**: the cover stays the load surface; click it to open the library and pick another track. The **eject** button sits in the cover's top-right corner: an 18 px icon in a press area up to 32 px. Clicking it clears the deck.
+- **Playing deck**: eject asks **Unload Deck A?**. **Cancel** keeps the track playing, and **Unload** clears it.
 
-The library entry, cues, loops and beat grid stay; you are unloading the player, not the track. The eject chip dims while the engine is stopped and while a load is in flight, so it cannot race the deck. [Decks overview](/docs/users/decks#cover-actions) has the full set of cover states.
+The library entry, cues, loops and beat grid stay; you are unloading the player, not the track. The eject button and loaded cover stay inert while the engine is stopped or a load is in flight, so they cannot race the deck. [Decks overview](/docs/users/decks#cover-actions) has the full set of cover states.
 
 ## Time readouts
 
-The track info shows remaining time as `-m:ss.t` and the total duration as `m:ss.t`. Both read **—** before anything is loaded.
+The overview strip carries the times: remaining time on the left as `-m:ss.t` (wide) or `-m:ss` (narrow), and total duration on the right as `m:ss.t` (hidden on narrow decks). Both read **—** before anything is loaded.
 
 Loops and hot cues move the playhead without touching the transport. See [Loops](/docs/users/decks/loops) and [Hot Cues](/docs/users/performance-pads/hot-cues).

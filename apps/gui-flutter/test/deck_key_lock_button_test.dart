@@ -1,14 +1,12 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gui_flutter/core/theme/material_theme.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_key_lock_button.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' show Scaffold;
 
 import 'support/mixar_material_app.dart';
 
@@ -27,15 +25,16 @@ void main() {
         overrides: [
           appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
         ],
-        child: MaterialApp(
-          theme: materialUiThemeFromMixar(theme),
-          builder: mixarMaterialAppBuilder(theme),
+        child: mixarTestMaterialApp(
+          theme: theme,
           home: Scaffold(
-            body: DeckKeyLockButton(
-              keyLabel: 'F#m',
-              keyLock: keyLock,
-              enabled: enabled,
-              onChanged: onChanged ?? (_) {},
+            body: Center(
+              child: DeckKeyLockButton(
+                keyLabel: 'F#m',
+                keyLock: keyLock,
+                enabled: enabled,
+                onChanged: onChanged ?? (_) {},
+              ),
             ),
           ),
         ),
@@ -49,7 +48,7 @@ void main() {
     final box = tester.widget<DecoratedBox>(
       find
           .descendant(
-            of: find.byType(MixerButton),
+            of: find.byType(DeckKeyLockButton),
             matching: find.byType(DecoratedBox),
           )
           .first,
@@ -70,17 +69,12 @@ void main() {
     expect(find.byIcon(LucideIcons.lock), findsNothing);
   });
 
-  testWidgets('key lock uses the deck toggle chrome', (tester) async {
+  testWidgets('key lock is a 64 x 32 pill with a pill radius', (tester) async {
     await pumpButton(tester, keyLock: true);
 
-    final button = tester.widget<MixerButton>(
-      find.descendant(
-        of: find.byType(DeckKeyLockButton),
-        matching: find.byType(MixerButton),
-      ),
-    );
-    expect(button.variant, MixarButtonVariant.outline);
-    expect(button.selected, isTrue);
+    expect(tester.getSize(find.byType(DeckKeyLockButton)), const Size(64, 32));
+    final chrome = keyLockChrome(tester);
+    expect(chrome.borderRadius, MixarThemeData.dark().style.borderRadius.pill);
   });
 
   testWidgets('key lock renders the deck toggle chrome', (tester) async {
@@ -89,9 +83,7 @@ void main() {
     await pumpButton(tester, keyLock: true);
     final locked = keyLockChrome(tester);
     expect(locked.color, theme.colors.primaryTint);
-    expect(locked.borderRadius, theme.style.borderRadius.pill);
-    expect(locked.border!.top.color, theme.colors.border);
-    expect(locked.border!.top.width, theme.style.borderWidth);
+    expect(locked.border, isNull);
     expect(
       tester.widget<Icon>(find.byIcon(LucideIcons.lock)).color,
       theme.colors.primary,
@@ -99,9 +91,9 @@ void main() {
 
     await pumpButton(tester, keyLock: false);
     final unlocked = keyLockChrome(tester);
-    expect(unlocked.color, theme.colors.card);
-    expect(unlocked.borderRadius, theme.style.borderRadius.pill);
+    expect(unlocked.color, const Color(0x00000000));
     expect(unlocked.border!.top.color, theme.colors.border);
+    expect(unlocked.border!.top.width, theme.style.borderWidth);
     expect(
       tester.widget<Icon>(find.byIcon(LucideIcons.lockOpen)).color,
       theme.colors.mutedForeground,
@@ -113,25 +105,34 @@ void main() {
     await pumpButton(tester, keyLock: true, enabled: false);
 
     final chrome = keyLockChrome(tester);
-    expect(chrome.color, theme.colors.disable(theme.colors.card));
+    expect(chrome.color, const Color(0x00000000));
+    expect(chrome.border!.top.color, theme.colors.border);
     expect(
       tester.widget<Icon>(find.byIcon(LucideIcons.lock)).color,
       theme.colors.mutedForeground,
       reason: 'the glyph stays a lock but takes the disabled ink',
     );
+    final opacity = tester.widget<Opacity>(
+      find
+          .descendant(
+            of: find.byType(DeckKeyLockButton),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(opacity.opacity, theme.colors.disabledOpacity);
   });
 
   testWidgets('whole button emits absolute desired key lock', (tester) async {
     final desired = <bool>[];
     await pumpButton(tester, keyLock: false, onChanged: desired.add);
 
-    // Tap MixerButton chrome (not Text / Icon children alone).
-    await tester.tap(find.byType(MixerButton));
+    await tester.tap(find.byType(DeckKeyLockButton));
     await tester.pumpAndSettle();
     expect(desired, [true]);
 
     await pumpButton(tester, keyLock: true, onChanged: desired.add);
-    await tester.tap(find.byType(MixerButton));
+    await tester.tap(find.byType(DeckKeyLockButton));
     await tester.pumpAndSettle();
     expect(desired, [true, false]);
   });

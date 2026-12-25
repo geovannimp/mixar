@@ -53,9 +53,89 @@ abstract final class MixerPaneMetrics {
   /// divider overlay sitting inside the top gap. The 2-deck crossfader is
   /// structurally the same height so both start at the same line.
   static const double deckTransportButtonHeight = 50;
+  static const double deckTransportRowHeightNarrow = 40;
   static const double deckTransportRowGap = 7;
+  static const double deckTransportRowSideInset = 10;
+  static const double deckTransportRowSpacing = 8;
   static const double deckTransportAreaTwo =
       deckTransportButtonHeight + deckTransportRowGap * 2;
+  static const double deckTransportAreaNarrow =
+      deckTransportRowHeightNarrow + deckTransportRowGap * 2;
+
+  /// Round Cue/Play buttons beside the tools when the row does not fit.
+  static const double deckTransportCompactDiameterWide = 64;
+  static const double deckTransportCompactDiameterNarrow = 68;
+  static const double deckTransportCompactGapWide = 6;
+  static const double deckTransportCompactGapNarrow = 8;
+  static const double deckTransportCompactSideInsetWide = 8;
+  static const double deckTransportCompactSideInsetNarrow = 4;
+
+  /// Panel space worth keeping before the transport goes to its bottom row.
+  static const double deckMinStackedPanelHeight = 150;
+  static const double deckMinCompactPanelWidth = 120;
+  static const double deckMinCompactButtonDiameter = 48;
+
+  // Deck layout breakpoints and sizes.
+  static const double deckWideMinWidth = 480;
+  static const double deckTallMinHeight = 340;
+
+  static const double deckTitleRowWideTall = 64;
+  static const double deckTitleRowWideShort = 44;
+  static const double deckTitleRowNarrowTall = 48;
+  static const double deckTitleRowNarrowShort = 44;
+
+  static const double deckOverviewWideTall = 36;
+  static const double deckOverviewWideShort = 28;
+  static const double deckOverviewNarrowTall = 24;
+  static const double deckOverviewNarrowShort = 24;
+
+  static const double deckTempoRailWideTall = 88;
+  static const double deckTempoRailWideShort = 80;
+  static const double deckTempoBarNarrowTall = 40;
+  static const double deckTempoBarNarrowShort = 36;
+
+  static const double deckToolRailWideTall = 48;
+  static const double deckToolRailWideShort = 40;
+  static const double deckToolRailNarrowTall = 40;
+  static const double deckToolRailNarrowShort = 34;
+
+  static const double deckToolButtonWideTall = 40;
+  static const double deckToolButtonWideShort = 40;
+  static const double deckToolButtonNarrowTall = 40;
+  static const double deckToolButtonNarrowShort = 34;
+
+  static const double deckPadSelectWideTall = 36;
+  static const double deckPadSelectWideShort = 32;
+  static const double deckPadSelectNarrowTall = 32;
+  static const double deckPadSelectNarrowShort = 28;
+
+  static const double deckOptionsPillWidthTall = 200;
+  static const double deckOptionsPillWidthShort = 164;
+  static const double deckOptionsPillHeight = 32;
+  static const double deckOptionsPillPadding = 2;
+  static const double deckKeyLockWidth = 64;
+  static const double deckKeyLockHeight = 32;
+  static const double deckOptionsGap = 8;
+  static const double deckOptionsEdgeInset = 10;
+  static const double deckTitleMinWidth = 56;
+  static const double deckTitleHorizontalInset = 10;
+  static const double deckTitleControlGap = 8;
+  static const double deckCoverEjectSize = 18;
+  static const double deckCoverEjectHitSize = 32;
+  static const double deckOverviewRemainingWideWidth = 84;
+  static const double deckOverviewRemainingNarrowWidth = 64;
+  static const double deckOverviewTotalWidth = 48;
+  static const double deckSyncButtonHeight = 32;
+  static const double deckSyncBarWidth = 56;
+  static const double deckRangeBarWidth = 44;
+  static const double deckRangeRailWidth = 56;
+  static const double deckRangeRailHeight = 30;
+  static const double deckTempoRailSideInset = 8;
+  static const double deckTempoRailPadding = 14;
+  static const double deckTempoBarOuterPadding = 8;
+  static const double deckTempoBarMixerPadding = 10;
+  static const double deckTempoBarSyncGap = 2;
+  static const double deckTempoBarGap = 8;
 
   /// Crossfader area height, matching the 2-deck Cue/Play area.
   static const double crossfaderHeightTwo = deckTransportAreaTwo;

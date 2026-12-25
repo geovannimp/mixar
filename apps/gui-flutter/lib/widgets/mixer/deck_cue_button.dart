@@ -99,11 +99,7 @@ class _DeckCueButtonState extends State<DeckCueButton> {
     final theme = context.theme;
     final enabled = !widget.disabled;
     final accented = _accented;
-    final cueOn = theme.colors.cueOn;
-    final borderColor = accented ? cueOn : theme.colors.border;
-    final fg = accented ? cueOn : theme.colors.foreground;
-    // Soft solid amber only while auditioning — hover stays outline-only.
-    final fill = _auditioning ? theme.colors.cueTint : theme.colors.card;
+    final borderColor = accented ? theme.colors.cueOn : theme.colors.border;
 
     return Semantics(
       button: true,
@@ -124,10 +120,10 @@ class _DeckCueButtonState extends State<DeckCueButton> {
           child: Opacity(
             opacity: enabled ? 1 : 0.5,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36, minWidth: 64),
+              constraints: const BoxConstraints(minHeight: 40, minWidth: 64),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: fill,
+                  color: theme.colors.secondary,
                   border: Border.all(
                     color: borderColor,
                     width: theme.style.borderWidth,
@@ -141,10 +137,11 @@ class _DeckCueButtonState extends State<DeckCueButton> {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         'Cue',
-                        style: theme.typography.body.sm.copyWith(
-                          color: fg,
-                          fontWeight: .w700,
-                          letterSpacing: 0.4,
+                        style: theme.typography.body.md.copyWith(
+                          color: theme.colors.cueOn,
+                          fontSize: 16,
+                          fontWeight: .w600,
+                          height: 1,
                         ),
                       ),
                     ),

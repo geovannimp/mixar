@@ -1601,8 +1601,12 @@ void main() {
       );
 
       final deckRow = tester.getRect(mixerContentRow);
-      final crossfader = find.byWidgetPredicate(
-        (w) => w is FaderSlider && w.orientation == FaderOrientation.horizontal,
+      final crossfader = find.descendant(
+        of: find.byType(CrossfaderPanel),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is FaderSlider && w.orientation == FaderOrientation.horizontal,
+        ),
       );
       expect(crossfader, findsOneWidget);
       final slider = tester.getRect(crossfader);

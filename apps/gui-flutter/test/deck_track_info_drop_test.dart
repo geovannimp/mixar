@@ -10,7 +10,6 @@ import 'package:gui_flutter/widgets/mixer/deck_cover.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
 import 'package:gui_flutter/widgets/mixer/track_drop_zone.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/overview_strip.dart';
-import 'package:gui_flutter/widgets/shell/m_card.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
@@ -102,28 +101,13 @@ void main() {
     return (loads, container);
   }
 
-  Border cardBorder(WidgetTester tester) {
-    final box = tester.widget<DecoratedBox>(
-      find
-          .descendant(
-            of: find.byType(MCard),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
-    );
-    return (box.decoration as BoxDecoration).border! as Border;
-  }
-
-  Finder outlineFinder(MixarThemeData theme) => find.descendant(
-    of: find.byType(MCard),
-    matching: find.byWidgetPredicate(
-      (widget) =>
-          widget is DecoratedBox &&
-          widget.decoration is BoxDecoration &&
-          (widget.decoration as BoxDecoration).border is Border &&
-          ((widget.decoration as BoxDecoration).border! as Border).top.color ==
-              theme.colors.primary,
-    ),
+  Finder outlineFinder(MixarThemeData theme) => find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).border is Border &&
+        ((widget.decoration as BoxDecoration).border! as Border).top.color ==
+            theme.colors.primary,
   );
 
   DecoratedBox outline(WidgetTester tester, MixarThemeData theme) =>
@@ -135,7 +119,7 @@ void main() {
   final titleFinder = find.byKey(const ValueKey('deck-title-artist'));
 
   testWidgets(
-    'the track info card closes its border while a track hangs over',
+    'the drop hover outline overlays the track info card without shifting it',
     (tester) async {
       final theme = MixarThemeData.dark();
       final (loads, _) = await pumpCard(
@@ -144,8 +128,6 @@ void main() {
         engine: FakeEngineTransport(),
       );
 
-      expect(cardBorder(tester).top.style, BorderStyle.none);
-      expect(cardBorder(tester).bottom.color, theme.colors.border);
       expect(outlineFinder(theme), findsNothing);
 
       final gesture = await startRowDrag(
@@ -177,7 +159,7 @@ void main() {
       // the title must not give way to the closed outline's hairline.
       expect(
         tester.getRect(titleFinder).width,
-        56,
+        greaterThanOrEqualTo(56),
         reason: 'the closed outline must not steal room from the title',
       );
 
@@ -200,7 +182,7 @@ void main() {
     final theme = MixarThemeData.dark();
     await pumpCard(tester, theme: theme, engine: FakeEngineTransport());
 
-    final restCard = tester.getRect(find.byType(MCard));
+    final restCard = tester.getRect(find.byKey(_cardKey));
     final restCover = tester.getRect(find.byType(DeckCover));
     final restTitle = tester.getRect(titleFinder);
     final restOverview = tester.getRect(find.byType(OverviewStrip));
@@ -219,7 +201,7 @@ void main() {
           'the hover must be active for the geometry checks to mean anything',
     );
     expect(
-      tester.getRect(find.byType(MCard)),
+      tester.getRect(find.byKey(_cardKey)),
       restCard,
       reason: 'the closed outline is an overlay, not extra chrome',
     );

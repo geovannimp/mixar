@@ -404,21 +404,18 @@ void main() {
   testWidgets('the shell paints no outer frame', (tester) async {
     await pumpPanel(tester, size: const Size(370, 250));
 
-    final shell = tester.widget<Container>(
+    final shell = tester.widget<ColoredBox>(
       find
           .descendant(
             of: find.byType(DeckPerformancePanel),
-            matching: find.byType(Container),
+            matching: find.byType(ColoredBox),
           )
           .first,
     );
-    expect(shell.foregroundDecoration, isNull);
-    final decoration = shell.decoration! as BoxDecoration;
-    expect(decoration.border, isNull);
     expect(
-      decoration.color,
-      MixarThemeData.dark().colors.secondary,
-      reason: 'the shell paints the darker gray plate',
+      shell.color,
+      MixarThemeData.dark().colors.card,
+      reason: 'the deck shell uses the card token without a second plate',
     );
   });
 }

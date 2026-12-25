@@ -13,6 +13,7 @@ import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tempo_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
 import 'package:gui_flutter/widgets/mixer/deck_transport_shape.dart';
+import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/track_drop_zone.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
@@ -22,37 +23,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Height of the transport buttons when they sit in their own row.
-const _kTransportButtonHeight = MixerPaneMetrics.deckTransportButtonHeight;
-
-/// Breathing room above and below the full-width transport buttons.
-const _kTransportRowGap = MixerPaneMetrics.deckTransportRowGap;
-
-/// Height the full-width transport block takes: the buttons plus the gap above
-/// and below them, shared with the 2-deck crossfader height.
-const _kStackedTransportHeight = MixerPaneMetrics.deckTransportAreaTwo;
-
-/// Performance-panel height worth keeping before the transport row gives up
-/// its space and moves beside the pads.
-const _kMinStackedPanelHeight = 150.0;
-
-/// Diameter cap for the compact transport circles beside the pads.
-const _kCompactTransportDiameter = 72.0;
-
-/// Fewest pixels the performance panel is worth beside the compact transport;
-/// under it the pads and their tab rail cannot lay out, so the transport row
-/// moves back under the panel.
-const _kMinCompactPanelWidth = 120.0;
-
-/// Smallest circle worth pressing; below it the transport takes the bottom
-/// row instead of shrinking the pads' side column any further.
-const _kMinCompactButtonDiameter = 48.0;
-
-/// Side gutter for the deck's transport row and its divider, plus the pad
-/// floor's breathing room.
-const _kDeckSideInset = 10.0;
-
-/// Deck chrome (track info, performance tabs, transport) + tempo column.
+/// Deck chrome (track info, performance tabs, transport) + tempo rail/bar.
 class DeckPanel extends ConsumerWidget {
   const new({
     required this.deckId,
@@ -75,201 +46,237 @@ class DeckPanel extends ConsumerWidget {
     final loading = ref.watch(deckLoadingProvider(deckId));
     final loadDisabled = loading || !engineRunning;
     final transportDisabled = loadDisabled || !hasTrack;
-    final tempo = _DeckTempoRail(
-      deckId: deckId,
-      accent: accent,
-      enabled: engineRunning,
-    );
 
-    // Play/pause must not rebuild DeckTrackInfo / pads (artwork blink).
-    final play = _DeckPlayButton(deckId: deckId, disabled: transportDisabled);
-    final cue = _DeckCueControl(deckId: deckId, disabled: transportDisabled);
-    // Cue/Play keep the deck's existing left-to-right order from the row.
-    final transport = _tempoOnRight ? [cue, play] : [play, cue];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final layout = DeckLayout.of(constraints);
+        final theme = context.theme;
+        final tempoOnRight = _tempoOnRight;
+        final tempo = _DeckTempoRail(
+          deckId: deckId,
+          accent: accent,
+          enabled: engineRunning,
+          layout: layout,
+          tempoOnRight: tempoOnRight,
+        );
 
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DeckTrackInfo(deckId: deckId, hasTrack: hasTrack, title: loadedTitle),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final theme = context.theme;
-              final borderWidth = theme.style.borderWidth;
-              // One divider shape for both layouts so the two cannot drift.
-              Widget transportDivider({Axis axis = Axis.horizontal}) =>
-                  MDivider(
-                    key: const ValueKey('deck-performance-transport-divider'),
-                    axis: axis,
-                    color: theme.colors.border,
-                    thickness: borderWidth,
-                    padding: EdgeInsets.zero,
+        // Play/pause must not rebuild DeckTrackInfo / pads (artwork blink).
+        final play = _DeckPlayButton(
+          deckId: deckId,
+          disabled: transportDisabled,
+        );
+        final cue = _DeckCueControl(
+          deckId: deckId,
+          disabled: transportDisabled,
+        );
+        // Cue/Play keep the deck's existing left-to-right order from the row.
+        final transport = tempoOnRight ? [cue, play] : [play, cue];
+
+        final body = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DeckTrackInfo(
+              deckId: deckId,
+              hasTrack: hasTrack,
+              title: loadedTitle,
+              layout: layout,
+            ),
+            if (!layout.wide) tempo,
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final borderWidth = theme.style.borderWidth;
+                  // One divider shape for both layouts so the two cannot drift.
+                  Widget transportDivider({Axis axis = Axis.horizontal}) =>
+                      MDivider(
+                        key: const ValueKey(
+                          'deck-performance-transport-divider',
+                        ),
+                        axis: axis,
+                        color: theme.colors.border,
+                        thickness: borderWidth,
+                        padding: EdgeInsets.zero,
+                      );
+                  final performance = DeckPerformancePanel(
+                    deckId: deckId,
+                    hasTrack: hasTrack,
+                    accent: accent,
+                    layout: layout,
+                    // Engine-level only: pad mode must stay selectable while
+                    // the deck is empty; per-surface panels gate on `hasTrack`.
+                    disabled: loadDisabled,
                   );
-              final performance = DeckPerformancePanel(
-                deckId: deckId,
-                hasTrack: hasTrack,
-                accent: accent,
-                // Engine-level only: pad mode must stay selectable while the
-                // deck is empty, and the per-surface panels already gate
-                // their controls on `hasTrack`.
-                disabled: loadDisabled,
-              );
-              final available = constraints.maxHeight;
-              // Tiny heights: the pair's own gap and the fixed button height
-              // yield rather than overflow. The shell keeps decks far above
-              // this; the guard keeps a degenerate pane from throwing.
-              final pairGap = available >= 8 ? 8.0 : 0.0;
-              final widthBudget =
-                  (constraints.maxWidth -
-                          _kMinCompactPanelWidth -
-                          _kDeckSideInset * 3)
-                      .clamp(0.0, double.infinity);
-              // Fit the circles to the width the pads can spare before
-              // giving the controls a bottom row: a smaller circle keeps the
-              // panel's floor and the pads' full height.
-              final diameter = ((available - pairGap) / 2)
-                  .clamp(0.0, _kCompactTransportDiameter)
-                  .clamp(0.0, widthBudget);
-              final compactFits = diameter >= _kMinCompactButtonDiameter;
-              // A short deck cannot spare a full-width transport row without
-              // squeezing the pads to an unusable strip; a narrow one cannot
-              // spare the side column. In both cases the controls take the
-              // bottom row and the pads keep the room.
-              // The breakpoint budgets the whole stacked block (50px buttons
-              // with 7px above and below; the divider sits inside the top gap).
-              final stackedBlock = _kStackedTransportHeight;
-              if (available >= _kMinStackedPanelHeight + stackedBlock ||
-                  !compactFits) {
-                final rowGap = available >= stackedBlock
-                    ? _kTransportRowGap
-                    : 0.0;
-                // The row never takes more than the deck's height: the pads
-                // get the non-negative remainder above it.
-                final buttonHeight = _kTransportButtonHeight.clamp(
-                  0.0,
-                  (available - rowGap * 2).clamp(0.0, double.infinity),
-                );
-                Widget row() => Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _kDeckSideInset,
-                  ),
-                  child: SizedBox(
-                    height: buttonHeight,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 8,
-                      children: [
-                        for (final control in transport)
-                          Expanded(child: control),
-                      ],
-                    ),
-                  ),
-                );
-                if (rowGap > 0) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: performance),
-                      // The divider is the top pixel of the transport block,
-                      // so the whole Cue/Play area is 64px and starts at the
-                      // same line as the crossfader with two decks.
-                      SizedBox(
-                        height: buttonHeight + rowGap * 2,
-                        child: Stack(
-                          fit: StackFit.expand,
+                  final available = constraints.maxHeight;
+                  final compactGap = layout.compactGap;
+                  // Tiny heights: the pair gap and fixed button height yield
+                  // rather than overflow.
+                  final pairGap = available >= compactGap ? compactGap : 0.0;
+                  final widthBudget =
+                      (constraints.maxWidth -
+                              MixerPaneMetrics.deckMinCompactPanelWidth -
+                              layout.compactSideInset * 2 -
+                              borderWidth)
+                          .clamp(0.0, double.infinity);
+                  // Fit the circles to the width the pads can spare before
+                  // giving the controls a bottom row: a smaller circle keeps
+                  // the panel's floor and the pads' full height.
+                  final diameter = ((available - pairGap) / 2)
+                      .clamp(0.0, layout.compactDiameter)
+                      .clamp(0.0, widthBudget);
+                  final compactFits =
+                      diameter >= MixerPaneMetrics.deckMinCompactButtonDiameter;
+                  // A short deck cannot spare a full-width transport row
+                  // without squeezing the pads to an unusable strip; a narrow
+                  // one cannot spare the side column. In both cases the
+                  // controls take the bottom row and the pads keep the room.
+                  final stackedBlock = layout.transportBlockHeight;
+                  if (available >=
+                          MixerPaneMetrics.deckMinStackedPanelHeight +
+                              stackedBlock ||
+                      !compactFits) {
+                    final rowGap = available >= stackedBlock
+                        ? MixerPaneMetrics.deckTransportRowGap
+                        : 0.0;
+                    // The row never takes more than the deck's height: the pads
+                    // get the non-negative remainder above it.
+                    final buttonHeight = layout.transportRowHeight.clamp(
+                      0.0,
+                      (available - rowGap * 2).clamp(0.0, double.infinity),
+                    );
+                    Widget row() => Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: MixerPaneMetrics.deckTransportRowSideInset,
+                      ),
+                      child: SizedBox(
+                        height: buttonHeight,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: MixerPaneMetrics.deckTransportRowSpacing,
                           children: [
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: 0,
-                              child: transportDivider(),
-                            ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: rowGap,
-                              bottom: rowGap,
-                              child: row(),
-                            ),
+                            for (final control in transport)
+                              Expanded(child: control),
                           ],
                         ),
                       ),
-                    ],
+                    );
+                    if (rowGap > 0) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: performance),
+                          // The divider is the top pixel of the transport
+                          // block, so the Cue/Play area starts at the same
+                          // line as the 2-deck crossfader.
+                          SizedBox(
+                            height: buttonHeight + rowGap * 2,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  top: 0,
+                                  child: transportDivider(),
+                                ),
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  top: rowGap,
+                                  bottom: rowGap,
+                                  child: row(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: performance),
+                        row(),
+                      ],
+                    );
+                  }
+                  // Compact: the two controls are perfect circles, capped by
+                  // the column width and by the room a pair plus its gap needs.
+                  // The pair is centred in the pads area, leaving the rest to
+                  // the pads. Right-hand decks mirror the whole side.
+                  final transportOnLeft = !tempoOnRight;
+                  final side = SizedBox(
+                    width: diameter + layout.compactSideInset * 2,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      spacing: pairGap,
+                      children: [
+                        // Cue is always above Play in the round column.
+                        for (final control in [cue, play])
+                          SizedBox.square(dimension: diameter, child: control),
+                      ],
+                    ),
                   );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: performance),
-                    row(),
-                  ],
-                );
-              }
-              // Compact: the two controls are perfect circles, capped by the
-              // column width and by the room a pair plus its gap needs. The
-              // pair is centred in the pads area, leaving the rest to the pads.
-              // The divider hugs the panel and the circles sit centred in the
-              // gutter beside it; right-hand decks mirror the whole side.
-              final transportOnLeft = !_tempoOnRight;
-              final side = SizedBox(
-                width: diameter + _kDeckSideInset * 2,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: pairGap,
-                  children: [
-                    for (final control in transport)
-                      SizedBox.square(dimension: diameter, child: control),
-                  ],
-                ),
-              );
-              final divider = transportDivider(axis: Axis.vertical);
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: transportOnLeft
-                    ? [side, divider, Expanded(child: performance)]
-                    : [Expanded(child: performance), divider, side],
-              );
-            },
-          ),
-        ),
-      ],
-    );
+                  final divider = transportDivider(axis: Axis.vertical);
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: transportOnLeft
+                        ? [side, divider, Expanded(child: performance)]
+                        : [Expanded(child: performance), divider, side],
+                  );
+                },
+              ),
+            ),
+          ],
+        );
 
-    return Semantics(
-      container: true,
-      label: label,
-      child: TrackDropZone(
-        deckId: deckId,
-        child: ClipRect(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!_tempoOnRight) tempo,
-              Expanded(child: body),
-              if (_tempoOnRight) tempo,
-            ],
+        final content = layout.wide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!tempoOnRight) tempo,
+                  Expanded(child: body),
+                  if (tempoOnRight) tempo,
+                ],
+              )
+            : body;
+
+        return DeckLayoutScope(
+          layout: layout,
+          child: Semantics(
+            container: true,
+            label: label,
+            child: TrackDropZone(
+              deckId: deckId,
+              child: ClipRect(
+                child: ColoredBox(color: theme.colors.card, child: content),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// Tempo rail subscription boundary.
+/// Tempo subscription boundary.
 ///
 /// Pitch/tempo/sync updates arrive while the user drags the tempo fader. Keep
-/// those provider watches here so they rebuild only the rail instead of the
-/// deck body, track card, pads and transport controls around it.
+/// those provider watches here so they rebuild only the tempo panel instead of
+/// the deck body, track card, pads and transport controls around it.
 class _DeckTempoRail extends ConsumerWidget {
   const new({
     required this.deckId,
     required this.accent,
     required this.enabled,
+    required this.layout,
+    required this.tempoOnRight,
   });
 
   final int deckId;
   final DeckAccent accent;
   final bool enabled;
+  final DeckLayout layout;
+  final bool tempoOnRight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -295,6 +302,8 @@ class _DeckTempoRail extends ConsumerWidget {
       playbackRatio: playbackRatio,
       loading: loading,
       enabled: enabled,
+      layout: layout,
+      tempoOnRight: tempoOnRight,
       tempoRangeSteps: tempoRangeSteps,
       onSpeedChange: (nextSpeed) {
         unawaited(
@@ -502,8 +511,6 @@ class _DeckPlayButton extends ConsumerWidget {
     final theme = context.theme;
     final playing = ref.watch(deckPlayingProvider(deckId));
     final playLabel = playing ? 'Pause' : 'Play';
-    // Outline transport chrome (website stem play parity): hairline + fg at
-    // rest; accent border/icon on hover, press, and while playing.
     return AppTooltip(
       tip: playLabel,
       child: MTappable(
@@ -516,34 +523,33 @@ class _DeckPlayButton extends ConsumerWidget {
               },
         semanticsLabel: playLabel,
         builder: (context, state) {
-          final accented = state.active;
-          final borderColor = accented
-              ? theme.colors.accent
-              : theme.colors.border;
-          final fg = accented ? theme.colors.accent : theme.colors.foreground;
-          // Soft solid teal only while playing — hover stays outline-only.
-          final fill = playing ? theme.colors.accentTint : theme.colors.card;
+          final fill = playing
+              ? theme.colors.primaryTint
+              : theme.colors.secondary;
+          final border = playing
+              ? null
+              : Border.all(
+                  color: theme.colors.border,
+                  width: theme.style.borderWidth,
+                );
+          final fg = playing ? theme.colors.primary : theme.colors.foreground;
           return Opacity(
             opacity: state.disabled ? 0.5 : 1,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: fill,
-                border: Border.all(
-                  color: borderColor,
-                  width: theme.style.borderWidth,
-                ),
+                border: border,
                 borderRadius: deckTransportRadius(theme),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
+                constraints: const BoxConstraints(minHeight: 40),
                 child: Center(
-                  // Optical nudge for the play triangle
-                  // (site translate-x-px).
+                  // Optical nudge for the play triangle.
                   child: Transform.translate(
                     offset: playing ? Offset.zero : const Offset(1, 0),
                     child: Icon(
                       playing ? LucideIcons.pause : LucideIcons.play,
-                      size: 18,
+                      size: 22,
                       color: fg,
                     ),
                   ),
@@ -563,7 +569,7 @@ Future<void> _engineCmd(
 ) async {
   try {
     await fn();
-  } catch (e) {
+  } on Object catch (e) {
     if (!context.mounted) {
       return;
     }

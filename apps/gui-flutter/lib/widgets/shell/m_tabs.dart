@@ -29,6 +29,7 @@ class MTabs extends StatefulWidget {
     this.verticalBarWidth,
     this.verticalBarOnRight = false,
     this.verticalBarBorder = true,
+    this.verticalBarBackgroundColor,
     this.circularIndicator = false,
     this.lazy = false,
     super.key,
@@ -71,6 +72,9 @@ class MTabs extends StatefulWidget {
   /// for a rail that blends into its pane. Horizontal bottom borders are
   /// unaffected.
   final bool verticalBarBorder;
+
+  /// Fill behind a [Axis.vertical] tab bar. Null keeps the default muted bar.
+  final Color? verticalBarBackgroundColor;
 
   /// Paints the expanded selected indicator as a centered circle instead of the
   /// full-slot rounded square.
@@ -136,6 +140,7 @@ class _MTabsState extends State<MTabs> {
       barBottomBorder: widget.barBottomBorder,
       verticalBarOnRight: widget.verticalBarOnRight,
       verticalBarBorder: widget.verticalBarBorder,
+      verticalBarBackgroundColor: widget.verticalBarBackgroundColor,
       circularIndicator: widget.circularIndicator,
     );
     final stack = IndexedStack(

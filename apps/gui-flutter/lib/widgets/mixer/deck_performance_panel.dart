@@ -13,6 +13,7 @@ import 'package:gui_flutter/widgets/mixer/deck_loop_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_pads_host.dart';
 import 'package:gui_flutter/widgets/mixer/deck_pads_panel.dart';
 import 'package:gui_flutter/widgets/mixer/jog_platter.dart';
+import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_tabs.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -30,6 +31,7 @@ class DeckPerformancePanel extends ConsumerStatefulWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.accent = DeckAccent.a,
+    this.layout,
     super.key,
   });
 
@@ -41,6 +43,9 @@ class DeckPerformancePanel extends ConsumerStatefulWidget {
   /// an empty deck.
   final bool disabled;
   final DeckAccent accent;
+
+  /// Shared deck layout variant; falls back to the scope or wide/tall.
+  final DeckLayout? layout;
 
   @override
   ConsumerState<DeckPerformancePanel> createState() =>
@@ -106,24 +111,23 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
     final disabled = widget.disabled;
     final accent = widget.accent;
     final theme = context.theme;
+    final deckLayout =
+        widget.layout ??
+        DeckLayoutScope.maybeOf(context) ??
+        const DeckLayout(wide: true, tall: true);
 
-    final radius = theme.style.borderRadius.md;
     // Right-hand decks (B, D) mirror the rail; previews pick the same side
     // from their accent.
     final railOnRight =
         deckId?.isOdd ?? (accent == DeckAccent.b || accent == DeckAccent.d);
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        // A dark gray plate behind the panel, distinct from the deck card.
-        color: theme.colors.secondary,
-      ),
+    return ColoredBox(
+      color: theme.colors.card,
       child: MTabs(
         direction: Axis.vertical,
         expands: true,
-        verticalBarWidth: 48,
+        verticalBarWidth: deckLayout.toolRailWidth,
         verticalBarBorder: false,
+        verticalBarBackgroundColor: const Color(0x00000000),
         circularIndicator: true,
         lazy: true,
         // Preview panels keep MTabs' internal state; a real deck mirrors the
@@ -147,7 +151,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                     DeckPerformanceMode.grid => LucideIcons.audioLines,
                     DeckPerformanceMode.jog => LucideIcons.disc3,
                   },
-                  size: 16,
+                  size: 18,
                   semanticLabel: deckPerformanceModeLabel(mode),
                 ),
               ),
