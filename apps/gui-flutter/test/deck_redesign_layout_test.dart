@@ -607,6 +607,12 @@ void main() {
       narrowShort.padSelectHeight,
       MixerPaneMetrics.deckPadSelectNarrowShort,
     );
+    expect(wideTall.toolIconSize, MixerPaneMetrics.deckToolIconSize);
+    expect(wideTall.loopIconSize, MixerPaneMetrics.deckLoopIconSize);
+    expect(wideTall.loopLabelSize, MixerPaneMetrics.deckLoopLabelSize);
+    expect(wideTall.gridIconSize, MixerPaneMetrics.deckGridIconSize);
+    expect(wideTall.padInset, MixerPaneMetrics.deckPadInsetWide);
+    expect(narrowShort.padInset, MixerPaneMetrics.deckPadInsetNarrow);
     expect(
       narrowShort.compactDiameter,
       MixerPaneMetrics.deckTransportCompactDiameterNarrow,

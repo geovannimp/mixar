@@ -68,6 +68,14 @@ class DeckLayout {
     (false, false) => MixerPaneMetrics.deckToolRailNarrowShort,
   };
 
+  double get toolIconSize => MixerPaneMetrics.deckToolIconSize;
+
+  double get loopIconSize => MixerPaneMetrics.deckLoopIconSize;
+
+  double get loopLabelSize => MixerPaneMetrics.deckLoopLabelSize;
+
+  double get gridIconSize => MixerPaneMetrics.deckGridIconSize;
+
   double get toolButtonSize => switch ((wide, tall)) {
     (true, true) => MixerPaneMetrics.deckToolButtonWideTall,
     (true, false) => MixerPaneMetrics.deckToolButtonWideShort,

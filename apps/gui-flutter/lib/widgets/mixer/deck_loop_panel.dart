@@ -173,7 +173,7 @@ class DeckLoopPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 16),
+                Icon(icon, size: layout.loopIconSize),
                 const SizedBox(width: 4),
               ],
               Text(label),

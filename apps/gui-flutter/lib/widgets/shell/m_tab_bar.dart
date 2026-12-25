@@ -21,6 +21,7 @@ class MTabBar extends StatelessWidget {
     this.verticalBarBackgroundColor,
     this.circularIndicator = false,
     this.verticalBarButtonSize,
+    this.verticalBarIconSize = 18,
   });
 
   final Axis direction;
@@ -47,6 +48,9 @@ class MTabBar extends StatelessWidget {
 
   /// Round vertical rail buttons of this size, evenly spaced over the height.
   final double? verticalBarButtonSize;
+
+  /// Icon size inside the round vertical rail buttons.
+  final double verticalBarIconSize;
 
   static const _slideDuration = Duration(milliseconds: 300);
 
@@ -82,6 +86,7 @@ class MTabBar extends StatelessWidget {
           onPress: () => onSelect(i),
           theme: theme,
           size: roundButtonSize!,
+          iconSize: verticalBarIconSize,
           child: children[i].label,
         ),
     ];
@@ -235,6 +240,7 @@ class _RoundTabButton extends StatelessWidget {
     required this.onPress,
     required this.theme,
     required this.size,
+    required this.iconSize,
     required this.child,
   });
 
@@ -242,6 +248,7 @@ class _RoundTabButton extends StatelessWidget {
   final VoidCallback onPress;
   final MixarThemeData theme;
   final double size;
+  final double iconSize;
   final Widget child;
 
   @override
@@ -275,7 +282,7 @@ class _RoundTabButton extends StatelessWidget {
             ),
             child: Center(
               child: IconTheme.merge(
-                data: IconThemeData(color: foreground, size: 18),
+                data: IconThemeData(color: foreground, size: iconSize),
                 child: DefaultTextStyle.merge(
                   style: theme.typography.body.sm.copyWith(
                     fontWeight: FontWeight.w500,

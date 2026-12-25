@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/utils/scroll_physics.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -125,13 +126,16 @@ class _DeckToolButton extends StatelessWidget {
                     child: ExcludeSemantics(
                       child: DefaultTextStyle.merge(
                         style: theme.typography.body.md.copyWith(
-                          fontSize: 16,
+                          fontSize: MixerPaneMetrics.deckLoopLabelSize,
                           fontWeight: .w600,
                           color: foreground,
                           height: 1,
                         ),
                         child: IconTheme.merge(
-                          data: IconThemeData(color: foreground, size: 16),
+                          data: IconThemeData(
+                            color: foreground,
+                            size: MixerPaneMetrics.deckLoopIconSize,
+                          ),
                           child: child,
                         ),
                       ),
@@ -218,7 +222,11 @@ class _DeckToolGlyphButton extends StatelessWidget {
                   borderRadius: theme.style.borderRadius.pill,
                 ),
                 child: Center(
-                  child: Icon(icon, size: 20, color: theme.colors.foreground),
+                  child: Icon(
+                    icon,
+                    size: MixerPaneMetrics.deckGridIconSize,
+                    color: theme.colors.foreground,
+                  ),
                 ),
               ),
             ),
@@ -298,7 +306,7 @@ class _DeckToolTextButton extends StatelessWidget {
                         label,
                         maxLines: 1,
                         style: theme.typography.body.md.copyWith(
-                          fontSize: 16,
+                          fontSize: MixerPaneMetrics.deckGridValueSize,
                           fontWeight: .w600,
                           color: theme.colors.foreground,
                           height: 1,

@@ -131,6 +131,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
           verticalBarBorder: false,
           verticalBarBackgroundColor: const Color(0x00000000),
           verticalBarButtonSize: deckLayout.toolButtonSize,
+          verticalBarIconSize: deckLayout.toolIconSize,
           lazy: true,
           // Preview panels keep MTabs' internal state; a real deck mirrors the
           // selection into [deckPerformanceModeProvider]. Both paths record
@@ -153,7 +154,7 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                       DeckPerformanceMode.grid => LucideIcons.audioLines,
                       DeckPerformanceMode.jog => LucideIcons.disc3,
                     },
-                    size: 18,
+                    size: deckLayout.toolIconSize,
                     semanticLabel: deckPerformanceModeLabel(mode),
                   ),
                 ),
