@@ -122,7 +122,7 @@ class _DeckCueButtonState extends State<DeckCueButton> {
           child: Opacity(
             opacity: enabled ? 1 : 0.5,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
+              constraints: BoxConstraints(
                 minHeight: MixerPaneMetrics.deckTransportRowHeightNarrow,
                 minWidth: MixerPaneMetrics.deckTransportCompactDiameterWide,
               ),

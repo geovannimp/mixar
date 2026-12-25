@@ -542,7 +542,7 @@ class _DeckPlayButton extends ConsumerWidget {
                 borderRadius: deckTransportRadius(theme),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
+                constraints: BoxConstraints(
                   minHeight: MixerPaneMetrics.deckTransportRowHeightNarrow,
                 ),
                 child: Center(

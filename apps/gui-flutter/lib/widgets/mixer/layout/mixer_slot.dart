@@ -1,3 +1,5 @@
+import 'package:gui_flutter/core/theme/mixar_style.dart';
+
 /// Slots in the mixer page's main pane stack, top to bottom.
 enum MixerMainSlot { top, content, bottom }
 
@@ -49,17 +51,21 @@ abstract final class MixerPaneMetrics {
   static const double meterSideGap = 8;
   static const double noMeterGap = 16;
 
-  /// Two-deck Cue/Play area: a 44px row with 7px above and below, the 1px
-  /// divider overlay sitting inside the top gap. The 2-deck crossfader is
-  /// structurally the same height so both start at the same line.
-  static const double deckTransportButtonHeight = 44;
-  static const double deckTransportRowHeightNarrow = 36;
+  static const MixarSizes _controlSizes = MixarSizes();
+
+  /// Two-deck Cue/Play area: a [MixarSize.lg] row with 7px above and below,
+  /// the 1px divider overlay sitting inside the top gap. The 2-deck crossfader
+  /// is structurally the same height so both start at the same line.
+  static double get deckTransportButtonHeight =>
+      _controlSizes.height(MixarSize.lg);
+  static double get deckTransportRowHeightNarrow =>
+      _controlSizes.height(MixarSize.md);
   static const double deckTransportRowGap = 7;
   static const double deckTransportRowSideInset = 10;
   static const double deckTransportRowSpacing = 8;
-  static const double deckTransportAreaTwo =
+  static double get deckTransportAreaTwo =>
       deckTransportButtonHeight + deckTransportRowGap * 2;
-  static const double deckTransportAreaNarrow =
+  static double get deckTransportAreaNarrow =>
       deckTransportRowHeightNarrow + deckTransportRowGap * 2;
 
   /// Row-mode breakpoint budget keeps the approved frame layout boundaries:
@@ -202,9 +208,9 @@ abstract final class MixerPaneMetrics {
   static const double deckTempoBarGap = 8;
 
   /// Crossfader area height, matching the 2-deck Cue/Play area. Narrow decks
-  /// use the 36px narrow transport row; wide decks use the 44px wide row.
-  static const double crossfaderHeightTwo = deckTransportAreaTwo;
-  static const double crossfaderHeightTwoNarrow = deckTransportAreaNarrow;
+  /// use the [MixarSize.md] narrow transport row; wide decks use [MixarSize.lg].
+  static double get crossfaderHeightTwo => deckTransportAreaTwo;
+  static double get crossfaderHeightTwoNarrow => deckTransportAreaNarrow;
   static const double crossfaderHeightFour = 56;
   static const double crossfaderAssignButton = 44;
   static const double crossfaderEdgeInset = 8;
