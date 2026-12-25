@@ -418,18 +418,11 @@ class _CompactEntryRow extends StatelessWidget {
     final actionsWidth = trackActionsColumnWidth(narrow);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final kept = [...candidates];
-        double usedWith(List<TrackMetaCandidate> items) {
-          return kHistoryLeadingWidth +
-              actionsWidth +
-              (items.length + 1) * kRowGutter +
-              items.fold<double>(0, (sum, item) => sum + item.width);
-        }
-
-        while (kept.isNotEmpty &&
-            constraints.maxWidth - usedWith(kept) < kMinTitleWidth) {
-          kept.removeAt(0);
-        }
+        final kept = trackMetaCandidatesThatFit(
+          candidates,
+          maxWidth: constraints.maxWidth,
+          reservedWidth: kHistoryLeadingWidth + actionsWidth,
+        );
         return Row(
           children: [
             IndexBadge(index: index),

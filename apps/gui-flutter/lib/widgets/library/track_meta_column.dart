@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/utils/library_list_layout.dart';
 
 /// Fixed-width trailing metadata column aligned down library rows.
 class TrackMetaColumn extends StatelessWidget {
@@ -34,4 +35,31 @@ TrackMetaCandidate trackMetaCandidate(
     width: width,
     widget: TrackMetaColumn(width: width, alignment: alignment, child: child),
   );
+}
+
+/// Width consumed by [items] plus their gutters and [reservedWidth] leading and
+/// trailing chrome.
+double trackMetaRowsUsedWidth(
+  List<TrackMetaCandidate> items, {
+  required double reservedWidth,
+}) {
+  return reservedWidth +
+      (items.length + 1) * kRowGutter +
+      items.fold<double>(0, (sum, item) => sum + item.width);
+}
+
+/// Keeps trailing metadata slots from the start until the title would shrink
+/// below [kMinTitleWidth].
+List<TrackMetaCandidate> trackMetaCandidatesThatFit(
+  List<TrackMetaCandidate> candidates, {
+  required double maxWidth,
+  required double reservedWidth,
+}) {
+  final kept = [...candidates];
+  double usedWith(List<TrackMetaCandidate> items) =>
+      trackMetaRowsUsedWidth(items, reservedWidth: reservedWidth);
+  while (kept.isNotEmpty && maxWidth - usedWith(kept) < kMinTitleWidth) {
+    kept.removeAt(0);
+  }
+  return kept;
 }

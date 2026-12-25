@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/library_list_layout.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/history_providers.dart';
+import 'package:gui_flutter/providers/library/history_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
@@ -571,7 +572,7 @@ void main() {
             ),
         ],
       );
-      await pumpLibrary(
+      final (container, _) = await pumpLibrary(
         tester,
         width: 480,
         sessions: [historyOpen, historyOld],
@@ -598,11 +599,17 @@ void main() {
         containsAll(['resolved-s-open.wav', 'resolved-s-old.wav']),
       );
 
+      // A refresh tick recomputes the batch once, not once per mounted row.
+      container.read(historyRefreshTickProvider.notifier).bump();
+      await tester.pumpAndSettle();
+      expect(transport.historySessionPreviewCalls, hasLength(4));
+      expect(transport.resolveTracksForPathsCalls, hasLength(2));
+
       // Opening the session detail reuses the same batched previews.
       await tester.tap(find.text('Tuesday practice'));
       await tester.pumpAndSettle();
-      expect(transport.historySessionPreviewCalls, hasLength(2));
-      expect(transport.resolveTracksForPathsCalls, hasLength(1));
+      expect(transport.historySessionPreviewCalls, hasLength(4));
+      expect(transport.resolveTracksForPathsCalls, hasLength(2));
     },
   );
 

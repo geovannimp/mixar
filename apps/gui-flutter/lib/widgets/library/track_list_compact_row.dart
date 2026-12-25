@@ -136,19 +136,11 @@ class TrackListCompactRow extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final kept = [...candidates];
-        double usedWith(List<({Widget widget, double width})> items) {
-          final gaps = (2 + items.length) * kRowGutter;
-          return artSize +
-              actionsWidth +
-              gaps +
-              items.fold<double>(0, (sum, item) => sum + item.width);
-        }
-
-        while (kept.isNotEmpty &&
-            constraints.maxWidth - usedWith(kept) < kMinTitleWidth) {
-          kept.removeAt(0);
-        }
+        final kept = trackMetaCandidatesThatFit(
+          candidates,
+          maxWidth: constraints.maxWidth,
+          reservedWidth: artSize + kRowGutter + actionsWidth,
+        );
 
         final children = <Widget>[
           TrackArtworkThumb(trackId: track.id, size: artSize),

@@ -72,15 +72,15 @@ Future<_HistoryPreviewFetch> _fetchHistoryPreview(
   }
 }
 
-/// Cached summaries for every history session in one provider, so a refresh
-/// tick or an open drawer resolves unresolved cover paths once for the whole
-/// list instead of once per mounted row.
+/// Cached summaries for every history session in one provider, refreshed with
+/// [historyRefreshTickProvider], so a refresh tick resolves unresolved cover
+/// paths once for the whole list instead of once per mounted row.
 ///
 /// Missing/unreadable files and transport failures render as empty previews,
 /// so rows still work with plain tiles.
 final historySessionPreviewsProvider =
     FutureProvider<Map<String, HistoryPreviewData>>((ref) async {
-      ref.keepAlive();
+      ref.watch(historyRefreshTickProvider);
       final sessions = await ref.watch(historySessionsProvider.future);
       final transport = await ref.watch(libraryTransportProvider.future);
       final fetched = await Future.wait([
