@@ -390,9 +390,15 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
             break;
           }
         }
-        shown = active.take(chosen).toList();
-        plusText = chosenPlus;
-        width = chosenWidth > maxWidth ? maxWidth : chosenWidth;
+        if (chosenWidth > maxWidth) {
+          shown = const [];
+          plusText = null;
+          width = padding + emptyIcon + gap + chevron;
+        } else {
+          shown = active.take(chosen).toList();
+          plusText = chosenPlus;
+          width = chosenWidth;
+        }
       }
     }
 
@@ -403,7 +409,7 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
       }
     }
 
-    if (!hasActive) {
+    if (!hasActive || (shown.isEmpty && plusText == null)) {
       children.add(
         Icon(LucideIcons.slidersHorizontal, size: emptyIcon, color: muted),
       );

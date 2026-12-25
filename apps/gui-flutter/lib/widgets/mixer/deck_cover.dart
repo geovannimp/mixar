@@ -122,7 +122,9 @@ class _DeckCoverState extends ConsumerState<DeckCover> {
 
     return MTappable(
       onPress: canOpenLibrary ? () => openLibrary(ref) : null,
-      semanticsLabel: 'Load $_deckLabel',
+      semanticsLabel: loaded
+          ? 'Replace track on $_deckLabel'
+          : 'Load $_deckLabel',
       builder: (context, state) {
         return Stack(
           fit: StackFit.expand,

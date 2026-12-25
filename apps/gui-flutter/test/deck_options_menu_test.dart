@@ -15,7 +15,9 @@ import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/mixer/deck_cover.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
+import 'package:gui_flutter/widgets/mixer/deck_toggles.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
+import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -628,6 +630,86 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(transport.keyLocks, isEmpty);
+  });
+
+  testWidgets('extreme narrow options fall back to the icon instead of clip', (
+    tester,
+  ) async {
+    final transport = _RecordingTransport();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          engineUiProvider.overrideWith(
+            () => _SnapshotEngineUi(
+              const EngineUiSnapshot(
+                running: true,
+                trackPaths: {0: '/song.wav'},
+                quantize: {0: true},
+                slipEnabled: {0: true},
+                stemsAudible: {0: true},
+                stemEqEnabled: {0: true},
+                channels: {0: MixerChannelUi(fxRouted: true)},
+              ),
+            ),
+          ),
+          engineTransportProvider.overrideWith((ref) async => transport),
+          libraryTransportProvider.overrideWith(
+            (ref) async => FakeLibraryTransport(),
+          ),
+          appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
+          audioDevicesProvider.overrideWith((ref) async => const []),
+          samplerBanksProvider.overrideWith((ref) async => const []),
+          controllerTransportProvider.overrideWith((ref) async => null),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: const Scaffold(
+            body: Center(
+              child: DeckToggles(
+                deckId: 0,
+                layout: DeckLayout(wide: false, tall: true),
+                pressHeight: MixerPaneMetrics.deckOptionsNarrowPressHeight,
+                narrowMaxWidth: 48,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(_optionsVisual()).width,
+      50,
+      reason: 'falls back to padding + icon + gap + chevron',
+    );
+    expect(
+      find.descendant(
+        of: _optionsVisual(),
+        matching: find.byIcon(LucideIcons.slidersHorizontal),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: _optionsVisual(),
+        matching: find.byIcon(LucideIcons.chevronDown),
+      ),
+      findsOneWidget,
+    );
+    for (final label in const ['Q', 'S', 'ST', 'FX']) {
+      expect(
+        find.descendant(of: _optionsVisual(), matching: find.text(label)),
+        findsNothing,
+      );
+    }
+    expect(
+      find.descendant(of: _optionsVisual(), matching: find.text('+5')),
+      findsNothing,
+    );
+    await tester.tap(_optionsButton());
+    await tester.pumpAndSettle();
+    expect(_menu(), findsOneWidget);
   });
 
   testWidgets('disabled menu rows do not act', (tester) async {

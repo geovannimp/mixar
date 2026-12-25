@@ -191,7 +191,7 @@ void main() {
     for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
       await tester.pumpWidget(const SizedBox());
       final engine = await _pump(tester, loaded: true);
-      expect(find.bySemanticsLabel('Load Deck A'), findsOneWidget);
+      expect(find.bySemanticsLabel('Replace track on Deck A'), findsOneWidget);
       expect(find.bySemanticsLabel('Unload Deck A'), findsOneWidget);
       expect(
         tester.getSize(find.byKey(const ValueKey('deck-cover-eject-hit'))),

@@ -138,6 +138,13 @@ void main() {
     );
   }
 
+  _RecordingCanvas paintLayer(WidgetTester tester, Finder finder) {
+    final paint = tester.widget<CustomPaint>(finder);
+    final canvas = _RecordingCanvas();
+    paint.painter!.paint(canvas, tester.getSize(finder));
+    return canvas;
+  }
+
   for (final (side, localRadius) in [(200.0, 90.5), (400.0, 100.0)]) {
     testWidgets('jog platter at $side px paints at local radius $localRadius', (
       tester,
@@ -153,14 +160,8 @@ void main() {
   ) async {
     await tester.pumpWidget(_app(_platterFace(side: 200, positionMs: 90_000)));
     final theme = MixarThemeData.dark();
-    final plate = tester.widget<CustomPaint>(
-      find.byKey(const ValueKey('jog-plate')),
-    );
-    final canvas = _RecordingCanvas();
-    plate.painter!.paint(
-      canvas,
-      tester.getSize(find.byKey(const ValueKey('jog-plate'))),
-    );
+    final plate = find.byKey(const ValueKey('jog-plate'));
+    final canvas = paintLayer(tester, plate);
 
     expect(canvas.arcs.length, kJogTickCount);
     expect(kJogTickCount, 48);
@@ -437,25 +438,17 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_app(_platterFace(hasTrack: false)));
-    final emptyMarker = tester.widget<CustomPaint>(
+    final emptyCanvas = paintLayer(
+      tester,
       find.byKey(const ValueKey('jog-marker-layer')),
-    );
-    final emptyCanvas = _RecordingCanvas();
-    emptyMarker.painter!.paint(
-      emptyCanvas,
-      tester.getSize(find.byKey(const ValueKey('jog-marker-layer'))),
     );
     expect(emptyCanvas.circles, hasLength(1), reason: 'plain disc spindle');
     expect(emptyCanvas.lines, isEmpty, reason: 'no marker on an empty deck');
 
     await tester.pumpWidget(_app(_platterFace()));
-    final loadedMarker = tester.widget<CustomPaint>(
+    final loadedCanvas = paintLayer(
+      tester,
       find.byKey(const ValueKey('jog-marker-layer')),
-    );
-    final loadedCanvas = _RecordingCanvas();
-    loadedMarker.painter!.paint(
-      loadedCanvas,
-      tester.getSize(find.byKey(const ValueKey('jog-marker-layer'))),
     );
     expect(loadedCanvas.circles, hasLength(1));
     expect(loadedCanvas.lines, hasLength(2));
