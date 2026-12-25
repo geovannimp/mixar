@@ -129,7 +129,7 @@ class DeckPanel extends ConsumerWidget {
                   // without squeezing the pads to an unusable strip; a narrow
                   // one cannot spare the side column. In both cases the
                   // controls take the bottom row and the pads keep the room.
-                  final stackedBlock = layout.transportBlockHeight;
+                  final stackedBlock = layout.transportRowBreakHeight;
                   if (available >=
                           MixerPaneMetrics.deckMinStackedPanelHeight +
                               stackedBlock ||
@@ -542,7 +542,9 @@ class _DeckPlayButton extends ConsumerWidget {
                 borderRadius: deckTransportRadius(theme),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
+                constraints: const BoxConstraints(
+                  minHeight: MixerPaneMetrics.deckTransportRowHeightNarrow,
+                ),
                 child: Center(
                   // Optical nudge for the play triangle.
                   child: Transform.translate(

@@ -241,7 +241,7 @@ void main() {
           final cue = tester.getRect(find.byType(DeckCueButton));
           final play = tester.getRect(_playSurface());
           if (layout.row) {
-            final rowHeight = layout.layout.wide ? 50 : 40;
+            final rowHeight = layout.layout.wide ? 44 : 36;
             expect(cue.height, rowHeight);
             expect(play.height, rowHeight);
             expect(cue.top, play.top);

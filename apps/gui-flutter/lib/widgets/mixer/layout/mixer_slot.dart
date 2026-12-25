@@ -49,11 +49,11 @@ abstract final class MixerPaneMetrics {
   static const double meterSideGap = 8;
   static const double noMeterGap = 16;
 
-  /// Two-deck Cue/Play area: a 50px row with 7px above and below, the 1px
+  /// Two-deck Cue/Play area: a 44px row with 7px above and below, the 1px
   /// divider overlay sitting inside the top gap. The 2-deck crossfader is
   /// structurally the same height so both start at the same line.
-  static const double deckTransportButtonHeight = 50;
-  static const double deckTransportRowHeightNarrow = 40;
+  static const double deckTransportButtonHeight = 44;
+  static const double deckTransportRowHeightNarrow = 36;
   static const double deckTransportRowGap = 7;
   static const double deckTransportRowSideInset = 10;
   static const double deckTransportRowSpacing = 8;
@@ -61,6 +61,12 @@ abstract final class MixerPaneMetrics {
       deckTransportButtonHeight + deckTransportRowGap * 2;
   static const double deckTransportAreaNarrow =
       deckTransportRowHeightNarrow + deckTransportRowGap * 2;
+
+  /// Row-mode breakpoint budget keeps the approved frame layout boundaries:
+  /// shrinking the row buttons must not flip short wide decks from round tiles
+  /// to a row.
+  static const double deckTransportRowBreakHeightWide = 64;
+  static const double deckTransportRowBreakHeightNarrow = 54;
 
   /// Round Cue/Play buttons beside the tools when the row does not fit.
   static const double deckTransportCompactDiameterWide = 64;
@@ -196,7 +202,7 @@ abstract final class MixerPaneMetrics {
   static const double deckTempoBarGap = 8;
 
   /// Crossfader area height, matching the 2-deck Cue/Play area. Narrow decks
-  /// use the 40px narrow transport row; wide decks use the 50px wide row.
+  /// use the 36px narrow transport row; wide decks use the 44px wide row.
   static const double crossfaderHeightTwo = deckTransportAreaTwo;
   static const double crossfaderHeightTwoNarrow = deckTransportAreaNarrow;
   static const double crossfaderHeightFour = 56;

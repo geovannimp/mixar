@@ -123,7 +123,7 @@ void main() {
     );
   });
 
-  testWidgets('narrow two-deck crossfader matches the 54px transport block', (
+  testWidgets('narrow two-deck crossfader matches the 50px transport block', (
     tester,
   ) async {
     await pumpMixer(tester, defaultAppSettings(), size: const Size(1024, 800));
@@ -141,10 +141,10 @@ void main() {
       MixerPaneMetrics.deckTransportAreaNarrow,
       MixerPaneMetrics.crossfaderHeightTwoNarrow,
     );
-    expect(deckRect.bottom - dividerRect.top, closeTo(54, 0.01));
-    expect(crossfader.height, closeTo(54, 0.01));
+    expect(deckRect.bottom - dividerRect.top, closeTo(50, 0.01));
+    expect(crossfader.height, closeTo(50, 0.01));
 
-    // Buttons and fader stay centred and fit inside the 54px band.
+    // Buttons and fader stay centred and fit inside the 50px band.
     final assignA = find.byKey(const ValueKey('crossfader-assign-a'));
     final assignB = find.byKey(const ValueKey('crossfader-assign-b'));
     for (final assign in [assignA, assignB]) {
@@ -172,7 +172,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('narrow centre-waveform crossfader also matches the 54px band', (
+  testWidgets('narrow centre-waveform crossfader also matches the 50px band', (
     tester,
   ) async {
     await pumpMixer(
@@ -187,7 +187,7 @@ void main() {
     );
     expect(
       tester.getRect(find.byType(CrossfaderPanel)).height,
-      closeTo(54, 0.01),
+      closeTo(50, 0.01),
     );
     expect(find.byKey(const ValueKey('crossfader-rule')), findsOneWidget);
     final deck = find.byKey(const ValueKey('deck-0'));
@@ -199,7 +199,7 @@ void main() {
     );
     expect(
       tester.getRect(deck).bottom - tester.getRect(divider).top,
-      closeTo(54, 0.01),
+      closeTo(50, 0.01),
     );
     expect(tester.takeException(), isNull);
   });

@@ -486,7 +486,7 @@ void main() {
     await _pumpStrip(tester, numDecks: 2);
     final strip = tester.getRect(find.byType(MixerStrip));
     final crossfader = tester.getRect(find.byType(CrossfaderPanel));
-    expect(crossfader.height, 64);
+    expect(crossfader.height, MixerPaneMetrics.crossfaderHeightTwo);
     expect(crossfader.bottom, strip.bottom);
     expect(find.byKey(const ValueKey('crossfader-rule')), findsNothing);
 

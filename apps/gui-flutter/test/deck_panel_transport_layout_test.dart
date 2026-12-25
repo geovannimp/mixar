@@ -234,10 +234,11 @@ void main() {
   testWidgets('the stacked breakpoint budgets the whole transport block', (
     tester,
   ) async {
-    // Mirrors the stacked footprint in deck_panel.dart: the panel floor plus
-    // the narrow transport block (40 px row + two 7 px gaps).
+    // Mirrors the stacked breakpoint in deck_panel.dart: the panel floor plus
+    // the approved narrow breakpoint budget (54 px) that keeps frame layouts
+    // stable while the rendered row is 36 px + two 7 px gaps.
     const panelFloor = MixerPaneMetrics.deckMinStackedPanelHeight;
-    const block = MixerPaneMetrics.deckTransportAreaNarrow;
+    const block = MixerPaneMetrics.deckTransportRowBreakHeightNarrow;
 
     // Read the fixed short-deck chrome (track info and tempo bar) above the
     // panel.
@@ -340,7 +341,7 @@ void main() {
       closeTo(_kRowGap - MixarThemeData.dark().style.borderWidth, _kEpsilon),
     );
     expect(560 - playRect.bottom, closeTo(_kRowGap, _kEpsilon));
-    // Half-width each, not squares, at the narrow 40 px row height.
+    // Half-width each, not squares, at the narrow 36 px row height.
     expect(cue.height, MixerPaneMetrics.deckTransportRowHeightNarrow);
     expect(cue.width, greaterThan(cue.height * 1.5));
   });

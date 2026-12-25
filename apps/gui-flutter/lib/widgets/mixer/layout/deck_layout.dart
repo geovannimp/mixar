@@ -102,6 +102,10 @@ class DeckLayout {
   double get transportBlockHeight =>
       transportRowHeight + MixerPaneMetrics.deckTransportRowGap * 2;
 
+  double get transportRowBreakHeight => wide
+      ? MixerPaneMetrics.deckTransportRowBreakHeightWide
+      : MixerPaneMetrics.deckTransportRowBreakHeightNarrow;
+
   double get compactDiameter => wide
       ? MixerPaneMetrics.deckTransportCompactDiameterWide
       : MixerPaneMetrics.deckTransportCompactDiameterNarrow;
