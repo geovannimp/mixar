@@ -141,9 +141,42 @@ void main() {
     expect(tester.getSize(_optionsButton()).height, 48);
     expect(tester.getSize(_optionsVisual()).height, 28);
     expect(
+      tester.getRect(_optionsVisual()).center.dy,
+      closeTo(MixerPaneMetrics.deckTitleRowNarrowShort / 2, 0.5),
+    );
+    expect(
       tester.getRect(find.byType(DeckCover)).height,
       MixerPaneMetrics.deckTitleRowNarrowShort,
     );
+  });
+
+  testWidgets('narrow-short options target accepts taps at both 48 px edges', (
+    tester,
+  ) async {
+    await _pumpDeck(
+      tester,
+      size: const Size(300, 280),
+      snapshot: _offSnapshot(),
+      transport: _RecordingTransport(),
+    );
+    final rect = tester.getRect(_optionsButton());
+    expect(rect.height, 48);
+    expect(
+      tester.getRect(_optionsVisual()).center.dy,
+      closeTo(MixerPaneMetrics.deckTitleRowNarrowShort / 2, 0.5),
+    );
+
+    await tester.tapAt(Offset(rect.center.dx, rect.top + 1));
+    await tester.pumpAndSettle();
+    expect(_menu(), findsOneWidget);
+
+    await tester.tapAt(const Offset(4, 260));
+    await tester.pumpAndSettle();
+    expect(_menu(), findsNothing);
+
+    await tester.tapAt(Offset(rect.center.dx, rect.bottom - 1));
+    await tester.pumpAndSettle();
+    expect(_menu(), findsOneWidget);
   });
 
   testWidgets('empty narrow options button shows sliders and chevron', (

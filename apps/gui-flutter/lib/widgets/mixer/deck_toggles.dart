@@ -26,6 +26,7 @@ class DeckToggles extends ConsumerStatefulWidget {
     required this.deckId,
     required this.layout,
     required this.pressHeight,
+    this.visualCenterHeight,
     this.narrowMaxWidth,
     this.menuLink,
     this.menuOffset,
@@ -38,6 +39,10 @@ class DeckToggles extends ConsumerStatefulWidget {
   /// Press height of the options control: the wide pill spans its title row;
   /// the narrow options button always gets the 48 px press target.
   final double pressHeight;
+
+  /// Height of the row the visual sits in when it differs from [pressHeight]
+  /// (the 44 px narrow-short title row inside the 48 px press target).
+  final double? visualCenterHeight;
   final double? narrowMaxWidth;
   final LayerLink? menuLink;
   final Offset? menuOffset;
@@ -448,29 +453,35 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
                     width: theme.style.borderWidth * 2,
                   )
                 : border;
+            final centerHeight =
+                widget.visualCenterHeight ?? widget.pressHeight;
+            final visualOffset = (centerHeight - widget.pressHeight) / 2;
             return Center(
-              child: SizedBox(
-                key: const ValueKey('deck-options-button-visual'),
-                width: width,
-                height: MixerPaneMetrics.deckOptionsNarrowButtonHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: visualFill,
-                    border: visualBorder,
-                    borderRadius: theme.style.borderRadius.pill,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal:
-                          MixerPaneMetrics.deckOptionsNarrowButtonPadding,
+              child: Transform.translate(
+                offset: Offset(0, visualOffset),
+                child: SizedBox(
+                  key: const ValueKey('deck-options-button-visual'),
+                  width: width,
+                  height: MixerPaneMetrics.deckOptionsNarrowButtonHeight,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: visualFill,
+                      border: visualBorder,
+                      borderRadius: theme.style.borderRadius.pill,
                     ),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: ExcludeSemantics(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: children,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal:
+                            MixerPaneMetrics.deckOptionsNarrowButtonPadding,
+                      ),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: ExcludeSemantics(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: children,
+                            ),
                           ),
                         ),
                       ),

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/app_typography.dart';
@@ -147,21 +146,39 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
                 child: Column(
                   mainAxisSize: .min,
                   crossAxisAlignment: .stretch,
-                  children: [
-                    _buildHeader(
-                      context,
-                      layout: layout,
-                      artwork: artwork,
-                      rawKey: lib?.key,
-                      artist: artist,
-                      keyMode: keyMode,
-                      keyColorMode: keyColorMode,
-                      titleWidget: titleWidget,
-                      artistWidget: artistWidget,
-                      artistStyle: artistStyle,
-                    ),
-                    _buildOverview(context, layout: layout, theme: theme),
-                  ],
+                  children: layout.wide
+                      ? [
+                          _buildHeader(
+                            context,
+                            layout: layout,
+                            artwork: artwork,
+                            rawKey: lib?.key,
+                            keyMode: keyMode,
+                            keyColorMode: keyColorMode,
+                            titleWidget: titleWidget,
+                            artistWidget: artistWidget,
+                          ),
+                          _buildOverview(context, layout: layout, theme: theme),
+                        ]
+                      : [
+                          _buildNarrowTop(
+                            context,
+                            layout: layout,
+                            theme: theme,
+                            artwork: artwork,
+                            rawKey: lib?.key,
+                            artist: artist,
+                            keyMode: keyMode,
+                            keyColorMode: keyColorMode,
+                            titleWidget: titleWidget,
+                            artistStyle: artistStyle,
+                            overview: _buildOverview(
+                              context,
+                              layout: layout,
+                              theme: theme,
+                            ),
+                          ),
+                        ],
                 ),
               ),
               if (dropHover)
@@ -192,12 +209,10 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
     required DeckLayout layout,
     required Uint8List? artwork,
     required String? rawKey,
-    required String? artist,
     required KeyDisplayMode keyMode,
     required KeyColorMode keyColorMode,
     required Widget titleWidget,
     required Widget artistWidget,
-    required TextStyle artistStyle,
   }) {
     final height = layout.titleRowHeight;
     final cover = SizedBox.square(
@@ -208,101 +223,122 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
         artwork: artwork,
       ),
     );
-
-    if (layout.wide) {
-      return CompositedTransformTarget(
-        link: _headerLink,
-        child: SizedBox(
-          height: height,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final bodyWidth = constraints.maxWidth;
-              final controlsNatural =
-                  layout.optionsPillWidth +
-                  MixerPaneMetrics.deckOptionsGap +
-                  MixerPaneMetrics.deckKeyLockWidth;
-              final maxControls =
-                  (bodyWidth -
-                          height -
-                          MixerPaneMetrics.deckTitleHorizontalInset * 2 -
-                          MixerPaneMetrics.deckOptionsEdgeInset -
-                          MixerPaneMetrics.deckTitleMinWidth)
-                      .clamp(0.0, double.infinity);
-              final controlsWidth = math.min(controlsNatural, maxControls);
-              return Row(
-                crossAxisAlignment: .stretch,
-                children: [
-                  cover,
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: MixerPaneMetrics.deckTitleHorizontalInset,
-                      ),
-                      child: Column(
-                        key: const ValueKey('deck-title-artist'),
-                        mainAxisAlignment: .center,
-                        crossAxisAlignment: .stretch,
-                        children: [
-                          titleWidget,
-                          const SizedBox(
-                            height: MixerPaneMetrics.deckTitleLineGap,
-                          ),
-                          artistWidget,
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      right: MixerPaneMetrics.deckOptionsEdgeInset,
-                    ),
-                    child: SizedBox(
-                      width: controlsWidth,
-                      height: height,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: SizedBox(
-                          height: height,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: .stretch,
-                            children: [
-                              DeckToggles(
-                                deckId: widget.deckId,
-                                layout: layout,
-                                pressHeight: height,
-                              ),
-                              const SizedBox(
-                                width: MixerPaneMetrics.deckOptionsGap,
-                              ),
-                              Center(
-                                child: _DeckKeyLockControl(
-                                  deckId: widget.deckId,
-                                  hasTrack: widget.hasTrack,
-                                  rawKey: rawKey,
-                                  keyMode: keyMode,
-                                  keyColorMode: keyColorMode,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      );
-    }
-
     return CompositedTransformTarget(
       link: _headerLink,
       child: SizedBox(
         height: height,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bodyWidth = constraints.maxWidth;
+            final controlsNatural =
+                layout.optionsPillWidth +
+                MixerPaneMetrics.deckOptionsGap +
+                MixerPaneMetrics.deckKeyLockWidth;
+            final maxControls =
+                (bodyWidth -
+                        height -
+                        MixerPaneMetrics.deckTitleHorizontalInset * 2 -
+                        MixerPaneMetrics.deckOptionsEdgeInset -
+                        MixerPaneMetrics.deckTitleMinWidth)
+                    .clamp(0.0, double.infinity);
+            final controlsWidth = math.min(controlsNatural, maxControls);
+            return Row(
+              crossAxisAlignment: .stretch,
+              children: [
+                cover,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: MixerPaneMetrics.deckTitleHorizontalInset,
+                    ),
+                    child: Column(
+                      key: const ValueKey('deck-title-artist'),
+                      mainAxisAlignment: .center,
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        titleWidget,
+                        const SizedBox(
+                          height: MixerPaneMetrics.deckTitleLineGap,
+                        ),
+                        artistWidget,
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(
+                    right: MixerPaneMetrics.deckOptionsEdgeInset,
+                  ),
+                  child: SizedBox(
+                    width: controlsWidth,
+                    height: height,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: SizedBox(
+                        height: height,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: .stretch,
+                          children: [
+                            DeckToggles(
+                              deckId: widget.deckId,
+                              layout: layout,
+                              pressHeight: height,
+                            ),
+                            const SizedBox(
+                              width: MixerPaneMetrics.deckOptionsGap,
+                            ),
+                            Center(
+                              child: _DeckKeyLockControl(
+                                deckId: widget.deckId,
+                                hasTrack: widget.hasTrack,
+                                rawKey: rawKey,
+                                keyMode: keyMode,
+                                keyColorMode: keyColorMode,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNarrowTop(
+    BuildContext context, {
+    required DeckLayout layout,
+    required MixarThemeData theme,
+    required Uint8List? artwork,
+    required String? rawKey,
+    required String? artist,
+    required KeyDisplayMode keyMode,
+    required KeyColorMode keyColorMode,
+    required Widget titleWidget,
+    required TextStyle artistStyle,
+    required Widget overview,
+  }) {
+    final height = layout.titleRowHeight;
+    final overviewHeight = layout.overviewHeight;
+    final cover = SizedBox.square(
+      dimension: height,
+      child: DeckCover(
+        deckId: widget.deckId,
+        hasTrack: widget.hasTrack,
+        artwork: artwork,
+      ),
+    );
+    return CompositedTransformTarget(
+      link: _headerLink,
+      child: SizedBox(
+        height: height + overviewHeight,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
@@ -314,57 +350,63 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
                         MixerPaneMetrics.deckTitleControlGap -
                         MixerPaneMetrics.deckTitleMinWidth)
                     .clamp(0.0, double.infinity);
-            return Row(
-              crossAxisAlignment: .stretch,
+            return CustomMultiChildLayout(
+              delegate: _NarrowDeckTopLayoutDelegate(
+                headerHeight: height,
+                overviewHeight: overviewHeight,
+                edgeInset: MixerPaneMetrics.deckOptionsEdgeInset,
+              ),
               children: [
-                cover,
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      left: MixerPaneMetrics.deckTitleHorizontalInset,
-                      right: MixerPaneMetrics.deckTitleControlGap,
-                    ),
-                    child: Column(
-                      key: const ValueKey('deck-title-artist'),
-                      mainAxisAlignment: .center,
-                      crossAxisAlignment: .stretch,
-                      children: [
-                        titleWidget,
-                        const SizedBox(
-                          height: MixerPaneMetrics.deckTitleLineGap,
+                LayoutId(
+                  id: _NarrowDeckTopSlot.header,
+                  child: Row(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      cover,
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            left: MixerPaneMetrics.deckTitleHorizontalInset,
+                            right: MixerPaneMetrics.deckTitleControlGap,
+                          ),
+                          child: Column(
+                            key: const ValueKey('deck-title-artist'),
+                            mainAxisAlignment: .center,
+                            crossAxisAlignment: .stretch,
+                            children: [
+                              titleWidget,
+                              const SizedBox(
+                                height: MixerPaneMetrics.deckTitleLineGap,
+                              ),
+                              _DeckNarrowSubtitle(
+                                deckId: widget.deckId,
+                                hasTrack: widget.hasTrack,
+                                rawKey: rawKey,
+                                keyMode: keyMode,
+                                keyColorMode: keyColorMode,
+                                artist: artist,
+                                style: artistStyle,
+                              ),
+                            ],
+                          ),
                         ),
-                        _DeckNarrowSubtitle(
-                          deckId: widget.deckId,
-                          hasTrack: widget.hasTrack,
-                          rawKey: rawKey,
-                          keyMode: keyMode,
-                          keyColorMode: keyColorMode,
-                          artist: artist,
-                          style: artistStyle,
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(
-                    right: MixerPaneMetrics.deckTitleHorizontalInset,
-                  ),
-                  child: OverflowBox(
-                    fit: OverflowBoxFit.deferToChild,
-                    minHeight: MixerPaneMetrics.deckOptionsNarrowPressHeight,
-                    maxHeight: MixerPaneMetrics.deckOptionsNarrowPressHeight,
-                    child: DeckToggles(
-                      deckId: widget.deckId,
-                      layout: layout,
-                      pressHeight:
-                          MixerPaneMetrics.deckOptionsNarrowPressHeight,
-                      narrowMaxWidth: maxOptionsWidth,
-                      menuLink: _headerLink,
-                      menuOffset: Offset(
-                        MixerPaneMetrics.deckOptionsMenuEdgeInset,
-                        height + MixerPaneMetrics.deckOptionsMenuAnchorGap,
-                      ),
+                LayoutId(id: _NarrowDeckTopSlot.overview, child: overview),
+                LayoutId(
+                  id: _NarrowDeckTopSlot.options,
+                  child: DeckToggles(
+                    deckId: widget.deckId,
+                    layout: layout,
+                    pressHeight: MixerPaneMetrics.deckOptionsNarrowPressHeight,
+                    visualCenterHeight: height,
+                    narrowMaxWidth: maxOptionsWidth,
+                    menuLink: _headerLink,
+                    menuOffset: Offset(
+                      MixerPaneMetrics.deckOptionsMenuEdgeInset,
+                      height + MixerPaneMetrics.deckOptionsMenuAnchorGap,
                     ),
                   ),
                 ),
@@ -416,6 +458,63 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
       ),
     );
   }
+}
+
+enum _NarrowDeckTopSlot { header, overview, options }
+
+class _NarrowDeckTopLayoutDelegate extends MultiChildLayoutDelegate {
+  new({
+    required this.headerHeight,
+    required this.overviewHeight,
+    required this.edgeInset,
+  });
+
+  final double headerHeight;
+  final double overviewHeight;
+  final double edgeInset;
+
+  @override
+  void performLayout(Size size) {
+    final optionsSize = layoutChild(
+      _NarrowDeckTopSlot.options,
+      BoxConstraints(
+        maxWidth: size.width,
+        maxHeight: MixerPaneMetrics.deckOptionsNarrowPressHeight,
+      ),
+    );
+    final optionsWidth = optionsSize.width.clamp(0.0, size.width);
+    final headerWidth = (size.width - edgeInset - optionsWidth).clamp(
+      0.0,
+      double.infinity,
+    );
+    layoutChild(
+      _NarrowDeckTopSlot.header,
+      BoxConstraints.tightFor(width: headerWidth, height: headerHeight),
+    );
+    positionChild(_NarrowDeckTopSlot.header, Offset.zero);
+    layoutChild(
+      _NarrowDeckTopSlot.overview,
+      BoxConstraints.tightFor(width: size.width, height: overviewHeight),
+    );
+    positionChild(_NarrowDeckTopSlot.overview, Offset(0, headerHeight));
+    positionChild(
+      _NarrowDeckTopSlot.options,
+      Offset(
+        (size.width - edgeInset - optionsWidth).clamp(0.0, double.infinity),
+        0,
+      ),
+    );
+  }
+
+  @override
+  Size getSize(BoxConstraints constraints) =>
+      Size(constraints.maxWidth, headerHeight + overviewHeight);
+
+  @override
+  bool shouldRelayout(covariant _NarrowDeckTopLayoutDelegate oldDelegate) =>
+      headerHeight != oldDelegate.headerHeight ||
+      overviewHeight != oldDelegate.overviewHeight ||
+      edgeInset != oldDelegate.edgeInset;
 }
 
 class _DeckTitleText extends StatelessWidget {
