@@ -114,8 +114,6 @@ class DeckPadsPanel extends StatelessWidget {
   final bool disabled;
   final bool bordered;
 
-  /// Whether the performance tab rail sits on the right edge of the panel.
-
   bool get _controlsDisabled => disabled || !hasTrack;
 
   /// Shortest panel that can hold the mode header (~32 px) with a sliver of

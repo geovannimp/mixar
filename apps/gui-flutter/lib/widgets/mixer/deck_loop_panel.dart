@@ -96,8 +96,6 @@ class DeckLoopPanel extends StatelessWidget {
   /// When false, skips the outer bordered chrome (parent supplies it).
   final bool bordered;
 
-  /// Whether the performance tab rail sits on the right edge of the panel.
-
   bool get _controlsDisabled => disabled || !hasTrack;
 
   @override

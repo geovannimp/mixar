@@ -33,8 +33,6 @@ class DeckPadsHost extends ConsumerStatefulWidget {
   final bool disabled;
   final bool bordered;
 
-  /// Whether the performance tab rail sits on the right edge of the panel.
-
   /// Hidden tabs stay mounted in the tab stack; only the selected one should
   /// watch deck providers or hydrate track state.
   final bool active;
