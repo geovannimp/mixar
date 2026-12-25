@@ -21,7 +21,7 @@ use library::{
 use library_core::{
     AnalysisDurationMode, AudioSource, Collection, CollectionConfig, CollectionEntryId,
     CollectionId, CollectionType, ExportOptions, Exportable as _, Library, Migratable,
-    MigrateOptions,
+    MigrateOptions, UpdateCollection,
 };
 
 use crate::api::bus::BusTransport;
@@ -244,6 +244,21 @@ pub struct HistorySessionSummary {
     pub last_activity_at: String,
     pub closed: bool,
     pub entry_count: u32,
+}
+
+/// One distinct track previewed on a history session row.
+#[derive(Clone, Debug)]
+pub struct HistorySessionPreviewTrack {
+    pub track_id: Option<String>,
+    pub location: String,
+}
+
+/// Cover tracks and BPM span for a history session row.
+#[derive(Clone, Debug, Default)]
+pub struct HistorySessionPreview {
+    pub tracks: Vec<HistorySessionPreviewTrack>,
+    pub min_bpm: Option<f64>,
+    pub max_bpm: Option<f64>,
 }
 
 /// One committed play in a history session.
@@ -679,6 +694,22 @@ impl LibraryTransport {
 
     /// Delete a collection (folder or playlist). Member tracks that no other
     /// collection references are removed from the pool.
+    pub fn rename_collection(&self, collection_id: String, name: String) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("collection name must not be empty".into());
+        }
+        let mut lib = self
+            .library
+            .lock()
+            .map_err(|_| "library lock poisoned".to_string())?;
+        lib.update_collection(
+            &CollectionId::new(collection_id),
+            &UpdateCollection::name(name),
+        )
+        .bridge()
+    }
+
     pub fn delete_collection(&self, collection_id: String) -> Result<(), String> {
         let mut lib = self
             .library
@@ -1247,6 +1278,37 @@ impl LibraryTransport {
                     .collect()
             })
             .bridge()
+    }
+
+    pub fn history_session_preview(
+        &self,
+        session_id: String,
+    ) -> Result<HistorySessionPreview, String> {
+        let path = {
+            let lib = self
+                .library
+                .lock()
+                .map_err(|_| "library lock poisoned".to_string())?;
+            lib.history_session_path(&session_id).bridge()?
+        };
+        let Some(path) = path else {
+            return Ok(HistorySessionPreview::default());
+        };
+        let preview = library::load_session_preview(&path).bridge()?;
+        Ok(preview
+            .map(|preview| HistorySessionPreview {
+                tracks: preview
+                    .tracks
+                    .into_iter()
+                    .map(|track| HistorySessionPreviewTrack {
+                        track_id: track.track_id,
+                        location: track.location,
+                    })
+                    .collect(),
+                min_bpm: preview.min_bpm,
+                max_bpm: preview.max_bpm,
+            })
+            .unwrap_or_default())
     }
 
     pub fn history_session_entries(

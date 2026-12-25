@@ -194,7 +194,7 @@ void main() {
     await dragOver(tester, 'Set A');
 
     expect(find.textContaining('library is read-only'), findsOneWidget);
-    expect(find.text('0 tracks'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
     // Nothing changed, so the sidebar was not reloaded.
     expect(pane.loads(), 1);
   });

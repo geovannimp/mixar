@@ -254,13 +254,25 @@ void main() {
       libraryRowDensityFromSettings(LibraryRowDensitySetting.compact),
       LibraryRowDensity.compact,
     );
-    // The toggle flips between the two, and only between the two.
+    expect(
+      libraryRowDensityFromSettings(LibraryRowDensitySetting.cards),
+      LibraryRowDensity.cards,
+    );
     expect(LibraryRowDensity.compact.other, LibraryRowDensity.comfortable);
     expect(LibraryRowDensity.comfortable.other, LibraryRowDensity.compact);
+    expect(LibraryRowDensity.cards.other, LibraryRowDensity.comfortable);
     expect(
-      LibraryRowDensity.values.map((d) => d.other),
-      containsAll(LibraryRowDensity.values),
+      effectiveLibraryRowDensity(LibraryRowDensity.cards, cardsOffered: false),
+      LibraryRowDensity.comfortable,
     );
+    expect(
+      effectiveLibraryRowDensity(LibraryRowDensity.cards, cardsOffered: true),
+      LibraryRowDensity.cards,
+    );
+    expect(LibraryRowDensity.comfortable.heightFor(narrow: false), 56);
+    expect(LibraryRowDensity.comfortable.heightFor(narrow: true), 72);
+    expect(LibraryRowDensity.compact.heightFor(narrow: true), 48);
+    expect(LibraryRowDensity.cards.heightFor(narrow: false), 64);
   });
 
   test('trusted controller edits are dirty', () {

@@ -61,16 +61,17 @@ Card subtitle: "How tracks look in the library table."
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | **Dim played tracks** | checkbox | on / off | on | Dims rows for tracks that have already played. |
-| **Track row layout** | select | **Comfortable** / **Compact** | Comfortable | Row shape in the library table. |
+| **Track row layout** | select | **Comfortable** / **Compact** / **Cards** | Comfortable | Row shape in the library table. |
 
 - **Comfortable**: "Two lines per track: title above artist, BPM, key and length."
 - **Compact**: "One dense line per track — fits the most rows on screen."
+- **Cards**: "A grid of cards with large artwork, tempo and key."
 
-**Track row layout** is the saved default. The library toolbar has its own **Compact rows** / **Comfortable rows** toggle that overrides it for the current session only, without touching the setting. See [Browsing](/docs/users/library/browsing).
+**Track row layout** is the saved default. The library toolbar has its own **Compact**, **Comfortable** and **Cards** switch that overrides it for the current session only, without touching the setting. History and narrow layouts use Comfortable when Cards is selected. See [Browsing](/docs/users/library/browsing).
 
 ## Visible fields
 
-Twelve checkboxes control which metadata a comfortable library row can show. A ticked field is part of the row; an unticked one is not painted at all.
+Twelve checkboxes control which metadata a library row can show. A ticked field is part of the row; an unticked one is not painted at all.
 
 | Field | Default |
 | --- | --- |
@@ -87,9 +88,9 @@ Twelve checkboxes control which metadata a comfortable library row can show. A t
 | **BPM** | on |
 | **Key** | on |
 
-The order you tick fields in is the order they are painted, and turning a field on appends it to the end. A chip you just enabled is therefore the first one dropped when a narrow row runs out of space. Unticking and re-ticking a field moves it to the end.
+The order you tick fields in is the order they are painted, and turning a field on appends it to the end. A field you just enabled is therefore the first one dropped when a narrow row or a card runs out of space. Unticking and re-ticking a field moves it to the end.
 
-How the row lays those chips out, and what the toolbar's density toggle does to it: [Browsing](/docs/users/library/browsing).
+How the row lays those fields out, and what the toolbar layout switch does to it: [Browsing](/docs/users/library/browsing).
 
 ## Stems
 

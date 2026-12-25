@@ -45,7 +45,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -889513612;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1089946226;
 
 // Section: executor
 
@@ -6489,6 +6489,59 @@ fn wire__crate__api__library__LibraryTransport_history_session_entries_impl(
         },
     )
 }
+fn wire__crate__api__library__LibraryTransport_history_session_preview_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LibraryTransport_history_session_preview",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LibraryTransport>,
+            >>::sse_decode(&mut deserializer);
+            let api_session_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::library::LibraryTransport::history_session_preview(
+                        &*api_that_guard,
+                        api_session_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__library__LibraryTransport_import_mixxx_library_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -6946,6 +6999,61 @@ fn wire__crate__api__library__LibraryTransport_refresh_track_impl(
                     let output_ok = crate::api::library::LibraryTransport::refresh_track(
                         &*api_that_guard,
                         api_track_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__library__LibraryTransport_rename_collection_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LibraryTransport_rename_collection",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LibraryTransport>,
+            >>::sse_decode(&mut deserializer);
+            let api_collection_id = <String>::sse_decode(&mut deserializer);
+            let api_name = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::library::LibraryTransport::rename_collection(
+                        &*api_that_guard,
+                        api_collection_id,
+                        api_name,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -8205,6 +8313,39 @@ fn wire__crate__api__curve_editor__export_virtualdj_curve_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::curve_editor::export_virtualdj_curve(api_group)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__library__history_session_preview_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "history_session_preview_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::library::HistorySessionPreview::default())?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -10782,6 +10923,33 @@ impl SseDecode for crate::api::library::HistoryRestorePromptInfo {
     }
 }
 
+impl SseDecode for crate::api::library::HistorySessionPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tracks =
+            <Vec<crate::api::library::HistorySessionPreviewTrack>>::sse_decode(deserializer);
+        let mut var_minBpm = <Option<f64>>::sse_decode(deserializer);
+        let mut var_maxBpm = <Option<f64>>::sse_decode(deserializer);
+        return crate::api::library::HistorySessionPreview {
+            tracks: var_tracks,
+            min_bpm: var_minBpm,
+            max_bpm: var_maxBpm,
+        };
+    }
+}
+
+impl SseDecode for crate::api::library::HistorySessionPreviewTrack {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_trackId = <Option<String>>::sse_decode(deserializer);
+        let mut var_location = <String>::sse_decode(deserializer);
+        return crate::api::library::HistorySessionPreviewTrack {
+            track_id: var_trackId,
+            location: var_location,
+        };
+    }
+}
+
 impl SseDecode for crate::api::library::HistorySessionSummary {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -10982,6 +11150,7 @@ impl SseDecode for crate::api::settings::LibraryRowDensitySetting {
         return match inner {
             0 => crate::api::settings::LibraryRowDensitySetting::Compact,
             1 => crate::api::settings::LibraryRowDensitySetting::Comfortable,
+            2 => crate::api::settings::LibraryRowDensitySetting::Cards,
             _ => unreachable!("Invalid variant for LibraryRowDensitySetting: {}", inner),
         };
     }
@@ -11353,6 +11522,18 @@ impl SseDecode for Vec<crate::api::library::HistoryEntryInfo> {
             ans_.push(<crate::api::library::HistoryEntryInfo>::sse_decode(
                 deserializer,
             ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::library::HistorySessionPreviewTrack> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::library::HistorySessionPreviewTrack>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -13146,288 +13327,306 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        120 => wire__crate__api__library__LibraryTransport_import_mixxx_library_impl(
+        120 => wire__crate__api__library__LibraryTransport_history_session_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        121 => wire__crate__api__library__LibraryTransport_import_rekordbox_library_impl(
+        121 => wire__crate__api__library__LibraryTransport_import_mixxx_library_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        122 => wire__crate__api__library__LibraryTransport_list_collection_entries_impl(
+        122 => wire__crate__api__library__LibraryTransport_import_rekordbox_library_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        123 => wire__crate__api__library__LibraryTransport_list_collections_impl(
+        123 => wire__crate__api__library__LibraryTransport_list_collection_entries_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        124 => wire__crate__api__library__LibraryTransport_list_history_sessions_impl(
+        124 => wire__crate__api__library__LibraryTransport_list_collections_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        125 => wire__crate__api__library__LibraryTransport_list_sampler_banks_impl(
+        125 => wire__crate__api__library__LibraryTransport_list_history_sessions_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        126 => {
+        126 => wire__crate__api__library__LibraryTransport_list_sampler_banks_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        127 => {
             wire__crate__api__library__LibraryTransport_open_impl(port, ptr, rust_vec_len, data_len)
         }
-        127 => wire__crate__api__library__LibraryTransport_open_in_memory_impl(
+        128 => wire__crate__api__library__LibraryTransport_open_in_memory_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        128 => wire__crate__api__library__LibraryTransport_refresh_track_impl(
+        129 => wire__crate__api__library__LibraryTransport_refresh_track_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => wire__crate__api__library__LibraryTransport_rename_history_session_impl(
+        130 => wire__crate__api__library__LibraryTransport_rename_collection_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        130 => wire__crate__api__library__LibraryTransport_render_history_session_impl(
+        131 => wire__crate__api__library__LibraryTransport_rename_history_session_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        131 => wire__crate__api__library__LibraryTransport_resolve_tracks_for_paths_impl(
+        132 => wire__crate__api__library__LibraryTransport_render_history_session_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        132 => wire__crate__api__library__LibraryTransport_reveal_history_folder_impl(
+        133 => wire__crate__api__library__LibraryTransport_resolve_tracks_for_paths_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        133 => wire__crate__api__library__LibraryTransport_save_beat_grid_impl(
+        134 => wire__crate__api__library__LibraryTransport_reveal_history_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        134 => wire__crate__api__library__LibraryTransport_save_history_as_playlist_impl(
+        135 => wire__crate__api__library__LibraryTransport_save_beat_grid_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        135 => wire__crate__api__library__LibraryTransport_save_loop_impl(
+        136 => wire__crate__api__library__LibraryTransport_save_history_as_playlist_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        136 => wire__crate__api__library__LibraryTransport_storage_usage_impl(
+        137 => wire__crate__api__library__LibraryTransport_save_loop_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        137 => wire__crate__api__library__LibraryTransport_sync_stem_cache_impl(
+        138 => wire__crate__api__library__LibraryTransport_storage_usage_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        138 => wire__crate__api__library__LibraryTransport_track_play_count_impl(
+        139 => wire__crate__api__library__LibraryTransport_sync_stem_cache_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        139 => wire__crate__api__library__LibraryTransport_update_collection_entries_impl(
+        140 => wire__crate__api__library__LibraryTransport_track_play_count_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        140 => wire__crate__api__library__LibraryTransport_update_track_metadata_impl(
+        141 => wire__crate__api__library__LibraryTransport_update_collection_entries_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        141 => wire__crate__api__settings__SettingsTransport_benchmark_realtime_stems_impl(
+        142 => wire__crate__api__library__LibraryTransport_update_track_metadata_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        142 => wire__crate__api__settings__SettingsTransport_clear_controller_audio_override_impl(
+        143 => wire__crate__api__settings__SettingsTransport_benchmark_realtime_stems_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        143 => wire__crate__api__settings__SettingsTransport_get_settings_impl(
+        144 => wire__crate__api__settings__SettingsTransport_clear_controller_audio_override_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        144 => wire__crate__api__settings__SettingsTransport_open_impl(
+        145 => wire__crate__api__settings__SettingsTransport_get_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        145 => wire__crate__api__settings__SettingsTransport_realtime_stems_capability_impl(
+        146 => wire__crate__api__settings__SettingsTransport_open_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        146 => wire__crate__api__settings__SettingsTransport_save_settings_impl(
+        147 => wire__crate__api__settings__SettingsTransport_realtime_stems_capability_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        147 => wire__crate__api__settings__SettingsTransport_set_controller_audio_override_impl(
+        148 => wire__crate__api__settings__SettingsTransport_save_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        149 => wire__crate__api__settings__accent_palette_setting_default_impl(
+        149 => wire__crate__api__settings__SettingsTransport_set_controller_audio_override_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        151 => wire__crate__api__fs_browser__browse_fs_directory_impl(
+        151 => wire__crate__api__settings__accent_palette_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        152 => wire__crate__api__settings__bus_channel_mode_default_impl(
+        153 => wire__crate__api__fs_browser__browse_fs_directory_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        154 => {
+        154 => wire__crate__api__settings__bus_channel_mode_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        156 => {
             wire__crate__api__controller__detect_controllers_impl(port, ptr, rust_vec_len, data_len)
         }
-        155 => wire__crate__api__curve_editor__export_virtualdj_curve_impl(
+        157 => wire__crate__api__curve_editor__export_virtualdj_curve_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        156 => wire__crate__api__curve_editor__import_virtualdj_curve_impl(
+        158 => wire__crate__api__library__history_session_preview_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        157 => wire__crate__api__meta__init_app_impl(port, ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__settings__key_color_mode_setting_default_impl(
+        159 => wire__crate__api__curve_editor__import_virtualdj_curve_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        159 => wire__crate__api__settings__key_display_mode_setting_default_impl(
+        160 => wire__crate__api__meta__init_app_impl(port, ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__settings__key_color_mode_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        160 => wire__crate__api__settings__library_drawer_side_setting_default_impl(
+        162 => wire__crate__api__settings__key_display_mode_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        161 => wire__crate__api__settings__library_row_density_setting_default_impl(
+        163 => wire__crate__api__settings__library_drawer_side_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        162 => wire__crate__api__library__library_track_summary_default_impl(
+        164 => wire__crate__api__settings__library_row_density_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        163 => {
+        165 => wire__crate__api__library__library_track_summary_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        166 => {
             wire__crate__api__fs_browser__list_fs_volumes_impl(port, ptr, rust_vec_len, data_len)
         }
-        164 => {
+        167 => {
             wire__crate__api__engine__list_output_devices_impl(port, ptr, rust_vec_len, data_len)
         }
-        165 => wire__crate__api__settings__mixer_meters_setting_default_impl(
+        168 => wire__crate__api__settings__mixer_meters_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        166 => wire__crate__api__library__mixxx_default_database_path_impl(
+        169 => wire__crate__api__library__mixxx_default_database_path_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        167 => {
+        170 => {
             wire__crate__api__library__mixxx_import_preview_impl(port, ptr, rust_vec_len, data_len)
         }
-        168 => wire__crate__api__library__rekordbox_default_database_path_impl(
+        171 => wire__crate__api__library__rekordbox_default_database_path_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        169 => wire__crate__api__library__rekordbox_import_preview_impl(
+        172 => wire__crate__api__library__rekordbox_import_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        170 => wire__crate__api__settings__select_style_setting_default_impl(
+        173 => wire__crate__api__settings__select_style_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        171 => wire__crate__api__meta__set_app_support_dir_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__settings__theme_setting_default_impl(
+        174 => wire__crate__api__meta__set_app_support_dir_impl(port, ptr, rust_vec_len, data_len),
+        175 => wire__crate__api__settings__theme_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        173 => wire__crate__api__settings__ui_language_setting_default_impl(
+        176 => wire__crate__api__settings__ui_language_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        174 => wire__crate__api__settings__waveform_position_setting_default_impl(
+        177 => wire__crate__api__settings__waveform_position_setting_default_impl(
             port,
             ptr,
             rust_vec_len,
@@ -13445,8 +13644,8 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        150 => wire__crate__api__meta__app_display_name_impl(ptr, rust_vec_len, data_len),
-        153 => {
+        152 => wire__crate__api__meta__app_display_name_impl(ptr, rust_vec_len, data_len),
+        155 => {
             wire__crate__api__settings__crossfader_preset_options_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -15038,6 +15237,49 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::HistoryRestorePrompt
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::library::HistorySessionPreview {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tracks.into_into_dart().into_dart(),
+            self.min_bpm.into_into_dart().into_dart(),
+            self.max_bpm.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::library::HistorySessionPreview
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::library::HistorySessionPreview>
+    for crate::api::library::HistorySessionPreview
+{
+    fn into_into_dart(self) -> crate::api::library::HistorySessionPreview {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::library::HistorySessionPreviewTrack {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.track_id.into_into_dart().into_dart(),
+            self.location.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::library::HistorySessionPreviewTrack
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::library::HistorySessionPreviewTrack>
+    for crate::api::library::HistorySessionPreviewTrack
+{
+    fn into_into_dart(self) -> crate::api::library::HistorySessionPreviewTrack {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::library::HistorySessionSummary {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -15316,6 +15558,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::settings::LibraryRowDensitySe
         match self {
             Self::Compact => 0.into_dart(),
             Self::Comfortable => 1.into_dart(),
+            Self::Cards => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -17375,6 +17618,23 @@ impl SseEncode for crate::api::library::HistoryRestorePromptInfo {
     }
 }
 
+impl SseEncode for crate::api::library::HistorySessionPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::library::HistorySessionPreviewTrack>>::sse_encode(self.tracks, serializer);
+        <Option<f64>>::sse_encode(self.min_bpm, serializer);
+        <Option<f64>>::sse_encode(self.max_bpm, serializer);
+    }
+}
+
+impl SseEncode for crate::api::library::HistorySessionPreviewTrack {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.track_id, serializer);
+        <String>::sse_encode(self.location, serializer);
+    }
+}
+
 impl SseEncode for crate::api::library::HistorySessionSummary {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -17570,6 +17830,7 @@ impl SseEncode for crate::api::settings::LibraryRowDensitySetting {
             match self {
                 crate::api::settings::LibraryRowDensitySetting::Compact => 0,
                 crate::api::settings::LibraryRowDensitySetting::Comfortable => 1,
+                crate::api::settings::LibraryRowDensitySetting::Cards => 2,
                 _ => {
                     unimplemented!("");
                 }
@@ -17847,6 +18108,16 @@ impl SseEncode for Vec<crate::api::library::HistoryEntryInfo> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::library::HistoryEntryInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::library::HistorySessionPreviewTrack> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::library::HistorySessionPreviewTrack>::sse_encode(item, serializer);
         }
     }
 }

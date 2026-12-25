@@ -526,13 +526,14 @@ pub enum KeyColorModeSetting {
 }
 
 /// Row layout of the library track list. `Compact` is the dense single line,
-/// `Comfortable` the two-line default.
+/// `Comfortable` the two-line default, and `Cards` the grid layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LibraryRowDensitySetting {
     Compact,
     #[default]
     Comfortable,
+    Cards,
 }
 
 /// One metadata field a library track row can show (Settings → UI → Library
@@ -2281,6 +2282,26 @@ mod tests {
         assert_eq!(
             load_host(&path).library_row_density,
             LibraryRowDensitySetting::Compact
+        );
+    }
+
+    #[test]
+    fn library_row_density_cards_round_trip_survives_reload() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("settings.json");
+        let mut settings = sample_settings();
+        settings.library_row_density = LibraryRowDensitySetting::Cards;
+        let mut host = SettingsHost {
+            persist_path: Some(path.clone()),
+            ..Default::default()
+        };
+        apply_to_host(&mut host, settings).expect("apply");
+        let saved = parse_settings(settings_from_host(&host)).expect("parse");
+        assert_eq!(saved.library_row_density, LibraryRowDensitySetting::Cards);
+        write_settings_file(&path, &saved).expect("write");
+        assert_eq!(
+            load_host(&path).library_row_density,
+            LibraryRowDensitySetting::Cards
         );
     }
 

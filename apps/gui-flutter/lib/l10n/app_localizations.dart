@@ -2250,6 +2250,18 @@ abstract class AppLocalizations {
   /// **'Two lines per track: title above artist, BPM, key and length.'**
   String get settingsLibraryRowComfortableSubtitle;
 
+  /// No description provided for @settingsLibraryRowCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards'**
+  String get settingsLibraryRowCards;
+
+  /// No description provided for @settingsLibraryRowCardsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A grid of cards with large artwork, tempo and key.'**
+  String get settingsLibraryRowCardsSubtitle;
+
   /// No description provided for @settingsSessionDescription.
   ///
   /// In en, this message translates to:

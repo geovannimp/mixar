@@ -1217,6 +1217,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Two lines per track: title above artist, BPM, key and length.';
 
   @override
+  String get settingsLibraryRowCards => 'Cards';
+
+  @override
+  String get settingsLibraryRowCardsSubtitle =>
+      'A grid of cards with large artwork, tempo and key.';
+
+  @override
   String get settingsSessionDescription =>
       'Performance history and session boundaries.';
 

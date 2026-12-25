@@ -18,6 +18,7 @@ class AppButton extends StatelessWidget {
     this.padding,
     this.backgroundColor,
     this.borderRadius,
+    this.pressHeight,
     super.key,
   }) : _icon = false;
 
@@ -31,6 +32,7 @@ class AppButton extends StatelessWidget {
     this.semanticsLabel,
     this.padding,
     this.backgroundColor,
+    this.pressHeight,
     super.key,
   }) : _icon = true,
        borderRadius = null,
@@ -46,6 +48,10 @@ class AppButton extends StatelessWidget {
   final String? semanticsLabel;
   final EdgeInsetsGeometry? padding;
   final Color? backgroundColor;
+
+  /// Optional taller press area around the visual pill (library controls use
+  /// 48 while looking 36). The visual decoration stays [size]-sized and centred.
+  final double? pressHeight;
 
   /// Overrides the shared pill radius. The shell titlebar passes the theme's
   /// square step so its chrome stays flat. Icon buttons are always circular
@@ -68,6 +74,7 @@ class AppButton extends StatelessWidget {
       padding: padding,
       backgroundColor: backgroundColor,
       borderRadius: borderRadius,
+      pressHeight: pressHeight,
       icon: _icon,
       child: child,
     );

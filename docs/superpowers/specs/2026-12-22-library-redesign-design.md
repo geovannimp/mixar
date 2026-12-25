@@ -90,6 +90,14 @@ Files without a folder are in `widgets/library/`.
 1. **Rail (picked).** The dock's rail also stands on the left of the narrow list page. It is the same everywhere and costs 64 px of width.
 2. Switcher. One header row with a named pill for the open source. It gives the list full width but works differently from the dock.
 
+**Track fields in the dock's Comfortable rows** (changed on 2026-12-25)
+
+Two fields per column was built first. It left large gaps when tags were missing, and values such as "7" or "2012" had no context.
+
+1. **Details line (picked).** Icon and value, right after the artist. No gaps, the same row height, and the same line as Cards and narrow rows. Album, genre and year do not line up between rows.
+2. Columns with headings. Best for comparing tracks, but missing tags still leave gaps and the headings take 28 px of a 330 px dock.
+3. Chips. Closest to the old design, but busier, and fewer fields fit.
+
 **Session covers and BPM range (call).** Sessions are XSPF files; the database only holds title, dates and entry count.
 
 1. **Extend the cached session summary in `crates/library/src/history/store.rs` (picked).** It already parses each file once and caches by path, size and modified time. No migration, and old sessions work immediately.
@@ -132,14 +140,17 @@ A selected rail icon is `primary`; the others are `mutedForeground`. Cards have 
 | Layout | Dock | Narrow |
 |---|---|---|
 | Compact | 48 row, 32 cover, one line | 48 row, same content |
-| Comfortable | 56 row, 40 cover, two lines, detail columns | 72 row, 48 cover, tempo over key |
+| Comfortable | 56 row, 40 cover, two lines, fields after the artist | 72 row, 48 cover, tempo over key |
 | Cards | 64 cards, full-height cover, tempo over key | not offered |
 
 - Tempo and key are separate columns in dock lists: 72 and 44 wide, right-aligned, 16 px. They are stacked only in cards and narrow Comfortable rows.
-- Dock Comfortable rows turn today's metadata pills into columns. The fields enabled in Settings → Visible fields fill them two per column, in the order the user saved **(call)**. Rating, colour, BPM and key keep fixed places on the right. All twelve fields stay available; frame 3.1 `dvVVJ` shows one possible selection.
-- In narrow Comfortable rows and in Cards, the second line is the artist, then the enabled fields that fit, in the same order **(call)**.
-- As width drops, columns go before the title does, using the existing width-budget approach; frame 3.5 `s5W3NC` shows 1280.
-- The Energy column and its heading appear under the same conditions as today, before rating. In Cards and narrow Comfortable rows, energy joins the second line **(call)**.
+- Dock Comfortable rows show the fields enabled in Settings → Visible fields on the second line, right after the artist, in the order the user saved. Each field is an icon and its value; a field without a value takes no space. All twelve fields stay available; frame 3.1 shows one possible selection.
+  - Artist in `foreground`; icons and values in `mutedForeground`, 14 px. 16 between fields, 6 between icon and value.
+  - Icons: album `discAlbum`, genre `tag`, year `calendar`, track number `hash`, disc number `disc3`, comment `messageSquareText`, ISRC `barcode`. The number is shown alone ("7", not "Track 7"). Each field has its name as tooltip and semantic label **(call)**.
+  - Fixed places on the right, in this order: rating 40, length 56, BPM 72, key 44. Length moved here from the fields because it is worth comparing between tracks. The colour label stays after the title.
+- Narrow Comfortable rows and Cards use the same second line, with the fields that fit. Length is on that line there, without an icon, because it already reads as a time **(call)**.
+- As width drops, whole fields go from the end of the line, then the artist is cut. Only a comment may be shortened. Frame 3.5 shows 1280.
+- Energy has no column or heading. Comfortable dock rows, narrow Comfortable rows and Cards show energy after the other fields on the second line as a flame icon and the number when the track has a value; rows without a value omit it. Compact shows the same flame icon and number in its trailing energy cell **(call)**.
 - Cards have gap 8 and as many equal columns as fit at a minimum width of 320 **(call)**. That gives three on the 1641 dock and two at 1280.
 - Analysis and stem progress and played dimming appear in every layout. Colour label and rating do too when enabled.
 - The dock switch and the narrow layout button change the layout for the current session only, as today's density button does. The narrow button toggles Compact and Comfortable.

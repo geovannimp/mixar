@@ -21,12 +21,13 @@ import 'package:gui_flutter/widgets/library/drive_pane.dart';
 import 'package:gui_flutter/widgets/library/history_pane.dart';
 import 'package:gui_flutter/widgets/library/library_pane_back_button.dart';
 import 'package:gui_flutter/widgets/library/library_row_density_button.dart';
+import 'package:gui_flutter/widgets/library/library_source_rail.dart';
+import 'package:gui_flutter/widgets/library/track_list_row.dart';
 import 'package:gui_flutter/widgets/mixer/library_drawer.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_library_button.dart';
-import 'package:gui_flutter/widgets/shell/m_tab_bar.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -161,7 +162,7 @@ void main() {
 
     // Below the split threshold the sidebar page shows alone.
     expect(find.byType(MultiPane), findsNothing);
-    expect(find.byKey(kMTabBarKey), findsOneWidget);
+    expect(find.byType(LibrarySourceRail), findsOneWidget);
     expect(find.byKey(kLibraryToolbarKey), findsNothing);
     expect(find.text('samples'), findsOneWidget);
 
@@ -169,7 +170,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // The content page replaces it, with the back button left of the filter.
-    expect(find.byKey(kMTabBarKey), findsNothing);
+    expect(find.byType(LibrarySourceRail), findsNothing);
     expect(find.byKey(kLibraryToolbarKey), findsOneWidget);
     expect(find.text('Demo Track'), findsOneWidget);
     // Narrowness is not what hides metadata, room is: the metadata run keeps a
@@ -178,9 +179,11 @@ void main() {
     // run; the length, last in the default order, is the one that cannot.
     expect(find.text('Artist'), findsOneWidget);
     expect(find.text('Album X'), findsOneWidget);
-    expect(find.text('Genre Y'), findsOneWidget);
-    expect(find.text('3:00'), findsNothing);
     expect(find.byIcon(LucideIcons.arrowLeft), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(TrackListRow).first).height,
+      LibraryRowDensity.comfortable.heightFor(narrow: true),
+    );
     // Its hit/hover box matches the row controls beside it (the density
     // button), so the wash fills the header instead of sitting as a small chip.
     expect(
@@ -191,7 +194,7 @@ void main() {
     await tester.tap(find.byIcon(LucideIcons.arrowLeft));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(kMTabBarKey), findsOneWidget);
+    expect(find.byType(LibrarySourceRail), findsOneWidget);
     expect(find.byKey(kLibraryToolbarKey), findsNothing);
     expect(find.byIcon(LucideIcons.arrowLeft), findsNothing);
   });
@@ -233,7 +236,7 @@ void main() {
     await tester.tap(find.text('samples'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(kMTabBarKey), findsNothing);
+    expect(find.byType(LibrarySourceRail), findsNothing);
     expect(find.text('Demo Track'), findsOneWidget);
     expect(find.text('Artist'), findsOneWidget);
     expect(find.text('Album X'), findsOneWidget);
@@ -252,7 +255,7 @@ void main() {
     );
 
     expect(find.byType(MultiPane), findsOneWidget);
-    expect(find.byKey(kMTabBarKey), findsOneWidget);
+    expect(find.byType(LibrarySourceRail), findsOneWidget);
     expect(find.byKey(kLibraryToolbarKey), findsOneWidget);
     expect(find.text('Demo Track'), findsOneWidget);
     // Split mode has the room, so the full metadata run stays.
@@ -289,7 +292,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(LibraryPanel),
-        matching: find.byKey(kMTabBarKey),
+        matching: find.byType(LibrarySourceRail),
       ),
       findsOneWidget,
     );

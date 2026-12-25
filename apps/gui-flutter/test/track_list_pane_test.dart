@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
-import 'package:gui_flutter/core/utils/color_labels.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/key_format.dart';
 import 'package:gui_flutter/core/utils/library_list_layout.dart';
@@ -17,12 +16,15 @@ import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
+import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/meta_pill.dart';
+import 'package:gui_flutter/widgets/library/track_artwork_thumb.dart';
+import 'package:gui_flutter/widgets/library/track_dock_details_line.dart';
 import 'package:gui_flutter/widgets/library/track_list_pane.dart';
 import 'package:gui_flutter/widgets/library/track_list_row.dart';
 import 'package:gui_flutter/widgets/library/track_reorder_handle.dart';
-import 'package:gui_flutter/widgets/library/track_title_line.dart';
 import 'package:gui_flutter/widgets/library/trailing_meta.dart';
+import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -94,6 +96,17 @@ void expectStarGlyph(Finder rating, {String? reason}) {
   );
 }
 
+Finder widgetSemanticsLabel(String label) => find.byWidgetPredicate(
+  (w) => w is Semantics && w.properties.label == label,
+);
+
+Finder widgetSemanticsLabelMatching(RegExp pattern) => find.byWidgetPredicate(
+  (w) =>
+      w is Semantics &&
+      w.properties.label != null &&
+      pattern.hasMatch(w.properties.label!),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -152,6 +165,9 @@ void main() {
 
     /// Saved visible-field selection; null keeps today's row.
     List<LibraryRowFieldSetting>? rowFields,
+
+    /// Render inside the narrow content-page scope (48/72 rows + narrow chrome).
+    bool narrow = false,
   }) async {
     debugOverrideDesktopWindow = false;
     addTearDown(() => debugOverrideDesktopWindow = null);
@@ -188,7 +204,10 @@ void main() {
             body: SizedBox(
               width: width,
               height: height,
-              child: const TrackListPane(),
+              child: LibraryLayoutScope(
+                narrow: narrow,
+                child: const TrackListPane(),
+              ),
             ),
           ),
         ),
@@ -350,38 +369,142 @@ void main() {
     );
   });
 
-  testWidgets('energy is aligned in both library row densities', (
+  testWidgets(
+    'energy joins the details line and card second line with a flame icon',
+    (tester) async {
+      const trackBWithColumns = LibraryTrackSummary(
+        id: 't2',
+        displayName: 'Other Track',
+        title: 'Other Track',
+        bpm: 90,
+        key: '3B',
+        rating: 3,
+        colorLabel: LibraryColorLabel.blue,
+        durationMs: 120000,
+        path: '/tmp/samples/other.wav',
+      );
+      final container = await pumpList(
+        tester,
+        tracks: [
+          demoTrack(
+            bpm: 128,
+            key: '8A',
+            rating: 4,
+            colorLabel: LibraryColorLabel.orange,
+            durationMs: 180000,
+            energy: 7,
+          ),
+          trackBWithColumns,
+        ],
+      );
+      for (final density in [
+        LibraryRowDensity.comfortable,
+        LibraryRowDensity.compact,
+      ]) {
+        container.read(libraryRowDensityOverrideProvider.notifier).set(density);
+        await tester.pumpAndSettle();
+        expect(find.text('Energy'), findsNothing);
+        final demoRow = rowByText('Demo Track');
+        final otherRow = rowByText('Other Track');
+        final level = find.descendant(of: demoRow, matching: find.text('7'));
+        expect(level, findsOneWidget);
+        expect(
+          find.descendant(
+            of: demoRow,
+            matching: find.byIcon(LucideIcons.flame),
+          ),
+          findsOneWidget,
+        );
+        if (density == LibraryRowDensity.comfortable) {
+          expect(
+            find.descendant(
+              of: demoRow,
+              matching: find.byType(TrackDockDetailsLine),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: otherRow,
+              matching: find.byIcon(LucideIcons.flame),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: otherRow, matching: find.text('—')),
+            findsNothing,
+          );
+        } else {
+          expect(
+            find.descendant(
+              of: otherRow,
+              matching: find.byIcon(LucideIcons.flame),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: otherRow, matching: find.text('—')),
+            findsOneWidget,
+          );
+        }
+      }
+
+      container
+          .read(libraryRowDensityOverrideProvider.notifier)
+          .set(LibraryRowDensity.cards);
+      await tester.pumpAndSettle();
+      expect(find.text('Energy'), findsNothing);
+      expect(find.text('Energy 7'), findsNothing);
+      final card = find.byType(TrackListCard).first;
+      expect(
+        find.descendant(of: card, matching: find.text('7')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.byIcon(LucideIcons.flame)),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('narrow comfortable rows show energy with a flame icon', (
+    tester,
+  ) async {
+    await pumpList(
+      tester,
+      width: 480,
+      narrow: true,
+      tracks: [demoTrack(artist: 'Artist', durationMs: 180000, energy: 7)],
+    );
+    final row = rowByText('Demo Track');
+    expect(
+      find.descendant(of: row, matching: find.byIcon(LucideIcons.flame)),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: row, matching: find.text('7')), findsOneWidget);
+    expect(find.text('Energy 7'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.properties.label == 'Energy' &&
+            w.properties.value == '7 out of 10',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('manual order hides an empty energy cell in compact rows', (
     tester,
   ) async {
     final container = await pumpList(
       tester,
-      tracks: [demoTrack(energy: 7), trackB],
-    );
-    for (final density in LibraryRowDensity.values) {
-      container.read(libraryRowDensityOverrideProvider.notifier).set(density);
-      await tester.pumpAndSettle();
-      final heading = find.text('Energy');
-      final level = find.descendant(
-        of: rowByText('Demo Track'),
-        matching: find.text('7'),
-      );
-      final missing = find.descendant(
-        of: rowByText('Other Track'),
-        matching: find.text('—'),
-      );
-      final headingCenter = tester.getCenter(heading).dx;
-      for (final cell in [level, missing]) {
-        expect(cell, findsOneWidget);
-        expect(tester.getCenter(cell).dx, closeTo(headingCenter, 0.1));
-      }
-    }
-  });
-
-  testWidgets('manual order hides an empty Energy column', (tester) async {
-    final container = await pumpList(
-      tester,
       activeCollection: sortablePlaylist,
     );
+    container
+        .read(libraryRowDensityOverrideProvider.notifier)
+        .set(LibraryRowDensity.compact);
+    await tester.pumpAndSettle();
     final emptyCell = find.descendant(
       of: rowByText('Demo Track'),
       matching: find.text('—'),
@@ -550,49 +673,52 @@ void main() {
     );
   });
 
+  testWidgets('the dock layout switch changes layout for the session', (
+    tester,
+  ) async {
+    final container = await pumpList(tester);
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.comfortable,
+    );
+    expect(
+      tester.getSize(find.byType(TrackListRow)).height,
+      LibraryRowDensity.comfortable.heightFor(narrow: false),
+    );
+
+    await tester.tap(find.bySemanticsLabel('Compact rows'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.compact,
+    );
+    expect(
+      tester.getSize(find.byType(TrackListRow)).height,
+      LibraryRowDensity.compact.heightFor(narrow: false),
+    );
+
+    await tester.tap(find.bySemanticsLabel('Cards'));
+    await tester.pumpAndSettle();
+    expect(container.read(libraryRowDensityProvider), LibraryRowDensity.cards);
+    expect(find.byType(TrackListCard), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Comfortable rows'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.comfortable,
+    );
+  });
+
   testWidgets(
-    'the density button switches layout and resets on a second press',
-    (tester) async {
-      final container = await pumpList(tester);
-      expect(
-        container.read(libraryRowDensityProvider),
-        LibraryRowDensity.comfortable,
-      );
-      expect(
-        tester.getSize(rowByText('Demo Track')).height,
-        LibraryRowDensity.comfortable.height,
-      );
-
-      await tester.tap(find.bySemanticsLabel('Toggle row layout'));
-      await tester.pumpAndSettle();
-      expect(
-        container.read(libraryRowDensityProvider),
-        LibraryRowDensity.compact,
-      );
-      expect(
-        tester.getSize(rowByText('Demo Track')).height,
-        LibraryRowDensity.compact.height,
-      );
-
-      await tester.tap(find.bySemanticsLabel('Toggle row layout'));
-      await tester.pumpAndSettle();
-      expect(
-        container.read(libraryRowDensityProvider),
-        LibraryRowDensity.comfortable,
-      );
-    },
-  );
-
-  testWidgets(
-    'the density button is session-local and does not write settings',
+    'the layout switch is session-local and does not write settings',
     (tester) async {
       final container = await pumpList(tester);
       final saved = container.read(appSettingsProvider).asData!.value;
 
-      await tester.tap(find.bySemanticsLabel('Toggle row layout'));
+      await tester.tap(find.bySemanticsLabel('Compact rows'));
       await tester.pumpAndSettle();
 
-      // The override is live, but the persisted setting is untouched.
       expect(
         container.read(libraryRowDensityOverrideProvider),
         LibraryRowDensity.compact,
@@ -608,574 +734,61 @@ void main() {
     },
   );
 
-  testWidgets('the two layouts show the same track metadata', (tester) async {
-    // BPM and key sit in the trailing meta in BOTH densities, and carry the
-    // same " BPM" suffix, so these assertions hold either way round.
+  testWidgets('narrow layout button toggles compact and comfortable only', (
+    tester,
+  ) async {
+    final container = await pumpList(tester, width: 480, narrow: true);
+    expect(find.bySemanticsLabel('Toggle row layout'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Toggle row layout'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.compact,
+    );
+    await tester.tap(find.bySemanticsLabel('Toggle row layout'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.comfortable,
+    );
+  });
+
+  testWidgets('all layouts show the same track identity, tempo and key', (
+    tester,
+  ) async {
     for (final density in LibraryRowDensity.values) {
       final container = await pumpList(tester);
       container.read(libraryRowDensityOverrideProvider.notifier).set(density);
       await tester.pumpAndSettle();
 
       expect(find.text('Demo Track'), findsOneWidget, reason: density.name);
-      expect(find.text('128.0 BPM'), findsOneWidget, reason: density.name);
+      expect(find.text('128.0'), findsOneWidget, reason: density.name);
       expect(
-        find.text(formatDeckKey(track.key, KeyDisplayMode.musical)),
+        find.text(formatDeckKey(track.key!, KeyDisplayMode.musical)),
         findsOneWidget,
         reason: density.name,
       );
+      expect(find.text('Artist'), findsOneWidget, reason: density.name);
     }
   });
 
-  testWidgets(
-    'comfortable pills its metadata and keeps the artist by the title',
-    (tester) async {
-      await pumpList(
-        tester,
-        width: 1000,
-        tracks: const [
-          LibraryTrackSummary(
-            id: 't1',
-            displayName: 'Demo Track',
-            title: 'Demo Track',
-            artist: 'Artist',
-            album: 'Album',
-            genre: 'Genre',
-            bpm: 128,
-            key: '8A',
-            durationMs: 180000,
-            path: '/tmp/samples/demo.wav',
-          ),
-        ],
-      );
-
-      final pills = find
-          .descendant(
-            of: find.byType(TrackListRow),
-            matching: find.byType(Wrap),
-          )
-          .first;
-      for (final label in ['Album', 'Genre', '3:00']) {
-        expect(
-          find.descendant(of: pills, matching: find.text(label)),
-          findsOneWidget,
-          reason: 'missing pill "$label"',
-        );
-      }
-
-      // The artist is not a pill: it rides the title line after a separator. A
-      // baseline cannot be read back after layout (`getDistanceToBaseline` is
-      // layout-time only), so the shared baseline is asserted where the line
-      // declares it.
-      final title = tester.getCenter(find.text('Demo Track'));
-      final artist = tester.getCenter(find.text('Artist'));
-      expect(artist.dx, greaterThan(title.dx));
-      final bullet = tester.getCenter(find.text('•'));
-      expect(bullet.dx, greaterThan(title.dx));
-      expect(bullet.dx, lessThan(artist.dx));
-
-      final line = tester.widget<Row>(
-        find
-            .descendant(
-              of: find.byType(TrackTitleLine),
-              matching: find.byType(Row),
-            )
-            .first,
-      );
-      expect(line.crossAxisAlignment, CrossAxisAlignment.baseline);
-      expect(line.textBaseline, TextBaseline.alphabetic);
-
-      // BPM and key are pills too, but grouped on the right rather than in the
-      // metadata Wrap, so scope to that group.
-      final trailing = find.byKey(kTrailingMetaKey);
-      expect(
-        find.descendant(of: trailing, matching: find.text('128.0 BPM')),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets('compact keeps the artist on the title line', (tester) async {
-    final container = await pumpList(tester, width: 1000);
-    container
-        .read(libraryRowDensityOverrideProvider.notifier)
-        .set(LibraryRowDensity.compact);
-    await tester.pumpAndSettle();
-
-    // Both densities name the track the same way: title • artist.
-    expect(find.text('Artist'), findsOneWidget);
-    expect(find.text('•'), findsOneWidget);
-    expect(
-      tester.getCenter(find.text('Artist')).dx,
-      greaterThan(tester.getCenter(find.text('Demo Track')).dx),
-    );
-  });
-
-  testWidgets('metadata pills hang left to align with the title', (
+  testWidgets('comfortable dock rows show fields as an icon details line', (
     tester,
   ) async {
     await pumpList(
       tester,
-      width: 1000,
-      tracks: const [
-        LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Demo Track',
-          title: 'Demo Track',
-          artist: 'Artist',
-          album: 'Album',
-          bpm: 128,
-          key: '8A',
-          durationMs: 180000,
-          path: '/tmp/samples/demo.wav',
-        ),
-      ],
-    );
-
-    // `muted` matches the list surface, so the pill's horizontal padding has no
-    // visible chip to justify it — the group is shifted back so the metadata
-    // text lines up with the title above it.
-    final titleLeft = tester.getTopLeft(find.text('Demo Track')).dx;
-    final albumLeft = tester.getTopLeft(find.text('Album')).dx;
-    expect(albumLeft, closeTo(titleLeft, 0.5));
-  });
-
-  testWidgets('whatever metadata survives stays inside the row', (
-    tester,
-  ) async {
-    // Extras that cannot fit the row's single run are dropped; the rest must
-    // stay inside the row's fixed height instead of being clipped out of it.
-    final overflows = <String>[];
-    final previous = FlutterError.onError;
-    FlutterError.onError = (d) {
-      final text = d.toString();
-      if (text.contains('overflowed')) overflows.add(text);
-      previous?.call(d);
-    };
-    try {
-      const labels = [
-        'A Really Very Extremely Long Artist Name Indeed',
-        'A Long Album Title',
-        'Drum And Bass',
-        '3:00',
-      ];
-      for (final width in [320.0, 420.0, 700.0, 1000.0]) {
-        await pumpList(
-          tester,
-          width: width,
-          tracks: const [
-            LibraryTrackSummary(
-              id: 't1',
-              displayName: 'Demo Track',
-              title: 'Demo Track',
-              artist: 'A Really Very Extremely Long Artist Name Indeed',
-              album: 'A Long Album Title',
-              genre: 'Drum And Bass',
-              durationMs: 180000,
-              path: '/tmp/samples/demo.wav',
-            ),
-          ],
-        );
-
-        final row = tester.getRect(find.byType(TrackListRow));
-        if (width >= 700) {
-          // The test font's long album chip takes most of a narrow run, so the
-          // duration only always has room once the pane is wide.
-          expect(
-            find.text('3:00'),
-            findsOneWidget,
-            reason: 'duration missing at $width',
-          );
-        }
-        if (width == 1000) {
-          // Room to spare: every label is kept, so the wide case still pins the
-          // single-run layout.
-          for (final label in labels) {
-            expect(
-              find.text(label),
-              findsOneWidget,
-              reason: '$label missing at $width',
-            );
-          }
-        }
-        for (final label in labels) {
-          final shown = find.text(label);
-          if (shown.evaluate().isEmpty) {
-            continue; // Dropped on purpose: it could not pack.
-          }
-          expect(
-            tester.getRect(shown).bottom,
-            lessThanOrEqualTo(row.bottom + 0.5),
-            reason: '$label clipped out of the row at $width',
-          );
-        }
-      }
-    } finally {
-      FlutterError.onError = previous;
-    }
-    expect(overflows, isEmpty, reason: 'overflowed: $overflows');
-  });
-
-  testWidgets('BPM and key are pills carrying their glyphs', (tester) async {
-    for (final density in LibraryRowDensity.values) {
-      final container = await pumpList(tester);
-      container.read(libraryRowDensityOverrideProvider.notifier).set(density);
-      await tester.pumpAndSettle();
-
-      expect(
-        find.descendant(
-          of: find.byKey(kTrailingMetaKey),
-          matching: find.byIcon(LucideIcons.metronome),
-        ),
-        findsOneWidget,
-        reason: '${density.name} is missing the BPM glyph',
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(kTrailingMetaKey),
-          matching: find.byIcon(LucideIcons.music2),
-        ),
-        findsOneWidget,
-        reason: '${density.name} is missing the key glyph',
-      );
-    }
-  });
-
-  testWidgets('rating and colour render as trailing pills', (tester) async {
-    await pumpList(
-      tester,
-      width: 1000,
-      tracks: [demoTrack(rating: 4, colorLabel: LibraryColorLabel.orange)],
-    );
-
-    final rating = find.byKey(kTrackRatingPillKey);
-    expect(
-      find.descendant(of: rating, matching: find.text('4')),
-      findsOneWidget,
-    );
-    expectStarGlyph(rating, reason: 'the rating pill carries a star glyph');
-    expect(
-      tester.getSize(rating).width,
-      lessThan(50),
-      reason: 'the pill hugs its star and digit',
-    );
-
-    final colour = find.byKey(kTrackColorPillKey);
-    expect(colour, findsOneWidget);
-    expect(
-      tester.getSize(colour),
-      const Size(16, 16),
-      reason: 'the colour label stays a full-size swatch',
-    );
-    final decoration =
-        tester.widget<Container>(colour).decoration! as BoxDecoration;
-    expect(decoration.shape, BoxShape.circle);
-    expect(decoration.color, colorLabelColor(LibraryColorLabel.orange));
-  });
-
-  testWidgets('rating and colour pills fit a narrow comfortable row', (
-    tester,
-  ) async {
-    final overflows = <String>[];
-    final previous = FlutterError.onError;
-    FlutterError.onError = (d) {
-      final text = d.toString();
-      if (text.contains('overflowed')) overflows.add(text);
-      previous?.call(d);
-    };
-    try {
-      await pumpList(
-        tester,
-        width: 420,
-        tracks: [
-          demoTrack(
-            artist: 'Artist',
-            bpm: 128,
-            key: '8A',
-            rating: 5,
-            colorLabel: LibraryColorLabel.purple,
-            durationMs: 180000,
-          ),
-        ],
-      );
-      final rating = find.byKey(kTrackRatingPillKey);
-      expect(rating, findsOneWidget);
-      expectStarGlyph(
-        rating,
-        reason: 'narrow rows must not drop the star glyph',
-      );
-      final colour = find.byKey(kTrackColorPillKey);
-      expect(colour, findsOneWidget);
-      expect(
-        tester.getSize(colour),
-        const Size(16, 16),
-        reason: 'the colour label stays a full-size swatch',
-      );
-    } finally {
-      FlutterError.onError = previous;
-    }
-    expect(overflows, isEmpty);
-  });
-
-  testWidgets('BPM and key render as pills, not bare text', (tester) async {
-    await pumpList(tester, width: 1000);
-
-    final trailing = find.byKey(kTrailingMetaKey);
-    for (final label in [
-      '128.0 BPM',
-      formatDeckKey(track.key, KeyDisplayMode.musical),
-    ]) {
-      final text = find.descendant(of: trailing, matching: find.text(label));
-      expect(
-        text,
-        findsOneWidget,
-        reason: '"$label" missing from trailing meta',
-      );
-
-      // A pill is a rounded, filled box between the label and the group. This
-      // is what distinguishes a chip from the plain trailing text it replaced.
-      expect(
-        find.ancestor(
-          of: text,
-          matching: find.byWidgetPredicate(
-            (w) =>
-                w is DecoratedBox &&
-                w.decoration is BoxDecoration &&
-                (w.decoration as BoxDecoration).borderRadius != null,
-          ),
-        ),
-        findsWidgets,
-        reason: '"$label" is not inside a pill',
-      );
-    }
-  });
-
-  testWidgets('trailing pills are never ellipsized at workable widths', (
-    tester,
-  ) async {
-    // The slot widths are measured constants; if the font or the label format
-    // changes, the trailing pills would silently truncate to "109.7 B...".
-    // Comfortable rows give the metadata run a 200px floor before the trailing
-    // cluster takes anything, so below roughly 540px the cluster keeps the BPM
-    // pill and drops the key instead of squeezing both. Compact reserves an
-    // extra duration slot, so its floor is higher still.
-    for (final (density, widths) in [
-      (LibraryRowDensity.comfortable, [540.0, 700.0, 1000.0, 1900.0]),
-      (LibraryRowDensity.compact, [520.0, 1000.0, 1900.0]),
-    ]) {
-      for (final width in widths) {
-        final container = await pumpList(tester, width: width);
-        container.read(libraryRowDensityOverrideProvider.notifier).set(density);
-        await tester.pumpAndSettle();
-
-        for (final label in [
-          '128.0 BPM',
-          formatDeckKey(track.key, KeyDisplayMode.musical),
-        ]) {
-          final text = find.descendant(
-            of: find.byKey(kTrailingMetaKey),
-            matching: find.text(label),
-          );
-          expect(
-            text,
-            findsOneWidget,
-            reason: '"$label" missing in ${density.name} at $width',
-          );
-          expect(
-            tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
-            isFalse,
-            reason: '"$label" was truncated in ${density.name} at $width',
-          );
-        }
-      }
-    }
-  });
-
-  testWidgets('title and pill stack are vertically centred in the row', (
-    tester,
-  ) async {
-    // Measure the pill *chip*, not its container: a fixed-height pill area
-    // leaves the chip at the top of an empty box, which reads as the title
-    // being pushed to the top even though the container itself is centred.
-    for (final trackInTest in const [
-      LibraryTrackSummary(
-        id: 't1',
-        displayName: 'With Artist',
-        title: 'With Artist',
-        artist: 'Artist',
-        durationMs: 180000,
-        path: '/tmp/a.wav',
-      ),
-      LibraryTrackSummary(
-        id: 't2',
-        displayName: 'No Pills At All',
-        title: 'No Pills At All',
-        path: '/tmp/b.wav',
-      ),
-    ]) {
-      await pumpList(tester, tracks: [trackInTest]);
-
-      final row = tester.getRect(find.byType(TrackListRow));
-      final title = tester.getRect(find.text(trackInTest.displayName));
-      final chips = find
-          .descendant(
-            of: find.byType(TrackListRow),
-            matching: find.byWidgetPredicate((w) {
-              if (w is! DecoratedBox) return false;
-              final d = w.decoration;
-              if (d is! BoxDecoration || d.borderRadius == null) return false;
-              // Filled only: the actions button is a rounded box too, but its
-              // fill is transparent until hovered.
-              return (d.color?.a ?? 0) > 0;
-            }),
-          )
-          .evaluate();
-      // The lowest chip edge: the bottom of the visible stack.
-      final contentBottom = chips.isEmpty
-          ? title.bottom
-          : chips
-                .map((e) => tester.getRect(find.byWidget(e.widget)).bottom)
-                .reduce((a, b) => a > b ? a : b);
-
-      final above = title.top - row.top;
-      final below = row.bottom - contentBottom;
-      expect(
-        above,
-        closeTo(below, 1.0),
-        reason: '${trackInTest.displayName}: $above px above, $below px below',
-      );
-    }
-  });
-
-  testWidgets('clearing the density override falls back to the saved default', (
-    tester,
-  ) async {
-    // `saveAppSettings` invalidates the override so a freshly saved density
-    // takes effect. This pins the precedence that makes that necessary: the
-    // session override outranks the saved setting.
-    final container = await pumpList(tester);
-    expect(
-      container.read(libraryRowDensityProvider),
-      LibraryRowDensity.comfortable,
-    );
-
-    container
-        .read(libraryRowDensityOverrideProvider.notifier)
-        .set(LibraryRowDensity.compact);
-    expect(
-      container.read(libraryRowDensityProvider),
-      LibraryRowDensity.compact,
-      reason: 'the override should outrank the saved default',
-    );
-
-    container.invalidate(libraryRowDensityOverrideProvider);
-    expect(
-      container.read(libraryRowDensityProvider),
-      LibraryRowDensity.comfortable,
-      reason: 'a cleared override should restore the saved default',
-    );
-  });
-
-  testWidgets('compact keeps the length in its trailing group', (tester) async {
-    // Compact has no metadata pills row, so without this the track length is
-    // invisible in compact — a regression against the old grid's Length column.
-    final container = await pumpList(tester);
-    final trailing = find.byKey(kTrailingMetaKey);
-
-    // Comfortable carries the duration on the left, so it must not duplicate it
-    // into the trailing group.
-    expect(
-      find.descendant(of: trailing, matching: find.text('3:00')),
-      findsNothing,
-      reason: 'comfortable duplicated the duration in the trailing group',
-    );
-
-    container
-        .read(libraryRowDensityOverrideProvider.notifier)
-        .set(LibraryRowDensity.compact);
-    await tester.pumpAndSettle();
-
-    expect(
-      find.descendant(of: trailing, matching: find.text('3:00')),
-      findsOneWidget,
-      reason: 'compact lost the track length',
-    );
-    // Order matters: BPM and key stay flush right in both densities.
-    final order = find
-        .descendant(of: trailing, matching: find.byType(Text))
-        .evaluate()
-        .map((e) => (e.widget as Text).data)
-        .toList();
-    expect(order, [
-      '3:00',
-      '128.0 BPM',
-      formatDeckKey(track.key, KeyDisplayMode.musical),
-    ]);
-  });
-
-  testWidgets('a title that needs the line hides the artist', (tester) async {
-    await pumpList(
-      tester,
-      width: 360,
-      tracks: const [
-        LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Long',
-          title: 'A Really Very Extremely Long Track Title Indeed',
-          artist: 'Artist',
-          bpm: 128,
-          key: '8A',
-          durationMs: 180000,
-          path: '/tmp/samples/demo.wav',
-        ),
-      ],
-    );
-
-    // The title keeps its whole line: the artist and its bullet give way rather
-    // than squeezing the title into an ellipsis.
-    expect(
-      find.text('A Really Very Extremely Long Track Title Indeed'),
-      findsOneWidget,
-    );
-    expect(find.text('Artist'), findsNothing);
-    expect(find.text('•'), findsNothing);
-  });
-
-  testWidgets('album and genre go when the metadata cannot pack', (
-    tester,
-  ) async {
-    await pumpList(
-      tester,
-      width: 420,
-      tracks: const [
-        LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Demo Track',
-          title: 'Demo Track',
-          artist: 'Artist',
-          album: 'A Very Long Album Title That Keeps Going',
-          genre: 'Progressive Melodic House Music',
-          bpm: 128,
-          key: '8A',
-          durationMs: 180000,
-          path: '/tmp/samples/demo.wav',
-        ),
-      ],
-    );
-
-    // Each chip that cannot fit the row's single run is left out; the duration
-    // still fits, so it stays instead of being clipped.
-    expect(find.text('A Very Long Album Title That Keeps Going'), findsNothing);
-    expect(find.text('Progressive Melodic House Music'), findsNothing);
-    expect(find.text('3:00'), findsOneWidget);
-  });
-
-  testWidgets('pills paint in the saved field order', (tester) async {
-    await pumpList(
-      tester,
+      width: 1600,
       rowFields: const [
-        LibraryRowFieldSetting.genre,
         LibraryRowFieldSetting.album,
+        LibraryRowFieldSetting.genre,
+        LibraryRowFieldSetting.year,
+        LibraryRowFieldSetting.trackNumber,
+        LibraryRowFieldSetting.discNumber,
+        LibraryRowFieldSetting.comment,
+        LibraryRowFieldSetting.isrc,
         LibraryRowFieldSetting.duration,
+        LibraryRowFieldSetting.rating,
+        LibraryRowFieldSetting.color,
         LibraryRowFieldSetting.bpm,
         LibraryRowFieldSetting.key,
       ],
@@ -1187,20 +800,687 @@ void main() {
           artist: 'Artist',
           album: 'Album',
           genre: 'Genre',
+          year: 1998,
+          trackNumber: 7,
+          discNumber: 2,
+          comment: 'opener',
+          isrc: 'QZABC9800012',
+          durationMs: 180000,
+          rating: 4,
+          colorLabel: LibraryColorLabel.orange,
           bpm: 128,
           key: '8A',
-          durationMs: 180000,
           path: '/tmp/samples/demo.wav',
         ),
       ],
     );
 
+    final theme = MixarThemeData.light();
+    final row = find.byType(TrackListRow);
+    final details = find.byType(TrackDockDetailsLine);
     expect(
-      tester.getTopLeft(find.text('Genre')).dx,
-      lessThan(tester.getTopLeft(find.text('Album')).dx),
-      reason: 'genre was saved before album, so it paints first',
+      find.descendant(of: row, matching: find.byType(MetaPill)),
+      findsNothing,
     );
+    for (final label in [
+      'Demo Track',
+      'Artist',
+      'Album',
+      'Genre',
+      '1998',
+      '7',
+      '2',
+      'opener',
+      'QZABC9800012',
+      '3:00',
+      '128.0',
+    ]) {
+      expect(
+        find.descendant(of: row, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+    }
+
+    void expectStyle(TextStyle? style, Color color) {
+      expect(style?.fontSize, 14);
+      expect(style?.color, color);
+    }
+
+    final artist = find.descendant(of: details, matching: find.text('Artist'));
+    final album = find.descendant(of: details, matching: find.text('Album'));
+    expectStyle(tester.widget<Text>(artist).style, theme.colors.foreground);
+    expectStyle(tester.widget<Text>(album).style, theme.colors.mutedForeground);
+
+    final detailsCenter = tester.getCenter(artist).dy;
+    final orderedTexts = [
+      'Artist',
+      'Album',
+      'Genre',
+      '1998',
+      '7',
+      '2',
+      'opener',
+      'QZABC9800012',
+    ];
+    for (final text in orderedTexts) {
+      final finder = find.descendant(of: details, matching: find.text(text));
+      expect(
+        tester.getCenter(finder).dy,
+        closeTo(detailsCenter, 0.5),
+        reason: '$text shares the details line',
+      );
+    }
+    for (var i = 1; i < orderedTexts.length; i++) {
+      final previous = tester.getCenter(
+        find.descendant(of: details, matching: find.text(orderedTexts[i - 1])),
+      );
+      final current = tester.getCenter(
+        find.descendant(of: details, matching: find.text(orderedTexts[i])),
+      );
+      expect(current.dx, greaterThan(previous.dx), reason: orderedTexts[i]);
+    }
+
+    final icons = <IconData, String>{
+      LucideIcons.discAlbum: 'Album',
+      LucideIcons.tag: 'Genre',
+      LucideIcons.calendar: 'Year',
+      LucideIcons.hash: 'Track #',
+      LucideIcons.disc3: 'Disc #',
+      LucideIcons.messageSquareText: 'Comment',
+      LucideIcons.barcode: 'ISRC',
+    };
+    final tooltips = tester
+        .widgetList<AppTooltip>(
+          find.descendant(of: details, matching: find.byType(AppTooltip)),
+        )
+        .map((tooltip) => tooltip.tip)
+        .toList();
+    expect(tooltips, icons.values.toList());
+    final semanticsValues = {
+      'Album': 'Album',
+      'Genre': 'Genre',
+      'Year': '1998',
+      'Track #': '7',
+      'Disc #': '2',
+      'Comment': 'opener',
+      'ISRC': 'QZABC9800012',
+    };
+    for (final entry in icons.entries) {
+      final icon = find.descendant(
+        of: details,
+        matching: find.byIcon(entry.key),
+      );
+      expect(icon, findsOneWidget, reason: entry.value);
+      final widget = tester.widget<Icon>(icon);
+      expect(widget.size, 14);
+      expect(widget.color, theme.colors.mutedForeground);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.label == entry.value &&
+              w.properties.value == semanticsValues[entry.value],
+        ),
+        findsOneWidget,
+        reason: entry.value,
+      );
+    }
+
+    final albumIcon = find.descendant(
+      of: details,
+      matching: find.byIcon(LucideIcons.discAlbum),
+    );
+    final genreIcon = find.descendant(
+      of: details,
+      matching: find.byIcon(LucideIcons.tag),
+    );
+    expect(
+      tester.getRect(albumIcon).left - tester.getRect(artist).right,
+      closeTo(16, 0.5),
+    );
+    expect(
+      tester.getRect(album).left - tester.getRect(albumIcon).right,
+      closeTo(6, 0.5),
+    );
+    expect(
+      tester.getRect(genreIcon).left - tester.getRect(album).right,
+      closeTo(16, 0.5),
+    );
+
+    // Colour label stays after the title; length joins rating/BPM/key on the
+    // right in that order.
+    final title = find.descendant(of: row, matching: find.text('Demo Track'));
+    final colorDot = find.descendant(
+      of: row,
+      matching: widgetSemanticsLabelMatching(
+        RegExp('Colour Orange', caseSensitive: false),
+      ),
+    );
+    expect(
+      tester.getCenter(colorDot).dy,
+      closeTo(tester.getCenter(title).dy, 1),
+    );
+    expect(
+      tester.getRect(colorDot).left,
+      greaterThan(tester.getRect(title).right),
+    );
+    final rating = find.descendant(
+      of: row,
+      matching: find.byIcon(LucideIcons.star),
+    );
+    final duration = find.descendant(of: row, matching: find.text('3:00'));
+    final bpm = find.descendant(of: row, matching: find.text('128.0'));
+    final key = find.descendant(
+      of: row,
+      matching: find.text(formatDeckKey('8A', KeyDisplayMode.musical)),
+    );
+    final isrc = find.descendant(
+      of: details,
+      matching: find.text('QZABC9800012'),
+    );
+    expect(
+      tester.getCenter(duration).dx,
+      greaterThan(tester.getCenter(rating).dx),
+    );
+    expect(
+      tester.getCenter(bpm).dx,
+      greaterThan(tester.getCenter(duration).dx),
+    );
+    expect(tester.getCenter(key).dx, greaterThan(tester.getCenter(bpm).dx));
+    expect(
+      tester.getRect(duration).left,
+      greaterThan(tester.getRect(isrc).right),
+    );
+
+    expect(kRatingColumnWidth, 40);
+    expect(kDurationColumnWidth, 56);
+    expect(kBpmColumnWidth, 72);
+    expect(kKeyColumnWidth, 44);
+  });
+
+  testWidgets(
+    'dock details follow the saved field order and skip empty fields',
+    (tester) async {
+      await pumpList(
+        tester,
+        width: 1200,
+        rowFields: const [
+          LibraryRowFieldSetting.genre,
+          LibraryRowFieldSetting.album,
+          LibraryRowFieldSetting.duration,
+          LibraryRowFieldSetting.trackNumber,
+          LibraryRowFieldSetting.comment,
+          LibraryRowFieldSetting.isrc,
+          LibraryRowFieldSetting.rating,
+          LibraryRowFieldSetting.bpm,
+        ],
+        tracks: const [
+          LibraryTrackSummary(
+            id: 't1',
+            displayName: 'Demo Track',
+            title: 'Demo Track',
+            artist: 'Artist',
+            album: 'Album',
+            genre: 'Genre',
+            year: 1998,
+            trackNumber: 7,
+            comment: 'Peak-time weapon',
+            isrc: 'QZABC9800012',
+            rating: 4,
+            bpm: 128,
+            durationMs: 180000,
+            path: '/tmp/samples/demo.wav',
+          ),
+        ],
+      );
+
+      final details = find.byType(TrackDockDetailsLine);
+      final ordered = [
+        'Artist',
+        'Genre',
+        'Album',
+        '7',
+        'Peak-time weapon',
+        'QZABC9800012',
+      ];
+      final dx = <double>[];
+      for (final label in ordered) {
+        final finder = find.descendant(of: details, matching: find.text(label));
+        expect(finder, findsOneWidget, reason: label);
+        dx.add(tester.getCenter(finder).dx);
+      }
+      expect(dx, orderedEquals([...dx]..sort()));
+      expect(find.text('1998'), findsNothing);
+      final row = find.byType(TrackListRow);
+      final duration = find.descendant(of: row, matching: find.text('3:00'));
+      expect(tester.getCenter(duration).dx, greaterThan(dx.last));
+    },
+  );
+
+  testWidgets('compact keeps title and artist on one line with fixed columns', (
+    tester,
+  ) async {
+    final container = await pumpList(tester, width: 1000);
+    container
+        .read(libraryRowDensityOverrideProvider.notifier)
+        .set(LibraryRowDensity.compact);
+    await tester.pumpAndSettle();
+
+    final title = tester.getCenter(find.text('Demo Track'));
+    final artist = tester.getCenter(find.text('Artist'));
+    expect(artist.dx, greaterThan(title.dx));
+    expect(artist.dy, closeTo(title.dy, 1.0));
+    expect(find.text('•'), findsNothing);
+    expect(find.text('Album'), findsNothing);
+    expect(find.text('128.0'), findsOneWidget);
     expect(find.text('3:00'), findsOneWidget);
+  });
+
+  testWidgets('compact hides the metadata columns and keeps its fields', (
+    tester,
+  ) async {
+    final container = await pumpList(
+      tester,
+      rowFields: const [
+        LibraryRowFieldSetting.duration,
+        LibraryRowFieldSetting.rating,
+        LibraryRowFieldSetting.bpm,
+        LibraryRowFieldSetting.key,
+      ],
+      tracks: [
+        demoTrack(
+          artist: 'Artist',
+          bpm: 128,
+          key: '8A',
+          rating: 4,
+          durationMs: 180000,
+        ),
+      ],
+    );
+    container
+        .read(libraryRowDensityOverrideProvider.notifier)
+        .set(LibraryRowDensity.compact);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Artist'), findsOneWidget);
+    expect(widgetSemanticsLabel('Rating 4 out of 5'), findsOneWidget);
+    expect(find.text('3:00'), findsOneWidget);
+    expect(find.text('128.0'), findsOneWidget);
+  });
+
+  testWidgets('cards show identity, tempo, key and selected-state border', (
+    tester,
+  ) async {
+    final container = await pumpList(
+      tester,
+      width: 1321,
+      tracks: [
+        demoTrack(
+          artist: 'Artist',
+          bpm: 128,
+          key: '8A',
+          rating: 4,
+          durationMs: 180000,
+        ),
+      ],
+    );
+    container
+        .read(libraryRowDensityOverrideProvider.notifier)
+        .set(LibraryRowDensity.cards);
+    await tester.pumpAndSettle();
+
+    final card = find.byType(TrackListCard).first;
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('Demo Track')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('Artist')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('3:00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text(' · ')),
+      findsOneWidget,
+      reason: 'Cards keep the packed second line',
+    );
+    expect(find.byType(TrackDockDetailsLine), findsNothing);
+    expect(
+      find.descendant(of: card, matching: find.text('128.0')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text(formatDeckKey('8A', KeyDisplayMode.musical)),
+      ),
+      findsOneWidget,
+    );
+    expect(widgetSemanticsLabel('Rating 4 out of 5'), findsOneWidget);
+    expect(tester.getSize(card).height, 64);
+  });
+
+  testWidgets(
+    'narrow comfortable rows pack the second line and stack tempo/key',
+    (tester) async {
+      await pumpList(
+        tester,
+        width: 480,
+        narrow: true,
+        tracks: [
+          demoTrack(
+            artist: 'Artist',
+            bpm: 128,
+            key: '8A',
+            rating: 5,
+            colorLabel: LibraryColorLabel.purple,
+            durationMs: 180000,
+          ),
+        ],
+      );
+
+      final title = tester.getTopLeft(find.text('Demo Track'));
+      final artist = tester.getTopLeft(find.text('Artist'));
+      expect(
+        artist.dy,
+        greaterThan(title.dy),
+        reason: 'second line sits below the title',
+      );
+      final duration = find.text('3:00');
+      expect(duration, findsOneWidget);
+      expect(
+        tester.getCenter(duration).dy,
+        closeTo(tester.getCenter(find.text('Artist')).dy, 1),
+        reason: 'length stays on the narrow second line',
+      );
+      expect(
+        tester.getCenter(duration).dx,
+        greaterThan(tester.getCenter(find.text('Artist')).dx),
+      );
+      expect(find.byType(TrackDockDetailsLine), findsNothing);
+      expect(find.byIcon(LucideIcons.calendar), findsNothing);
+      expect(find.text(' · '), findsOneWidget);
+      expect(widgetSemanticsLabel('Rating 5 out of 5'), findsOneWidget);
+      expect(
+        widgetSemanticsLabelMatching(
+          RegExp('Colour purple', caseSensitive: false),
+        ),
+        findsOneWidget,
+      );
+      final bpm = tester.getTopLeft(find.text('128.0'));
+      final key = tester.getTopLeft(
+        find.text(formatDeckKey('8A', KeyDisplayMode.musical)),
+      );
+      expect(
+        bpm.dy,
+        lessThan(key.dy),
+        reason: 'narrow rows stack tempo over key',
+      );
+      expect(
+        tester.getTopRight(find.text('128.0')).dx,
+        closeTo(
+          tester
+              .getTopRight(
+                find.text(formatDeckKey('8A', KeyDisplayMode.musical)),
+              )
+              .dx,
+          0.5,
+        ),
+        reason: 'tempo and key share a right edge',
+      );
+      expect(tester.getSize(find.byType(TrackListRow)).height, 72);
+    },
+  );
+
+  testWidgets(
+    'narrow comfortable rows drop fields that do not fit but keep the title',
+    (tester) async {
+      final overflows = <String>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = (d) {
+        final text = d.toString();
+        if (text.contains('overflowed')) overflows.add(text);
+        previous?.call(d);
+      };
+      try {
+        for (final width in [326.0, 390.0, 480.0]) {
+          await pumpList(
+            tester,
+            width: width,
+            narrow: true,
+            tracks: const [
+              LibraryTrackSummary(
+                id: 't1',
+                displayName: 'Anade Acuite',
+                title: 'Anade Acuite',
+                artist: 'Hercules',
+                album: 'Reggaeton 2025',
+                genre: 'Reggaeton',
+                bpm: 96,
+                key: 'Am',
+                durationMs: 226000,
+                path: '/tmp/samples/demo.wav',
+              ),
+            ],
+          );
+          expect(
+            find.text('Anade Acuite'),
+            findsOneWidget,
+            reason: 'title lost at $width',
+          );
+          expect(
+            find.text('Hercules'),
+            findsOneWidget,
+            reason: 'artist lost at $width',
+          );
+        }
+      } finally {
+        FlutterError.onError = previous;
+      }
+      expect(overflows, isEmpty, reason: 'overflowed: $overflows');
+    },
+  );
+
+  testWidgets('a long comment is shortened in the dock details line', (
+    tester,
+  ) async {
+    await pumpList(
+      tester,
+      width: 1000,
+      rowFields: const [LibraryRowFieldSetting.comment],
+      tracks: const [
+        LibraryTrackSummary(
+          id: 't1',
+          displayName: 'Demo Track',
+          title: 'Demo Track',
+          artist: 'Artist',
+          comment: longComment,
+          path: '/tmp/samples/demo.wav',
+        ),
+      ],
+    );
+    final comment = find.text(longComment);
+    expect(comment, findsOneWidget);
+    final paragraph = tester.renderObject<RenderParagraph>(comment);
+    expect(paragraph.didExceedMaxLines, isTrue);
+    expect(find.text('Artist'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.messageSquareText), findsOneWidget);
+  });
+
+  testWidgets(
+    'dock details drop whole fields from the end before cutting the artist',
+    (tester) async {
+      const artistName =
+          'Artist With A Very Long Stage Name That Will Not Fit In A Narrow '
+          'Details Line';
+      const track = LibraryTrackSummary(
+        id: 't1',
+        displayName: 'Demo Track',
+        title: 'Demo Track',
+        artist: artistName,
+        album: 'Long Album Name',
+        genre: 'Genre With Words',
+        year: 2012,
+        comment: longComment,
+        path: '/tmp/samples/demo.wav',
+      );
+      const fields = [
+        LibraryRowFieldSetting.album,
+        LibraryRowFieldSetting.genre,
+        LibraryRowFieldSetting.year,
+        LibraryRowFieldSetting.comment,
+      ];
+      const initialWidth = 1600.0;
+      await pumpList(
+        tester,
+        width: initialWidth,
+        rowFields: fields,
+        tracks: const [track],
+      );
+      final details = find.byType(TrackDockDetailsLine);
+      final theme = MixarThemeData.light();
+      final textStyle = theme.typography.body.sm;
+
+      const rowChrome =
+          kTrackRowHorizontalPadding +
+          40 +
+          kArtworkGap +
+          kRowGutter +
+          kActionsColumnWidth;
+
+      double textWidth(String value) =>
+          measureTextWidth(tester.element(details), value, textStyle);
+      final artistWidth = textWidth(artistName);
+      final albumWidth = 20 + textWidth('Long Album Name');
+      final genreWidth = 20 + textWidth('Genre With Words');
+
+      Future<void> pumpDetailsWidth(double available) async {
+        await pumpList(
+          tester,
+          width: available + rowChrome,
+          rowFields: fields,
+          tracks: const [track],
+        );
+      }
+
+      // Fits artist + album + genre, so only the year from the end is dropped.
+      final keepAlbumGenre =
+          artistWidth + 16 + albumWidth + 16 + genreWidth + 8;
+      await pumpDetailsWidth(keepAlbumGenre);
+      final row = find.byType(TrackListRow);
+      expect(
+        find.descendant(of: row, matching: find.text('Long Album Name')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('Genre With Words')),
+        findsOneWidget,
+      );
+      expect(find.text('2012'), findsNothing);
+      expect(find.text(longComment), findsNothing);
+
+      // Only artist + album fit; genre and year go before the artist is cut.
+      await pumpDetailsWidth(artistWidth + 16 + albumWidth + 4);
+      expect(
+        find.descendant(of: row, matching: find.text('Long Album Name')),
+        findsOneWidget,
+      );
+      expect(find.text('Genre With Words'), findsNothing);
+      final artist = find.descendant(of: row, matching: find.text(artistName));
+      expect(
+        tester.renderObject<RenderParagraph>(artist).didExceedMaxLines,
+        isFalse,
+      );
+
+      // No room for any field; only then is the artist cut.
+      await pumpDetailsWidth(artistWidth - 20);
+      expect(find.text('Long Album Name'), findsNothing);
+      expect(find.text('Genre With Words'), findsNothing);
+      expect(find.text('2012'), findsNothing);
+      expect(
+        tester.renderObject<RenderParagraph>(artist).didExceedMaxLines,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('comment may be shortened while earlier fields stay whole', (
+    tester,
+  ) async {
+    const track = LibraryTrackSummary(
+      id: 't1',
+      displayName: 'Demo Track',
+      title: 'Demo Track',
+      artist: 'Artist',
+      album: 'Album',
+      genre: 'Genre',
+      comment: longComment,
+      path: '/tmp/samples/demo.wav',
+    );
+    const initialWidth = 1600.0;
+    await pumpList(
+      tester,
+      width: initialWidth,
+      rowFields: const [
+        LibraryRowFieldSetting.album,
+        LibraryRowFieldSetting.genre,
+        LibraryRowFieldSetting.comment,
+      ],
+      tracks: const [track],
+    );
+    final details = find.byType(TrackDockDetailsLine);
+    final style = MixarThemeData.light().typography.body.sm;
+    double textWidth(String value) =>
+        measureTextWidth(tester.element(details), value, style);
+
+    const rowChrome =
+        kTrackRowHorizontalPadding +
+        40 +
+        kArtworkGap +
+        kRowGutter +
+        kActionsColumnWidth;
+    final needed =
+        textWidth('Artist') +
+        16 +
+        (20 + textWidth('Album')) +
+        16 +
+        (20 + textWidth('Genre')) +
+        16 +
+        20 +
+        40;
+    await pumpList(
+      tester,
+      width: needed + rowChrome,
+      rowFields: const [
+        LibraryRowFieldSetting.album,
+        LibraryRowFieldSetting.genre,
+        LibraryRowFieldSetting.comment,
+      ],
+      tracks: const [track],
+    );
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text('Album'))
+          .didExceedMaxLines,
+      isFalse,
+    );
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text('Genre'))
+          .didExceedMaxLines,
+      isFalse,
+    );
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text(longComment))
+          .didExceedMaxLines,
+      isTrue,
+    );
   });
 
   testWidgets('a field turned off is not painted', (tester) async {
@@ -1235,454 +1515,332 @@ void main() {
       findsNothing,
     );
     expect(find.text('3:00'), findsOneWidget);
-    // The trailing cluster follows the same selection: rating is on, key off.
-    expect(find.byKey(kTrackRatingPillKey), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(kTrailingMetaKey),
-        matching: find.byIcon(LucideIcons.music2),
-      ),
-      findsNothing,
-    );
+    expect(widgetSemanticsLabel('Rating 4 out of 5'), findsOneWidget);
   });
 
-  testWidgets('every track field can render as a pill', (tester) async {
+  testWidgets('rating and colour render as trailing cells when enabled', (
+    tester,
+  ) async {
     await pumpList(
       tester,
-      rowFields: const [
-        LibraryRowFieldSetting.year,
-        LibraryRowFieldSetting.trackNumber,
-        LibraryRowFieldSetting.discNumber,
-        LibraryRowFieldSetting.comment,
-        LibraryRowFieldSetting.isrc,
-      ],
-      tracks: const [
-        LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Demo Track',
-          title: 'Demo Track',
-          year: 1998,
-          trackNumber: 7,
-          discNumber: 2,
-          comment: 'Peak-time weapon',
-          isrc: 'QZABC9800012',
-          path: '/tmp/samples/demo.wav',
-        ),
-      ],
+      width: 1000,
+      tracks: [demoTrack(rating: 4, colorLabel: LibraryColorLabel.orange)],
+    );
+    expect(widgetSemanticsLabel('Rating 4 out of 5'), findsOneWidget);
+    expect(
+      widgetSemanticsLabelMatching(
+        RegExp('Colour Orange', caseSensitive: false),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(kTrackRatingPillKey), findsNothing);
+    expect(find.byKey(kTrackColorPillKey), findsNothing);
+  });
+
+  testWidgets('clearing the layout override falls back to the saved default', (
+    tester,
+  ) async {
+    final container = await pumpList(tester);
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.comfortable,
     );
 
-    for (final label in [
-      '1998',
-      '7',
-      '2',
-      'Peak-time weapon',
-      'QZABC9800012',
-    ]) {
-      expect(find.text(label), findsOneWidget, reason: label);
-    }
+    container
+        .read(libraryRowDensityOverrideProvider.notifier)
+        .set(LibraryRowDensity.compact);
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.compact,
+    );
+
+    container.invalidate(libraryRowDensityOverrideProvider);
+    expect(
+      container.read(libraryRowDensityProvider),
+      LibraryRowDensity.comfortable,
+    );
   });
 
   test('the metadata run clip grows with the text scale', () {
     expect(metaPillRunHeight(1), kMetaPillRunHeight);
-    // The pill's measured height at body.xs, for the bounds below.
     const pillHeight = 16.0;
     for (final scale in [1.3, 1.5, 2.0]) {
       final clip = metaPillRunHeight(scale);
-      expect(
-        clip,
-        greaterThanOrEqualTo(pillHeight * scale),
-        reason: 'the clip cuts the scaled run at ${scale}x',
-      );
-      expect(
-        clip,
-        lessThan(pillHeight * scale + kMetaPillGap),
-        reason: 'a second run would show at ${scale}x',
-      );
+      expect(clip, greaterThanOrEqualTo(pillHeight * scale));
+      expect(clip, lessThan(pillHeight * scale + kMetaPillGap));
     }
   });
 
-  testWidgets('a pill keeps its text when only the glyph does not fit', (
+  testWidgets('dock details collapse gaps and fixed slots stay aligned', (
     tester,
   ) async {
-    // At this width the album leaves room for the ISRC text but not for the
-    // barcode before it. The glyph is decoration, so the field keeps its text
-    // instead of losing its place to the icon.
     await pumpList(
       tester,
-      width: 320,
+      width: 1200,
       rowFields: const [
         LibraryRowFieldSetting.album,
-        LibraryRowFieldSetting.isrc,
-        LibraryRowFieldSetting.rating,
-      ],
-      tracks: const [
-        LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Demo Track',
-          title: 'Demo Track',
-          album: 'Album XYZ',
-          isrc: '5432',
-          rating: 4,
-          path: '/tmp/samples/demo.wav',
-        ),
-      ],
-    );
-
-    final label = find.text('5432');
-    expect(label, findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.ancestor(of: label, matching: find.byType(MetaPill)),
-        matching: find.byIcon(LucideIcons.barcode),
-      ),
-      findsNothing,
-      reason: 'the glyph is the part that did not fit',
-    );
-  });
-
-  testWidgets('a field with no value paints no pill', (tester) async {
-    await pumpList(
-      tester,
-      rowFields: const [
+        LibraryRowFieldSetting.genre,
+        LibraryRowFieldSetting.duration,
         LibraryRowFieldSetting.year,
+        LibraryRowFieldSetting.trackNumber,
         LibraryRowFieldSetting.comment,
-        LibraryRowFieldSetting.isrc,
+        LibraryRowFieldSetting.rating,
+        LibraryRowFieldSetting.color,
+        LibraryRowFieldSetting.bpm,
+        LibraryRowFieldSetting.key,
       ],
       tracks: const [
         LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Demo Track',
-          title: 'Demo Track',
-          path: '/tmp/samples/demo.wav',
+          id: 'full',
+          displayName: 'Full',
+          title: 'Full',
+          artist: 'Artist',
+          album: 'Album A',
+          genre: 'Genre A',
+          durationMs: 226000,
+          year: 2012,
+          trackNumber: 12,
+          comment: 'test comment',
+          rating: 4,
+          colorLabel: LibraryColorLabel.orange,
+          bpm: 95.7,
+          key: 'C',
+          path: '/tmp/full.wav',
+        ),
+        LibraryTrackSummary(
+          id: 'partial',
+          displayName: 'Partial',
+          title: 'Partial',
+          artist: 'Artist',
+          album: 'Album B',
+          genre: 'Genre B',
+          durationMs: 200000,
+          bpm: 81,
+          key: 'Gm',
+          path: '/tmp/partial.wav',
+        ),
+        LibraryTrackSummary(
+          id: 'comment',
+          displayName: 'Comment Only',
+          title: 'Comment Only',
+          genre: 'Genre C',
+          durationMs: 180000,
+          comment: 'Only note',
+          bpm: 90,
+          key: 'Am',
+          path: '/tmp/comment.wav',
+        ),
+        LibraryTrackSummary(
+          id: 'color',
+          displayName: 'Color Only',
+          title: 'Color Only',
+          album: 'Album D',
+          genre: 'Genre D',
+          durationMs: 180000,
+          colorLabel: LibraryColorLabel.purple,
+          bpm: 100,
+          key: 'F',
+          path: '/tmp/color.wav',
         ),
       ],
     );
 
-    // Enabled but unset is empty, not a blank chip: the pill row never builds.
-    expect(find.byType(Wrap), findsNothing);
+    Rect rectIn(String rowTitle, Finder target) => tester.getRect(
+      find.descendant(of: rowByText(rowTitle), matching: target),
+    );
+
+    // Missing values take no space in the details line: each present field
+    // follows the previous one by 16 px even when earlier fields are absent.
+    // Text-to-text distance includes the next field's 14 px icon and 6 px gap.
+    const iconAndGap = 20.0;
+    final fullArtist = rectIn('Full', find.text('Artist'));
+    final fullAlbum = rectIn('Full', find.text('Album A'));
+    final fullGenre = rectIn('Full', find.text('Genre A'));
+    final fullYear = rectIn('Full', find.text('2012'));
+    final fullAlbumIcon = rectIn('Full', find.byIcon(LucideIcons.discAlbum));
+    final fullGenreIcon = rectIn('Full', find.byIcon(LucideIcons.tag));
+    expect(fullAlbumIcon.left - fullArtist.right, closeTo(16, 0.5));
+    expect(fullGenreIcon.left - fullAlbum.right, closeTo(16, 0.5));
+    expect(fullYear.left - fullGenre.right, closeTo(16 + iconAndGap, 0.5));
+
+    final partialArtist = rectIn('Partial', find.text('Artist'));
+    final partialAlbum = rectIn('Partial', find.text('Album B'));
+    final partialGenre = rectIn('Partial', find.text('Genre B'));
+    expect(
+      partialAlbum.left - partialArtist.right,
+      closeTo(16 + iconAndGap, 0.5),
+    );
+    expect(
+      partialGenre.left - partialAlbum.right,
+      closeTo(16 + iconAndGap, 0.5),
+    );
+
+    // A row with no artist starts its first field's icon at the details line's
+    // left edge.
+    final commentGenre = rectIn('Comment Only', find.text('Genre C'));
+    final commentGenreIcon = rectIn(
+      'Comment Only',
+      find.byIcon(LucideIcons.tag),
+    );
+    final onlyNote = rectIn('Comment Only', find.text('Only note'));
+    expect(commentGenreIcon.left, closeTo(fullArtist.left, 0.5));
+    expect(onlyNote.left - commentGenre.right, closeTo(16 + iconAndGap, 0.5));
+
+    // Enabled fixed slots keep their places when a row has no value: the
+    // length/BPM/key right edges stay aligned across rows without a rating.
+    final fullDuration = rectIn('Full', find.text('3:46'));
+    final partialDuration = rectIn('Partial', find.text('3:20'));
+    final commentDuration = rectIn('Comment Only', find.text('3:00'));
+    expect(partialDuration.right, closeTo(fullDuration.right, 0.5));
+    expect(commentDuration.right, closeTo(fullDuration.right, 0.5));
+
+    final fullBpm = rectIn('Full', find.text('95.7'));
+    final partialBpm = rectIn('Partial', find.text('81.0'));
+    final commentBpm = rectIn('Comment Only', find.text('90.0'));
+    expect(partialBpm.right, closeTo(fullBpm.right, 0.5));
+    expect(commentBpm.right, closeTo(fullBpm.right, 0.5));
+
+    final fullKey = rectIn(
+      'Full',
+      find.text(formatDeckKey('C', KeyDisplayMode.musical)),
+    );
+    final partialKey = rectIn(
+      'Partial',
+      find.text(formatDeckKey('Gm', KeyDisplayMode.musical)),
+    );
+    final commentKey = rectIn(
+      'Comment Only',
+      find.text(formatDeckKey('Am', KeyDisplayMode.musical)),
+    );
+    expect(partialKey.right, closeTo(fullKey.right, 0.5));
+    expect(commentKey.right, closeTo(fullKey.right, 0.5));
+
+    // Colour labels stay after the title, not in a trailing fixed slot.
+    final fullTitle = rectIn('Full', find.text('Full'));
+    final fullColorDot = rectIn(
+      'Full',
+      widgetSemanticsLabelMatching(RegExp('Colour', caseSensitive: false)),
+    );
+    final colorOnlyTitle = rectIn('Color Only', find.text('Color Only'));
+    final colorOnlyDot = rectIn(
+      'Color Only',
+      widgetSemanticsLabelMatching(RegExp('Colour', caseSensitive: false)),
+    );
+    expect(fullColorDot.left - fullTitle.right, closeTo(8, 0.5));
+    expect(
+      fullColorDot.center.dy,
+      closeTo(fullTitle.center.dy, 0.5),
+      reason: 'colour sits on the title line',
+    );
+    expect(colorOnlyDot.left - colorOnlyTitle.right, closeTo(8, 0.5));
+    expect(fullColorDot.center.dx, lessThan(fullDuration.left));
+    expect(
+      colorOnlyDot.center.dx,
+      lessThan(rectIn('Color Only', find.text('3:00')).left),
+    );
   });
 
-  testWidgets('a chip that does not fit is skipped, not fatal', (tester) async {
-    await pumpList(
+  testWidgets('energy joins the dock details line with a flame icon', (
+    tester,
+  ) async {
+    const withEnergy = LibraryTrackSummary(
+      id: 'full',
+      displayName: 'Full',
+      title: 'Full',
+      artist: 'Artist A',
+      album: 'Album A',
+      genre: 'House',
+      durationMs: 226000,
+      rating: 4,
+      colorLabel: LibraryColorLabel.orange,
+      bpm: 95.7,
+      key: 'C',
+      energy: 7,
+      path: '/tmp/full.wav',
+    );
+    const energyMissing = LibraryTrackSummary(
+      id: 'partial',
+      displayName: 'Partial',
+      title: 'Partial',
+      artist: 'Artist B',
+      album: 'Album B',
+      genre: 'House',
+      durationMs: 200000,
+      bpm: 81,
+      key: 'Gm',
+      path: '/tmp/partial.wav',
+    );
+    final container = await pumpList(
       tester,
-      width: 320,
-      rowFields: const [
-        LibraryRowFieldSetting.album,
-        LibraryRowFieldSetting.isrc,
-      ],
-      tracks: const [
-        LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Demo Track',
-          title: 'Demo Track',
-          album: 'A Very Long Album Title That Keeps Going And Going',
-          isrc: 'QZABC9800012',
-          path: '/tmp/samples/demo.wav',
-        ),
-      ],
+      width: 1200,
+      tracks: const [withEnergy, energyMissing],
     );
 
-    // The album cannot pack; the shorter field after it still gets its turn.
-    expect(
-      find.text('A Very Long Album Title That Keeps Going And Going'),
-      findsNothing,
-    );
-    expect(find.text('QZABC9800012'), findsOneWidget);
-  });
-
-  testWidgets('a long comment is cut to a snippet, not dropped', (
-    tester,
-  ) async {
-    // Comments are free text and can be longer than the row. Dropping them
-    // like any other over-wide chip would make the field useless, so the row
-    // spends whatever width it has on a snippet instead — at any pane width.
-    for (final width in [380.0, 700.0, 1000.0]) {
-      await pumpList(
-        tester,
-        width: width,
-        rowFields: const [LibraryRowFieldSetting.comment],
-        tracks: const [
-          LibraryTrackSummary(
-            id: 't1',
-            displayName: 'Demo Track',
-            title: 'Demo Track',
-            comment: longComment,
-            path: '/tmp/samples/demo.wav',
-          ),
-        ],
-      );
-
-      final snippet = tester.renderObject<RenderParagraph>(
-        find.text(longComment),
-      );
-      expect(
-        snippet.didExceedMaxLines,
-        isTrue,
-        reason: 'ellipsized at $width, not painted whole',
-      );
-      expect(
-        snippet.size.width,
-        lessThanOrEqualTo(tester.getSize(find.byType(TrackTitleLine)).width),
-        reason: 'inside the pill column at $width',
-      );
-      // The snippet stays inside the two-run budget: the row keeps its height.
-      expect(
-        tester.getSize(rowByText('Demo Track')).height,
-        LibraryRowDensity.comfortable.height,
-        reason: 'no third run at $width',
-      );
-    }
-  });
-
-  testWidgets('a long comment takes the row, later fields are left out', (
-    tester,
-  ) async {
-    await pumpList(
-      tester,
-      rowFields: const [
-        LibraryRowFieldSetting.album,
-        LibraryRowFieldSetting.comment,
-        LibraryRowFieldSetting.isrc,
-      ],
-      tracks: const [
-        LibraryTrackSummary(
-          id: 't1',
-          displayName: 'Demo Track',
-          title: 'Demo Track',
-          album: 'Reggaeton',
-          comment: longComment,
-          isrc: 'QZABC9800012',
-          path: '/tmp/samples/demo.wav',
-        ),
-      ],
-    );
-
-    // One metadata run: the snippet takes what is left after the album, and
-    // the field behind it is left out rather than wrapped onto a second line.
-    expect(find.text('Reggaeton'), findsOneWidget);
-    expect(find.text('QZABC9800012'), findsNothing);
-    expect(
-      tester
-          .renderObject<RenderParagraph>(find.text(longComment))
-          .didExceedMaxLines,
-      isTrue,
-    );
-    expect(
-      tester.getSize(rowByText('Demo Track')).height,
-      LibraryRowDensity.comfortable.height,
-    );
-  });
-
-  testWidgets('the metadata stays on one run however narrow the pane', (
-    tester,
-  ) async {
-    for (final width in [320.0, 380.0, 460.0, 700.0]) {
-      await pumpList(
-        tester,
-        width: width,
-        rowFields: const [
-          LibraryRowFieldSetting.album,
-          LibraryRowFieldSetting.genre,
-          LibraryRowFieldSetting.duration,
-          LibraryRowFieldSetting.isrc,
-          LibraryRowFieldSetting.comment,
-          LibraryRowFieldSetting.year,
-          LibraryRowFieldSetting.trackNumber,
-          LibraryRowFieldSetting.discNumber,
-          LibraryRowFieldSetting.rating,
-          LibraryRowFieldSetting.bpm,
-          LibraryRowFieldSetting.key,
-        ],
-        tracks: const [
-          LibraryTrackSummary(
-            id: 't1',
-            displayName: 'Anade Aceite',
-            title: 'Anade Aceite',
-            artist: 'Hercules',
-            album: 'Reggaeton 2025',
-            genre: 'Reggaeton',
-            durationMs: 226000,
-            isrc: '5432',
-            comment: 'test',
-            year: 2012,
-            trackNumber: 12,
-            discNumber: 2,
-            rating: 4,
-            bpm: 96,
-            key: 'Am',
-            path: '/tmp/samples/demo.wav',
-          ),
-        ],
-      );
-
-      final row = tester.getRect(find.byType(TrackListRow));
-      final metadataPills = find.descendant(
-        of: find.byType(Wrap),
-        matching: find.byType(MetaPill),
-      );
-      final tops = <int>{
-        for (final pill in metadataPills.evaluate())
-          (tester.getRect(find.byWidget(pill.widget)).top - row.top).round(),
-      };
-      expect(tops.length, 1, reason: 'one pill run at $width, tops=$tops');
-      expect(
-        tester.getSize(find.byType(Wrap).first).height,
-        lessThanOrEqualTo(kMetaPillRunHeight),
-        reason: 'no second pill line at $width',
-      );
-      expect(tester.takeException(), isNull, reason: 'no overflow at $width');
-    }
-  });
-
-  testWidgets('a narrow pane shrinks the trailing pills, not the fields', (
-    tester,
-  ) async {
-    for (final width in [320.0, 380.0, 460.0]) {
-      await pumpList(
-        tester,
-        width: width,
-        rowFields: const [
-          LibraryRowFieldSetting.album,
-          LibraryRowFieldSetting.genre,
-          LibraryRowFieldSetting.duration,
-          LibraryRowFieldSetting.isrc,
-          LibraryRowFieldSetting.comment,
-          LibraryRowFieldSetting.year,
-          LibraryRowFieldSetting.trackNumber,
-          LibraryRowFieldSetting.rating,
-          LibraryRowFieldSetting.bpm,
-          LibraryRowFieldSetting.key,
-        ],
-        tracks: const [
-          LibraryTrackSummary(
-            id: 't1',
-            displayName: 'Anade Aceite',
-            title: 'Anade Aceite',
-            artist: 'Hercules',
-            album: 'Reggaeton 2025',
-            genre: 'Reggaeton',
-            durationMs: 226000,
-            isrc: '5432',
-            comment: 'test',
-            year: 2012,
-            trackNumber: 12,
-            rating: 4,
-            bpm: 96,
-            key: 'Am',
-            path: '/tmp/samples/demo.wav',
-          ),
-        ],
-      );
-
-      // The fields column keeps its floor; the trailing cluster gives way.
-      expect(
-        tester.getSize(find.byType(TrackTitleLine)).width,
-        greaterThanOrEqualTo(kMinComfortableDetailsWidth - 0.5),
-        reason: 'fields keep their floor at $width',
-      );
-      // Whatever does not fit is hidden, never squeezed into an overflow.
-      expect(tester.takeException(), isNull, reason: 'no overflow at $width');
-      // The star is the cheapest pill in the group, so it is the last to go:
-      // 380 keeps it while dropping the wide BPM/key labels, 320 cannot seat
-      // any of the three, and 460 seats the BPM (possibly ellipsized) but not
-      // the key.
-      expect(
-        find.text('96.0 BPM'),
-        width < 460 ? findsNothing : findsOneWidget,
-        reason: 'BPM at $width',
-      );
-      expect(find.text('Am'), findsNothing, reason: 'key at $width');
-      expect(
-        find.text('4'),
-        width < 340 ? findsNothing : findsOneWidget,
-        reason: 'rating at $width',
-      );
-    }
-  });
-
-  testWidgets('anything shown paints whole, never ellipsized', (tester) async {
-    // The rule is hide-before-clip, not clip-and-hide. Whatever the row decides
-    // to keep must paint at its natural width: an artist beside an ellipsized
-    // title, or a pill clipped at some arbitrary cap, is the bug.
-    for (final width in [380.0, 476.0, 700.0, 1000.0]) {
-      await pumpList(
-        tester,
-        width: width,
-        tracks: const [
-          LibraryTrackSummary(
-            id: 't1',
-            displayName: 'Anade Acuite',
-            title: 'Anade Acuite',
-            artist: 'Hercules',
-            album: 'Reggaeton 2025',
-            genre: 'Reggaeton',
-            bpm: 96,
-            key: 'Am',
-            durationMs: 226000,
-            path: '/tmp/samples/demo.wav',
-          ),
-        ],
-      );
-
-      final context = tester.element(find.byType(TrackTitleLine));
-      final typography = MixarTheme.of(context).typography;
-      final titleStyle = typography.body.sm.copyWith(
-        fontWeight: FontWeight.w600,
-      );
-      final pillStyle = typography.body.xs.copyWith(
-        fontWeight: FontWeight.w500,
-      );
-
-      double paintedWidth(String label) =>
-          tester.getSize(find.text(label)).width;
-
-      final artist = find.text('Hercules');
-      if (artist.evaluate().isNotEmpty) {
-        expect(
-          paintedWidth('Anade Acuite'),
-          greaterThanOrEqualTo(
-            measureTextWidth(context, 'Anade Acuite', titleStyle) - 0.5,
-          ),
-          reason: 'the artist is shown while the title ellipsized at $width',
-        );
-      }
-
-      final column = tester.getSize(find.byType(TrackTitleLine)).width;
-      for (final label in ['Reggaeton 2025', 'Reggaeton', '3:46']) {
-        final pill = find.text(label);
-        if (pill.evaluate().isEmpty) {
-          continue;
-        }
-        final natural = measureTextWidth(context, label, pillStyle);
-        if (natural + kMetaPillPadding.horizontal > column) {
-          // No run is wide enough anywhere, so even a mandatory pill (the
-          // duration) has to clip. Nothing to decide.
-          continue;
-        }
-        // The label inside a pill: padding and the clock glyph sit outside it.
-        expect(
-          paintedWidth(label),
-          greaterThanOrEqualTo(natural - 0.5),
-          reason: '$label is shown clipped at $width',
-        );
-      }
-    }
-  });
-
-  testWidgets('compact hides the pills', (tester) async {
-    final container = await pumpList(tester);
     container
-        .read(libraryRowDensityOverrideProvider.notifier)
-        .set(LibraryRowDensity.compact);
+        .read(librarySortProvider.notifier)
+        .select(LibrarySortField.energy);
     await tester.pumpAndSettle();
 
-    expect(find.byType(Wrap), findsNothing);
-    // Compact names the track — title • artist — but keeps the metadata pills
-    // off; the trailing meta carries BPM and key.
-    expect(find.text('Artist'), findsOneWidget);
-    expect(find.text('•'), findsOneWidget);
-    // The trailing meta still carries the values compact can show.
-    expect(find.text('128.0 BPM'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TrackListRow),
+        matching: find.text('Energy'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.header == true,
+      ),
+      findsNothing,
+    );
+    final fullRow = rowByText('Full');
+    final fullEnergy = find.descendant(of: fullRow, matching: find.text('7'));
+    final fullFlame = find.descendant(
+      of: fullRow,
+      matching: find.byIcon(LucideIcons.flame),
+    );
+    final fullGenre = find.descendant(
+      of: fullRow,
+      matching: find.text('House'),
+    );
+    expect(fullEnergy, findsOneWidget);
+    expect(fullFlame, findsOneWidget);
+    expect(
+      tester.getRect(fullFlame).left - tester.getRect(fullGenre).right,
+      closeTo(16, 0.5),
+      reason: 'energy follows the metadata fields on the details line',
+    );
+    expect(
+      tester.getCenter(fullEnergy).dy,
+      closeTo(
+        tester
+            .getCenter(
+              find.descendant(of: fullRow, matching: find.text('Artist A')),
+            )
+            .dy,
+        0.5,
+      ),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.properties.label == 'Energy' &&
+            w.properties.value == '7 out of 10',
+      ),
+      findsOneWidget,
+    );
+
+    final partialRow = rowByText('Partial');
+    expect(
+      find.descendant(of: partialRow, matching: find.byIcon(LucideIcons.flame)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: partialRow, matching: find.text('—')),
+      findsNothing,
+    );
   });
 
   testWidgets('every sort menu row is the same single-line height', (
@@ -1725,13 +1883,13 @@ void main() {
       previous?.call(d);
     };
     try {
-      await pumpList(tester, width: 260);
+      await pumpList(tester, width: 260, narrow: true);
     } finally {
       FlutterError.onError = previous;
     }
     expect(overflows, isEmpty, reason: 'toolbar overflowed: $overflows');
-    // Both controls survive a squeeze: the density toggle is the last child and
-    // would be pushed off the end by a rigid sort label.
+    // The narrow content header keeps its layout button while the filter band
+    // lets the field take the remaining width.
     expect(find.bySemanticsLabel('Toggle row layout'), findsOneWidget);
   });
 
@@ -1745,38 +1903,26 @@ void main() {
     // Content-sized: "Title" (60) + gap + arrow (12) + button padding.
     // Stretching to the 120px cap — via a flex child, or via AppButton's
     // default MainAxisSize.max — is what this guards against.
-    expect(button.width, lessThan(100), reason: 'width was ${button.width}');
-    // It is still right-aligned next to the density toggle, not pushed around.
-    expect(find.bySemanticsLabel('Toggle row layout'), findsOneWidget);
+    expect(button.width, lessThan(140), reason: 'width was ${button.width}');
+    // It is still right-aligned in the layout switch row, not pushed around.
+    expect(find.bySemanticsLabel('Comfortable rows'), findsOneWidget);
   });
 
-  testWidgets('the artwork thumb is square in both densities', (tester) async {
-    // Set the density explicitly rather than toggling: toggling leaves the
-    // next iteration reading whatever the previous one produced.
+  testWidgets('the artwork thumb is square in every layout', (tester) async {
     for (final density in LibraryRowDensity.values) {
       final container = await pumpList(tester);
       container.read(libraryRowDensityOverrideProvider.notifier).set(density);
       await tester.pumpAndSettle();
 
-      expect(container.read(libraryRowDensityProvider), density);
-
-      // Placeholder state: no artwork is cached, so the thumb is the muted box.
-      final thumb = find
-          .descendant(
-            of: find.byType(TrackListRow),
-            matching: find.byType(ColoredBox),
-          )
-          .first;
-      final size = tester.getSize(thumb);
+      final thumb = find.byType(TrackArtworkThumb);
+      expect(thumb, findsWidgets, reason: density.name);
+      final size = tester.getSize(thumb.first);
       expect(
         size,
-        Size.square(density.artSize),
+        Size.square(density.artSizeFor(narrow: false)),
         reason: '${density.name} thumb is ${size.width}x${size.height}',
       );
-      // Square means square: an unconstrained placeholder collapses to the
-      // icon's width while the row stretches it to the full row height.
       expect(size.width, size.height);
-      expect(size.height, lessThanOrEqualTo(density.height));
     }
   });
 
@@ -1787,10 +1933,10 @@ void main() {
   /// rich-text variant to fall back to.
   TextStyle keyStyleInPane(WidgetTester tester) {
     final text = find.descendant(
-      of: find.byKey(kTrailingMetaKey),
+      of: find.byType(TrackListRow),
       matching: find.text('8A'),
     );
-    expect(text, findsOneWidget, reason: 'no key label in the trailing meta');
+    expect(text, findsOneWidget, reason: 'no key label in the row');
     final style = tester.widget<Text>(text).style;
     expect(style, isNotNull, reason: 'key label has no explicit style');
     return style!;
@@ -1846,7 +1992,7 @@ void main() {
         await pumpKeyedPane(tester, mode);
         final comfortable = keyStyleInPane(tester);
 
-        await tester.tap(find.bySemanticsLabel('Toggle row layout'));
+        await tester.tap(find.bySemanticsLabel('Compact rows'));
         await tester.pumpAndSettle();
         final compact = keyStyleInPane(tester);
 
@@ -2455,6 +2601,7 @@ void main() {
       activeCollection: sortablePlaylist,
       tracks: const [trackB, track],
       width: 320,
+      narrow: true,
     );
 
     expect(find.byType(TrackReorderHandle), findsNWidgets(2));

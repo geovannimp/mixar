@@ -29,6 +29,21 @@ pub struct HistorySessionRow {
     pub entry_count: u32,
 }
 
+/// One distinct track from a history session, in first-play order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionPreviewTrack {
+    pub track_id: Option<String>,
+    pub location: String,
+}
+
+/// The summary a history session row needs: cover tracks and BPM range.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SessionPreview {
+    pub tracks: Vec<SessionPreviewTrack>,
+    pub min_bpm: Option<f64>,
+    pub max_bpm: Option<f64>,
+}
+
 /// A track's imported play-count baseline plus the history sessions to scan.
 ///
 /// Built under the library lock by `LibraryManager::play_count_snapshot`, so
@@ -64,11 +79,15 @@ thread_local! {
 struct SessionSummary {
     by_track_id: HashMap<String, u32>,
     by_location: HashMap<String, u32>,
+    preview_tracks: Vec<SessionPreviewTrack>,
+    min_bpm: Option<f64>,
+    max_bpm: Option<f64>,
 }
 
 impl SessionSummary {
     fn from_document(document: &HistoryDocument) -> Self {
         let mut summary = Self::default();
+        let mut seen_tracks = HashSet::new();
         for entry in &document.entries {
             // An entry with a track id counts for that id only; one without an
             // id can only be matched through its location later.
@@ -79,8 +98,33 @@ impl SessionSummary {
             let key = entry.track_id.as_deref().unwrap_or(entry.location.as_str());
             let count = counts.entry(key.to_owned()).or_default();
             *count = count.saturating_add(1);
+
+            if summary.preview_tracks.len() < 4 {
+                let distinct_key = match entry.track_id.as_deref() {
+                    Some(id) => format!("id:{id}"),
+                    None => format!("loc:{}", entry.location),
+                };
+                if seen_tracks.insert(distinct_key) {
+                    summary.preview_tracks.push(SessionPreviewTrack {
+                        track_id: entry.track_id.clone(),
+                        location: entry.location.clone(),
+                    });
+                }
+            }
+            if let Some(bpm) = entry.bpm.filter(|value| value.is_finite()) {
+                summary.min_bpm = Some(summary.min_bpm.map_or(bpm, |low| low.min(bpm)));
+                summary.max_bpm = Some(summary.max_bpm.map_or(bpm, |high| high.max(bpm)));
+            }
         }
         summary
+    }
+
+    fn preview(&self) -> SessionPreview {
+        SessionPreview {
+            tracks: self.preview_tracks.clone(),
+            min_bpm: self.min_bpm,
+            max_bpm: self.max_bpm,
+        }
     }
 
     /// Plays this session contributes to `track_id`.
@@ -206,6 +250,15 @@ fn load_session_summary(path: &Path) -> Result<Option<Arc<SessionSummary>>> {
     let summary = Arc::new(SessionSummary::from_document(&document));
     cache.insert(key, Arc::clone(&summary));
     Ok(Some(summary))
+}
+
+/// Loads a session's cover/BPM preview through the shared summary cache.
+///
+/// Missing files yield `Ok(None)` so a stale session row can still render with
+/// plain tiles instead of failing. Other stat/read/parse failures are returned
+/// to the caller, which may treat them as an empty preview in the UI.
+pub fn load_session_preview(path: &Path) -> Result<Option<SessionPreview>> {
+    Ok(load_session_summary(path)?.map(|summary| summary.preview()))
 }
 
 /// Drops cached summaries for sessions that are no longer in the history.
@@ -936,6 +989,113 @@ mod tests {
         );
         assert_eq!(summary.plays_for("track-b", None), 1);
         assert_eq!(summary.plays_for("other", None), 0);
+    }
+
+    #[test]
+    fn session_preview_returns_four_distinct_tracks_in_play_order() {
+        let (_guard, _dir, path, mut doc) = play_count_session();
+        doc.entries
+            .push(entry("a1", Some("track-a"), "file:///music/a.flac"));
+        doc.entries
+            .push(entry("a2", Some("track-a"), "file:///music/a2.flac"));
+        doc.entries.push(entry("b1", None, "file:///music/b.flac"));
+        doc.entries.push(entry("b2", None, "file:///music/b.flac"));
+        doc.entries
+            .push(entry("c1", Some("track-c"), "file:///music/c.flac"));
+        doc.entries
+            .push(entry("d1", Some("track-d"), "file:///music/d.flac"));
+        doc.entries
+            .push(entry("e1", Some("track-e"), "file:///music/e.flac"));
+        write_document(&path, &doc).expect("write");
+
+        let preview = load_session_preview(&path)
+            .expect("preview")
+            .expect("session exists");
+
+        assert_eq!(
+            preview.tracks,
+            vec![
+                SessionPreviewTrack {
+                    track_id: Some("track-a".into()),
+                    location: "file:///music/a.flac".into(),
+                },
+                SessionPreviewTrack {
+                    track_id: None,
+                    location: "file:///music/b.flac".into(),
+                },
+                SessionPreviewTrack {
+                    track_id: Some("track-c".into()),
+                    location: "file:///music/c.flac".into(),
+                },
+                SessionPreviewTrack {
+                    track_id: Some("track-d".into()),
+                    location: "file:///music/d.flac".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn session_preview_bpm_range_ignores_missing_values() {
+        let (_guard, dir, path, mut doc) = play_count_session();
+        let mut first = entry("a1", Some("track-a"), "file:///music/a.flac");
+        first.bpm = Some(96.4);
+        let mut second = entry("b1", Some("track-b"), "file:///music/b.flac");
+        second.bpm = Some(78.2);
+        let mut third = entry("c1", Some("track-c"), "file:///music/c.flac");
+        third.bpm = Some(88.0);
+        doc.entries.push(first);
+        doc.entries.push(second);
+        doc.entries.push(third);
+        doc.entries
+            .push(entry("d1", Some("track-d"), "file:///music/d.flac"));
+        write_document(&path, &doc).expect("write");
+
+        let preview = load_session_preview(&path)
+            .expect("preview")
+            .expect("session exists");
+        assert_eq!(preview.min_bpm, Some(78.2));
+        assert_eq!(preview.max_bpm, Some(96.4));
+
+        let empty_path = dir.path().join("empty.xspf");
+        let mut empty_doc = HistoryDocument::new_session("Empty");
+        empty_doc
+            .entries
+            .push(entry("e1", Some("track-e"), "file:///music/e.flac"));
+        write_document(&empty_path, &empty_doc).expect("write");
+        let empty = load_session_preview(&empty_path)
+            .expect("preview")
+            .expect("session exists");
+        assert_eq!(empty.min_bpm, None);
+        assert_eq!(empty.max_bpm, None);
+    }
+
+    #[test]
+    fn session_preview_returns_none_for_a_missing_file() {
+        let (_guard, _dir, path, _doc) = play_count_session();
+        assert!(load_session_preview(&path).expect("preview").is_none());
+    }
+
+    #[test]
+    fn session_preview_refreshes_after_a_session_is_rewritten() {
+        let (_guard, _dir, path, mut doc) = play_count_session();
+        doc.entries
+            .push(entry("a1", Some("track-a"), "file:///music/a.flac"));
+        write_document(&path, &doc).expect("write");
+
+        let first = load_session_preview(&path)
+            .expect("first")
+            .expect("session exists");
+        assert_eq!(first.tracks.len(), 1);
+
+        doc.entries
+            .push(entry("b1", Some("track-b"), "file:///music/b.flac"));
+        write_document(&path, &doc).expect("rewrite");
+        let second = load_session_preview(&path)
+            .expect("second")
+            .expect("session exists");
+        assert_eq!(second.tracks.len(), 2);
+        assert_eq!(second.tracks[1].track_id.as_deref(), Some("track-b"));
     }
 
     /// A path whose parent component is a regular file fails with

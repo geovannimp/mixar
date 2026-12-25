@@ -9,7 +9,7 @@ import 'bus.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `collection_summary`, `count_u32`, `from_manager`, `history_entry_info`, `library_arc`, `missing_track_summary`, `open_at`, `pack_peaks`, `reveal_path_in_file_manager`, `track_display_name`, `track_summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `bus`, `library_buses`
 
 /// Default Mixxx database path for the current OS, when it exists.
@@ -114,8 +114,6 @@ abstract class LibraryTransport implements RustOpaqueInterface {
     SamplerPlayMode? playMode,
   });
 
-  /// Delete a collection (folder or playlist). Member tracks that no other
-  /// collection references are removed from the pool.
   Future<void> deleteCollection({required String collectionId});
 
   Future<void> deleteHistorySession({required String sessionId});
@@ -182,6 +180,10 @@ abstract class LibraryTransport implements RustOpaqueInterface {
     required String sessionId,
   });
 
+  Future<HistorySessionPreview> historySessionPreview({
+    required String sessionId,
+  });
+
   /// Import a Mixxx library at `db_path` into this transport's manager.
   ///
   /// Reads the Mixxx database outside the manager lock, then migrates into the
@@ -227,6 +229,13 @@ abstract class LibraryTransport implements RustOpaqueInterface {
 
   /// Queue metadata refresh for a track via the library cmd bus only.
   Future<void> refreshTrack({required String trackId});
+
+  /// Delete a collection (folder or playlist). Member tracks that no other
+  /// collection references are removed from the pool.
+  Future<void> renameCollection({
+    required String collectionId,
+    required String name,
+  });
 
   Future<void> renameHistorySession({
     required String sessionId,
@@ -611,6 +620,49 @@ class HistoryRestorePromptInfo {
           sessionId == other.sessionId &&
           title == other.title &&
           lastActivityAt == other.lastActivityAt;
+}
+
+/// Cover tracks and BPM span for a history session row.
+class HistorySessionPreview {
+  final List<HistorySessionPreviewTrack> tracks;
+  final double? minBpm;
+  final double? maxBpm;
+
+  const HistorySessionPreview({required this.tracks, this.minBpm, this.maxBpm});
+
+  static Future<HistorySessionPreview> default_() =>
+      RustLib.instance.api.crateApiLibraryHistorySessionPreviewDefault();
+
+  @override
+  int get hashCode => tracks.hashCode ^ minBpm.hashCode ^ maxBpm.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HistorySessionPreview &&
+          runtimeType == other.runtimeType &&
+          tracks == other.tracks &&
+          minBpm == other.minBpm &&
+          maxBpm == other.maxBpm;
+}
+
+/// One distinct track previewed on a history session row.
+class HistorySessionPreviewTrack {
+  final String? trackId;
+  final String location;
+
+  const HistorySessionPreviewTrack({this.trackId, required this.location});
+
+  @override
+  int get hashCode => trackId.hashCode ^ location.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HistorySessionPreviewTrack &&
+          runtimeType == other.runtimeType &&
+          trackId == other.trackId &&
+          location == other.location;
 }
 
 /// Performance history session row for the Flutter History pane.

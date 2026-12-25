@@ -499,6 +499,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HistoryRestorePromptInfo dco_decode_history_restore_prompt_info(dynamic raw);
 
   @protected
+  HistorySessionPreview dco_decode_history_session_preview(dynamic raw);
+
+  @protected
+  HistorySessionPreviewTrack dco_decode_history_session_preview_track(
+    dynamic raw,
+  );
+
+  @protected
   HistorySessionSummary dco_decode_history_session_summary(dynamic raw);
 
   @protected
@@ -622,6 +630,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HistoryEntryInfo> dco_decode_list_history_entry_info(dynamic raw);
+
+  @protected
+  List<HistorySessionPreviewTrack>
+  dco_decode_list_history_session_preview_track(dynamic raw);
 
   @protected
   List<HistorySessionSummary> dco_decode_list_history_session_summary(
@@ -1407,6 +1419,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  HistorySessionPreview sse_decode_history_session_preview(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  HistorySessionPreviewTrack sse_decode_history_session_preview_track(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HistorySessionSummary sse_decode_history_session_summary(
     SseDeserializer deserializer,
   );
@@ -1574,6 +1596,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HistoryEntryInfo> sse_decode_list_history_entry_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<HistorySessionPreviewTrack>
+  sse_decode_list_history_session_preview_track(SseDeserializer deserializer);
 
   @protected
   List<HistorySessionSummary> sse_decode_list_history_session_summary(
@@ -2522,6 +2548,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_history_session_preview(
+    HistorySessionPreview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_history_session_preview_track(
+    HistorySessionPreviewTrack self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_history_session_summary(
     HistorySessionSummary self,
     SseSerializer serializer,
@@ -2728,6 +2766,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_history_entry_info(
     List<HistoryEntryInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_history_session_preview_track(
+    List<HistorySessionPreviewTrack> self,
     SseSerializer serializer,
   );
 

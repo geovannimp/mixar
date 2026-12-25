@@ -62,24 +62,46 @@ MixarAccentPalette accentPaletteFromSettings(AccentPaletteSetting value) =>
       AccentPaletteSetting.pink => MixarAccentPalette.pink,
     };
 
-/// Library list rows: one dense line, or the two-line default.
+/// Library list rows: one dense line, the two-line default, or a card grid.
 ///
-/// `comfortable` is sized for a title plus one run of metadata pills, so a long
-/// artist name ellipsizes on the title line instead of overflowing the row.
+/// `compact` and `comfortable` are sized for the dock; narrow layouts use the
+/// larger metrics from [heightFor] and [artSizeFor].
 enum LibraryRowDensity {
-  compact(height: 36, artSize: 28),
-  comfortable(height: 60, artSize: 40);
+  compact(height: 48, artSize: 32),
+  comfortable(height: 56, artSize: 40),
+  cards(height: 64, artSize: 64);
 
   new({required this.height, required this.artSize});
 
+  /// Dock height for this layout.
   final double height;
+
+  /// Dock artwork size for this layout.
   final double artSize;
 
   bool get isCompact => this == LibraryRowDensity.compact;
+  bool get isCards => this == LibraryRowDensity.cards;
+  bool get isComfortable => this == LibraryRowDensity.comfortable;
 
-  LibraryRowDensity get other => this == LibraryRowDensity.compact
-      ? LibraryRowDensity.comfortable
-      : LibraryRowDensity.compact;
+  double heightFor({required bool narrow}) => switch (this) {
+    LibraryRowDensity.compact => 48,
+    LibraryRowDensity.comfortable => narrow ? 72 : 56,
+    LibraryRowDensity.cards => 64,
+  };
+
+  double artSizeFor({required bool narrow}) => switch (this) {
+    LibraryRowDensity.compact => 32,
+    LibraryRowDensity.comfortable => narrow ? 48 : 40,
+    LibraryRowDensity.cards => 64,
+  };
+
+  /// The other list layout (Compact <-> Comfortable); Cards falls back to
+  /// Comfortable because the narrow and History toggles only offer two.
+  LibraryRowDensity get other => switch (this) {
+    LibraryRowDensity.compact => LibraryRowDensity.comfortable,
+    LibraryRowDensity.comfortable => LibraryRowDensity.compact,
+    LibraryRowDensity.cards => LibraryRowDensity.comfortable,
+  };
 }
 
 /// Resolve [SelectStyleSetting.auto] from the host OS via [isDesktopWindow].
@@ -99,7 +121,18 @@ LibraryRowDensity libraryRowDensityFromSettings(
 ) => switch (setting) {
   LibraryRowDensitySetting.compact => LibraryRowDensity.compact,
   LibraryRowDensitySetting.comfortable => LibraryRowDensity.comfortable,
+  LibraryRowDensitySetting.cards => LibraryRowDensity.cards,
 };
+
+/// The layout a list actually renders: Cards is unavailable in narrow surfaces
+/// and in History, so it falls back to Comfortable without discarding the
+/// session choice.
+LibraryRowDensity effectiveLibraryRowDensity(
+  LibraryRowDensity density, {
+  required bool cardsOffered,
+}) => density == LibraryRowDensity.cards && !cardsOffered
+    ? LibraryRowDensity.comfortable
+    : density;
 
 const kDefaultBufferSize = 512;
 const kDefaultHistoryMinDeckVolume = 0.05;

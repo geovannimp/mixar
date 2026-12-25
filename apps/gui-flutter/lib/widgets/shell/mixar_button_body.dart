@@ -22,6 +22,7 @@ class MixarButtonBody extends StatelessWidget {
     this.padding,
     this.backgroundColor,
     this.borderRadius,
+    this.pressHeight,
     super.key,
   });
 
@@ -37,6 +38,9 @@ class MixarButtonBody extends StatelessWidget {
   final String? semanticsLabel;
   final EdgeInsetsGeometry? padding;
   final Color? backgroundColor;
+
+  /// Optional press-area height; the visible button stays [size]-sized.
+  final double? pressHeight;
 
   /// Optional corner override; `null` keeps the size-derived radius.
   final BorderRadius? borderRadius;
@@ -94,6 +98,13 @@ class MixarButtonBody extends StatelessWidget {
               border: Border.all(color: look.focusColor, width: 2),
             ),
             child: box,
+          );
+        }
+        final height = pressHeight;
+        if (height != null) {
+          box = SizedBox(
+            height: height,
+            child: Center(child: box),
           );
         }
         return box;

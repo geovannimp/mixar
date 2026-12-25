@@ -4,16 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
-import 'package:gui_flutter/core/utils/library_list_layout.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
-import 'package:gui_flutter/widgets/library/library_pane_toolbar.dart';
-import 'package:gui_flutter/widgets/library/meta_pill.dart';
+import 'package:gui_flutter/widgets/library/library_content_header.dart';
+import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/track_list_pane.dart';
 import 'package:gui_flutter/widgets/library/track_list_row.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -70,6 +68,7 @@ void main() {
     WidgetTester tester, {
     double width = 900,
     double height = 600,
+    bool narrow = false,
   }) async {
     debugOverrideDesktopWindow = false;
     addTearDown(() => debugOverrideDesktopWindow = null);
@@ -93,7 +92,10 @@ void main() {
             body: SizedBox(
               width: width,
               height: height,
-              child: const TrackListPane(),
+              child: LibraryLayoutScope(
+                narrow: narrow,
+                child: const TrackListPane(),
+              ),
             ),
           ),
         ),
@@ -184,12 +186,10 @@ void main() {
     // The actions cell 3-dot itself also opens while analyzing — previously it
     // swapped to a loader and stopped responding.
     await tester.tap(
-      find
-          .byWidgetPredicate(
-            (w) => w is AppButton && w.semanticsLabel == 'Track actions',
-          )
-          // First row is `track`, the one under analysis.
-          .first,
+      find.descendant(
+        of: rowAt(0),
+        matching: find.byIcon(LucideIcons.ellipsisVertical),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Analyzing…'), findsOneWidget);
@@ -294,7 +294,7 @@ void main() {
     // icon (mirrors the history session actions menu).
     await tester.tap(
       find.descendant(
-        of: find.byType(LibraryPaneToolbar),
+        of: find.byType(LibraryDockToolbar),
         matching: find.byIcon(LucideIcons.ellipsisVertical),
       ),
     );
@@ -338,64 +338,10 @@ void main() {
       of: rowAt(0),
       matching: find.text('Analyzing'),
     );
-    final bpm = find.descendant(of: rowAt(0), matching: find.text('128.0 BPM'));
+    final bpm = find.descendant(of: rowAt(0), matching: find.text('128.0'));
     final analyzingRect = tester.getRect(analyzing);
     final bpmRect = tester.getRect(bpm);
     expect(analyzingRect.right, lessThanOrEqualTo(bpmRect.left));
-    // Hug TrailingMeta / BPM chrome: only status padding + pill inset.
-    // TrailingMeta must fill its box from the left — loose end-aligned slots
-    // used to leave ~85px empty inside the meta box after the status chip.
-    final trailing = tester.getRect(
-      find.descendant(of: rowAt(0), matching: find.byKey(kTrailingMetaKey)),
-    );
-    expect(
-      trailing.left - analyzingRect.right,
-      closeTo(kMetaPillInset + kMetaPillGap, 1.0),
-    );
-    expect(
-      bpmRect.left - trailing.left,
-      lessThan(kMetaPillInset + 20),
-      reason: 'BPM chrome should start at TrailingMeta.left, not after a gap',
-    );
-    // Trailing slots reserve column width; the MetaPill chrome itself must
-    // wrap the label like the left-side chips — not stretch to the slot.
-    // Assert chrome ≈ label + padding + leading (icon+gap), not slot width.
-    // (Ahem makes "128.0 BPM" nearly as wide as kBpmSlotWidth, so a simple
-    // `pill < 0.85 * slot` check is a false failure under the test font.)
-    final bpmPill = find.descendant(
-      of: find.descendant(of: rowAt(0), matching: find.byKey(kTrailingMetaKey)),
-      matching: find.byWidgetPredicate(
-        (w) => w is MetaPill && w.text.contains('BPM'),
-      ),
-    );
-    expect(
-      tester.getSize(bpmPill).width,
-      closeTo(
-        bpmRect.width + kMetaPillPadding.horizontal + kMetaPillLeadingExtent,
-        1.0,
-      ),
-    );
-    expect(tester.getSize(bpmPill).width, lessThan(kBpmSlotWidth));
-    // BPM and key pack with only kMetaPillGap — not slot-width gaps.
-    // Compare pill chrome (not label text): label left includes MetaPill inset.
-    final keyPill = find.descendant(
-      of: find.descendant(of: rowAt(0), matching: find.byKey(kTrailingMetaKey)),
-      matching: find.byWidgetPredicate((w) => w is MetaPill && w.text == 'Am'),
-    );
-    expect(
-      tester.getRect(keyPill).left - tester.getRect(bpmPill).right,
-      closeTo(kMetaPillGap, 1.0),
-    );
-    // Content-sized TrailingMeta: no empty band between key and the menu.
-    final menu = find.descendant(
-      of: rowAt(0),
-      matching: find.byIcon(LucideIcons.ellipsisVertical),
-    );
-    expect(
-      tester.getRect(menu).left - tester.getRect(keyPill).right,
-      lessThan(kRowGutter + 24),
-      reason: 'key should sit flush before actions, not after a metaWidth gap',
-    );
     final singleRight = analyzingRect.right;
 
     container
@@ -408,10 +354,10 @@ void main() {
     expect(find.text('Analyzing'), findsOneWidget);
     expect(find.text('Queuing stems'), findsOneWidget);
 
-    // Group grows left: rightmost status pill keeps its right edge.
+    // The group grows left: the rightmost status pill keeps its right edge.
     final rightmost = tester.getRect(find.text('Queuing stems')).right;
     expect(rightmost, closeTo(singleRight, 0.5));
-    expect(rightmost, lessThanOrEqualTo(tester.getRect(bpm).left));
+    expect(rightmost, lessThanOrEqualTo(bpmRect.left));
   });
 
   // The row owns its own height, so these two assert the bar sits on the row's
@@ -448,7 +394,7 @@ void main() {
 
   testWidgets('two long pills do not overflow a narrow pane', (tester) async {
     final overflows = <String>[];
-    final container = await pumpTable(tester, width: 380);
+    final container = await pumpTable(tester, width: 380, narrow: true);
 
     // Scoped to the pump that can overflow and restored in a finally, so the
     // process-global handler cannot leak into another test in this file.

@@ -4,9 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/utils/collection_actions.dart';
 import 'package:gui_flutter/core/utils/folder_path.dart';
-import 'package:gui_flutter/core/utils/key_format.dart';
 import 'package:gui_flutter/core/utils/library_list_layout.dart';
-import 'package:gui_flutter/core/utils/library_row_fields.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/core/utils/track_drag.dart';
 import 'package:gui_flutter/providers/library/artwork_cache.dart';
@@ -15,24 +13,20 @@ import 'package:gui_flutter/providers/library/history_providers.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
-import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/library/analyze_collection_dialog.dart';
 import 'package:gui_flutter/widgets/library/collection_actions_menu.dart';
+import 'package:gui_flutter/widgets/library/library_content_header.dart';
+import 'package:gui_flutter/widgets/library/library_icon_button.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/library_list_message.dart';
-import 'package:gui_flutter/widgets/library/library_pane_back_button.dart';
-import 'package:gui_flutter/widgets/library/library_pane_toolbar.dart';
 import 'package:gui_flutter/widgets/library/library_row_density_button.dart';
-import 'package:gui_flutter/widgets/library/track_artwork_thumb.dart';
+import 'package:gui_flutter/widgets/library/library_row_layout_switch.dart';
 import 'package:gui_flutter/widgets/library/track_edit_drawer.dart';
-import 'package:gui_flutter/widgets/library/track_energy_cell.dart';
+import 'package:gui_flutter/widgets/library/track_list_card_row.dart';
 import 'package:gui_flutter/widgets/library/track_list_comfortable_row.dart';
+import 'package:gui_flutter/widgets/library/track_list_compact_row.dart';
 import 'package:gui_flutter/widgets/library/track_list_sort_menu.dart';
 import 'package:gui_flutter/widgets/library/track_list_view.dart';
-import 'package:gui_flutter/widgets/library/track_status_pills.dart';
-import 'package:gui_flutter/widgets/library/track_title_line.dart';
-import 'package:gui_flutter/widgets/library/trailing_meta.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_body.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_group.dart';
@@ -87,12 +81,16 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final narrow = LibraryLayoutScope.maybeOf(context)?.narrow ?? false;
     final selectedId = ref.watch(activeCollectionIdProvider);
-    final drive = ref.watch(librarySourceTabProvider) == LibrarySourceTab.drive;
+    final activeCollection = ref.watch(activeCollectionProvider);
+    final tab = ref.watch(librarySourceTabProvider);
+    final drive = tab == LibrarySourceTab.drive;
     final drivePath = ref.watch(driveCurrentPathProvider);
     // Only read the volume while browsing a drive: in the collections tab the
     // volume list is not needed and would hit the filesystem for nothing.
     final driveVolume = drive ? ref.watch(driveActiveVolumeProvider) : null;
+    final driveListing = drive ? ref.watch(driveListingProvider) : null;
     // The empty state names the folder the way the sidebar does: a volume root
     // by the volume name, anything below it by its last path segment.
     String? driveFolderName;
@@ -102,7 +100,11 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
           : folderDisplayName(drivePath);
     }
     final tracksAsync = ref.watch(libraryTableTracksProvider);
-    final density = ref.watch(libraryRowDensityProvider);
+    final rawDensity = ref.watch(libraryRowDensityProvider);
+    final density = effectiveLibraryRowDensity(
+      rawDensity,
+      cardsOffered: !narrow,
+    );
     final canReorder = ref.watch(collectionReorderProvider);
     // Watched (not read): `trackRowInLibrary` reads this to derive each row's
     // payload source and menu enablement, and a drive resolution completing
@@ -135,60 +137,53 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
         );
       }),
     );
+    final title = drive
+        ? (drivePath == null ? 'Drive' : driveFolderName ?? drivePath)
+        : activeCollection?.name ?? '';
+    final trackCount = drive
+        ? driveListing?.asData?.value?.audioFiles.length
+        : activeCollection?.trackCount;
+    final subtitle = trackCount == null
+        ? null
+        : '$trackCount ${trackCount == 1 ? 'track' : 'tracks'}';
+    final menu = drive
+        ? (drivePath == null ? null : _DriveFolderActions(path: drivePath))
+        : const _ActiveCollectionActions();
+    final onFilterChanged = (String value) =>
+        ref.read(trackFilterProvider.notifier).set(value);
+
+    final Widget header;
+    if (narrow) {
+      header = LibraryNarrowContentChrome(
+        title: title,
+        subtitle: subtitle,
+        filterHint: 'Filter tracks…',
+        onFilterChanged: onFilterChanged,
+        sortControl: const TrackListSortMenu(height: 40),
+        layoutButton: LibraryRowDensityButton(density: density),
+        menu: menu,
+      );
+    } else {
+      header = LibraryDockToolbar(
+        title: title,
+        subtitle: subtitle,
+        filterHint: 'Filter tracks…',
+        onFilterChanged: onFilterChanged,
+        sortControl: const TrackListSortMenu(height: 36),
+        layoutSwitch: LibraryRowLayoutSwitch(
+          selected: density,
+          onSelected: (next) =>
+              ref.read(libraryRowDensityOverrideProvider.notifier).set(next),
+        ),
+        layoutSwitchWidth: 132,
+        menu: menu,
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LibraryPaneToolbar(
-          leading: (LibraryLayoutScope.maybeOf(context)?.narrow ?? false)
-              ? const LibraryPaneBackButton()
-              : null,
-          hint: 'Filter tracks…',
-          onChanged: (value) =>
-              ref.read(trackFilterProvider.notifier).set(value),
-          trailing: [
-            const TrackListSortMenu(),
-            const SizedBox(width: 4),
-            LibraryRowDensityButton(density: density),
-            // Collection actions in the topbar, mirroring the history session
-            // actions menu. Hidden outside the collections tab.
-            if (!drive) ...[
-              const SizedBox(width: 4),
-              const _ActiveCollectionActions(),
-            ] else if (drivePath != null) ...[
-              // The drive tab's equivalent: actions on the folder being
-              // browsed, in the same place the collection menu sits.
-              const SizedBox(width: 4),
-              _DriveFolderActions(path: drivePath),
-            ],
-          ],
-        ),
-        if (showEnergy && (tracksAsync.asData?.value.isNotEmpty ?? false))
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              top: 4,
-              end: kTrackRowHorizontalPadding + kActionsColumnWidth,
-            ),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: SizedBox(
-                width: kTrackEnergyColumnWidth,
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    LibrarySortField.energy.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.xs.copyWith(
-                      color: theme.colors.mutedForeground,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        header,
         Expanded(
           child: !drive && selectedId == null
               ? LibraryListMessage(
@@ -202,34 +197,49 @@ class _TrackListPaneState extends ConsumerState<TrackListPane> {
                 )
               : TrackListView<LibraryTrackSummary>(
                   items: tracksAsync,
+                  density: density,
                   // Entry ids, not track ids: a sortable playlist may list the
                   // same track twice, and the reorderable list requires one
                   // unique key per row. Folder rows fall back to the track id.
                   idOf: (track) => track.entryId ?? track.id,
-                  onReorder: !drive && canReorder ? _reorder : null,
+                  onReorder: !drive && canReorder && !density.isCards
+                      ? _reorder
+                      : null,
                   payloadOf: _payloadOf,
-                  rowBuilder: (context, ref, index, track, density, slot) =>
-                      density.isCompact
-                      ? _CompactRow(
-                          track: track,
-                          title: trackTitleLabel(track),
-                          keyDisplayMode: keyDisplayMode,
-                          keyColorMode: keyColorMode,
-                          artSize: density.artSize,
-                          actionsSlot: slot,
-                          fields: rowFields,
-                          showEnergy: showEnergy,
-                        )
-                      : TrackListComfortableRow(
-                          track: track,
-                          title: trackTitleLabel(track),
-                          keyDisplayMode: keyDisplayMode,
-                          keyColorMode: keyColorMode,
-                          artSize: density.artSize,
-                          actionsSlot: slot,
-                          fields: rowFields,
-                          showEnergy: showEnergy,
-                        ),
+                  rowBuilder: (context, ref, index, track, density, slot) {
+                    final artSize = density.artSizeFor(narrow: narrow);
+                    return switch (density) {
+                      LibraryRowDensity.compact => TrackListCompactRow(
+                        track: track,
+                        title: trackTitleLabel(track),
+                        keyDisplayMode: keyDisplayMode,
+                        keyColorMode: keyColorMode,
+                        artSize: artSize,
+                        actionsSlot: slot,
+                        fields: rowFields,
+                        showEnergy: showEnergy,
+                      ),
+                      LibraryRowDensity.comfortable => TrackListComfortableRow(
+                        track: track,
+                        title: trackTitleLabel(track),
+                        keyDisplayMode: keyDisplayMode,
+                        keyColorMode: keyColorMode,
+                        artSize: artSize,
+                        actionsSlot: slot,
+                        fields: rowFields,
+                        showEnergy: showEnergy,
+                      ),
+                      LibraryRowDensity.cards => TrackListCardRow(
+                        track: track,
+                        title: trackTitleLabel(track),
+                        keyDisplayMode: keyDisplayMode,
+                        keyColorMode: keyColorMode,
+                        actionsSlot: slot,
+                        fields: rowFields,
+                        showEnergy: showEnergy,
+                      ),
+                    };
+                  },
                   emptyBuilder: (context) => LibraryListMessage(
                     drive && driveFolderName != null
                         ? 'No audio files in “$driveFolderName”'
@@ -339,11 +349,14 @@ class _DriveFolderActions extends ConsumerWidget {
           ),
         ],
       ),
-      childBuilder: (context, controller) => AppButton.icon(
-        variant: .ghost,
+      childBuilder: (context, controller) => LibraryIconButton(
+        icon: LucideIcons.ellipsisVertical,
         semanticsLabel: 'Folder actions',
+        visualSize: 36,
+        iconSize: 20,
+        pressHeight: 48,
+        pressWidth: 36,
         onPress: controller.toggle,
-        child: const Icon(LucideIcons.ellipsisVertical),
       ),
     );
   }
@@ -447,121 +460,6 @@ List<Widget> trackRowExtraMenuItems(
   ];
 }
 
-class _CompactRow extends StatelessWidget {
-  const new({
-    required this.track,
-    required this.title,
-    required this.keyDisplayMode,
-    required this.keyColorMode,
-    required this.artSize,
-    required this.actionsSlot,
-    required this.fields,
-    required this.showEnergy,
-  });
-
-  final LibraryTrackSummary track;
-  final String title;
-  final KeyDisplayMode keyDisplayMode;
-  final KeyColorMode keyColorMode;
-  final double artSize;
-  final Widget actionsSlot;
-
-  /// Visible metadata fields in saved order. Compact rows have no pill row,
-  /// so only the trailing toggles (length, rating, colour, BPM, key) apply.
-  final List<LibraryRowFieldSetting> fields;
-  final bool showEnergy;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final textStyle = theme.typography.body.sm.copyWith(
-      color: theme.colors.foreground,
-    );
-    final durationMs =
-        libraryRowFieldShown(fields, LibraryRowFieldSetting.duration)
-        ? track.durationMs
-        : null;
-    final bpm = libraryRowFieldShown(fields, LibraryRowFieldSetting.bpm)
-        ? track.bpm
-        : null;
-    final rawKey = libraryRowFieldShown(fields, LibraryRowFieldSetting.key)
-        ? track.key ?? ''
-        : '';
-    final rating = libraryRowFieldShown(fields, LibraryRowFieldSetting.rating)
-        ? track.rating
-        : null;
-    final colorLabel =
-        libraryRowFieldShown(fields, LibraryRowFieldSetting.color)
-        ? track.colorLabel
-        : null;
-    final energyWidth = showEnergy ? kTrackEnergyColumnWidth : 0.0;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final metaWidth = trailingMetaWidth(
-          constraints.maxWidth - energyWidth,
-          artSize + kArtworkGap,
-          // Compact has no metadata pills, so the trailing group carries
-          // the length too and must reserve room for it — but only for the
-          // fields the user shows that this track has a value for.
-          natural: trailingMetaNaturalWidth(
-            duration: formatTrackDuration(durationMs).isNotEmpty,
-            rating: trackShowsRating(rating),
-            color: trackShowsColorLabel(colorLabel),
-            bpm: bpm != null,
-            key: rawKey.isNotEmpty,
-          ),
-        );
-        // Status sits immediately left of TrailingMeta (not inside the title
-        // Expanded), capped so long labels ellipsize without eating the title.
-        final statusMax =
-            (constraints.maxWidth -
-                    artSize -
-                    kArtworkGap -
-                    metaWidth -
-                    energyWidth -
-                    kActionsColumnWidth -
-                    kMinTitleWidth)
-                .clamp(0.0, double.infinity);
-        return Row(
-          children: [
-            TrackArtworkThumb(trackId: track.id, size: artSize),
-            const SizedBox(width: kArtworkGap),
-            Expanded(
-              // Same identity line as the comfortable row: title, bullet,
-              // artist — so both densities name the track the same way.
-              child: TrackTitleLine(
-                title: title,
-                artist: track.artist ?? '',
-                titleStyle: textStyle,
-              ),
-            ),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: statusMax),
-              child: TrackStatusPills(trackId: track.id),
-            ),
-            // maxWidth budget only — force-width left a gap before actions.
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: metaWidth),
-              child: TrailingMeta(
-                bpm: bpm,
-                rawKey: rawKey,
-                keyDisplayMode: keyDisplayMode,
-                keyColorMode: keyColorMode,
-                durationMs: durationMs,
-                rating: rating,
-                colorLabel: colorLabel,
-              ),
-            ),
-            if (showEnergy) TrackEnergyCell(energy: track.energy),
-            actionsSlot,
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// Progress bars only — pills live in the row via `_TrackStatusPills`.
 ///
 /// Lives as a row overlay so a progress tick rebuilds the bars without the
 /// whole list, and so bars can paint flush on the row bottom edge.
