@@ -65,50 +65,83 @@ MixerLayoutSolution solveMixerLayout({
     );
   }
 
-  final bandShown =
-      config.kind == MixerLayoutKind.waveformTop && config.showWaveform;
-  var bandPx = bandShown
-      ? math.max(MixerPaneMetrics.bandMin, bandFraction * avail)
-      : 0.0;
-  var bottomFixed =
-      config.kind == MixerLayoutKind.waveformBottom && config.showWaveform
-      ? MixerPaneMetrics.bandDefault
-      : 0.0;
-
   final pref = config.fourDecks
       ? MixerPaneMetrics.contentPreferredFour
       : MixerPaneMetrics.contentPreferredTwo;
   final floor = config.fourDecks
       ? MixerPaneMetrics.contentFloorFour
       : MixerPaneMetrics.contentFloorTwo;
+  const strip = MixerPaneMetrics.dividerStrip;
 
-  final space = avail - bandPx - bottomFixed;
-  final docked =
-      config.preferDockedLibrary && space - pref >= MixerPaneMetrics.libraryMin;
-  var contentPx = docked ? pref : space;
-  final libraryPx = docked ? space - pref : 0.0;
+  var topActive =
+      config.kind == MixerLayoutKind.waveformTop && config.showWaveform;
+  var bottomWaveActive =
+      config.kind == MixerLayoutKind.waveformBottom && config.showWaveform;
+  var bottomVisible = bottomWaveActive;
 
-  if (!docked && contentPx < floor) {
-    // The band yields down to its floor, then hides.
-    if (bandPx > 0) {
-      bandPx = math.max(0, bandPx - (floor - contentPx));
-      if (bandPx < MixerPaneMetrics.bandMin) {
-        bandPx = 0;
+  var bandPx = 0.0;
+  var contentPx = 0.0;
+  var bottomPx = 0.0;
+  var dockedOut = false;
+
+  // The 5px strips between the outer slots consume layout space and are only
+  // there when the slot they lead into is shown; converge the visibility and
+  // strip count together.
+  for (var pass = 0; pass < 8; pass++) {
+    final strips = (topActive ? strip : 0.0) + (bottomVisible ? strip : 0.0);
+    final usable = math.max(0.0, avail - strips);
+
+    var band = topActive
+        ? math.max(MixerPaneMetrics.bandMin, bandFraction * avail)
+        : 0.0;
+    final bottomFixed = bottomWaveActive ? MixerPaneMetrics.bandDefault : 0.0;
+    final space = math.max(0.0, usable - band - bottomFixed);
+    final docked =
+        config.preferDockedLibrary &&
+        space - pref >= MixerPaneMetrics.libraryMin;
+    var content = docked ? pref : space;
+    final library = docked ? space - pref : 0.0;
+
+    var nextTopActive = topActive;
+    var nextBottomWaveActive = bottomWaveActive;
+
+    if (!docked && content < floor) {
+      // The band yields down to its floor, then hides.
+      if (band > 0) {
+        band = math.max(0.0, band - (floor - content));
+        if (band < MixerPaneMetrics.bandMin) {
+          band = 0.0;
+        }
+        nextTopActive = band > 0;
+        content = math.max(0.0, usable - band - bottomFixed);
       }
     }
-    contentPx = math.max(0, avail - bandPx - bottomFixed);
-  }
-  if (!docked && contentPx < floor && bottomFixed > 0) {
-    // The bottom band yields entirely before the content row would clip.
-    bottomFixed = 0;
-    contentPx = math.max(0, avail - bandPx);
+    if (!docked && content < floor && bottomFixed > 0) {
+      // The bottom band yields entirely before the content row would clip.
+      nextBottomWaveActive = false;
+      content = math.max(0.0, usable - band);
+    }
+
+    final nextBottomVisible = docked || nextBottomWaveActive;
+    bandPx = band;
+    contentPx = content;
+    bottomPx = (nextBottomWaveActive ? bottomFixed : 0.0) + library;
+    dockedOut = docked;
+
+    if (nextTopActive == topActive &&
+        nextBottomWaveActive == bottomWaveActive &&
+        nextBottomVisible == bottomVisible) {
+      break;
+    }
+    topActive = nextTopActive;
+    bottomWaveActive = nextBottomWaveActive;
+    bottomVisible = nextBottomVisible;
   }
 
-  final bottomPx = bottomFixed + libraryPx;
   return MixerLayoutSolution(
     topFraction: bandPx > 0 ? bandPx / avail : null,
     contentFraction: contentPx / avail,
     bottomFraction: bottomPx > 0 ? bottomPx / avail : null,
-    libraryDocked: docked,
+    libraryDocked: dockedOut,
   );
 }

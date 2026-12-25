@@ -125,14 +125,10 @@ class _MixerPageState extends ConsumerState<MixerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final (config, libraryDrawerEnabled, libraryDrawerSide) = ref.watch(
-      appSettingsProvider.select((settings) {
-        final value = settings.value ?? defaultAppSettings();
-        return (
-          MixerLayoutConfig.fromSettings(value),
-          value.libraryDrawerEnabled,
-          value.libraryDrawerSide,
-        );
+    final (settings, libraryDrawerEnabled, libraryDrawerSide) = ref.watch(
+      appSettingsProvider.select((async) {
+        final value = async.value ?? defaultAppSettings();
+        return (value, value.libraryDrawerEnabled, value.libraryDrawerSide);
       }),
     );
 
@@ -156,6 +152,10 @@ class _MixerPageState extends ConsumerState<MixerPage> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final config = MixerLayoutConfig.fromSettings(
+          settings,
+          contentRowWidth: constraints.maxWidth,
+        );
         final bandFraction =
             _main.getFractionalSize(MixerPaneIds.top) ??
             (MixerPaneMetrics.bandDefault /

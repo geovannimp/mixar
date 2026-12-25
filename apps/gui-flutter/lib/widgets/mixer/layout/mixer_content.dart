@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_dividers.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
@@ -52,9 +55,10 @@ final class DeckPairContent extends MixerContent {
 /// moves the pane a frame later — the strip keeps its own width, centred in the
 /// pane, and the pane's viewport clips it instead of the layout failing.
 final class MixerStripContent extends MixerContent {
-  const new(this.width);
+  const new(this.width, {this.narrowFourDecks = false});
 
   final double width;
+  final bool narrowFourDecks;
 }
 
 /// The crossfader, under a waveform centre column in place of the strip.
@@ -102,41 +106,81 @@ final class MixerGroupChild {
 }
 
 /// Builds the widget for [content]; `null` content is an empty slot.
-Widget buildMixerContent(BuildContext context, MixerContent? content) =>
-    switch (content) {
-      null => const SizedBox.shrink(),
-      WaveformContent() => const WaveformSection(),
-      VerticalLanesContent() => _lanes(context),
-      DeckContent(:final deckId) => _deck(deckId),
-      DeckPairContent(:final topId, :final bottomId) => _split(
-        context,
-        topId,
-        bottomId,
-      ),
-      MixerStripContent(:final width) => OverflowBox(
-        minWidth: width,
-        maxWidth: double.infinity,
-        child: const RepaintBoundary(child: MixerStrip()),
-      ),
-      CrossfaderContent() => const CrossfaderPanel(
-        edgeFill: MixerPaneMetrics.mixerBleed,
-      ),
-      LibraryContent() => const LibraryPanel(),
-      GroupContent(:final axis, :final children) => _group(
-        context,
-        axis,
-        children,
-      ),
-    };
-
-Widget _deck(int deckId) => RepaintBoundary(
-  key: ValueKey('deck-$deckId'),
-  child: DeckPanel(
-    deckId: deckId,
-    label: deckDisplayLabel(deckId),
-    accent: deckAccentFor(deckId)!,
+Widget buildMixerContent(
+  BuildContext context,
+  MixerContent? content,
+) => switch (content) {
+  null => const SizedBox.shrink(),
+  WaveformContent() => const WaveformSection(),
+  VerticalLanesContent() => _lanes(context),
+  DeckContent(:final deckId) => _deck(context, deckId),
+  DeckPairContent(:final topId, :final bottomId) => _split(
+    context,
+    topId,
+    bottomId,
   ),
-);
+  MixerStripContent(:final width, :final narrowFourDecks) => OverflowBox(
+    minWidth: width,
+    maxWidth: double.infinity,
+    child: RepaintBoundary(child: MixerStrip(narrowFourDecks: narrowFourDecks)),
+  ),
+  CrossfaderContent() => const CrossfaderPanel(),
+  LibraryContent() => const LibraryPanel(),
+  GroupContent(:final axis, :final children) => _group(context, axis, children),
+};
+
+/// Whether the deck cards in this column paint the 1px border against the
+/// mixer / waveform column next to them. Off for the outer window edge.
+class DeckBorderScope extends InheritedWidget {
+  const new({
+    required this.borderLeft,
+    required this.borderRight,
+    required super.child,
+    super.key,
+  });
+
+  final bool borderLeft;
+  final bool borderRight;
+
+  static DeckBorderScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DeckBorderScope>();
+
+  @override
+  bool updateShouldNotify(DeckBorderScope oldWidget) =>
+      borderLeft != oldWidget.borderLeft ||
+      borderRight != oldWidget.borderRight;
+}
+
+Widget _deck(BuildContext context, int deckId) {
+  final theme = context.theme;
+  final border = DeckBorderScope.maybeOf(context);
+  Widget child = RepaintBoundary(
+    key: ValueKey('deck-$deckId'),
+    child: DeckPanel(
+      deckId: deckId,
+      label: deckDisplayLabel(deckId),
+      accent: deckAccentFor(deckId)!,
+    ),
+  );
+  if (border == null || (!border.borderLeft && !border.borderRight)) {
+    return child;
+  }
+  final side = BorderSide(
+    color: theme.colors.border,
+    width: theme.style.borderWidth,
+  );
+  return DecoratedBox(
+    key: ValueKey('deck-border-$deckId'),
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      border: Border(
+        left: border.borderLeft ? side : BorderSide.none,
+        right: border.borderRight ? side : BorderSide.none,
+      ),
+    ),
+    child: child,
+  );
+}
 
 /// One vertical lane per deck, side by side, split by hairlines.
 Widget _lanes(BuildContext context) {
@@ -166,29 +210,29 @@ Widget _lanes(BuildContext context) {
   );
 }
 
-/// Two panes in one column, split by a hairline that spans the panes edge to
-/// edge. The top pane gives up the odd pixel so the split starts on a whole
-/// device pixel instead of antialiasing across two rows, including at
-/// fractional display scaling.
+/// Two decks stacked in one column, split by the 5px divider strip. At the
+/// preferred 560px row the upper deck is 278, the strip 5 and the lower 277;
+/// the top pane rounds up to a whole device pixel so the split never
+/// antialiases across two rows.
 Widget _split(BuildContext context, int topId, int bottomId) {
-  final theme = context.theme;
   final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
   return LayoutBuilder(
     builder: (_, constraints) {
-      final half = (constraints.maxHeight - theme.style.borderWidth) / 2;
-      final floored = (half * dpr).floorToDouble() / dpr;
+      final remaining = math.max(
+        0.0,
+        constraints.maxHeight - MixerPaneMetrics.dividerStrip,
+      );
+      final half = remaining / 2;
+      final snapped = (half * dpr).ceilToDouble() / dpr;
+      final topHeight = snapped.clamp(0.0, remaining);
       return Column(
         children: [
-          SizedBox(
-            height: floored.isNegative ? 0 : floored,
-            child: _deck(topId),
-          ),
-          MDivider(
+          SizedBox(height: topHeight, child: _deck(context, topId)),
+          MixerDividerStrip(
             key: ValueKey('deck-split-$topId'),
-            padding: EdgeInsets.zero,
-            color: theme.colors.border,
+            keyPrefix: 'deck-split-$topId',
           ),
-          Expanded(child: _deck(bottomId)),
+          Expanded(child: _deck(context, bottomId)),
         ],
       );
     },

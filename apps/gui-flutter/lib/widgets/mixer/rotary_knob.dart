@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// Matches Tauri `CONTROL_NORM_*` / EQ step mapping (`0.1 / 48`).
@@ -148,7 +149,18 @@ class _RotaryKnobState extends State<RotaryKnob> {
     }
   }
 
-  double get _dialExtent => widget.size == RotaryKnobSize.sm ? 24.0 : 36.0;
+  double get _dialExtent =>
+      widget.size == RotaryKnobSize.sm ? 24.0 : MixerPaneMetrics.knobDialSize;
+
+  double get _labelHeight => widget.size == RotaryKnobSize.sm
+      ? 10.0
+      : MixerPaneMetrics.knobLabelHeight;
+
+  double get _labelGap =>
+      widget.size == RotaryKnobSize.sm ? 2.0 : MixerPaneMetrics.knobLabelGap;
+
+  double get _totalHeight =>
+      widget.size == RotaryKnobSize.sm ? 36.0 : MixerPaneMetrics.knobHeight;
 
   double get _strokeWidth => widget.size == RotaryKnobSize.sm ? 2.4 : 3.6;
 
@@ -163,85 +175,101 @@ class _RotaryKnobState extends State<RotaryKnob> {
       widget.max,
       center: widget.center,
     );
-    final labelColor = widget.accentColor ?? theme.colors.mutedForeground;
+    final pointerColor = widget.accentColor ?? theme.colors.foreground;
     final ringColor = widget.ringColor ?? theme.colors.primaryDim;
     final opacity = widget.disabled ? 0.45 : 1.0;
 
     return Opacity(
       opacity: opacity,
-      child: Column(
-        mainAxisSize: .min,
-        children: [
-          Text(
-            widget.label.toUpperCase(),
-            style: theme.typography.body.xs.copyWith(
-              fontWeight: .w600,
-              letterSpacing: 0.6,
-              fontSize: widget.size == RotaryKnobSize.sm ? 7 : 8,
-              color: labelColor,
-              height: 1,
-            ),
-          ),
-          const SizedBox(height: 2),
-          GestureDetector(
-            behavior: .opaque,
-            excludeFromSemantics: true,
-            onDoubleTap: widget.disabled ? null : _reset,
-            child: Listener(
-              behavior: .opaque,
-              onPointerDown: widget.disabled
-                  ? null
-                  : (event) {
-                      _startY = event.position.dy;
-                      _startValue = widget.value;
-                    },
-              onPointerMove: widget.disabled
-                  ? null
-                  : (event) {
-                      final startY = _startY;
-                      final startValue = _startValue;
-                      if (startY == null || startValue == null) {
-                        return;
-                      }
-                      widget.onValueChange(
-                        valueFromVerticalDrag(
-                          startValue: startValue,
-                          startY: startY,
-                          clientY: event.position.dy,
-                          min: widget.min,
-                          max: widget.max,
-                          step: widget.step,
-                        ),
-                      );
-                    },
-              onPointerUp: (_) {
-                _startY = null;
-                _startValue = null;
-              },
-              onPointerCancel: (_) {
-                _startY = null;
-                _startValue = null;
-              },
-              child: SizedBox(
-                width: _dialExtent,
-                height: _dialExtent,
-                child: CustomPaint(
-                  painter: _RotaryKnobPainter(
-                    fillFromDeg: fill.from,
-                    fillToDeg: fill.to,
-                    angleDeg: angle,
-                    strokeWidth: _strokeWidth,
-                    trackColor: theme.colors.secondary,
-                    fillColor: ringColor,
-                    faceColor: theme.rotaryFace,
-                    tickColor: theme.colors.foreground,
-                    size: widget.size,
+      child: SizedBox(
+        width: _dialExtent,
+        height: _totalHeight,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: _labelHeight,
+              width: _dialExtent,
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.label.toUpperCase(),
+                    key: const ValueKey('rotary-knob-label'),
+                    maxLines: 1,
+                    style: theme.typography.body.xs.copyWith(
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.17,
+                      fontSize: widget.size == RotaryKnobSize.sm ? 8 : 12,
+                      color: theme.colors.mutedForeground,
+                      height: 1,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+            SizedBox(height: _labelGap),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onDoubleTap: widget.disabled ? null : _reset,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: widget.disabled
+                    ? null
+                    : (event) {
+                        _startY = event.position.dy;
+                        _startValue = widget.value;
+                      },
+                onPointerMove: widget.disabled
+                    ? null
+                    : (event) {
+                        final startY = _startY;
+                        final startValue = _startValue;
+                        if (startY == null || startValue == null) {
+                          return;
+                        }
+                        widget.onValueChange(
+                          valueFromVerticalDrag(
+                            startValue: startValue,
+                            startY: startY,
+                            clientY: event.position.dy,
+                            min: widget.min,
+                            max: widget.max,
+                            step: widget.step,
+                          ),
+                        );
+                      },
+                onPointerUp: (_) {
+                  _startY = null;
+                  _startValue = null;
+                },
+                onPointerCancel: (_) {
+                  _startY = null;
+                  _startValue = null;
+                },
+                child: SizedBox(
+                  key: const ValueKey('rotary-knob-dial'),
+                  width: _dialExtent,
+                  height: _dialExtent,
+                  child: CustomPaint(
+                    painter: _RotaryKnobPainter(
+                      fillFromDeg: fill.from,
+                      fillToDeg: fill.to,
+                      angleDeg: angle,
+                      strokeWidth: _strokeWidth,
+                      trackColor: theme.colors.background,
+                      fillColor: ringColor,
+                      faceColor: theme.rotaryFace,
+                      tickColor: pointerColor,
+                      size: widget.size,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -301,7 +329,7 @@ class _RotaryKnobPainter extends CustomPainter {
       canvas.drawPath(valuePath, fillPaint);
     }
 
-    final faceInset = this.size == RotaryKnobSize.sm ? 12.5 : 16.7;
+    final faceInset = this.size == RotaryKnobSize.sm ? 12.5 : 13.64;
     final faceRadius = 50 - faceInset;
     canvas.drawCircle(
       const Offset(50, 50),
@@ -318,7 +346,7 @@ class _RotaryKnobPainter extends CustomPainter {
     final tickH = this.size == RotaryKnobSize.sm
         ? faceRadius * 0.64
         : faceRadius * 0.68;
-    final tickW = this.size == RotaryKnobSize.sm ? 1.0 : 2.0;
+    final tickW = this.size == RotaryKnobSize.sm ? 1.8 : 4.2;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(

@@ -4,12 +4,16 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
+import 'package:gui_flutter/core/theme/mixar_accent.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart'
     show CrossfaderBehaviorSetting, DeckEq;
+import 'package:gui_flutter/src/rust/api/settings.dart' show MixerMetersSetting;
 import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
+import 'package:gui_flutter/widgets/mixer/level_meter.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
 import 'package:gui_flutter/widgets/mixer/rotary_knob.dart';
@@ -39,6 +43,9 @@ Future<({ProviderContainer container, _RoutingTransport engine})> _pumpStrip(
   int numDecks = 4,
   bool running = true,
   bool crossfaderDisabled = false,
+  MixerMetersSetting? meters,
+  bool narrow = false,
+  MixarThemeData? theme,
 }) async {
   final engine = _RoutingTransport();
   final container = ProviderContainer(
@@ -49,6 +56,7 @@ Future<({ProviderContainer container, _RoutingTransport engine})> _pumpStrip(
           copyAppSettings(
             defaultAppSettings(),
             numDecks: numDecks,
+            mixerMeters: meters,
             crossfaderBehavior: CrossfaderBehaviorSetting(
               disabled: crossfaderDisabled,
               hamster: false,
@@ -70,9 +78,14 @@ Future<({ProviderContainer container, _RoutingTransport engine})> _pumpStrip(
     UncontrolledProviderScope(
       container: container,
       child: mixarTestMaterialApp(
-        theme: MixarThemeData.dark(),
-        home: const Scaffold(
-          body: Center(child: SizedBox(height: 500, child: MixerStrip())),
+        theme: theme ?? MixarThemeData.dark(),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              height: 500,
+              child: MixerStrip(narrowFourDecks: narrow),
+            ),
+          ),
         ),
       ),
     ),
@@ -372,7 +385,7 @@ void main() {
     expect(cues, findsNWidgets(2));
     for (var index = 0; index < 2; index++) {
       final cue = cues.at(index);
-      expect(tester.getSize(cue), const Size(32, 32));
+      expect(tester.getSize(cue), const Size(36, 36));
       final decoration = tester
           .widgetList<DecoratedBox>(
             find.descendant(of: cue, matching: find.byType(DecoratedBox)),
@@ -383,5 +396,190 @@ void main() {
       expect(decoration.borderRadius, isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('mixer widths and columns follow decks and meters', (
+    tester,
+  ) async {
+    final cases = [
+      (2, MixerMetersSetting.mono, 300.0, 60.0, 56.0, 8.0),
+      (2, MixerMetersSetting.stereo, 310.0, 60.0, 56.0, 5.0),
+      (2, MixerMetersSetting.none, 276.0, 60.0, 56.0, null),
+      (4, MixerMetersSetting.mono, 500.0, 58.0, 48.0, 8.0),
+      (4, MixerMetersSetting.stereo, 500.0, 58.0, 48.0, 4.0),
+      (4, MixerMetersSetting.none, 500.0, 58.0, 48.0, null),
+    ];
+    for (final (decks, meters, width, eqWidth, volWidth, ladderWidth)
+        in cases) {
+      await _pumpStrip(tester, numDecks: decks, meters: meters);
+      expect(
+        tester.getSize(find.byType(MixerStrip)).width,
+        width,
+        reason: '$decks decks $meters',
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('mixer-eq-0'))).width,
+        eqWidth,
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('mixer-volume-0'))).width,
+        volWidth,
+      );
+      if (ladderWidth == null) {
+        expect(find.byKey(const ValueKey('mixer-meters')), findsNothing);
+      } else {
+        expect(find.byKey(const ValueKey('mixer-meters')), findsOneWidget);
+        final meterBoxes = find.byType(LevelMeter);
+        expect(meterBoxes, findsNWidgets(decks));
+        final deckMeterWidth = ladderWidth == 8.0 ? 8.0 : ladderWidth * 2 + 1;
+        for (var deck = 0; deck < decks; deck++) {
+          expect(
+            tester.getSize(meterBoxes.at(deck)),
+            Size(deckMeterWidth, MixerPaneMetrics.meterHeight),
+            reason: '$decks decks $meters meter $deck',
+          );
+          if (deck > 0) {
+            expect(
+              tester.getRect(meterBoxes.at(deck)).left -
+                  tester.getRect(meterBoxes.at(deck - 1)).right,
+              MixerPaneMetrics.meterDeckGap,
+            );
+          }
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('narrow four-deck mixer uses narrower columns and width', (
+    tester,
+  ) async {
+    await _pumpStrip(tester, meters: MixerMetersSetting.none, narrow: true);
+    expect(tester.getSize(find.byType(MixerStrip)).width, 424);
+    expect(tester.getSize(find.byKey(const ValueKey('mixer-eq-0'))).width, 48);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('mixer-volume-0'))).width,
+      40,
+    );
+    expect(
+      tester.getSize(find.byType(MixerStrip)).width,
+      MixerPaneMetrics.mixerWidthFourNarrow,
+    );
+  });
+
+  testWidgets('rotary knobs are 44px dials in 62px columns', (tester) async {
+    await _pumpStrip(tester, numDecks: 2);
+    final knob = tester.getSize(find.byType(RotaryKnob).first);
+    expect(knob, const Size(44, 62));
+    final dial = find.byKey(const ValueKey('rotary-knob-dial')).first;
+    expect(tester.getSize(dial), const Size(44, 44));
+    final label = tester.widget<Text>(
+      find.byKey(const ValueKey('rotary-knob-label')).first,
+    );
+    expect(label.style?.fontSize, 12);
+    expect(label.style?.color, MixarThemeData.dark().colors.mutedForeground);
+  });
+
+  testWidgets('two-deck crossfader matches transport height and has no rule', (
+    tester,
+  ) async {
+    await _pumpStrip(tester, numDecks: 2);
+    final strip = tester.getRect(find.byType(MixerStrip));
+    final crossfader = tester.getRect(find.byType(CrossfaderPanel));
+    expect(crossfader.height, 64);
+    expect(crossfader.bottom, strip.bottom);
+    expect(find.byKey(const ValueKey('crossfader-rule')), findsNothing);
+
+    final assignA = find.byKey(const ValueKey('crossfader-assign-a'));
+    final assignB = find.byKey(const ValueKey('crossfader-assign-b'));
+    expect(tester.getSize(assignA), const Size(44, 44));
+    expect(tester.getSize(assignB), const Size(44, 44));
+    expect(tester.getRect(assignA).left - strip.left, 8);
+    expect(strip.right - tester.getRect(assignB).right, 8);
+    final sliderFinder = find.byWidgetPredicate(
+      (w) => w is FaderSlider && w.orientation == FaderOrientation.horizontal,
+    );
+    expect(tester.getSize(sliderFinder).height, 34);
+
+    final background = tester.widget<ColoredBox>(
+      find
+          .descendant(
+            of: find.byType(CrossfaderPanel),
+            matching: find.byType(ColoredBox),
+          )
+          .first,
+    );
+    expect(background.color, MixarThemeData.dark().colors.secondary);
+  });
+
+  testWidgets('four-deck crossfader is 56px high', (tester) async {
+    await _pumpStrip(tester);
+    expect(tester.getRect(find.byType(CrossfaderPanel)).height, 56);
+  });
+  testWidgets('headphone cue on paints cueTint fill and cueOn icon', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    final (:container, engine: _) = await _pumpStrip(tester, numDecks: 2);
+    container
+        .read(engineUiProvider.notifier)
+        .apply(deckUpdatedEvent(update: deckUpdated(headphoneCue: true)));
+    await tester.pumpAndSettle();
+    final cues = find.byWidgetPredicate(
+      (widget) =>
+          widget is MixerButton && widget.semanticsLabel == 'Headphone cue',
+    );
+    expect(cues, findsNWidgets(2));
+    final on = cues.first;
+    final box = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: on, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => box.decoration as BoxDecoration)
+        .last;
+    expect(box.color, theme.colors.cueTint);
+    expect(box.shape, BoxShape.circle);
+    final icon = tester.widget<Icon>(
+      find.descendant(of: on, matching: find.byType(Icon)),
+    );
+    expect(icon.color, theme.colors.cueOn);
+    expect(icon.size, 18);
+
+    final offBox = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: cues.last, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => box.decoration as BoxDecoration)
+        .last;
+    expect(offBox.color, const Color(0x00000000));
+  });
+
+  testWidgets('mixer chrome follows every accent palette in both themes', (
+    tester,
+  ) async {
+    for (final palette in MixarAccentPalette.values) {
+      for (final brightness in Brightness.values) {
+        final theme = MixarThemeData.of(palette, brightness);
+        await _pumpStrip(
+          tester,
+          numDecks: 2,
+          meters: MixerMetersSetting.mono,
+          theme: theme,
+        );
+        final mixerBackground = tester.widget<ColoredBox>(
+          find
+              .descendant(
+                of: find.byType(MixerStrip),
+                matching: find.byType(ColoredBox),
+              )
+              .first,
+        );
+        expect(mixerBackground.color, theme.colors.secondary);
+        final label = tester.widget<Text>(
+          find.byKey(const ValueKey('rotary-knob-label')).first,
+        );
+        expect(label.style?.color, theme.colors.mutedForeground);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    }
   });
 }

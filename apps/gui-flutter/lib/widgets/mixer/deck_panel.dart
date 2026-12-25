@@ -22,10 +22,10 @@ import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Height of the transport buttons when they sit in their own row.
-const _kTransportButtonHeight = 36.0;
+const _kTransportButtonHeight = 50.0;
 
 /// Breathing room above and below the full-width transport buttons.
-const _kTransportRowGap = 8.0;
+const _kTransportRowGap = 7.0;
 
 /// Height the full-width transport block takes: the buttons plus the gap above
 /// and below them. The divider hairline is added at layout time.
@@ -135,9 +135,9 @@ class DeckPanel extends ConsumerWidget {
               // squeezing the pads to an unusable strip; a narrow one cannot
               // spare the side column. In both cases the controls take the
               // bottom row and the pads keep the room.
-              // The breakpoint budgets the whole stacked block, divider
-              // included, so the panel keeps its floor.
-              final stackedBlock = _kStackedTransportHeight + borderWidth;
+              // The breakpoint budgets the whole stacked block (50px buttons
+              // with 7px above and below; the divider sits inside the top gap).
+              final stackedBlock = _kStackedTransportHeight;
               if (available >= _kMinStackedPanelHeight + stackedBlock ||
                   !compactFits) {
                 final rowGap = available >= stackedBlock
@@ -147,36 +147,61 @@ class DeckPanel extends ConsumerWidget {
                 // get the non-negative remainder above it.
                 final buttonHeight = _kTransportButtonHeight.clamp(
                   0.0,
-                  (available - rowGap * 2 - borderWidth).clamp(
-                    0.0,
-                    double.infinity,
+                  (available - rowGap * 2).clamp(0.0, double.infinity),
+                );
+                Widget row() => Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _kDeckSideInset,
+                  ),
+                  child: SizedBox(
+                    height: buttonHeight,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [
+                        for (final control in transport)
+                          Expanded(child: control),
+                      ],
+                    ),
                   ),
                 );
+                if (rowGap > 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: performance),
+                      // The divider is the top pixel of the transport block,
+                      // so the whole Cue/Play area is 64px and starts at the
+                      // same line as the crossfader with two decks.
+                      SizedBox(
+                        height: buttonHeight + rowGap * 2,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: 0,
+                              child: transportDivider(),
+                            ),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: rowGap,
+                              bottom: rowGap,
+                              child: row(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(child: performance),
-                    // The divider hugs the panel; the row keeps equal
-                    // breathing room above and below so the controls sit
-                    // centred between it and the deck's foot.
-                    if (rowGap > 0) transportDivider(),
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: _kDeckSideInset,
-                        vertical: rowGap,
-                      ),
-                      child: SizedBox(
-                        height: buttonHeight,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 8,
-                          children: [
-                            for (final control in transport)
-                              Expanded(child: control),
-                          ],
-                        ),
-                      ),
-                    ),
+                    row(),
                   ],
                 );
               }

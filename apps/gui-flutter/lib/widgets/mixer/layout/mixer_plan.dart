@@ -111,7 +111,13 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
   final double centerWidth;
   if (mixerCentre) {
     centerWidth = config.mixerColumnWidth;
-    center = MixerSlotSpec(content: MixerStripContent(centerWidth), minPx: 0);
+    center = MixerSlotSpec(
+      content: MixerStripContent(
+        centerWidth,
+        narrowFourDecks: config.narrowFourDecks,
+      ),
+      minPx: 0,
+    );
   } else if (lanes) {
     center = MixerSlotSpec(
       content: GroupContent(Axis.vertical, [

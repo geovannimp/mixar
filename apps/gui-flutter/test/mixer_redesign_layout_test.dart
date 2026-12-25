@@ -1,0 +1,314 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/material_theme.dart';
+import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/library/history_providers.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/screens/mixer_page.dart';
+import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/src/rust/api/settings.dart';
+import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
+import 'package:gui_flutter/widgets/mixer/library_panel.dart';
+import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
+import 'package:gui_flutter/widgets/mixer/waveform_section.dart';
+import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/collection_tracks_override.dart';
+import 'support/mixar_material_app.dart';
+
+void main() {
+  const collection = LibraryCollectionSummary(
+    id: 'c1',
+    name: 'samples',
+    kind: 'folder',
+    path: '/tmp/samples',
+    trackCount: 0,
+  );
+
+  Future<void> pumpMixer(
+    WidgetTester tester,
+    AppSettings settings, {
+    Size size = const Size(1200, 800),
+    MixarThemeData? theme,
+  }) async {
+    final resolvedTheme = theme ?? MixarThemeData.dark();
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          collectionsProvider.overrideWith((ref) async => [collection]),
+          overrideCollectionTracksValue(const []),
+          historySessionsProvider.overrideWith((ref) async => const []),
+          historyCanResumeProvider.overrideWith((ref) async => false),
+          historySettingsBootstrapProvider.overrideWith((ref) {}),
+          librarySettingsBootstrapProvider.overrideWith((ref) {}),
+          appSettingsProvider.overrideWith((ref) async => settings),
+        ],
+        child: MaterialApp(
+          theme: materialUiThemeFromMixar(resolvedTheme),
+          builder: mixarMaterialAppBuilder(resolvedTheme),
+          home: const Scaffold(body: MixerPage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('four decks use the narrow mixer only below 1280 content width', (
+    tester,
+  ) async {
+    final settings = copyAppSettings(defaultAppSettings(), numDecks: 4);
+
+    await pumpMixer(tester, settings, size: const Size(1280, 800));
+    final wide = find.byType(MixerStrip);
+    expect(wide, findsOneWidget);
+    expect(tester.getSize(wide).width, MixerPaneMetrics.mixerWidthFour);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('mixer-eq-0'))).width,
+      MixerPaneMetrics.eqColumnWidthFour,
+    );
+
+    await pumpMixer(tester, settings, size: const Size(1279, 800));
+    final narrow = find.byType(MixerStrip);
+    expect(narrow, findsOneWidget);
+    expect(tester.getSize(narrow).width, MixerPaneMetrics.mixerWidthFourNarrow);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('mixer-eq-0'))).width,
+      MixerPaneMetrics.eqColumnWidthFourNarrow,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('mixer-volume-0'))).width,
+      MixerPaneMetrics.volumeColumnWidthFourNarrow,
+    );
+  });
+
+  testWidgets('two-deck crossfader height equals the Cue/Play area', (
+    tester,
+  ) async {
+    await pumpMixer(tester, defaultAppSettings(), size: const Size(1641, 1016));
+    final deck = tester.getRect(find.byKey(const ValueKey('deck-0')));
+    final transportDivider = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('deck-0')),
+        matching: find.byKey(
+          const ValueKey('deck-performance-transport-divider'),
+        ),
+      ),
+    );
+    final crossfader = tester.getRect(find.byType(CrossfaderPanel));
+    expect(deck.bottom - transportDivider.top, crossfader.height);
+    expect(crossfader.height, MixerPaneMetrics.crossfaderHeightTwo);
+  });
+
+  testWidgets('waveform/deck and deck/library strips omit the mixer line', (
+    tester,
+  ) async {
+    await pumpMixer(tester, defaultAppSettings());
+    final theme = MixarThemeData.dark();
+    final mixer = tester.getRect(find.byType(MixerStrip));
+    final row = tester.getRect(find.byKey(const ValueKey('mixer-content-row')));
+
+    for (final key in ['mixer-divider-top', 'mixer-divider-bottom']) {
+      final strip = tester.getRect(find.byKey(ValueKey(key)));
+      expect(strip.height, MixerPaneMetrics.dividerStrip);
+      expect(strip.width, row.width);
+      final background = tester.widget<ColoredBox>(
+        find
+            .descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(background.color, theme.colors.secondary);
+
+      final bottomLeft = tester.getRect(
+        find.byKey(
+          ValueKey('$key-line-${key.endsWith('top') ? 'bottom' : 'top'}-left'),
+        ),
+      );
+      final bottomRight = tester.getRect(
+        find.byKey(
+          ValueKey('$key-line-${key.endsWith('top') ? 'bottom' : 'top'}-right'),
+        ),
+      );
+      expect(bottomLeft.left, strip.left);
+      expect(bottomLeft.right, closeTo(mixer.left, 0.01));
+      expect(bottomRight.left, closeTo(mixer.right, 0.01));
+      expect(bottomRight.right, strip.right);
+    }
+
+    // The far edge of each strip still carries its full-width line.
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('mixer-divider-top-line-top')))
+          .width,
+      row.width,
+    );
+    expect(
+      tester
+          .getRect(
+            find.byKey(const ValueKey('mixer-divider-bottom-line-bottom')),
+          )
+          .width,
+      row.width,
+    );
+  });
+
+  testWidgets('outer divider strips resize the waveform and library panes', (
+    tester,
+  ) async {
+    await pumpMixer(tester, defaultAppSettings());
+    final contentTopBefore = tester
+        .getRect(find.byKey(const ValueKey('mixer-content-row')))
+        .top;
+
+    await tester.drag(
+      find.byKey(const ValueKey('mixer-divider-top')),
+      const Offset(0, 40),
+    );
+    await tester.pumpAndSettle();
+    final contentTopAfter = tester
+        .getRect(find.byKey(const ValueKey('mixer-content-row')))
+        .top;
+    expect(contentTopAfter, greaterThan(contentTopBefore + 20));
+
+    final libraryBefore = tester.getSize(find.byType(LibraryPanel)).height;
+    await tester.drag(
+      find.byKey(const ValueKey('mixer-divider-bottom')),
+      const Offset(0, -30),
+    );
+    await tester.pumpAndSettle();
+    final libraryAfter = tester.getSize(find.byType(LibraryPanel)).height;
+    expect(libraryAfter, greaterThan(libraryBefore + 10));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('four stacked decks split 278 / 5 / 277 at content 560', (
+    tester,
+  ) async {
+    await pumpMixer(
+      tester,
+      copyAppSettings(defaultAppSettings(), numDecks: 4),
+      size: const Size(1641, 1016),
+    );
+    final top = tester.getRect(find.byKey(const ValueKey('deck-0')));
+    final bottom = tester.getRect(find.byKey(const ValueKey('deck-2')));
+    final strip = tester.getRect(find.byKey(const ValueKey('deck-split-0')));
+    expect(top.height, closeTo(278, 0.01));
+    expect(strip.height, MixerPaneMetrics.dividerStrip);
+    expect(bottom.height, closeTo(277, 0.01));
+    expect(strip.top, top.bottom);
+    expect(bottom.top, strip.bottom);
+
+    final theme = MixarThemeData.dark();
+    final background = tester.widget<ColoredBox>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('deck-split-0')),
+            matching: find.byType(ColoredBox),
+          )
+          .first,
+    );
+    expect(background.color, theme.colors.secondary);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('deck-split-0-line-top'))).width,
+      top.width,
+    );
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('deck-split-0-line-bottom')))
+          .width,
+      top.width,
+    );
+  });
+
+  testWidgets('deck cards paint the 1px border on their mixer edge', (
+    tester,
+  ) async {
+    await pumpMixer(tester, defaultAppSettings());
+    final theme = MixarThemeData.dark();
+    final left = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('deck-border-0')),
+    );
+    final right = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('deck-border-1')),
+    );
+    final leftBorder = (left.decoration as BoxDecoration).border! as Border;
+    final rightBorder = (right.decoration as BoxDecoration).border! as Border;
+    expect(leftBorder.right.color, theme.colors.border);
+    expect(leftBorder.right.width, 1);
+    expect(leftBorder.left, BorderSide.none);
+    expect(rightBorder.left.color, theme.colors.border);
+    expect(rightBorder.left.width, 1);
+    expect(rightBorder.right, BorderSide.none);
+    final deckA = tester.getRect(find.byKey(const ValueKey('deck-0')));
+    final mixer = tester.getRect(find.byType(MixerStrip));
+    expect(deckA.right, mixer.left, reason: 'border overlays the deck edge');
+  });
+
+  testWidgets('mixed deck pair borders stop at the deck strip', (tester) async {
+    await pumpMixer(
+      tester,
+      copyAppSettings(defaultAppSettings(), numDecks: 4),
+      size: const Size(1641, 1016),
+    );
+    final topBorder = tester.getRect(
+      find.byKey(const ValueKey('deck-border-0')),
+    );
+    final bottomBorder = tester.getRect(
+      find.byKey(const ValueKey('deck-border-2')),
+    );
+    final strip = tester.getRect(find.byKey(const ValueKey('deck-split-0')));
+    expect(topBorder.bottom, strip.top);
+    expect(bottomBorder.top, strip.bottom);
+  });
+
+  testWidgets('crossfader keeps its top line under centre waveforms', (
+    tester,
+  ) async {
+    await pumpMixer(
+      tester,
+      copyAppSettings(
+        defaultAppSettings(),
+        waveformPosition: WaveformPositionSetting.middleHorizontal,
+        showMixer: false,
+      ),
+    );
+    expect(find.byKey(const ValueKey('crossfader-rule')), findsOneWidget);
+    final panel = tester.getRect(find.byType(CrossfaderPanel));
+    expect(panel.height, MixerPaneMetrics.crossfaderHeightTwo);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('crossfader-rule'))).top,
+      panel.top,
+    );
+    expect(find.byType(WaveformSection), findsOneWidget);
+  });
+
+  testWidgets('the mixer strip fills dark and light secondary surfaces', (
+    tester,
+  ) async {
+    for (final theme in [MixarThemeData.dark(), MixarThemeData.light()]) {
+      await pumpMixer(tester, defaultAppSettings(), theme: theme);
+      final mixer = tester.widget<ColoredBox>(
+        find
+            .descendant(
+              of: find.byType(MixerStrip),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(mixer.color, theme.colors.secondary);
+      final crossfader = find.byType(FaderSlider);
+      expect(crossfader, findsWidgets);
+    }
+  });
+}

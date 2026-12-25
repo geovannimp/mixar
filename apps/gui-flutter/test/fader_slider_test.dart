@@ -6,6 +6,7 @@ import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/theme/mixar_palette.dart';
 import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -114,6 +115,24 @@ void main() {
       centerNotch: true,
     );
     expect(next, 50);
+  });
+
+  test('fader grip and lane dimensions follow the redesign', () {
+    expect(kFaderThumbV, const Size(34, 16));
+    expect(kFaderThumbH, const Size(16, 30));
+    expect(MixerPaneMetrics.faderLaneWidth, 6);
+    final vertical = faderThumbRect(
+      size: const Size(40, 120),
+      orientation: FaderOrientation.vertical,
+      t: 0.5,
+    );
+    expect(vertical.size, kFaderThumbV);
+    final horizontal = faderThumbRect(
+      size: const Size(160, 34),
+      orientation: FaderOrientation.horizontal,
+      t: 0.5,
+    );
+    expect(horizontal.size, kFaderThumbH);
   });
 
   test('faderThumbHitRect keeps full thumb inside layout at max', () {
@@ -244,8 +263,8 @@ void main() {
     await tester.drag(find.byType(FaderSlider), const Offset(0, 40));
     await tester.pumpAndSettle();
 
-    // Inset travel (120 − 12px grip = 108): center → 50; +40px → 13.
-    expect(value, 13);
+    // Inset travel (120 − 16px grip = 104): center → 50; +40px → 12.
+    expect(value, 12);
   });
 
   testWidgets('disabled fader ignores drag', (tester) async {
@@ -325,10 +344,10 @@ void main() {
     expect(calls, 0);
     expect(value, 100);
 
-    // Travel length = 120 − 12 = 108; +22px → −20 (snapped).
+    // Travel length = 120 − 16 = 104; +22px → −21.15 (snapped to 79).
     await gesture.moveBy(const Offset(0, 22));
     await tester.pump();
-    expect(value, 80);
+    expect(value, 79);
 
     await gesture.up();
     // Let the double-tap recognizer's timeout expire before teardown.
@@ -377,7 +396,7 @@ void main() {
 
     await gesture.moveBy(const Offset(0, -22));
     await tester.pump();
-    expect(value, 20);
+    expect(value, 21);
 
     await gesture.up();
     // Let the double-tap recognizer's timeout expire before teardown.
@@ -445,7 +464,7 @@ void main() {
     }
   });
 
-  testWidgets('the lane keeps a 1px frame around the slot', (tester) async {
+  testWidgets('the lane is a 6px background pill', (tester) async {
     final theme = MixarThemeData.dark();
     final key = GlobalKey();
     await _pumpFader(tester, theme: theme, key: key, value: 30);
@@ -453,17 +472,16 @@ void main() {
     final raster = await _faderRaster(tester, key);
     final box = raster.box;
     // A row above the grip (value 30 keeps it in the lower half) shows the
-    // empty lane: 1px frame, 4px recessed fill, 1px frame.
+    // empty 6px lane filled with the background token, no inner frame.
     final y = box.top + 20;
-    final frame = rgbOf(theme.colors.border);
     final slot = rgbOf(theme.colors.background);
     expect(
       [
         for (var dx = -3; dx < 3; dx++)
           raster.rgbAt(x: box.center.dx + dx, y: y),
       ],
-      [frame, slot, slot, slot, slot, frame],
-      reason: 'the frame is the only lane outline in light mode',
+      List.filled(6, slot),
+      reason: 'the lane is a solid 6px background pill',
     );
   });
 
@@ -487,28 +505,28 @@ void main() {
     const cases = <(DeckAccent, Color, Color, Color, Color)>[
       (
         DeckAccent.a,
-        MixarSky.s500,
+        MixarSky.s400,
         MixarSky.s900,
         MixarSky.s300,
         MixarSky.s300,
       ),
       (
         DeckAccent.b,
-        MixarRose.s500,
+        MixarRose.s400,
         MixarRose.s900,
         MixarRose.s300,
         MixarRose.s300,
       ),
       (
         DeckAccent.c,
-        MixarAmber.s500,
+        MixarAmber.s400,
         MixarAmber.s900,
         MixarAmber.s300,
         MixarAmber.s300,
       ),
       (
         DeckAccent.d,
-        MixarViolet.s500,
+        MixarViolet.s400,
         MixarViolet.s900,
         MixarViolet.s300,
         MixarViolet.s300,
@@ -570,9 +588,9 @@ void main() {
 
     final raster = await _faderRaster(tester, key);
     expect(
-      countOf(raster, MixarSky.s500),
+      countOf(raster, MixarSky.s400),
       greaterThan(0),
-      reason: "grip plate takes the deck's dark step",
+      reason: "grip line takes the deck's dark ink step",
     );
     expect(
       countOf(raster, MixarSky.s900),
@@ -685,12 +703,13 @@ void main() {
 
     final box = tester.getRect(find.byType(FaderSlider));
     final first = box.center;
-    // Move 11 px below centre: outside the grip, so both presses are on the
-    // track and the first seek does not put the grip under the second tap.
-    final second = first + const Offset(0, 11);
+    // Move 13 px below centre: outside the 16px grip's hit area, so both
+    // presses are on the track and the first seek does not put the grip under
+    // the second tap.
+    final second = first + const Offset(0, 13);
     await doubleTapAt(tester, first, second);
 
-    expect(state.value, closeTo(40, 2));
+    expect(state.value, closeTo(38, 2));
     expect(state.value, isNot(100));
     expect(state.calls, 2, reason: 'each track press seeks once');
   });

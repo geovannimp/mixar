@@ -17,12 +17,79 @@ abstract final class MixerPaneIds {
 
 /// Spacing vocabulary shared by the rectangles, the solver and the plan.
 ///
-/// The deck cards run edge to edge; the mixer strip owns [mixerBleed] on each
-/// side, so its rule and endpoint cells reach the deck card borders. No other
+/// There is no separate deck gutter: the mixer's own width reaches the deck
+/// card borders, and its 1px dividers are painted on the deck edge. No other
 /// module hardcodes these.
 abstract final class MixerPaneMetrics {
-  /// Gutter the mixer strip owns on each side, up to the deck card borders.
-  static const double mixerBleed = 18;
+  /// Deck gutter the mixer strip owns on each side, up to the deck card
+  /// borders. The redesign absorbs the old 18px gutters into the strip.
+  static const double mixerBleed = 0;
+
+  /// Hairline width used by borders between areas.
+  static const double dividerLine = 1;
+
+  /// Five-pixel divider strip between the waveform band, the deck row and the
+  /// library (or between stacked deck pairs): 1px border, 3px secondary fill,
+  /// 1px border.
+  static const double dividerStrip = 5;
+
+  /// Width of the four-deck mixer on a content row narrower than
+  /// [narrowFourDeckBreakpoint].
+  static const double narrowFourDeckBreakpoint = 1280;
+
+  // Mixer widths, without any external gutter.
+  static const double mixerWidthTwoNoMeters = 276;
+  static const double mixerWidthTwo = 300;
+  static const double mixerWidthTwoStereo = 310;
+  static const double mixerWidthFour = 500;
+  static const double mixerWidthFourNarrow = 424;
+
+  // Mixer column widths.
+  static const double eqColumnWidthTwo = 60;
+  static const double eqColumnWidthFour = 58;
+  static const double eqColumnWidthFourNarrow = 48;
+  static const double volumeColumnWidthTwo = 56;
+  static const double volumeColumnWidthFour = 48;
+  static const double volumeColumnWidthFourNarrow = 40;
+
+  /// Gap either side of the meter bank (16px when the bank is hidden).
+  static const double meterSideGap = 8;
+  static const double noMeterGap = 16;
+
+  /// Crossfader area height, matching the 2-deck Cue/Play area.
+  static const double crossfaderHeightTwo = 64;
+  static const double crossfaderHeightFour = 56;
+  static const double crossfaderAssignButton = 44;
+  static const double crossfaderEdgeInset = 8;
+  static const double crossfaderGap = 6;
+  static const double crossfaderFaderHeight = 34;
+  static const double crossfaderGripWidth = 16;
+  static const double crossfaderGripHeight = 30;
+
+  /// Mixer control sizes.
+  static const double knobDialSize = 44;
+  static const double knobLabelHeight = 14;
+  static const double knobLabelGap = 3;
+  static const double knobHeight = 62;
+  static const double knobPitch = 78;
+  static const double columnFooterHeight = 36;
+  static const double gainToFaderGap = 10;
+  static const double faderToFooterGap = 6;
+  static const double faderLaneWidth = 6;
+  static const double faderGripWidth = 34;
+  static const double faderGripHeight = 16;
+
+  /// Level meter geometry: twelve 5px segments with a 1px gap.
+  static const int meterSegments = 12;
+  static const double meterSegmentHeight = 5;
+  static const double meterSegmentGap = 1;
+  static const double meterHeight =
+      meterSegments * meterSegmentHeight +
+      (meterSegments - 1) * meterSegmentGap;
+  static const double meterMonoWidth = 8;
+  static const double meterStereoWidthTwo = 5;
+  static const double meterStereoWidthFour = 4;
+  static const double meterDeckGap = 3;
 
   /// Waveform band's starting height.
   static const double bandDefault = 160;
@@ -45,4 +112,52 @@ abstract final class MixerPaneMetrics {
   /// Centre column thickness for the middle waveform positions.
   static const double laneWidthTwo = 320;
   static const double laneWidthFour = 388;
+
+  /// Whether four decks use the narrow mixer on a content row of [rowWidth].
+  static bool usesNarrowFourDeckMixer({
+    required bool fourDecks,
+    required double rowWidth,
+  }) => fourDecks && rowWidth < narrowFourDeckBreakpoint;
+
+  /// Mixer strip width for one layout, including its own background.
+  static double mixerWidth({
+    required bool fourDecks,
+    required bool meters,
+    bool mono = true,
+    bool narrow = false,
+  }) {
+    if (fourDecks) {
+      return narrow ? mixerWidthFourNarrow : mixerWidthFour;
+    }
+    if (!meters) {
+      return mixerWidthTwoNoMeters;
+    }
+    return mono ? mixerWidthTwo : mixerWidthTwoStereo;
+  }
+
+  static double eqColumnWidth({required bool fourDecks, bool narrow = false}) =>
+      !fourDecks
+      ? eqColumnWidthTwo
+      : narrow
+      ? eqColumnWidthFourNarrow
+      : eqColumnWidthFour;
+
+  static double volumeColumnWidth({
+    required bool fourDecks,
+    bool narrow = false,
+  }) => !fourDecks
+      ? volumeColumnWidthTwo
+      : narrow
+      ? volumeColumnWidthFourNarrow
+      : volumeColumnWidthFour;
+
+  static double crossfaderHeight({required bool fourDecks}) =>
+      fourDecks ? crossfaderHeightFour : crossfaderHeightTwo;
+
+  static double meterWidth({required bool fourDecks, required bool mono}) =>
+      mono
+      ? meterMonoWidth
+      : fourDecks
+      ? meterStereoWidthFour
+      : meterStereoWidthTwo;
 }

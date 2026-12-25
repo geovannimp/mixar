@@ -28,17 +28,27 @@ class MixerLayoutConfig {
     required this.preferDockedLibrary,
     required this.mixerColumnWidth,
     required this.laneColumnWidth,
+    this.narrowFourDecks = false,
   });
 
   // A named constructor would trip `unnecessary_type_name_in_constructor`,
   // which this app promotes to a warning, so the settings edge is a static
   // factory function instead.
   // ignore: prefer_constructors_over_static_methods
-  static MixerLayoutConfig fromSettings(AppSettings settings) {
+  static MixerLayoutConfig fromSettings(
+    AppSettings settings, {
+    double contentRowWidth = double.infinity,
+  }) {
     final fourDecks = settings.numDecks == 4;
+    final narrow = MixerPaneMetrics.usesNarrowFourDeckMixer(
+      fourDecks: fourDecks,
+      rowWidth: contentRowWidth,
+    );
     final mixerWidth = MixerStrip.widthFor(
       fourDecks: fourDecks,
       meters: showsDeckMeters(settings),
+      mono: deckMetersMono(settings),
+      narrow: narrow,
     );
     return MixerLayoutConfig(
       kind: switch (settings.waveformPosition) {
@@ -60,6 +70,7 @@ class MixerLayoutConfig {
       laneColumnWidth: fourDecks
           ? MixerPaneMetrics.laneWidthFour
           : MixerPaneMetrics.laneWidthTwo,
+      narrowFourDecks: narrow,
     );
   }
 
@@ -87,6 +98,9 @@ class MixerLayoutConfig {
   /// Centre column width when the waveform takes it.
   final double laneColumnWidth;
 
+  /// Whether four decks use the narrow mixer column widths.
+  final bool narrowFourDecks;
+
   bool get fourDecks => numDecks == 4;
 
   @override
@@ -100,7 +114,8 @@ class MixerLayoutConfig {
           other.showCrossfader == showCrossfader &&
           other.preferDockedLibrary == preferDockedLibrary &&
           other.mixerColumnWidth == mixerColumnWidth &&
-          other.laneColumnWidth == laneColumnWidth;
+          other.laneColumnWidth == laneColumnWidth &&
+          other.narrowFourDecks == narrowFourDecks;
 
   @override
   int get hashCode => Object.hash(
@@ -112,5 +127,6 @@ class MixerLayoutConfig {
     preferDockedLibrary,
     mixerColumnWidth,
     laneColumnWidth,
+    narrowFourDecks,
   );
 }

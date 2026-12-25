@@ -1,18 +1,22 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_content.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_dividers.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_plan.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
-import 'package:gui_flutter/widgets/shell/m_divider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:panes/panes.dart';
 
 /// The mixer body: two fixed pane stacks whose slots hold whatever the plan
 /// puts in them.
 ///
-/// The outer stack is the band, the deck row and the bottom slot; the deck row
-/// is a nested horizontal stack of deck(s) | centre | deck(s). Splits are
-/// invisible — the rules the body needs are painted by the slots themselves —
-/// so the only chrome is the hairline at a slot's leading edge.
+/// The outer stack is the waveform band, the deck row and the bottom slot; its
+/// boundaries are real 5px divider strips that resize by dragging. The deck
+/// row is a nested horizontal stack of deck(s) | centre | deck(s); deck/mixer
+/// and deck/waveform borders are painted over the deck column edge instead of
+/// consuming layout, so the cards run edge to edge.
 class MixerPanes extends StatelessWidget {
   const new({
     required this.main,
@@ -44,36 +48,20 @@ class MixerPanes extends StatelessWidget {
           resizerThickness: 0,
           resizerHitTestThickness: 8,
         ),
-        child: MultiPane(
-          direction: Axis.vertical,
+        child: _OuterStack(
           controller: main,
-          paneBuilder: (context, id, _) => _mainSlot(context, id),
+          plan: plan,
+          slotBuilder: _mainSlot,
         ),
       ),
     );
   }
 
   Widget _mainSlot(BuildContext context, String id) {
-    final hasContent = plan.content != null;
     return switch (id) {
-      MixerPaneIds.top => _frame(
-        context,
-        id,
-        buildMixerContent(context, plan.top?.content),
-        leadingRule: false,
-      ),
-      MixerPaneIds.content => _frame(
-        context,
-        id,
-        _contentRow(),
-        leadingRule: plan.top != null,
-      ),
-      MixerPaneIds.bottom => _frame(
-        context,
-        id,
-        buildMixerContent(context, plan.bottom?.content),
-        leadingRule: plan.top != null || hasContent,
-      ),
+      MixerPaneIds.top => buildMixerContent(context, plan.top?.content),
+      MixerPaneIds.content => _contentRow(),
+      MixerPaneIds.bottom => buildMixerContent(context, plan.bottom?.content),
       _ => const SizedBox.shrink(),
     };
   }
@@ -95,51 +83,264 @@ class MixerPanes extends StatelessWidget {
         MixerPaneIds.right => row?.right,
         _ => null,
       };
-      return _frame(
-        context,
-        id,
-        buildMixerContent(context, spec?.content),
-        // With no centre column the decks meet on one rule, drawn over the
-        // right deck's leading edge.
-        leadingRule: id == MixerPaneIds.right && (row?.seam ?? false),
-        axis: Axis.vertical,
-      );
-    },
-  );
-
-  /// The slot's content, with the rule that closes the slot before it painted
-  /// over the content's leading edge. The rule does not consume layout, so the
-  /// keyed content keeps the slot's full extent.
-  Widget _frame(
-    BuildContext context,
-    String id,
-    Widget child, {
-    required bool leadingRule,
-    Axis axis = Axis.horizontal,
-  }) {
-    if (!leadingRule) {
-      return child;
-    }
-    final horizontal = axis == Axis.horizontal;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned.fill(child: child),
-        Positioned(
-          left: 0,
-          right: horizontal ? 0 : null,
-          top: 0,
-          bottom: horizontal ? null : 0,
-          child: IgnorePointer(
-            child: MDivider(
-              key: ValueKey('mixer-rule-${id.split('.').last}'),
-              axis: axis,
-              padding: EdgeInsets.zero,
-              color: context.theme.colors.border,
-            ),
+      if (spec == null) {
+        return const SizedBox.shrink();
+      }
+      return switch (id) {
+        MixerPaneIds.left => DeckBorderScope(
+          borderLeft: false,
+          borderRight: row?.center != null,
+          child: Builder(
+            builder: (scopeContext) =>
+                buildMixerContent(scopeContext, spec.content),
           ),
         ),
-      ],
+        MixerPaneIds.right => DeckBorderScope(
+          borderLeft: row != null && (row.seam || row.center != null),
+          borderRight: false,
+          child: Builder(
+            builder: (scopeContext) =>
+                buildMixerContent(scopeContext, spec.content),
+          ),
+        ),
+        _ => buildMixerContent(context, spec.content),
+      };
+    },
+  );
+}
+
+class _OuterStack extends StatefulWidget {
+  const new({
+    required this.controller,
+    required this.plan,
+    required this.slotBuilder,
+  });
+
+  final PaneController controller;
+  final MixerPlan plan;
+  final Widget Function(BuildContext context, String id) slotBuilder;
+
+  @override
+  State<_OuterStack> createState() => _OuterStackState();
+}
+
+class _OuterStackState extends State<_OuterStack> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(_OuterStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  double? _pixelSize(String id) => widget.controller.getVisualPixelSize(id);
+
+  double _fractionFor(PaneEntry entry) {
+    final override = widget.controller.getFractionalSize(entry.id);
+    if (override != null) {
+      return override;
+    }
+    return switch (entry.initialSize) {
+      PaneSizeFraction(:final fraction) => fraction,
+      PaneSizePixel() => 0,
+    };
+  }
+
+  double get _mixerCenterWidth {
+    final row = widget.plan.content;
+    final center = row?.center;
+    if (row == null || center == null) {
+      return 0;
+    }
+    return center.content is MixerStripContent ? row.centerWidth : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final entries = widget.controller.entries;
+        final visible = [
+          for (final entry in entries)
+            if (widget.controller.isVisible(entry.id)) entry,
+        ];
+        if (visible.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final containerSize = constraints.maxHeight;
+        final strip = MixerPaneMetrics.dividerStrip;
+        final dividerCount = math.max(0, visible.length - 1);
+        final usable = math.max(0.0, containerSize - dividerCount * strip);
+
+        var fixedPixels = 0.0;
+        var fractionSum = 0.0;
+        for (final entry in visible) {
+          final pixel = _pixelSize(entry.id);
+          if (pixel != null) {
+            fixedPixels += pixel;
+          } else {
+            fractionSum += _fractionFor(entry);
+          }
+        }
+        final flexSpace = math.max(0.0, usable - fixedPixels);
+
+        final children = <Widget>[];
+        for (var index = 0; index < visible.length; index++) {
+          final entry = visible[index];
+          final pixel = _pixelSize(entry.id);
+          final height =
+              pixel ??
+              (fractionSum > 0
+                  ? flexSpace * _fractionFor(entry) / fractionSum
+                  : 0.0);
+          children.add(
+            SizedBox(
+              key: ValueKey('mixer-slot-${entry.id}'),
+              height: height,
+              child: widget.slotBuilder(context, entry.id),
+            ),
+          );
+          if (index < visible.length - 1) {
+            final next = visible[index + 1];
+            final isTop = entry.id == MixerPaneIds.top;
+            children.add(
+              SizedBox(
+                key: ValueKey(
+                  isTop ? 'mixer-divider-top' : 'mixer-divider-bottom',
+                ),
+                width: double.infinity,
+                height: strip,
+                child: _DividerHandle(
+                  controller: widget.controller,
+                  paneId: entry.id,
+                  adjacentPaneId: next.id,
+                  containerSize: containerSize,
+                  resizerThickness: strip,
+                  child: MixerDividerStrip(
+                    keyPrefix: isTop
+                        ? 'mixer-divider-top'
+                        : 'mixer-divider-bottom',
+                    top: isTop
+                        ? MixerDividerEdge.full
+                        : MixerDividerEdge.decksOnly,
+                    bottom: isTop
+                        ? MixerDividerEdge.decksOnly
+                        : MixerDividerEdge.full,
+                    centerWidth: _mixerCenterWidth,
+                  ),
+                ),
+              ),
+            );
+          }
+        }
+        return Column(children: children);
+      },
+    );
+  }
+}
+
+/// Draggable handle over a divider strip, resizing the pane before it against
+/// the one after it through the shared [PaneController].
+class _DividerHandle extends StatefulWidget {
+  const new({
+    required this.controller,
+    required this.paneId,
+    required this.adjacentPaneId,
+    required this.containerSize,
+    required this.resizerThickness,
+    required this.child,
+  });
+
+  final PaneController controller;
+  final String paneId;
+  final String adjacentPaneId;
+  final double containerSize;
+  final double resizerThickness;
+  final Widget child;
+
+  @override
+  State<_DividerHandle> createState() => _DividerHandleState();
+}
+
+class _DividerHandleState extends State<_DividerHandle> {
+  double? _start;
+  double _reported = 0;
+
+  void _reset() {
+    _start = null;
+    _reported = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeRow,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onPanStart: (details) {
+          _start = details.globalPosition.dy;
+          _reported = 0;
+          widget.controller.beginResize(
+            widget.paneId,
+            adjacentPaneId: widget.adjacentPaneId,
+          );
+        },
+        onPanUpdate: (details) {
+          final start = _start ?? details.globalPosition.dy;
+          final total = details.globalPosition.dy - start;
+          final delta = total - _reported;
+          _reported = total;
+          if (delta == 0) {
+            return;
+          }
+          widget.controller.resize(
+            paneId: widget.paneId,
+            delta: delta,
+            containerSize: widget.containerSize,
+            resizerThickness: widget.resizerThickness,
+            adjacentPaneId: widget.adjacentPaneId,
+          );
+        },
+        onPanEnd: (_) {
+          _reset();
+          widget.controller.endResize(
+            widget.paneId,
+            adjacentPaneId: widget.adjacentPaneId,
+          );
+        },
+        onPanCancel: () {
+          _reset();
+          widget.controller.endResize(
+            widget.paneId,
+            adjacentPaneId: widget.adjacentPaneId,
+          );
+        },
+        onDoubleTap: () {
+          widget.controller.resetSize(widget.paneId);
+          widget.controller.resetSize(widget.adjacentPaneId);
+        },
+        child: widget.child,
+      ),
     );
   }
 }

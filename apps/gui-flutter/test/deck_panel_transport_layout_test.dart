@@ -36,7 +36,7 @@ const _kEpsilon = 0.5;
 const _kSideInset = 10.0;
 
 /// Mirrors `_kTransportRowGap` in `deck_panel.dart`.
-const _kRowGap = 8.0;
+const _kRowGap = 7.0;
 
 void main() {
   Future<void> pumpDeck(
@@ -140,7 +140,7 @@ void main() {
     expect(cue.width, 72, reason: 'the width cap sets the diameter here');
     expect(
       playTile.top - cue.bottom,
-      closeTo(_kRowGap, _kEpsilon),
+      closeTo(8, _kEpsilon),
       reason: 'the pair keeps its fixed gap',
     );
     // Stacked as a pair, centred in the pads area.
@@ -243,9 +243,8 @@ void main() {
     // Mirrors the stacked footprint in deck_panel.dart: the panel floor, the
     // buttons, both row gaps, and the divider hairline.
     const panelFloor = 150.0;
-    const buttonHeight = 36.0;
-    final borderWidth = MixarThemeData.dark().style.borderWidth;
-    final threshold = panelFloor + buttonHeight + _kRowGap * 2 + borderWidth;
+    const buttonHeight = 50.0;
+    final threshold = panelFloor + buttonHeight + _kRowGap * 2;
 
     // Read the fixed deck chrome (track info) above the panel.
     await pumpDeck(tester, size: const Size(294, 560));
@@ -340,7 +339,10 @@ void main() {
     expect(tester.getRect(playSurface).right, board.right - _kSideInset);
     // The row keeps equal space above and below the controls.
     final playRect = tester.getRect(playSurface);
-    expect(playRect.top - divider.bottom, closeTo(_kRowGap, _kEpsilon));
+    expect(
+      playRect.top - divider.bottom,
+      closeTo(_kRowGap - MixarThemeData.dark().style.borderWidth, _kEpsilon),
+    );
     expect(560 - playRect.bottom, closeTo(_kRowGap, _kEpsilon));
     // Half-width each, not squares.
     expect(cue.width, greaterThan(cue.height * 1.5));

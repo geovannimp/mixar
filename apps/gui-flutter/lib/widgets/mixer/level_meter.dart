@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 enum LevelMeterMode { mono, stereo }
@@ -41,10 +42,12 @@ const zeroDeckLevels = DeckLevels(
   peakHoldR: 0,
 );
 
-const kLevelMeterSegments = 12;
+const kLevelMeterSegments = MixerPaneMetrics.meterSegments;
 const kLevelMeterYellowFrom = 8;
 const kLevelMeterRedFrom = 10;
-const kLevelMeterSegmentGap = 1.0;
+const kLevelMeterSegmentGap = MixerPaneMetrics.meterSegmentGap;
+const kLevelMeterSegmentHeight = MixerPaneMetrics.meterSegmentHeight;
+const kLevelMeterHeight = MixerPaneMetrics.meterHeight;
 
 bool segmentOn(double level, int indexFromBottom) {
   final threshold = (indexFromBottom + 1) / kLevelMeterSegments;
@@ -124,9 +127,9 @@ class LevelMeter extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            left,
+            Expanded(child: left),
             const SizedBox(width: kLevelMeterSegmentGap),
-            right,
+            Expanded(child: right),
           ],
         );
     }
@@ -160,11 +163,7 @@ class _Ladder extends StatelessWidget {
         child: CustomPaint(painter: painter),
       );
     }
-    return SizedBox(
-      width: 6,
-      height: double.infinity,
-      child: CustomPaint(painter: painter),
-    );
+    return SizedBox.expand(child: CustomPaint(painter: painter));
   }
 }
 
@@ -189,7 +188,9 @@ class _LevelLadderPainter extends CustomPainter {
     final horizontal = orientation == LevelMeterOrientation.horizontal;
     const totalGap = kLevelMeterSegmentGap * (kLevelMeterSegments - 1);
     final span = horizontal ? size.width : size.height;
-    final extent = (span - totalGap) / kLevelMeterSegments;
+    final extent = horizontal
+        ? (span - totalGap) / kLevelMeterSegments
+        : kLevelMeterSegmentHeight;
     if (extent <= 0) {
       return;
     }
@@ -203,11 +204,12 @@ class _LevelLadderPainter extends CustomPainter {
         final left = fromBottom * (extent + kLevelMeterSegmentGap);
         rect = Rect.fromLTWH(left, 0, extent, size.height);
       } else {
-        // High indices at the top so fromBottom 0 sits at the bottom.
+        // Fixed 5px rungs, bottom aligned, one every 6px.
         final top =
-            (kLevelMeterSegments - 1 - fromBottom) *
-            (extent + kLevelMeterSegmentGap);
-        rect = Rect.fromLTWH(0, top, size.width, extent);
+            size.height -
+            (fromBottom + 1) * kLevelMeterSegmentHeight -
+            fromBottom * kLevelMeterSegmentGap;
+        rect = Rect.fromLTWH(0, top, size.width, kLevelMeterSegmentHeight);
       }
       final radius = math.min<double>(1, math.min(rect.width, rect.height) / 2);
       canvas.drawRRect(
