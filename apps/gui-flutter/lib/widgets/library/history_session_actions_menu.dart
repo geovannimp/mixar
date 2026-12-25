@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/providers/shell/mixar_overlay_controller.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/library/history_detail_pane.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/library/library_icon_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_body.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_group.dart';
@@ -96,11 +96,14 @@ class HistorySessionActionsMenu extends ConsumerWidget {
           ),
         ],
       ),
-      childBuilder: (context, controller) => AppButton.icon(
-        variant: .ghost,
+      childBuilder: (context, controller) => LibraryIconButton(
+        icon: LucideIcons.ellipsisVertical,
         semanticsLabel: 'Session actions',
+        visualSize: 36,
+        iconSize: 20,
+        pressHeight: 48,
+        pressWidth: 36,
         onPress: controller.toggle,
-        child: const Icon(LucideIcons.ellipsisVertical),
       ),
     );
   }

@@ -616,10 +616,11 @@ enum LibraryDrawerSideSetting {
 }
 
 /// Row layout of the library track list. `Compact` is the dense single line,
-/// `Comfortable` the two-line default.
+/// `Comfortable` the two-line default, and `Cards` the grid layout.
 enum LibraryRowDensitySetting {
   compact,
-  comfortable;
+  comfortable,
+  cards;
 
   static Future<LibraryRowDensitySetting> default_() =>
       RustLib.instance.api.crateApiSettingsLibraryRowDensitySettingDefault();

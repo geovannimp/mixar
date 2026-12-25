@@ -406,6 +406,8 @@
   "settingsLibraryRowCompactSubtitle": "Uma linha densa por faixa — cabe mais linhas na tela.",
   "settingsLibraryRowComfortable": "Confortável",
   "settingsLibraryRowComfortableSubtitle": "Duas linhas por faixa: título acima de artista, BPM, tom e duração.",
+  "settingsLibraryRowCards": "Cartões",
+  "settingsLibraryRowCardsSubtitle": "Uma grade de cartões com capa grande, BPM e tom.",
   "settingsSessionDescription": "Histórico de performance e limites de sessão.",
   "settingsSessionHistoryTitle": "Histórico de performance",
   "settingsSessionHistoryDescription": "Registra a reprodução dos decks em arquivos XSPF no suporte do app.",

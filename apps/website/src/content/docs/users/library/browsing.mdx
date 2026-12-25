@@ -1,25 +1,25 @@
 ---
 title: "Browsing"
-description: "Find tracks in the library: filter, sort, row density, track actions, drag, and keyboard."
+description: "Find tracks in the library: filter, sort, track layout, actions, drag, and keyboard."
 section: "Library"
 order: 202
 ---
 
-The **Library** screen has a sidebar on the left and the track list on the right. What that list shows depends on the sidebar tab:
+The **Library** panel has one slim source rail on the left (**Collections**, **Drive**, **History**) and the active source pane beside it. The same rail, icons and order appear in the dock, the drawer and narrow layouts. Selecting a source writes its selection into the track or history browser on the right:
 
-| Tab | Shows |
+| Source | Shows |
 | --- | --- |
 | **Collections** | Your imported music. |
 | **Drive** | Any folder on disk, collection or not. |
-| **History** | Recorded sessions, covered under [Settings → Session](/docs/users/settings/session). |
+| **History** | Recorded sessions with cover mosaics, play counts and BPM ranges, covered under [Settings → Session](/docs/users/settings/session). |
 
-Each collection row shows its name and a track count. Folder collections also carry a **Browse … in Drive** button that jumps to the same directory in the Drive tab without going through the collection.
+Each collection row shows its name and a track count. Folder collections also carry a **Browse … in Drive** action in the collection menu that jumps to the same directory in the Drive tab without going through the collection.
 
 ## Filter
 
-The field above the list, hinted **Filter tracks…**, narrows the current list as you type. Matching is case-insensitive and ignores leading and trailing spaces. It looks at title, artist, album, genre, comment, colour label, year, track number, and disc number. BPM, key, and ISRC are not searched.
+The field in the toolbar, hinted **Filter tracks…**, narrows the current list as you type. Matching is case-insensitive and ignores leading and trailing spaces. It looks at title, artist, album, genre, comment, colour label, year, track number, and disc number. BPM, key, and ISRC are not searched.
 
-One filter state is shared: switching between the Collections and Drive tabs keeps the same text, and both lists filter the same way.
+One filter state is shared: switching between the Collections and Drive sources keeps the same text, and both lists filter the same way. History entries use their own **Filter entries…** field.
 
 ## Sort
 
@@ -29,11 +29,19 @@ One filter state is shared: switching between the Collections and Drive tabs kee
 - Tracks missing the value always sink to the bottom, in **both** directions. A track without a BPM never floats above analyzed ones just because you flipped the sort.
 - **Key** sorts by position on the Camelot wheel (`1A, 1B, 2A, … 12B`) rather than as text, so harmonically adjacent keys stay together. Keys that cannot be parsed join the unknowns.
 
-## Row density
+## Track layouts
 
-The toolbar button toggles between **Compact rows** (36 px, one dense line) and **Comfortable rows** (60 px, title above a metadata line). The toggle is session-only: it overrides the saved **Track row layout** setting until you toggle back, and it never writes to `settings.json`.
+The dock toolbar's three-segment switch offers **Compact**, **Comfortable** and **Cards**; the narrow content header has a single toggle between Compact and Comfortable. The switch is session-only: it overrides the saved **Track row layout** setting until you change it back, and it never writes to `settings.json`. History offers Compact and Comfortable only. When Cards is chosen but unavailable (a narrow layout or History), the list falls back to Comfortable for that view and keeps your choice.
 
-Compact rows have no metadata line, so only the trailing fields apply there: length, rating, colour, BPM, and key.
+| Layout | Dock | Narrow |
+| --- | --- | --- |
+| **Compact** | 48 px row, 32 px cover, one line | 48 px row, same content |
+| **Comfortable** | 56 px row, 40 px cover, two lines with icon fields after the artist | 72 px row, 48 px cover, title with artist and fields on the second line, tempo over key |
+| **Cards** | 64 px cards in an equal-column grid, full-height cover, tempo over key | Not offered |
+
+In Comfortable dock rows, the second line starts with the artist, then each enabled field in your saved **Visible fields** order as a 14 px icon and value; a field without a value takes no space. Length, rating, BPM and key keep fixed slots on the right in that order, and the colour label stays after the title. As width shrinks, whole fields drop from the end of the line before the artist is cut; only a comment may be shortened. In narrow Comfortable rows and Cards, rating and colour sit beside the title and the second line starts with the artist, then the enabled fields that fit in the same order, with length on that line without an icon. Compact rows keep only the trailing fields (length, rating, colour, BPM and key). Energy has no column heading: when a track has a value it follows the other fields on the second line as a flame icon and the number, and rows without a value omit it. Compact shows the same flame icon and number in its trailing cell.
+
+In a sortable playlist, manual ordering shows a 48 px drag handle in Compact and Comfortable rows. Cards show the manual order but cannot be reordered; dragging a card always loads or copies the track.
 
 ## Row actions
 
@@ -54,14 +62,16 @@ Drag any row onto a deck to load it. The drag card shows the track title. Draggi
 
 ## Narrow layouts
 
-The library measures its own width, not the window's. Below 1024 px, the sidebar and the list stop sitting side by side and become two pages. The content page then carries a **Back to library list** button. The same rule applies to the docked panel and to the drawer at any edge.
+The library measures its own width, not the window's. Below 1024 px, the source rail and list stop sitting beside the content and become two pages. The list page keeps the 64 px rail on the left; selecting a source stays on the list page, opening a row goes to the content page, and **Back to library list** returns with the selection kept. The content page has a 64 px header with the title and count, layout toggle and actions, followed by a filter/sort band. The same rule applies to the docked panel and to the drawer at any edge. On a 390 phone-width list (326 px beside the rail), session covers shrink from 56 to 44 px and the live pill becomes a dot.
+
+All header controls have a 48 px press area even when they look 36 or 40 px high. History's narrow list groups sessions under day headings and shows each session's time on its row; the dock omits headings and shows the date instead.
 
 ## Progress
 
-Analysis and stem generation run on separate queues, so a track can be doing both. Progress appears as a pill on the row with a thin progress bar along its bottom edge:
+Analysis and stem generation run on separate queues, so a track can be doing both. Progress appears as a pill on the row with a thin progress bar along its bottom edge, in every track layout:
 
 **Decoding** → **Analyzing** → **Detecting BPM** / **Detecting key** / **Measuring loudness** / **Waveform** for analysis; **Queuing stems** → **Loading stem model** → **Separating stems** → **Encoding stems** → **Stems ready**, or **Stems failed**.
 
 ## From the keyboard
 
-With the row list focused: ↑ and ↓ move the row cursor, Home and End jump to the first and last row, Enter loads the focused row to Deck A, and Shift+Enter loads it to Deck B.
+With the row list focused: ↑ and ↓ move the row cursor, Home and End jump to the first and last row, Enter loads the focused row to Deck A, and Shift+Enter loads it to Deck B. In the Cards grid, encoder and arrow keys step one track at a time in reading order, and the focused card stays in view.

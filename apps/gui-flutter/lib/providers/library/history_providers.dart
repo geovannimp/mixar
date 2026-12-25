@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/track_drag.dart';
+import 'package:gui_flutter/providers/library/artwork_cache.dart';
 import 'package:gui_flutter/providers/library/history_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
@@ -16,6 +17,140 @@ final historySessionsProvider = FutureProvider<List<HistorySessionSummary>>((
   final transport = await ref.watch(libraryTransportProvider.future);
   return transport.listHistorySessions();
 });
+
+class HistoryPreviewTrackData {
+  const new({required this.trackId, required this.location});
+
+  final String? trackId;
+  final String location;
+}
+
+class HistoryPreviewData {
+  const new({required this.tracks, this.minBpm, this.maxBpm});
+
+  static const empty = HistoryPreviewData(tracks: []);
+
+  final List<HistoryPreviewTrackData> tracks;
+  final double? minBpm;
+  final double? maxBpm;
+}
+
+class _HistoryPreviewFetch {
+  const new({
+    required this.sessionId,
+    required this.tracks,
+    this.minBpm,
+    this.maxBpm,
+  });
+
+  final String sessionId;
+  final List<HistoryPreviewTrackData> tracks;
+  final double? minBpm;
+  final double? maxBpm;
+}
+
+Future<_HistoryPreviewFetch> _fetchHistoryPreview(
+  LibraryTransport transport,
+  String sessionId,
+) async {
+  try {
+    final preview = await transport.historySessionPreview(sessionId: sessionId);
+    return _HistoryPreviewFetch(
+      sessionId: sessionId,
+      tracks: [
+        for (final track in preview.tracks.take(4))
+          HistoryPreviewTrackData(
+            trackId: track.trackId,
+            location: track.location,
+          ),
+      ],
+      minBpm: preview.minBpm,
+      maxBpm: preview.maxBpm,
+    );
+  } on Object {
+    return _HistoryPreviewFetch(sessionId: sessionId, tracks: const []);
+  }
+}
+
+/// Cached summaries for every history session in one provider, refreshed with
+/// [historyRefreshTickProvider], so a refresh tick resolves unresolved cover
+/// paths once for the whole list instead of once per mounted row.
+///
+/// Missing/unreadable files and transport failures render as empty previews,
+/// so rows still work with plain tiles.
+final historySessionPreviewsProvider =
+    FutureProvider<Map<String, HistoryPreviewData>>((ref) async {
+      ref.watch(historyRefreshTickProvider);
+      final sessions = await ref.watch(historySessionsProvider.future);
+      final transport = await ref.watch(libraryTransportProvider.future);
+      final fetched = await Future.wait([
+        for (final session in sessions)
+          _fetchHistoryPreview(transport, session.id),
+      ]);
+
+      final unresolved = <String>{
+        for (final preview in fetched)
+          for (final track in preview.tracks)
+            if (track.trackId == null || track.trackId!.isEmpty)
+              normalizeHistoryLocation(track.location),
+      }..remove('');
+      final resolvedPreviews = [...fetched];
+      if (unresolved.isNotEmpty) {
+        try {
+          final resolved = await transport.resolveTracksForPaths(
+            paths: unresolved.toList(),
+          );
+          final byPath = {
+            for (final hit in resolved)
+              normalizeHistoryLocation(hit.requestPath): hit.track.id,
+          };
+          for (var i = 0; i < resolvedPreviews.length; i++) {
+            final preview = resolvedPreviews[i];
+            resolvedPreviews[i] = _HistoryPreviewFetch(
+              sessionId: preview.sessionId,
+              tracks: [
+                for (final track in preview.tracks)
+                  if (track.trackId == null || track.trackId!.isEmpty)
+                    HistoryPreviewTrackData(
+                      trackId: byPath[normalizeHistoryLocation(track.location)],
+                      location: track.location,
+                    )
+                  else
+                    track,
+              ],
+              minBpm: preview.minBpm,
+              maxBpm: preview.maxBpm,
+            );
+          }
+        } on Object {
+          // Cover resolution is best-effort; plain tiles are the fallback.
+        }
+      }
+
+      final ids = [
+        for (final preview in resolvedPreviews)
+          for (final track in preview.tracks)
+            if (track.trackId case final id? when id.isNotEmpty) id,
+      ];
+      if (ids.isNotEmpty) {
+        unawaited(ref.read(artworkCacheProvider.notifier).ensureLoaded(ids));
+      }
+      return {
+        for (final preview in resolvedPreviews)
+          preview.sessionId: HistoryPreviewData(
+            tracks: preview.tracks,
+            minBpm: preview.minBpm,
+            maxBpm: preview.maxBpm,
+          ),
+      };
+    });
+
+/// One session's slice of the batched preview map.
+final historySessionPreviewProvider =
+    FutureProvider.family<HistoryPreviewData, String>((ref, sessionId) async {
+      final previews = await ref.watch(historySessionPreviewsProvider.future);
+      return previews[sessionId] ?? HistoryPreviewData.empty;
+    });
 
 final historyCanResumeProvider = FutureProvider<bool>((ref) async {
   ref.watch(historyRefreshTickProvider);
@@ -306,4 +441,115 @@ String formatPlayedDurationMs(int? ms) {
   final m = totalSec ~/ 60;
   final s = totalSec % 60;
   return '$m:${s.toString().padLeft(2, '0')}';
+}
+
+const _historyWeekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+const _historyMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+DateTime? _historyLocal(String iso) => DateTime.tryParse(iso)?.toLocal();
+
+String _historyClock(DateTime local) =>
+    '${local.hour.toString().padLeft(2, '0')}:'
+    '${local.minute.toString().padLeft(2, '0')}';
+
+bool _sameLocalDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+String? _relativeDay(DateTime local, DateTime now) {
+  if (_sameLocalDay(local, now)) {
+    return 'Today';
+  }
+  final yesterday = now.subtract(const Duration(days: 1));
+  if (_sameLocalDay(local, yesterday)) {
+    return 'Yesterday';
+  }
+  return null;
+}
+
+String historyDayKey(String iso) {
+  final local = _historyLocal(iso);
+  if (local == null) {
+    return iso;
+  }
+  return '${local.year}-${local.month}-${local.day}';
+}
+
+/// Full day heading for the narrow list: Today, Yesterday, then the date.
+String historyDayHeading(String iso, {DateTime? now}) {
+  final local = _historyLocal(iso);
+  if (local == null) {
+    return iso;
+  }
+  final relative = _relativeDay(local, now ?? DateTime.now());
+  if (relative != null) {
+    return relative;
+  }
+  final weekday = _historyWeekdays[local.weekday - 1];
+  final month = _historyMonths[local.month - 1];
+  return '$weekday ${local.day} $month';
+}
+
+/// Date shown on a dock session row: Today, Yesterday, or `21 Dec`.
+String historyRowDateLabel(String iso, {DateTime? now}) {
+  final local = _historyLocal(iso);
+  if (local == null) {
+    return formatHistoryTimestamp(iso);
+  }
+  final relative = _relativeDay(local, now ?? DateTime.now());
+  if (relative != null) {
+    return relative;
+  }
+  final month = _historyMonths[local.month - 1].substring(0, 3);
+  return '${local.day} $month';
+}
+
+String historyClockLabel(String iso) {
+  final local = _historyLocal(iso);
+  if (local != null) {
+    return _historyClock(local);
+  }
+  return iso.length >= 16 ? iso.substring(11, 16) : iso;
+}
+
+/// Date and time label used by the session detail header (`Today, 10:12`).
+String historyDateTimeLabel(String iso, {DateTime? now}) {
+  final date = historyRowDateLabel(iso, now: now);
+  return '$date, ${historyClockLabel(iso)}';
+}
+
+/// `78–96 BPM`, one rounded number when equal, empty when there is no data.
+String formatHistoryBpmRange(double? minBpm, double? maxBpm) {
+  final low = minBpm ?? maxBpm;
+  final high = maxBpm ?? minBpm;
+  if (low == null || high == null) {
+    return '';
+  }
+  final lowRounded = low.round();
+  final highRounded = high.round();
+  if (lowRounded == highRounded) {
+    return '$lowRounded BPM';
+  }
+  return '$lowRounded–$highRounded BPM';
 }

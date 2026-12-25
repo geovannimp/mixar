@@ -6,10 +6,13 @@ import 'package:gui_flutter/core/utils/track_drag.dart';
 import 'package:gui_flutter/providers/library/drawer_providers.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
+import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/track_list_menu_button.dart';
 import 'package:gui_flutter/widgets/library/track_list_view.dart';
 import 'package:gui_flutter/widgets/shell/mixar_context_menu.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+
+export 'track_list_card.dart' show TrackListCard;
 
 /// One list row: selection fill, right-click menu, drag-to-deck and dimming.
 ///
@@ -51,9 +54,8 @@ class TrackListRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    // Both watches below only flip for the row they belong to: `focused` is
-    // already narrowed with `select`, and the zone is ANDed with it here, so a
-    // focus step rebuilds the cursor row rather than every visible row.
+    final narrow = LibraryLayoutScope.maybeOf(context)?.narrow ?? false;
+    // Both watches below only flip for the row they belong to.
     final focused = ref.watch(
       focusedTrackRowIndexProvider.select((i) => i == index),
     );
@@ -62,30 +64,30 @@ class TrackListRow extends ConsumerWidget {
         (zone) => focused && zone == LibraryFocusZone.trackList,
       ),
     );
-    final content = contentBuilder(
-      context,
-      ref,
-      _RowActionsSlot(menuBuilder: menuBuilder),
+    final content = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: contentBuilder(
+        context,
+        ref,
+        _RowActionsSlot(
+          menuBuilder: menuBuilder,
+          width: trackActionsColumnWidth(narrow),
+        ),
+      ),
     );
     final stacked = overlay == null
         ? content
-        : Stack(children: [content, overlay!]);
+        : MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.2,
+            child: Stack(children: [content, overlay!]),
+          );
     final payload = payloadOf(ref);
-    // Watch engine here so drag attaches after start without rebuilding the
-    // surrounding list. The notifiers are captured during build: the callbacks
-    // can fire while the row is on its way out, and a container-owned notifier
-    // outlives the row where `ref` would not.
     final dragActive = ref.watch(libraryTrackDragActiveProvider.notifier);
     final drawerOpen = ref.watch(libraryDrawerOpenProvider.notifier);
     final draggable = payload != null && ref.watch(engineRunningProvider);
     final body = draggable
         ? libraryTrackDragSource(
             payload: payload,
-            // Tuck the drawer away for the drag — it must never cover the deck
-            // being dropped on — and close it when the drag ends. The tuck is
-            // *not* released here: `MixerPage` holds it until the drawer is
-            // next opened, because un-tucking during the close drags the panel
-            // back into view mid-animation.
             onDragStart: dragActive.begin,
             onDragEnd: () => drawerOpen.set(false),
             child: stacked,
@@ -98,33 +100,34 @@ class TrackListRow extends ConsumerWidget {
             : cursorWins
             ? libraryListSelectedRowColor(theme)
             : libraryListCursorRowColor(theme),
+        border: focused
+            ? null
+            : Border(
+                bottom: BorderSide(
+                  color: theme.colors.border,
+                  width: theme.style.borderWidth,
+                ),
+              ),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: kTrackRowHorizontalPadding,
-        ),
+        padding: const EdgeInsets.only(left: kTrackRowHorizontalPadding),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ?reorderHandle,
+            if (reorderHandle != null) ...[
+              reorderHandle!,
+              const SizedBox(width: kRowGutter),
+            ],
             Expanded(child: body),
           ],
         ),
       ),
     );
     final dimmed = dimmedOf?.call(ref) ?? false;
-    // Pointer-down (not tap): super_dnd's drag recognizer often wins the
-    // gesture arena, so a tap handler never fires on a drag. Any button
-    // selects, so the pressed row is the one highlighted as it is dragged and
-    // the one a controller "load focused row" command acts on.
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => onSelect(),
       child: _RowContextMenu(
-        // On a touch host the long press is what arms the row's drag, so it
-        // cannot open the menu as well: there the row's 3-dot button is the
-        // menu. A row with no drag source (no payload, or the engine is not
-        // running) keeps the long-press menu, since nothing else claims it.
         enableLongPress: !(draggable && usesLongPressRowDrag),
         menuBuilder: menuBuilder,
         child: AnimatedOpacity(
@@ -137,9 +140,9 @@ class TrackListRow extends ConsumerWidget {
   }
 }
 
-/// The 3-dot actions menu, right-aligned in the reserved trailing slot.
+/// The 3-dot actions menu, centred in the reserved trailing slot.
 class _RowActionsSlot extends StatelessWidget {
-  const new({required this.menuBuilder});
+  const new({required this.menuBuilder, required this.width});
 
   final Widget Function(
     BuildContext context,
@@ -147,17 +150,17 @@ class _RowActionsSlot extends StatelessWidget {
     VoidCallback dismiss,
   )
   menuBuilder;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: kActionsColumnWidth,
+      width: width,
       child: Center(
-        // The row's context menu already handles secondary-press, so the
-        // button only owns the primary toggle.
         child: TrackListMenuButton(
           menuBuilder: menuBuilder,
           enableSecondaryPress: false,
+          pressWidth: width,
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
+import 'package:gui_flutter/core/utils/library_list_layout.dart';
 import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/core/utils/silky_scroll_glide.dart';
@@ -49,6 +50,7 @@ class TrackListView<T> extends ConsumerStatefulWidget {
     this.onVisibleRange,
     this.errorBuilder,
     this.onReorder,
+    this.density,
     super.key,
   });
 
@@ -110,6 +112,11 @@ class TrackListView<T> extends ConsumerStatefulWidget {
   /// into a reorderable one with a grip on every row.
   final Future<void> Function(int oldIndex, int newIndex)? onReorder;
 
+  /// Effective layout for this list. Null reads [libraryRowDensityProvider];
+  /// panes pass a fallback-resolved value so Cards can fall back to Comfortable
+  /// without changing the saved/session choice.
+  final LibraryRowDensity? density;
+
   @override
   ConsumerState<TrackListView<T>> createState() => _TrackListViewState<T>();
 }
@@ -129,6 +136,10 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
   /// queued to service it. See [_scrollToRow].
   int? _pendingScrollIndex;
   bool _scrollScheduled = false;
+
+  /// Current card-grid column count, updated by the grid LayoutBuilder so
+  /// focus scrolling and visible-range prefetch agree with what is painted.
+  int _gridColumns = 1;
 
   /// Coalesce scroll-listener storms to at most one visible-range emit per
   /// frame so artwork prefetch does not spam ensureLoaded.
@@ -201,6 +212,30 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
         }
       });
     }
+    if (oldWidget.density != widget.density) {
+      _scrollToRow(ref.read(focusedTrackRowIndexProvider));
+    }
+  }
+
+  LibraryRowDensity _readDensity() =>
+      widget.density ?? ref.read(libraryRowDensityProvider);
+
+  LibraryRowDensity _watchDensity() =>
+      widget.density ?? ref.watch(libraryRowDensityProvider);
+
+  bool get _narrow =>
+      context.getInheritedWidgetOfExactType<LibraryLayoutScope>()?.narrow ??
+      false;
+
+  int _cardsColumnsFor(double width) {
+    // Reserve the pane's hairline gutter (2 px) so 1641 gives the approved
+    // three columns while 1280 gives two at the 320 px minimum.
+    const gutter = 2.0;
+    final usable = width - 16 - gutter;
+    return ((usable + kLibraryCardGap) /
+            (kLibraryCardMinWidth + kLibraryCardGap))
+        .floor()
+        .clamp(1, 999);
   }
 
   @override
@@ -258,14 +293,22 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
     if (_items.isEmpty || !_scroll.hasClients) {
       return;
     }
-    final density = ref.read(libraryRowDensityProvider);
-    final first = (_scroll.offset / density.height).floor().clamp(
-      0,
-      _items.length - 1,
-    );
-    final count =
-        (_scroll.position.viewportDimension / density.height).ceil() + 2;
-    final last = (first + count).clamp(0, _items.length);
+    final density = _readDensity();
+    int first;
+    int last;
+    if (density.isCards) {
+      final stride = kLibraryCardHeight + kLibraryCardGap;
+      final row = ((_scroll.offset - 8).clamp(0.0, double.infinity) / stride)
+          .floor();
+      final rows = (_scroll.position.viewportDimension / stride).ceil() + 2;
+      first = (row * _gridColumns).clamp(0, _items.length - 1);
+      last = ((row + rows) * _gridColumns).clamp(0, _items.length);
+    } else {
+      final height = density.heightFor(narrow: _narrow);
+      first = (_scroll.offset / height).floor().clamp(0, _items.length - 1);
+      final count = (_scroll.position.viewportDimension / height).ceil() + 2;
+      last = (first + count).clamp(0, _items.length);
+    }
     widget.onVisibleRange?.call(first, last);
   }
 
@@ -392,9 +435,27 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
     // A wheel glide can still be ticking toward its previous target; stop it
     // before jumping, or it would pull the focused row back out of view.
     cancelSilkyGlide(_silkyKey);
-    final height = ref.read(libraryRowDensityProvider).height;
-    final target = index * height;
+    final density = _readDensity();
     final position = _scroll.position;
+    if (density.isCards) {
+      final stride = kLibraryCardHeight + kLibraryCardGap;
+      final row = index ~/ _gridColumns;
+      final target = 8 + row * stride;
+      if (target < position.pixels) {
+        _scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent));
+      } else if (target + kLibraryCardHeight >
+          position.pixels + position.viewportDimension) {
+        _scroll.jumpTo(
+          (target + kLibraryCardHeight - position.viewportDimension).clamp(
+            0.0,
+            position.maxScrollExtent,
+          ),
+        );
+      }
+      return;
+    }
+    final height = density.heightFor(narrow: _narrow);
+    final target = index * height;
     if (target < position.pixels) {
       _scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent));
     } else if (target + height > position.pixels + position.viewportDimension) {
@@ -407,22 +468,23 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
     }
   }
 
-  /// The list itself: a plain fixed-extent list, or the reorderable variant
-  /// when the caller owns a manual order. Both paths share one row builder so
-  /// selection, drag-to-deck and menu behaviour cannot drift between them.
+  /// The list itself: a plain fixed-extent list, the reorderable variant when
+  /// the caller owns a manual order, or the card grid. All paths share one row
+  /// builder so selection, drag-to-deck and menu behaviour cannot drift.
   Widget _buildList(
     BuildContext context,
     List<T> items,
     LibraryRowDensity density,
+    bool narrow,
   ) {
+    final onReorder = widget.onReorder;
+    final reorderable = onReorder != null && !density.isCards;
     Widget buildRow(BuildContext context, int index) {
       final item = items[index];
       return TrackListRow(
         key: ValueKey(widget.idOf(item)),
         index: index,
-        reorderHandle: widget.onReorder == null
-            ? null
-            : TrackReorderHandle(index: index),
+        reorderHandle: reorderable ? TrackReorderHandle(index: index) : null,
         payloadOf: (ref) => widget.payloadOf(ref, item),
         menuBuilder: (context, ref, dismiss) =>
             _menuBody(context, ref, item, dismiss),
@@ -432,19 +494,28 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
         dimmedOf: widget.dimmedOf == null
             ? null
             : (ref) => widget.dimmedOf!(ref, item),
-        onSelect: () {
-          // Clicking a row also grants the list keyboard focus, so the arrow
-          // keys keep working after a press.
-          _focusNode.requestFocus();
-          ref
-              .read(libraryFocusZoneProvider.notifier)
-              .set(LibraryFocusZone.trackList);
-          _select(index);
-        },
+        onSelect: () => _selectItem(index),
       );
     }
 
-    final onReorder = widget.onReorder;
+    Widget buildCard(BuildContext context, int index) {
+      final item = items[index];
+      return TrackListCard(
+        key: ValueKey(widget.idOf(item)),
+        index: index,
+        payloadOf: (ref) => widget.payloadOf(ref, item),
+        menuBuilder: (context, ref, dismiss) =>
+            _menuBody(context, ref, item, dismiss),
+        contentBuilder: (context, ref, actionsSlot) =>
+            widget.rowBuilder(context, ref, index, item, density, actionsSlot),
+        overlay: widget.overlayBuilder?.call(item),
+        dimmedOf: widget.dimmedOf == null
+            ? null
+            : (ref) => widget.dimmedOf!(ref, item),
+        onSelect: () => _selectItem(index),
+      );
+    }
+
     return SilkyGlideHandoff(
       scrollKey: _silkyKey,
       child: SilkyScroll(
@@ -454,11 +525,35 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
         decayLogFactor: kMixarSilkyDecayLogFactor,
         blockWebOverscrollBehaviorX: kMixarSilkyBlockWebOverscrollBehaviorX,
         builder: (context, controller, physics, _) {
-          if (onReorder == null) {
+          if (density.isCards) {
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = _cardsColumnsFor(constraints.maxWidth);
+                if (columns != _gridColumns) {
+                  _gridColumns = columns;
+                  _requestVisibleRange();
+                }
+                return GridView.builder(
+                  controller: controller,
+                  physics: physics,
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisExtent: kLibraryCardHeight,
+                    crossAxisSpacing: kLibraryCardGap,
+                    mainAxisSpacing: kLibraryCardGap,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: buildCard,
+                );
+              },
+            );
+          }
+          if (!reorderable) {
             return ListView.builder(
               controller: controller,
               physics: physics,
-              itemExtent: density.height,
+              itemExtent: density.heightFor(narrow: narrow),
               padding: EdgeInsets.zero,
               itemCount: items.length,
               itemBuilder: buildRow,
@@ -472,7 +567,7 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
           return ReorderableList(
             controller: controller,
             physics: physics,
-            itemExtent: density.height,
+            itemExtent: density.heightFor(narrow: narrow),
             padding: EdgeInsets.zero,
             // Rows already paint their own card fill; a raised proxy would
             // draw a second surface over it.
@@ -488,10 +583,19 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
     );
   }
 
+  void _selectItem(int index) {
+    // Clicking a row also grants the list keyboard focus, so the arrow keys
+    // keep working after a press.
+    _focusNode.requestFocus();
+    ref.read(libraryFocusZoneProvider.notifier).set(LibraryFocusZone.trackList);
+    _select(index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final density = ref.watch(libraryRowDensityProvider);
+    final density = _watchDensity();
+    final narrow = LibraryLayoutScope.maybeOf(context)?.narrow ?? false;
 
     ref.listen(focusedTrackRowIndexProvider, (_, index) {
       _scrollToRow(index);
@@ -499,9 +603,11 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
     });
     // A density switch changes every row's extent, so the focused row can end
     // up outside the viewport even though the offset is unchanged.
-    ref.listen(libraryRowDensityProvider, (_, _) {
-      _scrollToRow(ref.read(focusedTrackRowIndexProvider));
-    });
+    if (widget.density == null) {
+      ref.listen(libraryRowDensityProvider, (_, _) {
+        _scrollToRow(ref.read(focusedTrackRowIndexProvider));
+      });
+    }
 
     return widget.items.when(
       skipLoadingOnReload: widget.skipLoadingOnReload,
@@ -580,7 +686,7 @@ class _TrackListViewState<T> extends ConsumerState<TrackListView<T>> {
                   // arrow keys.
                   child: NotificationListener<ScrollMetricsNotification>(
                     onNotification: _onScrollMetricsNotification,
-                    child: _buildList(context, items, density),
+                    child: _buildList(context, items, density, narrow),
                   ),
                 ),
               ),

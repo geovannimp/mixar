@@ -23,13 +23,14 @@ import 'package:gui_flutter/widgets/library/history_deck_badge.dart';
 import 'package:gui_flutter/widgets/library/history_index_badge.dart';
 import 'package:gui_flutter/widgets/library/history_row_layout.dart';
 import 'package:gui_flutter/widgets/library/history_session_actions_menu.dart';
+import 'package:gui_flutter/widgets/library/library_content_header.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/library_list_message.dart';
-import 'package:gui_flutter/widgets/library/library_pane_back_button.dart';
-import 'package:gui_flutter/widgets/library/library_pane_toolbar.dart';
 import 'package:gui_flutter/widgets/library/library_row_density_button.dart';
+import 'package:gui_flutter/widgets/library/library_row_layout_switch.dart';
 import 'package:gui_flutter/widgets/library/track_list_view.dart';
-import 'package:gui_flutter/widgets/library/trailing_meta.dart';
+import 'package:gui_flutter/widgets/library/track_meta_column.dart';
+import 'package:gui_flutter/widgets/library/track_row_meta.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
@@ -43,6 +44,7 @@ class HistoryDetailPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
+    final narrow = LibraryLayoutScope.maybeOf(context)?.narrow ?? false;
     final sessionId = ref.watch(activeHistorySessionIdProvider);
     final sessions =
         ref.watch(historySessionsProvider).asData?.value ?? const [];
@@ -55,7 +57,8 @@ class HistoryDetailPane extends ConsumerWidget {
     }
     final entries = ref.watch(filteredHistoryEntriesProvider);
     final allEntries = ref.watch(historyEntriesProvider).asData?.value;
-    final density = ref.watch(libraryRowDensityProvider);
+    final rawDensity = ref.watch(libraryRowDensityProvider);
+    final density = effectiveLibraryRowDensity(rawDensity, cardsOffered: false);
     final (keyDisplayMode, keyColorMode) = ref.watch(
       appSettingsProvider.select((settings) {
         final value = settings.maybeWhen(
@@ -76,25 +79,66 @@ class HistoryDetailPane extends ConsumerWidget {
       );
     }
 
+    final preview = ref
+        .watch(historySessionPreviewProvider(sessionId))
+        .when(
+          skipLoadingOnReload: true,
+          data: (value) => value,
+          loading: () => HistoryPreviewData.empty,
+          error: (_, _) => HistoryPreviewData.empty,
+        );
+    final summaryParts = <String>[
+      if (session != null) historyDateTimeLabel(session.startedAt),
+      if (session != null)
+        session.entryCount == 1 ? '1 play' : '${session.entryCount} plays',
+      if (formatHistoryBpmRange(preview.minBpm, preview.maxBpm) case final range
+          when range.isNotEmpty)
+        range,
+    ];
+    final title = session?.title ?? 'History';
+    final subtitle = summaryParts.isEmpty ? null : summaryParts.join(' · ');
+    final menu = HistorySessionActionsMenu(
+      sessionId: sessionId,
+      session: session,
+    );
+    final onFilterChanged = (String value) =>
+        ref.read(historyEntryFilterProvider.notifier).set(value);
+
+    final Widget header;
+    if (narrow) {
+      header = LibraryNarrowContentChrome(
+        title: title,
+        subtitle: subtitle,
+        filterHint: 'Filter entries…',
+        onFilterChanged: onFilterChanged,
+        layoutButton: LibraryRowDensityButton(density: density),
+        menu: menu,
+      );
+    } else {
+      header = LibraryDockToolbar(
+        title: title,
+        subtitle: subtitle,
+        filterHint: 'Filter entries…',
+        onFilterChanged: onFilterChanged,
+        layoutSwitch: LibraryRowLayoutSwitch(
+          selected: density,
+          offerCards: false,
+          onSelected: (next) =>
+              ref.read(libraryRowDensityOverrideProvider.notifier).set(next),
+        ),
+        layoutSwitchWidth: 88,
+        menu: menu,
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LibraryPaneToolbar(
-          leading: (LibraryLayoutScope.maybeOf(context)?.narrow ?? false)
-              ? const LibraryPaneBackButton()
-              : null,
-          hint: 'Filter entries…',
-          onChanged: (value) =>
-              ref.read(historyEntryFilterProvider.notifier).set(value),
-          trailing: [
-            LibraryRowDensityButton(density: density),
-            const SizedBox(width: 4),
-            HistorySessionActionsMenu(sessionId: sessionId, session: session),
-          ],
-        ),
+        header,
         Expanded(
           child: TrackListView<HistoryEntryInfo>(
             items: entries,
+            density: density,
             // Keep the previous entries on screen while the session reloads,
             // instead of flashing the loader (the history list's behaviour).
             skipLoadingOnReload: true,
@@ -337,46 +381,74 @@ class _CompactEntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final narrow = LibraryLayoutScope.maybeOf(context)?.narrow ?? false;
+    final title = historyEntryDisplayTitle(entry);
+    final played = formatPlayedDurationMs(entry.playedDurationMs);
+    final bpm = entry.bpm;
+    final rawKey = entry.key?.trim() ?? '';
+    final candidates = <TrackMetaCandidate>[
+      if (played != '—')
+        trackMetaCandidate(
+          kDurationColumnWidth,
+          Text(
+            played,
+            maxLines: 1,
+            style: theme.typography.mono.sm.copyWith(
+              color: theme.colors.mutedForeground,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      if (bpm != null)
+        trackMetaCandidate(
+          kBpmColumnWidth,
+          TrackBpmText(bpm: bpm, style: theme.typography.mono.sm),
+        ),
+      if (rawKey.isNotEmpty)
+        trackMetaCandidate(
+          kKeyColumnWidth,
+          TrackKeyText(
+            rawKey: rawKey,
+            keyDisplayMode: keyDisplayMode,
+            keyColorMode: keyColorMode,
+            style: theme.typography.body.sm,
+          ),
+        ),
+    ];
+    final actionsWidth = trackActionsColumnWidth(narrow);
     return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        children: [
-          IndexBadge(index: index),
-          const SizedBox(width: kRowGutter),
-          DeckBadge(deck: entry.deck),
-          const SizedBox(width: kRowGutter),
-          Expanded(
-            child: Text(
-              historyEntryDisplayTitle(entry),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.foreground,
+      builder: (context, constraints) {
+        final kept = trackMetaCandidatesThatFit(
+          candidates,
+          maxWidth: constraints.maxWidth,
+          reservedWidth: kHistoryLeadingWidth + actionsWidth,
+        );
+        return Row(
+          children: [
+            IndexBadge(index: index),
+            const SizedBox(width: kRowGutter),
+            DeckBadge(deck: entry.deck),
+            const SizedBox(width: kRowGutter),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.foreground,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: kRowGutter),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: trailingMetaWidth(
-                constraints.maxWidth,
-                kHistoryLeadingWidth,
-                // Compact hides the pills, so the trailing group carries the
-                // played length too and must reserve room for it.
-                natural:
-                    kDurationSlotWidth + kMetaPillGap + kTrailingMetaBaseWidth,
-              ),
-            ),
-            child: TrailingMeta(
-              bpm: entry.bpm,
-              rawKey: entry.key ?? '',
-              keyDisplayMode: keyDisplayMode,
-              keyColorMode: keyColorMode,
-              durationMs: entry.playedDurationMs,
-            ),
-          ),
-          actionsSlot,
-        ],
-      ),
+            for (final item in kept) ...[
+              const SizedBox(width: kRowGutter),
+              item.widget,
+            ],
+            const SizedBox(width: kRowGutter),
+            actionsSlot,
+          ],
+        );
+      },
     );
   }
 }

@@ -55,6 +55,9 @@ class FakeLibraryTransport implements LibraryTransport {
     this.listCollectionEntriesHandler,
     this.trackPlayCountHandler,
     this.exportCdjUsbHandler,
+    this.historySessionPreviewHandler,
+    this.resolveTracksForPathsHandler,
+    this.renameCollectionHandler,
     this.entries = const [],
     this.collections = const [],
     this.deleteCollectionError,
@@ -70,6 +73,15 @@ class FakeLibraryTransport implements LibraryTransport {
   /// being written). Called after the call is recorded; it may throw.
   UpdateTrackMetadataHandler? updateTrackMetadataHandler;
   ExportCdjUsbHandler? exportCdjUsbHandler;
+  Future<HistorySessionPreview> Function(String sessionId)?
+  historySessionPreviewHandler;
+  Future<List<ResolvedLibraryTrack>> Function(List<String> paths)?
+  resolveTracksForPathsHandler;
+  final List<String> historySessionPreviewCalls = [];
+  final List<List<String>> resolveTracksForPathsCalls = [];
+  Future<void> Function(String collectionId, String name)?
+  renameCollectionHandler;
+  final List<({String collectionId, String name})> renameCollectionCalls = [];
   List<LibraryTrackSummary> entries;
   List<LibraryCollectionSummary> collections;
 
@@ -230,7 +242,33 @@ class FakeLibraryTransport implements LibraryTransport {
     ));
   }
 
-  final List<String> deleteCollectionCalls = [];
+  @override
+  Future<void> renameCollection({
+    required String collectionId,
+    required String name,
+  }) async {
+    final handler = renameCollectionHandler;
+    if (handler != null) {
+      await handler(collectionId, name);
+    }
+    renameCollectionCalls.add((collectionId: collectionId, name: name));
+    collections = [
+      for (final collection in collections)
+        if (collection.id == collectionId)
+          LibraryCollectionSummary(
+            id: collection.id,
+            name: name,
+            kind: collection.kind,
+            path: collection.path,
+            trackCount: collection.trackCount,
+            sortable: collection.sortable,
+          )
+        else
+          collection,
+    ];
+  }
+
+  List<String> deleteCollectionCalls = [];
 
   @override
   Future<void> deleteCollection({required String collectionId}) async {
@@ -366,6 +404,18 @@ class FakeLibraryTransport implements LibraryTransport {
   Future<void> historyResumeSession() async {}
 
   @override
+  Future<HistorySessionPreview> historySessionPreview({
+    required String sessionId,
+  }) async {
+    historySessionPreviewCalls.add(sessionId);
+    final handler = historySessionPreviewHandler;
+    if (handler != null) {
+      return handler(sessionId);
+    }
+    return const HistorySessionPreview(tracks: []);
+  }
+
+  @override
   Future<List<HistoryEntryInfo>> historySessionEntries({
     required String sessionId,
   }) async => const [];
@@ -400,7 +450,14 @@ class FakeLibraryTransport implements LibraryTransport {
   @override
   Future<List<ResolvedLibraryTrack>> resolveTracksForPaths({
     required List<String> paths,
-  }) async => const [];
+  }) async {
+    resolveTracksForPathsCalls.add(paths);
+    final handler = resolveTracksForPathsHandler;
+    if (handler != null) {
+      return handler(paths);
+    }
+    return const [];
+  }
 
   @override
   Future<void> revealHistoryFolder() async {}

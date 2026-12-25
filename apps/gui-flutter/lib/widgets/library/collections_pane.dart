@@ -11,9 +11,7 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/library/create_collection_dialog.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/library_nav_row.dart';
-import 'package:gui_flutter/widgets/library/library_pane_label.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
-import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
+import 'package:gui_flutter/widgets/library/library_source_header.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
@@ -61,15 +59,28 @@ class _CollectionsPaneState extends ConsumerState<CollectionsPane> {
     required String? selectedId,
     required bool sidebarFocused,
     required bool dropActive,
+    required bool narrow,
   }) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final selected = c.id == selectedId;
     return LibraryNavRow(
       title: c.name,
-      subtitle: '${c.trackCount} tracks',
       icon: c.kind == _playlistKind
           ? LucideIcons.listMusic
           : LucideIcons.folder,
-      selected: c.id == selectedId,
-      focused: sidebarFocused && c.id == selectedId,
+      trailing: Text(
+        '${c.trackCount}',
+        maxLines: 1,
+        style: theme.typography.body.sm.copyWith(
+          color: selected
+              ? colors.selectionForeground.withValues(alpha: 0.8)
+              : colors.mutedForeground,
+        ),
+      ),
+      height: narrow ? 60 : 44,
+      selected: selected,
+      focused: sidebarFocused && selected,
       dropActive: dropActive,
       onPress: () {
         ref.read(selectedCollectionIdProvider.notifier).set(c.id);
@@ -125,6 +136,7 @@ class _CollectionsPaneState extends ConsumerState<CollectionsPane> {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
+    final narrow = LibraryLayoutScope.maybeOf(context)?.narrow ?? false;
     final collections = ref.watch(collectionsProvider);
     final selectedId = ref.watch(activeCollectionIdProvider);
     // The selected row doubles as the cursor while the sidebar owns focus.
@@ -134,25 +146,12 @@ class _CollectionsPaneState extends ConsumerState<CollectionsPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 4, 4, 8),
-          child: Row(
-            children: [
-              const Expanded(child: LibraryPaneLabel('Collections')),
-              AppTooltip(
-                tip: 'Create collection',
-                child: AppButton.icon(
-                  semanticsLabel: 'Create collection',
-                  onPress: _adding ? null : _addCollection,
-                  variant: .ghost,
-                  size: .xs,
-                  child: _adding
-                      ? const MLoader(size: MLoaderSize.sm)
-                      : const Icon(LucideIcons.plus, size: 14),
-                ),
-              ),
-            ],
-          ),
+        LibrarySourceHeader(
+          title: 'Collections',
+          count: collections.asData?.value.length,
+          onAdd: _adding ? null : _addCollection,
+          addLabel: 'Create collection',
+          adding: _adding,
         ),
         Expanded(
           child: collections.when(
@@ -200,6 +199,7 @@ class _CollectionsPaneState extends ConsumerState<CollectionsPane> {
                             selectedId: selectedId,
                             sidebarFocused: sidebarFocused,
                             dropActive: candidate.isNotEmpty,
+                            narrow: narrow,
                           ),
                         )
                       else
@@ -208,6 +208,7 @@ class _CollectionsPaneState extends ConsumerState<CollectionsPane> {
                           selectedId: selectedId,
                           sidebarFocused: sidebarFocused,
                           dropActive: false,
+                          narrow: narrow,
                         ),
                   ],
                 ),

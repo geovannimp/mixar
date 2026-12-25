@@ -7,7 +7,7 @@ import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/fs_browser.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/library_nav_row.dart';
-import 'package:gui_flutter/widgets/library/library_pane_label.dart';
+import 'package:gui_flutter/widgets/library/library_source_header.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -38,6 +38,7 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
+    final narrow = LibraryLayoutScope.maybeOf(context)?.narrow ?? false;
     final volumes = ref.watch(driveVolumesProvider);
     final currentPath = ref.watch(driveCurrentPathProvider);
     final listing = ref.watch(driveListingProvider);
@@ -72,21 +73,20 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const LibrarySourceHeader(title: 'Drive'),
         if (currentPath != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 4, 4, 8),
-            child: Row(
-              children: [
-                const LibraryPaneLabel('Browse'),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _VolumeSelectButton(
-                    volume: selectedVolume,
-                    open: _pickerOpen,
-                    onToggle: () => setState(() => _pickerOpen = !_pickerOpen),
-                  ),
+          SizedBox(
+            height: narrow ? 60 : 48,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Center(
+                child: _VolumeSelectButton(
+                  volume: selectedVolume,
+                  open: _pickerOpen,
+                  narrow: narrow,
+                  onToggle: () => setState(() => _pickerOpen = !_pickerOpen),
                 ),
-              ],
+              ),
             ),
           ),
         Expanded(
@@ -96,7 +96,7 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
                 volumes.when(
                   loading: () => const Center(child: MLoader()),
                   error: (e, _) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
                       'Volumes error: $e',
                       style: theme.typography.body.sm.copyWith(
@@ -111,13 +111,14 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
                     emptyColor: colors.mutedForeground,
                     style: theme.typography.body.sm,
                     scrollKey: _volumeScrollKey,
+                    narrow: narrow,
                   ),
                 )
               else
                 listing.when(
                   loading: () => const Center(child: MLoader()),
                   error: (e, _) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
                       'Browse error: $e',
                       style: theme.typography.body.sm.copyWith(
@@ -143,7 +144,27 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
                         LibraryNavRow(
                           title: currentName,
                           icon: LucideIcons.folder,
+                          height: narrow ? 60 : 44,
                           selected: true,
+                          trailing: parentOpenable
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      LucideIcons.arrowUp,
+                                      size: 18,
+                                      color: colors.selectionForeground,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Up',
+                                      style: theme.typography.body.sm.copyWith(
+                                        color: colors.selectionForeground,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : null,
                           // The "up" row is the current folder, so it already
                           // carries the selection fill; the cursor adds the
                           // outline, exactly as it does in the other panes.
@@ -160,7 +181,7 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
                         ),
                         if (dir.directories.isEmpty)
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 8, 10, 8),
+                            padding: const EdgeInsets.fromLTRB(28, 8, 12, 8),
                             child: Text(
                               'No subfolders here.',
                               style: theme.typography.body.sm.copyWith(
@@ -173,6 +194,7 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
                             LibraryNavRow(
                               title: d.name,
                               icon: LucideIcons.folder,
+                              height: narrow ? 60 : 44,
                               indented: true,
                               focused: focusedPath == d.path,
                               onPress: () => pressPath(d.path),
@@ -188,6 +210,7 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
                   data: (items) => _VolumeDropdown(
                     volumes: items,
                     selectedPath: selectedVolume?.path,
+                    narrow: narrow,
                     onSelect: _openPath,
                     onDismiss: () => setState(() => _pickerOpen = false),
                   ),
@@ -202,55 +225,79 @@ class _DrivePaneState extends ConsumerState<DrivePane> {
 
 /// In-tree dropdown (no Overlay/FPortal — those freeze GTK on Linux).
 class _VolumeSelectButton extends StatelessWidget {
-  const new({required this.volume, required this.open, required this.onToggle});
+  const new({
+    required this.volume,
+    required this.open,
+    required this.narrow,
+    required this.onToggle,
+  });
 
   final FsVolumeInfo? volume;
   final bool open;
+  final bool narrow;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
+    final visualHeight = narrow ? 44.0 : 36.0;
     return MTappable(
       semanticsLabel: 'Select drive',
       selected: open,
       onPress: onToggle,
       builder: (context, state) {
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: theme.style.borderRadius.sm,
-            border: Border.all(color: colors.border),
-            color: state.hovered || open ? colors.card : colors.secondary,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              children: [
-                Icon(
-                  volume?.isRemovable == true
-                      ? LucideIcons.usb
-                      : LucideIcons.hardDrive,
-                  size: 14,
-                  color: colors.mutedForeground,
+        final focused = state.focused && !state.disabled;
+        return SizedBox(
+          height: 48,
+          child: Center(
+            child: SizedBox(
+              width: double.infinity,
+              height: visualHeight,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: theme.style.borderRadius.pill,
+                  border: Border.all(
+                    color: focused ? colors.primary : colors.border,
+                    width: focused ? 2 : theme.style.borderWidth,
+                  ),
+                  color: state.hovered || open
+                      ? Color.alphaBlend(theme.hoverWash, colors.background)
+                      : colors.background,
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    volume?.name ?? 'Select drive',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.sm.copyWith(
-                      color: colors.foreground,
-                    ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        volume?.isRemovable == true
+                            ? LucideIcons.usb
+                            : LucideIcons.hardDrive,
+                        size: narrow ? 20 : 18,
+                        color: colors.mutedForeground,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          volume?.name ?? 'Select drive',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              (narrow
+                                      ? theme.typography.body.md
+                                      : theme.typography.body.sm)
+                                  .copyWith(color: colors.foreground),
+                        ),
+                      ),
+                      Icon(
+                        open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                        size: 18,
+                        color: colors.mutedForeground,
+                      ),
+                    ],
                   ),
                 ),
-                Icon(
-                  open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                  size: 14,
-                  color: colors.mutedForeground,
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -263,12 +310,14 @@ class _VolumeDropdown extends StatelessWidget {
   const new({
     required this.volumes,
     required this.selectedPath,
+    required this.narrow,
     required this.onSelect,
     required this.onDismiss,
   });
 
   final List<FsVolumeInfo> volumes;
   final String? selectedPath;
+  final bool narrow;
   final ValueChanged<String> onSelect;
   final VoidCallback onDismiss;
 
@@ -281,12 +330,12 @@ class _VolumeDropdown extends StatelessWidget {
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.background,
+            color: colors.card,
             borderRadius: theme.style.borderRadius.md,
             border: Border.all(color: colors.border),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 220),
+            constraints: const BoxConstraints(maxHeight: 260),
             child: ListView(
               shrinkWrap: true,
               children: [
@@ -294,6 +343,7 @@ class _VolumeDropdown extends StatelessWidget {
                   LibraryNavRow(
                     title: v.name,
                     subtitle: v.path,
+                    height: narrow ? 60 : 44,
                     icon: v.isRemovable
                         ? LucideIcons.usb
                         : LucideIcons.hardDrive,
@@ -324,6 +374,7 @@ class _VolumeList extends StatelessWidget {
     required this.emptyColor,
     required this.style,
     required this.scrollKey,
+    required this.narrow,
   });
 
   final List<FsVolumeInfo> volumes;
@@ -333,6 +384,7 @@ class _VolumeList extends StatelessWidget {
   final String? focusedPath;
   final Color emptyColor;
   final TextStyle style;
+  final bool narrow;
 
   /// Lets a thumb or row press stop an in-flight wheel glide.
   final GlobalKey scrollKey;
@@ -356,6 +408,7 @@ class _VolumeList extends StatelessWidget {
           LibraryNavRow(
             title: v.name,
             subtitle: v.path,
+            height: narrow ? 60 : 44,
             icon: v.isRemovable ? LucideIcons.usb : LucideIcons.hardDrive,
             focused: v.path == focusedPath,
             onPress: () => onSelect(v.path),

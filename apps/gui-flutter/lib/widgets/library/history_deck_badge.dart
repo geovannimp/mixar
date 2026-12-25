@@ -21,15 +21,26 @@ class DeckBadge extends StatelessWidget {
       container: true,
       // Announce "Deck B", not the bare letter plus the label again.
       excludeSemantics: true,
-      child: SizedBox(
-        width: kHistoryDeckWidth,
-        child: Text(
-          historyDeckLetter(deck),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          style: theme.typography.body.sm.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
+      child: SizedBox.square(
+        dimension: kHistoryDeckWidth,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: color.withValues(alpha: 0.35),
+              width: theme.style.borderWidth,
+            ),
+          ),
+          child: Center(
+            child: Text(
+              historyDeckLetter(deck),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              style: theme.typography.body.sm.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ),
       ),

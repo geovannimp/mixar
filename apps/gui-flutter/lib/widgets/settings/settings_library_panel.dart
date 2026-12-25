@@ -92,20 +92,7 @@ class SettingsLibraryPanel extends StatelessWidget {
   static String _rowFieldLabel(
     AppLocalizations l10n,
     LibraryRowFieldSetting field,
-  ) => switch (field) {
-    LibraryRowFieldSetting.album => l10n.settingsLibraryFieldAlbum,
-    LibraryRowFieldSetting.genre => l10n.settingsLibraryFieldGenre,
-    LibraryRowFieldSetting.year => l10n.settingsLibraryFieldYear,
-    LibraryRowFieldSetting.trackNumber => l10n.settingsLibraryFieldTrackNumber,
-    LibraryRowFieldSetting.discNumber => l10n.settingsLibraryFieldDiscNumber,
-    LibraryRowFieldSetting.comment => l10n.settingsLibraryFieldComment,
-    LibraryRowFieldSetting.isrc => l10n.settingsLibraryFieldIsrc,
-    LibraryRowFieldSetting.duration => l10n.settingsLibraryFieldDuration,
-    LibraryRowFieldSetting.rating => l10n.settingsLibraryFieldRating,
-    LibraryRowFieldSetting.color => l10n.settingsLibraryFieldColor,
-    LibraryRowFieldSetting.bpm => l10n.settingsLibraryFieldBpm,
-    LibraryRowFieldSetting.key => l10n.settingsLibraryFieldKey,
-  };
+  ) => libraryRowFieldLabel(l10n, field);
 
   @override
   Widget build(BuildContext context) {
@@ -183,15 +170,24 @@ class SettingsLibraryPanel extends StatelessWidget {
                   options: const [
                     LibraryRowDensitySetting.comfortable,
                     LibraryRowDensitySetting.compact,
+                    LibraryRowDensitySetting.cards,
                   ],
-                  labelBuilder: (mode) =>
-                      mode == LibraryRowDensitySetting.compact
-                      ? l10n.settingsLibraryRowCompact
-                      : l10n.settingsLibraryRowComfortable,
-                  subtitleBuilder: (mode) =>
-                      mode == LibraryRowDensitySetting.compact
-                      ? l10n.settingsLibraryRowCompactSubtitle
-                      : l10n.settingsLibraryRowComfortableSubtitle,
+                  labelBuilder: (mode) => switch (mode) {
+                    LibraryRowDensitySetting.compact =>
+                      l10n.settingsLibraryRowCompact,
+                    LibraryRowDensitySetting.comfortable =>
+                      l10n.settingsLibraryRowComfortable,
+                    LibraryRowDensitySetting.cards =>
+                      l10n.settingsLibraryRowCards,
+                  },
+                  subtitleBuilder: (mode) => switch (mode) {
+                    LibraryRowDensitySetting.compact =>
+                      l10n.settingsLibraryRowCompactSubtitle,
+                    LibraryRowDensitySetting.comfortable =>
+                      l10n.settingsLibraryRowComfortableSubtitle,
+                    LibraryRowDensitySetting.cards =>
+                      l10n.settingsLibraryRowCardsSubtitle,
+                  },
                   onChanged: (mode) => onChanged(
                     copyAppSettings(draft, libraryRowDensity: mode),
                   ),

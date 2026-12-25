@@ -62,6 +62,27 @@ Future<void> _openDeleteConfirm(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('rename sends the new collection name through the transport', (
+    tester,
+  ) async {
+    final transport = _newTransport();
+    final container = await _pumpMenu(tester, transport: transport);
+
+    await tester.tap(find.byIcon(LucideIcons.ellipsisVertical));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Warmup 2');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(transport.renameCollectionCalls, [
+      (collectionId: _playlist.id, name: 'Warmup 2'),
+    ]);
+    final collections = await container.read(collectionsProvider.future);
+    expect(collections.single.name, 'Warmup 2');
+  }, semanticsEnabled: false);
+
   testWidgets('delete asks for confirmation then deletes the collection', (
     tester,
   ) async {

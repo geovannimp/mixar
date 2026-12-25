@@ -557,6 +557,8 @@
   "settingsLibraryRowCompactSubtitle": "One dense line per track — fits the most rows on screen.",
   "settingsLibraryRowComfortable": "Comfortable",
   "settingsLibraryRowComfortableSubtitle": "Two lines per track: title above artist, BPM, key and length.",
+  "settingsLibraryRowCards": "Cards",
+  "settingsLibraryRowCardsSubtitle": "A grid of cards with large artwork, tempo and key.",
   "settingsSessionDescription": "Performance history and session boundaries.",
   "settingsSessionHistoryTitle": "Performance history",
   "settingsSessionHistoryDescription": "Log deck playback to XSPF session files under app support.",

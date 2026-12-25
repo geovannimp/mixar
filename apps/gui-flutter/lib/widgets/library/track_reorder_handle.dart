@@ -4,7 +4,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Width a reorderable row reserves for [TrackReorderHandle].
-const kReorderHandleWidth = 20.0;
+const kReorderHandleWidth = 48.0;
 
 /// Drag grip that moves a row within a sortable playlist.
 ///
@@ -41,7 +41,7 @@ class _TrackReorderHandleState extends State<TrackReorderHandle> {
             child: Center(
               child: Icon(
                 LucideIcons.gripVertical,
-                size: 14,
+                size: 20,
                 color: _hovering ? colors.foreground : colors.mutedForeground,
               ),
             ),

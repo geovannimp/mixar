@@ -461,8 +461,8 @@ void main() {
     expect(_deck('DECK A'), findsOneWidget);
     expect(_deck('DECK B'), findsOneWidget);
     expect(find.text('Load tracks to see waveforms.'), findsOneWidget);
-    expect(find.text('COLLECTIONS'), findsOneWidget);
-    expect(find.text('samples'), findsOneWidget);
+    expect(find.text('Collections'), findsOneWidget);
+    expect(find.text('samples'), findsWidgets);
     expect(find.text('Demo Track'), findsWidgets);
     expect(find.textContaining('Filter tracks'), findsOneWidget);
     expect(find.text('Engine idle'), findsNothing);

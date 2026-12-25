@@ -5,7 +5,6 @@ import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/library/library_drag_card.dart';
 import 'package:gui_flutter/widgets/library/library_nav_row.dart';
-import 'package:gui_flutter/widgets/shell/m_tab_header.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// Library surface width at or above which the sidebar + content split shows.
@@ -32,7 +31,16 @@ bool trackShowsRating(int? rating) => rating != null && rating > 0;
 bool trackShowsColorLabel(LibraryColorLabel? colorLabel) => colorLabel != null;
 
 /// Horizontal gap between a list row's layout groups.
-const kRowGutter = 8.0;
+const kRowGutter = 12.0;
+
+/// Actions slot widths: 56 in the dock rows/cards, 48 in narrow rows.
+const kActionsColumnWidth = 56.0;
+const kActionsNarrowColumnWidth = 48.0;
+const kTrackMenuSlotWidth = kActionsColumnWidth;
+const kTrackMenuNarrowSlotWidth = kActionsNarrowColumnWidth;
+
+double trackActionsColumnWidth(bool narrow) =>
+    narrow ? kActionsNarrowColumnWidth : kActionsColumnWidth;
 
 /// Narrowest a row's title may get before the trailing meta gives width back.
 /// Below it the row would be all metadata and no name.
@@ -63,20 +71,28 @@ double measureTextWidth(BuildContext context, String text, TextStyle style) {
 
 /// Width of the trailing actions slot every list row reserves, so trailing
 /// meta and row actions stay aligned down the list.
-const kActionsColumnWidth = 44.0;
-const kTrackRowHorizontalPadding = 6.0;
+const kTrackRowHorizontalPadding = 12.0;
 const kTrackEnergyColumnWidth = 56.0;
+
+/// New column widths pinned by the library redesign.
+const kBpmColumnWidth = 72.0;
+const kKeyColumnWidth = 44.0;
+const kRatingColumnWidth = 40.0;
+const kColorColumnWidth = 16.0;
+const kDurationColumnWidth = 56.0;
+
+/// Track grid (Cards) metrics.
+const kLibraryCardMinWidth = 320.0;
+const kLibraryCardGap = 8.0;
+const kLibraryCardHeight = 64.0;
 
 /// Identifies the filter/sort toolbar, so a test can compare its height with
 /// the sidebar tab bar's.
 const kLibraryToolbarKey = ValueKey<String>('libraryToolbar');
 
-/// Height of the library pane header — the sidebar tab bar and the filter/sort
-/// toolbar — so the two rows line up across the split. Pinned (not a minimum)
-/// so the field band can fill it; equals the tab bar's minimum height
-/// ([kMTabBarMinHeight]) and stays aligned while a tab label stays within
-/// [kMTabHeaderMinSize].
-const double kLibraryHeaderHeight = kMTabBarMinHeight;
+/// Height of the library pane header — the source header and the filter/sort
+/// toolbar — so the two rows line up across the split.
+const double kLibraryHeaderHeight = 48;
 
 /// Fill for the toolbar filter field: the chrome (`secondary`) nudged towards
 /// the text colour so the field reads as a subtle inset rather than a full
@@ -215,11 +231,6 @@ const kTrailingPillMinWidth = 40.0;
 /// the chip it hides.
 const kMetaPillMinSnippetWidth = 96.0;
 
-/// Width the comfortable row keeps for its title and metadata run before the
-/// trailing cluster takes any: enough for the title plus a couple of chips, so
-/// a narrow pane shrinks the trailing pills instead of flattening the fields.
-const kMinComfortableDetailsWidth = 200.0;
-
 /// Comfortable metadata pills: subtle chips under the title. The chip fill is
 /// the row surface colour (`card`), so its background is invisible on a row —
 /// the horizontal padding would read as a bare indent, which is why the pill
@@ -314,7 +325,7 @@ Widget libraryTrackDragSource({
 // densities, which is what made the old column table scannable. The title (and
 // the pills in comfortable) take whatever is left. The trailing slot widths and
 // the shared budget live in `library_list_chrome.dart`.
-const kArtworkGap = 10.0;
+const kArtworkGap = 12.0;
 
 /// Partition analysis / stem lanes and synthesise queued jobs.
 ///

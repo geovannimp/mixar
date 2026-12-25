@@ -9,10 +9,11 @@ import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/screens/mixer_page.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/widgets/library/library_filter_field.dart';
 import 'package:gui_flutter/widgets/library/library_nav_row.dart';
+import 'package:gui_flutter/widgets/library/library_source_header.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
-import 'package:gui_flutter/widgets/shell/m_tab_bar.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -77,7 +78,7 @@ void main() {
     await pumpSized(tester, child: const LibraryPanel());
     await tester.pumpAndSettle();
     expect(find.byType(MultiPane), findsOneWidget);
-    expect(find.byIcon(LucideIcons.library), findsOneWidget);
+    expect(find.byIcon(LucideIcons.libraryBig), findsOneWidget);
   });
 
   testWidgets('MixerPage builds MultiPane split', (tester) async {
@@ -161,43 +162,26 @@ void main() {
     expect(tester.getRect(contentRow).top, closeTo(firstFrameTop, 0.5));
   });
 
-  testWidgets('sidebar tabs and the track toolbar share a header height', (
+  testWidgets('source header and track toolbar share the 48 px header height', (
     tester,
   ) async {
     await pumpSized(tester, child: const LibraryPanel());
     await tester.pumpAndSettle();
 
-    // Both header rows are found by their stable keys, not by a fill colour
-    // that `muted` and `secondary` share.
-    final tabBar = find.byKey(kMTabBarKey);
+    final sourceHeader = find.byType(LibrarySourceHeader);
     final toolbar = find.byKey(kLibraryToolbarKey);
-    expect(tabBar, findsOneWidget);
+    expect(sourceHeader, findsOneWidget);
     expect(toolbar, findsOneWidget);
-
-    // Both rows are the shared header height, not merely equal to each other.
-    expect(tester.getSize(tabBar).height, kLibraryHeaderHeight);
+    expect(tester.getSize(sourceHeader).height, kLibraryHeaderHeight);
     expect(tester.getSize(toolbar).height, kLibraryHeaderHeight);
 
-    // The filter field's band fills the header up to the bottom border, so
-    // there is no gap above the field and it does not paint over the border.
-    final band = find.byWidgetPredicate(
-      (w) =>
-          w is ColoredBox &&
-          w.color == libraryToolbarFieldColor(MixarThemeData.dark()),
-    );
-    expect(band, findsOneWidget);
+    final sourceHeaderBox = find
+        .descendant(of: sourceHeader, matching: find.byType(DecoratedBox))
+        .first;
     expect(
-      tester.getSize(band).height,
-      kLibraryHeaderHeight - MixarThemeData.dark().style.borderWidth,
-      reason: 'the field band must fill the header up to the bottom border',
-    );
-
-    // Both header rows draw the same bottom border, so the rule reads as one
-    // continuous line across the split.
-    expect(
-      borderOf(tester, tabBar).bottom.color,
+      borderOf(tester, sourceHeaderBox).bottom.color,
       borderOf(tester, toolbar).bottom.color,
-      reason: 'the tabs and topbar bottom borders must match',
+      reason: 'source header and toolbar bottom borders must match',
     );
     expect(
       borderOf(tester, toolbar).bottom.width,
@@ -206,14 +190,12 @@ void main() {
     );
   });
 
-  testWidgets('a focus step moves the accent onto the sidebar cursor', (
+  testWidgets('a focus step moves the outline onto the sidebar cursor', (
     tester,
   ) async {
     await pumpSized(tester, child: const LibraryPanel());
     await tester.pumpAndSettle();
     final theme = MixarThemeData.dark();
-    // The selected collection row: it is the sidebar cursor while the sidebar
-    // owns browser focus.
     final row = find.ancestor(
       of: find.text('samples'),
       matching: find.byType(LibraryNavRow),
@@ -223,11 +205,11 @@ void main() {
         .descendant(of: row, matching: find.byType(DecoratedBox))
         .first;
 
-    // Track list owns focus on open: the row carries the selection fill and the
-    // left accent only.
     expect(fillOf(tester, rowBox), theme.colors.selection);
-    expect(borderOf(tester, rowBox).left.color, theme.colors.primary);
-    expect(borderOf(tester, rowBox).left.width, 2);
+    expect(
+      (tester.widget<DecoratedBox>(rowBox).decoration as BoxDecoration).border,
+      isNull,
+    );
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(LibraryPanel)),
@@ -237,8 +219,6 @@ void main() {
         .set(LibraryFocusZone.sidebar);
     await tester.pumpAndSettle();
 
-    // Focused row: the left accent grows into a full outline, so a selected row
-    // and a focused row no longer read the same.
     expect(borderOf(tester, rowBox).top.color, theme.colors.primary);
     expect(borderOf(tester, rowBox).top.width, 2);
     expect(fillOf(tester, rowBox), theme.colors.selection);
@@ -247,8 +227,10 @@ void main() {
         .read(libraryFocusZoneProvider.notifier)
         .set(LibraryFocusZone.trackList);
     await tester.pumpAndSettle();
-    expect(borderOf(tester, rowBox).top.color, isNot(theme.colors.primary));
-    expect(borderOf(tester, rowBox).left.color, theme.colors.primary);
+    expect(
+      (tester.widget<DecoratedBox>(rowBox).decoration as BoxDecoration).border,
+      isNull,
+    );
     expect(fillOf(tester, rowBox), theme.colors.selection);
   });
 
@@ -282,42 +264,46 @@ void main() {
 
     // The cursor's row is inside the viewport, and the list scrolled to get it
     // there rather than leaving it below the fold.
-    final rowTop = tester.getTopLeft(find.text('col 20')).dy;
+    final col20Row = find.descendant(
+      of: find.byType(LibraryNavRow),
+      matching: find.text('col 20'),
+    );
+    final rowTop = tester.getTopLeft(col20Row).dy;
     expect(rowTop, greaterThanOrEqualTo(0));
     expect(rowTop, lessThan(tester.view.physicalSize.height));
     final scroller = tester
         .state<ScrollableState>(
-          find
-              .ancestor(
-                of: find.text('col 20'),
-                matching: find.byType(Scrollable),
-              )
-              .first,
+          find.ancestor(of: col20Row, matching: find.byType(Scrollable)).first,
         )
         .position;
     expect(scroller.pixels, greaterThan(0));
   });
 
-  testWidgets('the filter band darkens while the field is focused', (
+  testWidgets('the filter field border turns primary while focused', (
     tester,
   ) async {
     await pumpSized(tester, child: const LibraryPanel());
     await tester.pumpAndSettle();
 
     final theme = MixarThemeData.dark();
-    Finder band({required bool focused}) => find.byWidgetPredicate(
-      (w) =>
-          w is ColoredBox &&
-          w.color == libraryToolbarFieldColor(theme, focused: focused),
+    Finder fieldBox(Color borderColor) => find.descendant(
+      of: find.byType(LibraryFilterField),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).color == theme.colors.background &&
+            ((w.decoration as BoxDecoration).border?.top.color == borderColor),
+      ),
     );
 
-    expect(band(focused: false), findsOneWidget);
-    expect(band(focused: true), findsNothing);
+    expect(fieldBox(theme.colors.border), findsOneWidget);
+    expect(fieldBox(theme.colors.primary), findsNothing);
 
     await tester.tap(find.byType(MixarInput));
     await tester.pumpAndSettle();
 
-    expect(band(focused: true), findsOneWidget);
-    expect(band(focused: false), findsNothing);
+    expect(fieldBox(theme.colors.primary), findsOneWidget);
+    expect(fieldBox(theme.colors.border), findsNothing);
   });
 }

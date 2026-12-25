@@ -1234,6 +1234,13 @@ class AppLocalizationsPt extends AppLocalizations {
       'Duas linhas por faixa: título acima de artista, BPM, tom e duração.';
 
   @override
+  String get settingsLibraryRowCards => 'Cartões';
+
+  @override
+  String get settingsLibraryRowCardsSubtitle =>
+      'Uma grade de cartões com capa grande, BPM e tom.';
+
+  @override
   String get settingsSessionDescription =>
       'Histórico de performance e limites de sessão.';
 

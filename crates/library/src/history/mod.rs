@@ -5,7 +5,10 @@ pub mod xspf;
 
 pub use export::{export_document, render_document, HistoryExportFormat};
 pub use recorder::{DeckPlaySnapshot, HistoryRecorder, HistoryRestorePrompt, HistorySettings};
-pub use store::{history_dir_for_db, resolve_play_count, HistorySessionRow, PlayCountSnapshot};
+pub use store::{
+    history_dir_for_db, load_session_preview, resolve_play_count, HistorySessionRow,
+    PlayCountSnapshot, SessionPreview, SessionPreviewTrack,
+};
 pub use xspf::{HistoryDocument, HistoryEntry};
 
 use library_core::{LibraryError, Result, TrackId};
@@ -81,6 +84,12 @@ impl LibraryManager {
 
     pub fn history_session_entries(&self, session_id: &str) -> Result<Vec<HistoryEntry>> {
         self.history.session_entries(&self.db, session_id)
+    }
+
+    /// The XSPF path for a history session, read under the library lock and
+    /// parsed by the caller after dropping it.
+    pub fn history_session_path(&self, session_id: &str) -> Result<Option<PathBuf>> {
+        Ok(store::get_session(&self.db, session_id)?.map(|row| PathBuf::from(row.xspf_path)))
     }
 
     pub fn rename_history_session(&mut self, session_id: &str, title: &str) -> Result<()> {

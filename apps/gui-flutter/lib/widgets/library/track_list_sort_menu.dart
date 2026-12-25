@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_body.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_group.dart';
@@ -9,12 +9,15 @@ import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Sort field + direction, as one menu button next to the filter.
+/// Sort field + direction, as one pill next to the filter.
 ///
 /// One click selects a field (ascending); another click on the active field
 /// flips direction, like a table column header.
 class TrackListSortMenu extends ConsumerWidget {
-  const new({super.key});
+  const new({this.height = 36, super.key});
+
+  /// Visual pill height: 36 in the dock, 40 in a narrow content band.
+  final double height;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,50 +101,68 @@ class TrackListSortMenu extends ConsumerWidget {
         ],
       ),
       childBuilder: (context, handle) => ConstrainedBox(
-        // Content-sized by default, capped when the pane is narrow. A `Flexible`
-        // here instead would make the button a flex child, which lets it grow
-        // to a share of the toolbar instead of hugging its label.
-        constraints: const BoxConstraints(maxWidth: 120),
-        // `md` owns the 36 px minimum height (the toolbar band) so the hover
-        // wash fills it. Label stays compact via explicit `body.xs` /
-        // 12px arrow below, and tighter horizontal padding than `md` default —
-        // `padding` only overrides content insets, not contentConstraints.
-        child: AppButton(
-          semanticsLabel: 'Sort tracks',
+        // Content-sized by default, capped when the pane is narrow.
+        constraints: const BoxConstraints(maxWidth: 140),
+        child: MTappable(
           onPress: handle.toggle,
-          variant: .ghost,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          // `AppButton` defaults to MainAxisSize.max, which would stretch the
-          // button to the cap above instead of hugging its label.
-          mainAxisSize: MainAxisSize.min,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  // The toolbar button is width-capped, so it keeps the short
-                  // form; the menu spells out "Manual order".
-                  manual ? 'Manual' : field.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.typography.body.xs.copyWith(
-                    fontWeight: FontWeight.w600,
+          semanticsLabel: 'Sort tracks',
+          builder: (context, state) {
+            final focused = state.focused && !state.disabled;
+            final fill = state.hovered || state.pressed
+                ? Color.alphaBlend(theme.hoverWash, theme.colors.card)
+                : theme.colors.card;
+            return SizedBox(
+              height: 48,
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: SizedBox(
+                  height: height,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: fill,
+                      borderRadius: theme.style.borderRadius.pill,
+                      border: Border.all(
+                        color: focused
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                        width: focused ? 2 : theme.style.borderWidth,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            // The toolbar button is width-capped, so it keeps
+                            // the short form; the menu spells out "Manual order".
+                            manual ? 'Manual' : field.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.typography.body.sm.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            // Manual order has no direction to point: the grip
+                            // says the order is the playlist's own.
+                            manual
+                                ? LucideIcons.gripVertical
+                                : ascending
+                                ? LucideIcons.arrowDown
+                                : LucideIcons.arrowUp,
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
-              Icon(
-                // Manual order has no direction to point: the grip says the
-                // order is the playlist's own.
-                manual
-                    ? LucideIcons.gripVertical
-                    : ascending
-                    ? LucideIcons.arrowDown
-                    : LucideIcons.arrowUp,
-                size: 12,
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

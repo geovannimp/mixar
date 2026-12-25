@@ -7,18 +7,16 @@ import 'package:gui_flutter/widgets/library/drive_pane.dart';
 import 'package:gui_flutter/widgets/library/history_detail_pane.dart';
 import 'package:gui_flutter/widgets/library/history_pane.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
+import 'package:gui_flutter/widgets/library/library_source_rail.dart';
 import 'package:gui_flutter/widgets/library/track_list_pane.dart';
-import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
-import 'package:gui_flutter/widgets/shell/m_tabs.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:panes/panes.dart';
 
-/// Library panel: left [MTabs] (Collections / Drive / History); right pane
-/// follows the selected tab.
+/// Library panel: a fixed source rail (Collections / Drive / History), then a
+/// resizable source pane and the active content pane.
 ///
 /// Its own width decides the layout: at or above [kLibraryWideMinWidth] the two
-/// panes sit side by side; below it the surface pages between the sidebar list
+/// panes sit side by side; below it the surface pages between the source list
 /// and the content pane (see [LibraryNarrowPage]). The surface's width, not the
 /// window's, so the same rule covers the docked panel and the drawer.
 ///
@@ -41,7 +39,7 @@ class _LibraryPanelState extends ConsumerState<LibraryPanel> {
       entries: [
         PaneEntry(
           id: 'sidebar',
-          initialSize: PaneSize.pixel(240),
+          initialSize: PaneSize.pixel(264),
           minSize: PaneSize.pixel(240),
         ),
         PaneEntry(id: 'content', initialSize: PaneSize.fraction(1)),
@@ -75,37 +73,48 @@ class _LibraryPanelState extends ConsumerState<LibraryPanel> {
             narrow: narrow,
             child: narrow
                 ? _NarrowLibrary(
-                    sidebar: _librarySidebar(),
+                    sidebar: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const LibrarySourceRail(),
+                        Expanded(child: _librarySidebar()),
+                      ],
+                    ),
                     content: _contentPane(),
                   )
                 // The controller stays owned by this State, so dragged split
                 // sizes survive a narrow/wide round trip.
-                : MultiPane(
-                    direction: Axis.horizontal,
-                    controller: _controller,
-                    paneBuilder: (context, id, _) => switch (id) {
-                      // Flush sidebar: no margin or rounded chrome, only a
-                      // right border separating it from the track table. The
-                      // border is a foreground decoration so it stays
-                      // continuous across the tab bar, and split-only chrome —
-                      // the narrow pages draw none. The sidebar and content
-                      // share the `secondary` chrome fill, which sits against
-                      // the list's `card` surface.
-                      'sidebar' => DecoratedBox(
-                        position: DecorationPosition.foreground,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            right: BorderSide(
-                              color: theme.colors.border,
-                              width: theme.style.borderWidth,
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const LibrarySourceRail(),
+                      Expanded(
+                        child: MultiPane(
+                          direction: Axis.horizontal,
+                          controller: _controller,
+                          paneBuilder: (context, id, _) => switch (id) {
+                            // Flush sidebar: no margin or rounded chrome, only
+                            // a right border separating it from the track table.
+                            // The border is a foreground decoration so it stays
+                            // continuous across the header and list.
+                            'sidebar' => DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  right: BorderSide(
+                                    color: theme.colors.border,
+                                    width: theme.style.borderWidth,
+                                  ),
+                                ),
+                              ),
+                              child: _librarySidebar(),
                             ),
-                          ),
+                            'content' => _contentPane(),
+                            _ => const SizedBox.shrink(),
+                          },
                         ),
-                        child: _librarySidebar(),
                       ),
-                      'content' => _contentPane(),
-                      _ => const SizedBox.shrink(),
-                    },
+                    ],
                   ),
           );
         },
@@ -113,75 +122,25 @@ class _LibraryPanelState extends ConsumerState<LibraryPanel> {
     );
   }
 
-  /// Sidebar pane body: the Collections / Drive / History tabs.
+  /// Source pane body: the active source's header and list.
   Widget _librarySidebar() {
     final theme = context.theme;
     final tab = ref.watch(librarySourceTabProvider);
-    return ColoredBox(
-      color: theme.colors.secondary,
-      child: MTabs(
-        expands: true,
-        lazy: true,
-        spacing: 4,
-        barBottomBorder: BorderSide(
-          color: theme.colors.border,
-          width: theme.style.borderWidth,
-        ),
-        index: switch (tab) {
-          LibrarySourceTab.collections => 0,
-          LibrarySourceTab.drive => 1,
-          LibrarySourceTab.history => 2,
-        },
-        onChange: (index) {
-          ref.read(librarySourceTabProvider.notifier).set(switch (index) {
-            1 => LibrarySourceTab.drive,
-            2 => LibrarySourceTab.history,
-            _ => LibrarySourceTab.collections,
-          });
-        },
-        children: [
-          MTabEntry(
-            label: AppTooltip(
-              tip: 'Collections',
-              child: Semantics(
-                label: 'Collections',
-                child: const Icon(LucideIcons.library, size: 16),
-              ),
-            ),
-            child: const CollectionsPane(),
-          ),
-          MTabEntry(
-            label: AppTooltip(
-              tip: 'Drive',
-              child: Semantics(
-                label: 'Drive',
-                child: const Icon(LucideIcons.hardDrive, size: 16),
-              ),
-            ),
-            child: const DrivePane(),
-          ),
-          MTabEntry(
-            label: AppTooltip(
-              tip: 'History',
-              child: Semantics(
-                label: 'History',
-                child: const Icon(LucideIcons.history, size: 16),
-              ),
-            ),
-            child: const HistoryPane(),
-          ),
-        ],
-      ),
-    );
+    final pane = switch (tab) {
+      LibrarySourceTab.collections => const CollectionsPane(),
+      LibrarySourceTab.drive => const DrivePane(),
+      LibrarySourceTab.history => const HistoryPane(),
+    };
+    return ColoredBox(color: theme.colors.secondary, child: pane);
   }
 
-  /// Content pane body: the track list, or the history detail when the History
-  /// tab is active.
+  /// Content pane body: the track list, or the history detail when History is
+  /// active.
   Widget _contentPane() {
     final theme = context.theme;
     final tab = ref.watch(librarySourceTabProvider);
     return ColoredBox(
-      color: theme.colors.secondary,
+      color: theme.colors.card,
       child: tab == LibrarySourceTab.history
           ? const HistoryDetailPane()
           : const TrackListPane(),
@@ -189,7 +148,7 @@ class _LibraryPanelState extends ConsumerState<LibraryPanel> {
   }
 }
 
-/// Narrow library surface: one page at a time — the sidebar list, or the
+/// Narrow library surface: one page at a time — the source list, or the
 /// content pane a row press navigates to.
 class _NarrowLibrary extends ConsumerStatefulWidget {
   const new({required this.sidebar, required this.content});
