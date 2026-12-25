@@ -468,30 +468,33 @@ class _JogMarkerPainter extends CustomPainter {
     canvas.drawCircle(Offset.zero, radius * 0.047, Paint()..color = spindle);
 
     // Foreground marker turning with the platter; its tip ends inside the
-    // cover's edge (78% diameter) and starts clear of the spindle.
-    final markerWidth = radius * 0.0566;
-    final inner = radius * 0.345;
-    final outer = radius * 0.745;
-    canvas
-      ..save()
-      ..rotate(_degreesToRadians(rotationDeg));
-    canvas.drawLine(
-      Offset(0, -inner),
-      Offset(0, -outer),
-      Paint()
-        ..color = markerOutline
-        ..strokeWidth = markerWidth + 2 / scale
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      Offset(0, -inner),
-      Offset(0, -outer),
-      Paint()
-        ..color = marker
-        ..strokeWidth = markerWidth
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.restore();
+    // cover's edge (78% diameter) and starts clear of the spindle. An empty
+    // deck keeps only the plain disc and spindle.
+    if (hasTrack) {
+      final markerWidth = radius * 0.0566;
+      final inner = radius * 0.345;
+      final outer = radius * 0.745;
+      canvas
+        ..save()
+        ..rotate(_degreesToRadians(rotationDeg));
+      canvas.drawLine(
+        Offset(0, -inner),
+        Offset(0, -outer),
+        Paint()
+          ..color = markerOutline
+          ..strokeWidth = markerWidth + 2 / scale
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawLine(
+        Offset(0, -inner),
+        Offset(0, -outer),
+        Paint()
+          ..color = marker
+          ..strokeWidth = markerWidth
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.restore();
+    }
 
     canvas.restore();
   }

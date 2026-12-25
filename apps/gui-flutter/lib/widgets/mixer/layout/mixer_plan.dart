@@ -157,7 +157,13 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
             dividerBefore: true,
           ),
       ]),
-      minPx: MixerPaneMetrics.bandDefault,
+      // Fixed waveform + the inner divider (when a library docks below it) +
+      // the library floor: 160, ~161 or ~261.
+      minPx:
+          MixerPaneMetrics.bandDefault +
+          (docked
+              ? MixerPaneMetrics.dividerLine + MixerPaneMetrics.libraryMin
+              : 0),
     );
   } else if (docked) {
     bottom = const MixerSlotSpec(

@@ -29,7 +29,7 @@ class CrossfaderPanel extends ConsumerWidget {
   final bool showTopRule;
 
   /// Height supplied by the layout plan so a 2-deck crossfader matches the
-  /// active deck transport block (64px wide decks, 54px narrow decks).
+  /// active deck transport block (58px wide decks, 50px narrow decks).
   final double? height;
 
   @override

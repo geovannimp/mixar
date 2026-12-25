@@ -433,4 +433,31 @@ void main() {
       reason: 'empty artwork bytes must not reach the decoder',
     );
   });
+  testWidgets('empty deck paints the spindle but no foreground jog marker', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(_platterFace(hasTrack: false)));
+    final emptyMarker = tester.widget<CustomPaint>(
+      find.byKey(const ValueKey('jog-marker-layer')),
+    );
+    final emptyCanvas = _RecordingCanvas();
+    emptyMarker.painter!.paint(
+      emptyCanvas,
+      tester.getSize(find.byKey(const ValueKey('jog-marker-layer'))),
+    );
+    expect(emptyCanvas.circles, hasLength(1), reason: 'plain disc spindle');
+    expect(emptyCanvas.lines, isEmpty, reason: 'no marker on an empty deck');
+
+    await tester.pumpWidget(_app(_platterFace()));
+    final loadedMarker = tester.widget<CustomPaint>(
+      find.byKey(const ValueKey('jog-marker-layer')),
+    );
+    final loadedCanvas = _RecordingCanvas();
+    loadedMarker.painter!.paint(
+      loadedCanvas,
+      tester.getSize(find.byKey(const ValueKey('jog-marker-layer'))),
+    );
+    expect(loadedCanvas.circles, hasLength(1));
+    expect(loadedCanvas.lines, hasLength(2));
+  });
 }

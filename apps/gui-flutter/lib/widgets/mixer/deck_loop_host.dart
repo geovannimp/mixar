@@ -20,7 +20,6 @@ class DeckLoopHost extends ConsumerStatefulWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
-    this.railOnRight = false,
     this.active = true,
     super.key,
   });
@@ -31,7 +30,6 @@ class DeckLoopHost extends ConsumerStatefulWidget {
   final bool bordered;
 
   /// Whether the performance tab rail sits on the right edge of the panel.
-  final bool railOnRight;
 
   /// Hidden tabs stay mounted in the tab stack; only the selected one should
   /// watch deck providers or hydrate track state.
@@ -255,7 +253,6 @@ class _DeckLoopHostState extends ConsumerState<DeckLoopHost> {
       hasTrack: widget.hasTrack,
       disabled: widget.disabled,
       bordered: widget.bordered,
-      railOnRight: widget.railOnRight,
     );
   }
 }

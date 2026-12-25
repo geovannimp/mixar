@@ -123,7 +123,7 @@ class MixerLayoutConfig {
   final bool narrowFourDecks;
 
   /// Whether a two-deck layout's decks are narrow (under 480px wide), so the
-  /// crossfader matches the narrow 54px transport block.
+  /// crossfader matches the narrow 50px transport block.
   final bool narrowTwoDecks;
 
   bool get fourDecks => numDecks == 4;

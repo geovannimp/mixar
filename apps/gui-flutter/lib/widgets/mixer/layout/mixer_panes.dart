@@ -228,8 +228,11 @@ class _OuterStackState extends State<_OuterStack> {
     final minB = _minPixelsFor(entryB, scale);
     final maxB = _maxPixelsFor(entryB, scale);
 
-    final lower = math.max(minA - heightA, heightB - maxB);
-    final upper = math.min(maxA - heightA, heightB - minB);
+    // Keep a tiny margin inside the floors/ceilings so fraction round-trips
+    // never leave a pane a floating-point hair below its minimum.
+    const margin = 1e-4;
+    final lower = math.max(minA - heightA, heightB - maxB) + margin;
+    final upper = math.min(maxA - heightA, heightB - minB) - margin;
     if (lower > upper) {
       return;
     }
@@ -242,6 +245,14 @@ class _OuterStackState extends State<_OuterStack> {
     final newFractionB = (heightB - applied) / scale;
     widget.controller.updateSize(entryA.id, PaneSize.fraction(newFractionA));
     widget.controller.updateSize(entryB.id, PaneSize.fraction(newFractionB));
+  }
+
+  void _resetVisible() {
+    for (final entry in widget.controller.entries) {
+      if (widget.controller.isVisible(entry.id)) {
+        widget.controller.resetSize(entry.id);
+      }
+    }
   }
 
   double get _mixerCenterWidth {
@@ -312,6 +323,7 @@ class _OuterStackState extends State<_OuterStack> {
                   controller: widget.controller,
                   paneId: entry.id,
                   adjacentPaneId: next.id,
+                  onReset: _resetVisible,
                   onResize: (delta) => _resizeVisiblePair(
                     paneId: entry.id,
                     adjacentId: next.id,
@@ -347,6 +359,7 @@ class _DividerHandle extends StatefulWidget {
     required this.controller,
     required this.paneId,
     required this.adjacentPaneId,
+    required this.onReset,
     required this.onResize,
     required this.child,
   });
@@ -354,6 +367,7 @@ class _DividerHandle extends StatefulWidget {
   final PaneController controller;
   final String paneId;
   final String adjacentPaneId;
+  final VoidCallback onReset;
   final ValueChanged<double> onResize;
   final Widget child;
 
@@ -409,10 +423,7 @@ class _DividerHandleState extends State<_DividerHandle> {
             adjacentPaneId: widget.adjacentPaneId,
           );
         },
-        onDoubleTap: () {
-          widget.controller.resetSize(widget.paneId);
-          widget.controller.resetSize(widget.adjacentPaneId);
-        },
+        onDoubleTap: widget.onReset,
         child: widget.child,
       ),
     );

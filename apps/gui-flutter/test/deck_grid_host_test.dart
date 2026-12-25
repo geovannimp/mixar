@@ -636,48 +636,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final railOnRight in [false, true]) {
-    testWidgets('Grid pane padding is symmetric '
-        '(${railOnRight ? 'right' : 'left'} rail)', (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
-          ],
-          child: mixarTestMaterialApp(
-            theme: MixarThemeData.dark(),
-            home: Scaffold(
-              body: SizedBox(
-                width: 300,
-                height: 360,
-                child: DeckGridPanel(
-                  bpm: 120,
-                  onSetDownbeat: () {},
-                  onNudgeBack: () {},
-                  onNudgeForward: () {},
-                  onBpmDown: () {},
-                  onBpmUp: () {},
-                  onBpmSubmit: (_) {},
-                  hasTrack: true,
-                  railOnRight: railOnRight,
-                ),
+  testWidgets('Grid pane padding is symmetric', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 360,
+              child: DeckGridPanel(
+                bpm: 120,
+                onSetDownbeat: () {},
+                onNudgeBack: () {},
+                onNudgeForward: () {},
+                onBpmDown: () {},
+                onBpmUp: () {},
+                onBpmSubmit: (_) {},
+                hasTrack: true,
               ),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final panel = tester.getRect(find.byType(DeckGridPanel));
-      final scroll = tester.getRect(
-        find.byKey(const ValueKey('deck-grid-scroll')),
-      );
-      expect(scroll.left - panel.left, closeTo(6, 0.5));
-      expect(panel.right - scroll.right, closeTo(6, 0.5));
-      expect(scroll.top - panel.top, closeTo(0, 0.5));
-      expect(panel.bottom - scroll.bottom, closeTo(0, 0.5));
-    });
-  }
+    final panel = tester.getRect(find.byType(DeckGridPanel));
+    final scroll = tester.getRect(
+      find.byKey(const ValueKey('deck-grid-scroll')),
+    );
+    expect(scroll.left - panel.left, closeTo(6, 0.5));
+    expect(panel.right - scroll.right, closeTo(6, 0.5));
+    expect(scroll.top - panel.top, closeTo(0, 0.5));
+    expect(panel.bottom - scroll.bottom, closeTo(0, 0.5));
+  });
 
   testWidgets('grid end buttons are 56 wide and carry names', (tester) async {
     await _pumpGrid(tester, 500);

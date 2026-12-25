@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -30,6 +31,7 @@ class DeckToggles extends ConsumerStatefulWidget {
     this.narrowMaxWidth,
     this.menuLink,
     this.menuOffset,
+    this.menuAnchorKey,
     super.key,
   });
 
@@ -46,6 +48,7 @@ class DeckToggles extends ConsumerStatefulWidget {
   final double? narrowMaxWidth;
   final LayerLink? menuLink;
   final Offset? menuOffset;
+  final GlobalKey? menuAnchorKey;
 
   @override
   ConsumerState<DeckToggles> createState() => _DeckTogglesState();
@@ -65,7 +68,8 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
     }
     if (_menuEntry != null &&
         (oldWidget.menuOffset != widget.menuOffset ||
-            oldWidget.menuLink != widget.menuLink)) {
+            oldWidget.menuLink != widget.menuLink ||
+            oldWidget.menuAnchorKey != widget.menuAnchorKey)) {
       _menuEntry?.markNeedsBuild();
     }
   }
@@ -116,9 +120,14 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
               MixerPaneMetrics.deckOptionsMenuEdgeInset,
               widget.pressHeight + MixerPaneMetrics.deckOptionsMenuAnchorGap,
             ),
+        anchorKey: widget.menuAnchorKey,
         onDismiss: _closeMenu,
         focusScopeNode: _menuFocusScopeNode,
-        child: _NarrowOptionsMenu(deckId: widget.deckId),
+        menuBuilder: (maxWidth, maxHeight) => _NarrowOptionsMenu(
+          deckId: widget.deckId,
+          maxWidth: maxWidth,
+          maxHeight: maxHeight,
+        ),
       ),
     );
     overlay.insert(entry);
@@ -653,52 +662,123 @@ class _NarrowOptionsOverlay extends StatelessWidget {
     required this.offset,
     required this.onDismiss,
     required this.focusScopeNode,
-    required this.child,
+    required this.menuBuilder,
+    this.anchorKey,
   });
 
   final LayerLink? link;
   final Offset offset;
+  final GlobalKey? anchorKey;
   final VoidCallback onDismiss;
   final FocusScopeNode focusScopeNode;
-  final Widget child;
+  final Widget Function(double maxWidth, double? maxHeight) menuBuilder;
+
+  Rect? _anchorRect() {
+    final anchorContext = anchorKey?.currentContext;
+    final renderObject = anchorContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) {
+      return null;
+    }
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final menu = child;
-    final link = this.link;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onDismiss},
       child: FocusScope(
         node: focusScopeNode,
-        child: Stack(
-          alignment: Alignment.topLeft,
-          fit: StackFit.expand,
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: onDismiss,
-                child: const ColoredBox(color: Color(0x00000000)),
-              ),
-            ),
-            if (link != null)
-              Positioned(
-                top: 0,
-                left: 0,
-                child: CompositedTransformFollower(
-                  link: link,
-                  showWhenUnlinked: false,
-                  offset: offset,
-                  child: menu,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final viewport = constraints.biggest;
+            final link = this.link;
+            const edge = MixerPaneMetrics.deckOptionsMenuEdgeInset;
+            final anchorRect = _anchorRect();
+            final rawWidth = MixerPaneMetrics.deckOptionsMenuWidth;
+            final rawHeight = MixerPaneMetrics.deckOptionsMenuHeight;
+            final availableWidth = math.max(0.0, viewport.width - edge * 2);
+            final availableHeight = math.max(0.0, viewport.height - edge * 2);
+            final menuWidth = availableWidth > 0
+                ? math.min(rawWidth, availableWidth)
+                : rawWidth;
+            final maxHeight = availableHeight > 0 && availableHeight < rawHeight
+                ? availableHeight
+                : null;
+            final displayHeight = maxHeight ?? rawHeight;
+
+            var followerOffset = offset;
+            double? fallbackLeft;
+            double? fallbackTop;
+            if (anchorRect != null) {
+              final rawLeft = anchorRect.left + offset.dx;
+              final maxLeft = math.max(edge, viewport.width - edge - menuWidth);
+              final menuLeft = rawLeft.clamp(edge, maxLeft);
+              final desiredTop = anchorRect.top + offset.dy;
+              final spaceBelow = viewport.height - edge - desiredTop;
+              final spaceAbove = anchorRect.top - edge;
+              double menuTop;
+              if (spaceBelow >= displayHeight) {
+                menuTop = desiredTop;
+              } else if (spaceAbove >= displayHeight) {
+                menuTop =
+                    anchorRect.top -
+                    MixerPaneMetrics.deckOptionsMenuAnchorGap -
+                    displayHeight;
+              } else {
+                final rawTop = spaceBelow >= spaceAbove
+                    ? desiredTop
+                    : anchorRect.top -
+                          MixerPaneMetrics.deckOptionsMenuAnchorGap -
+                          displayHeight;
+                final maxTop = math.max(
+                  edge,
+                  viewport.height - edge - displayHeight,
+                );
+                menuTop = rawTop.clamp(edge, maxTop);
+              }
+              followerOffset = Offset(
+                menuLeft - anchorRect.left,
+                menuTop - anchorRect.top,
+              );
+              fallbackLeft = menuLeft;
+              fallbackTop = menuTop;
+            } else if (link == null) {
+              fallbackLeft = edge;
+              fallbackTop = edge;
+            }
+
+            final menu = menuBuilder(menuWidth, maxHeight);
+            return Stack(
+              alignment: Alignment.topLeft,
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: onDismiss,
+                    child: const ColoredBox(color: Color(0x00000000)),
+                  ),
                 ),
-              )
-            else
-              Positioned(
-                top: MixerPaneMetrics.deckOptionsMenuEdgeInset,
-                left: MixerPaneMetrics.deckOptionsMenuEdgeInset,
-                child: menu,
-              ),
-          ],
+                if (link != null)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: CompositedTransformFollower(
+                      link: link,
+                      showWhenUnlinked: false,
+                      offset: followerOffset,
+                      child: menu,
+                    ),
+                  )
+                else
+                  Positioned(
+                    top: fallbackTop ?? edge,
+                    left: fallbackLeft ?? edge,
+                    child: menu,
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -706,16 +786,18 @@ class _NarrowOptionsOverlay extends StatelessWidget {
 }
 
 class _NarrowOptionsMenu extends ConsumerStatefulWidget {
-  const new({required this.deckId});
+  const new({required this.deckId, this.maxWidth, this.maxHeight});
 
   final int deckId;
+  final double? maxWidth;
+  final double? maxHeight;
 
   @override
   ConsumerState<_NarrowOptionsMenu> createState() => _NarrowOptionsMenuState();
 }
 
 class _NarrowOptionsMenuState extends ConsumerState<_NarrowOptionsMenu> {
-  static const _rowCount = 6;
+  static const _rowCount = MixerPaneMetrics.deckOptionsMenuRowCount;
   final List<FocusNode> _rowFocus = [
     for (var i = 0; i < _rowCount; i++)
       FocusNode(debugLabel: 'deck-options-row-$i'),
@@ -802,9 +884,98 @@ class _NarrowOptionsMenuState extends ConsumerState<_NarrowOptionsMenu> {
     }
 
     final radius = theme.style.borderRadius.dialog;
+    final rows = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DeckMenuRow(
+          label: 'Master',
+          on: masterOn,
+          enabled: enabledRows[0],
+          focusNode: _rowFocus[0],
+          onPress: () {
+            unawaited(
+              runMixerCommand(context, () => setMasterDeck(ref, deckId)),
+            );
+          },
+        ),
+        _DeckMenuRow(
+          label: 'Quantize',
+          on: quantizeOn,
+          enabled: enabledRows[1],
+          focusNode: _rowFocus[1],
+          onPress: () {
+            final enabled = !quantize;
+            unawaited(
+              runMixerCommand(
+                context,
+                () => setDeckQuantize(ref, deckId, enabled),
+              ),
+            );
+          },
+        ),
+        _DeckMenuRow(
+          label: 'Slip',
+          on: slipOn,
+          enabled: enabledRows[2],
+          focusNode: _rowFocus[2],
+          onPress: () {
+            final enabled = !slip;
+            unawaited(
+              runMixerCommand(context, () => setDeckSlip(ref, deckId, enabled)),
+            );
+          },
+        ),
+        _DeckMenuRow(
+          label: 'Stem EQ',
+          on: stemEqOn,
+          enabled: enabledRows[3],
+          focusNode: _rowFocus[3],
+          onPress: () {
+            final enabled = !stemEqEnabled;
+            unawaited(
+              runMixerCommand(
+                context,
+                () => setDeckStemEqEnabled(ref, deckId, enabled),
+              ),
+            );
+          },
+        ),
+        _DeckMenuRow(
+          label: 'FX',
+          on: fxOn,
+          enabled: enabledRows[4],
+          focusNode: _rowFocus[4],
+          onPress: () {
+            final routed = !fxRouted;
+            unawaited(
+              runMixerCommand(
+                context,
+                () => setDeckFxRouted(ref, deckId, routed),
+              ),
+            );
+          },
+        ),
+        _DeckMenuRow(
+          label: 'Key lock',
+          on: keyLockOn,
+          enabled: enabledRows[5],
+          focusNode: _rowFocus[5],
+          onPress: () {
+            unawaited(deckSetKeyLock(context, ref, deckId, !keyLock));
+          },
+        ),
+      ],
+    );
+    final scrollable =
+        widget.maxHeight != null &&
+        widget.maxHeight! < MixerPaneMetrics.deckOptionsMenuHeight;
     final menu = Container(
       key: const ValueKey('deck-options-menu'),
-      width: MixerPaneMetrics.deckOptionsMenuWidth,
+      width: widget.maxWidth ?? MixerPaneMetrics.deckOptionsMenuWidth,
+      constraints: widget.maxHeight == null
+          ? null
+          : BoxConstraints(maxHeight: widget.maxHeight!),
       decoration: BoxDecoration(
         color: theme.colors.secondary,
         borderRadius: radius,
@@ -820,92 +991,7 @@ class _NarrowOptionsMenuState extends ConsumerState<_NarrowOptionsMenu> {
       padding: const EdgeInsets.symmetric(
         vertical: MixerPaneMetrics.deckOptionsMenuVerticalPadding,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _DeckMenuRow(
-            label: 'Master',
-            on: masterOn,
-            enabled: enabledRows[0],
-            focusNode: _rowFocus[0],
-            onPress: () {
-              unawaited(
-                runMixerCommand(context, () => setMasterDeck(ref, deckId)),
-              );
-            },
-          ),
-          _DeckMenuRow(
-            label: 'Quantize',
-            on: quantizeOn,
-            enabled: enabledRows[1],
-            focusNode: _rowFocus[1],
-            onPress: () {
-              final enabled = !quantize;
-              unawaited(
-                runMixerCommand(
-                  context,
-                  () => setDeckQuantize(ref, deckId, enabled),
-                ),
-              );
-            },
-          ),
-          _DeckMenuRow(
-            label: 'Slip',
-            on: slipOn,
-            enabled: enabledRows[2],
-            focusNode: _rowFocus[2],
-            onPress: () {
-              final enabled = !slip;
-              unawaited(
-                runMixerCommand(
-                  context,
-                  () => setDeckSlip(ref, deckId, enabled),
-                ),
-              );
-            },
-          ),
-          _DeckMenuRow(
-            label: 'Stem EQ',
-            on: stemEqOn,
-            enabled: enabledRows[3],
-            focusNode: _rowFocus[3],
-            onPress: () {
-              final enabled = !stemEqEnabled;
-              unawaited(
-                runMixerCommand(
-                  context,
-                  () => setDeckStemEqEnabled(ref, deckId, enabled),
-                ),
-              );
-            },
-          ),
-          _DeckMenuRow(
-            label: 'FX',
-            on: fxOn,
-            enabled: enabledRows[4],
-            focusNode: _rowFocus[4],
-            onPress: () {
-              final routed = !fxRouted;
-              unawaited(
-                runMixerCommand(
-                  context,
-                  () => setDeckFxRouted(ref, deckId, routed),
-                ),
-              );
-            },
-          ),
-          _DeckMenuRow(
-            label: 'Key lock',
-            on: keyLockOn,
-            enabled: enabledRows[5],
-            focusNode: _rowFocus[5],
-            onPress: () {
-              unawaited(deckSetKeyLock(context, ref, deckId, !keyLock));
-            },
-          ),
-        ],
-      ),
+      child: scrollable ? SingleChildScrollView(child: rows) : rows,
     );
 
     return CallbackShortcuts(

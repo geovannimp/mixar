@@ -128,7 +128,12 @@ void main() {
       expect(group.children.last.fill, isTrue);
       expect(group.children.last.min, MixerPaneMetrics.libraryMin);
       expect(group.children.last.dividerBefore, isTrue);
-      expect(plan.bottom!.minPx, MixerPaneMetrics.bandDefault);
+      expect(
+        plan.bottom!.minPx,
+        MixerPaneMetrics.bandDefault +
+            MixerPaneMetrics.dividerLine +
+            MixerPaneMetrics.libraryMin,
+      );
     });
 
     test('holds the band alone when the library is in the drawer', () {

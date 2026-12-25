@@ -17,6 +17,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/collection_tracks_override.dart';
+import 'support/double_tap.dart';
 import 'support/mixar_material_app.dart';
 
 class _TestSettings extends Notifier<AppSettings> {
@@ -499,5 +500,85 @@ void main() {
     expect(mixerPageBuilds, greaterThan(0));
     expect(find.byType(MixerStrip), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('bottom-waveform divider drag and reset keep the library floor', (
+    tester,
+  ) async {
+    final settings = copyAppSettings(
+      defaultAppSettings(),
+      waveformPosition: WaveformPositionSetting.bottom,
+    );
+    final floor =
+        MixerPaneMetrics.bandDefault +
+        MixerPaneMetrics.dividerLine +
+        MixerPaneMetrics.libraryMin;
+    for (final size in const [Size(1024, 768), Size(1280, 800)]) {
+      await pumpMixer(tester, settings, size: size);
+      expect(tester.takeException(), isNull, reason: 'initial $size');
+      final bottom = find.byKey(const ValueKey('mixer-slot-mixer.bottom'));
+      final divider = find.byKey(const ValueKey('mixer-divider-bottom'));
+      final initialBottom = tester.getRect(bottom).height;
+      expect(initialBottom, greaterThanOrEqualTo(floor));
+
+      await tester.drag(divider, const Offset(0, 500));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(bottom).height, closeTo(floor, 0.01));
+      expect(
+        tester.getRect(find.byType(LibraryPanel)).height,
+        greaterThanOrEqualTo(MixerPaneMetrics.libraryMin),
+      );
+      expect(tester.takeException(), isNull);
+
+      await doubleTapAt(tester, tester.getCenter(divider));
+      expect(tester.getRect(bottom).height, closeTo(initialBottom, 0.01));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('lower-deck options menus stay on-screen in four-deck layouts', (
+    tester,
+  ) async {
+    final settings = copyAppSettings(defaultAppSettings(), numDecks: 4);
+    for (final size in const [Size(1024, 768), Size(1280, 800)]) {
+      await pumpMixer(tester, settings, size: size);
+      for (final deckId in const [2, 3]) {
+        final deck = find.byKey(ValueKey('deck-$deckId'));
+        final button = find.descendant(
+          of: deck,
+          matching: find.byKey(const ValueKey('deck-options-button')),
+        );
+        expect(button, findsOneWidget);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+
+        final menu = find.byKey(const ValueKey('deck-options-menu'));
+        expect(menu, findsOneWidget);
+        final menuRect = tester.getRect(menu);
+        expect(menuRect.left, greaterThanOrEqualTo(0));
+        expect(menuRect.top, greaterThanOrEqualTo(0));
+        expect(menuRect.right, lessThanOrEqualTo(size.width));
+        expect(menuRect.bottom, lessThanOrEqualTo(size.height));
+        for (final label in const [
+          'Master',
+          'Quantize',
+          'Slip',
+          'Stem EQ',
+          'FX',
+          'Key lock',
+        ]) {
+          final row = find.byKey(ValueKey('deck-menu-row-$label'));
+          expect(row, findsOneWidget);
+          final rect = tester.getRect(row);
+          expect(rect.top, greaterThanOrEqualTo(menuRect.top));
+          expect(rect.bottom, lessThanOrEqualTo(menuRect.bottom + 0.01));
+          expect(rect.bottom, lessThanOrEqualTo(size.height));
+        }
+        expect(tester.takeException(), isNull);
+
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+        expect(menu, findsNothing);
+      }
+    }
   });
 }

@@ -166,7 +166,6 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                             hasTrack: hasTrack,
                             disabled: disabled,
                             bordered: false,
-                            railOnRight: railOnRight,
                             active:
                                 _selectedIndex ==
                                 kDeckPerformanceModes.indexOf(
@@ -197,7 +196,6 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                             hasTrack: hasTrack,
                             disabled: disabled,
                             bordered: false,
-                            railOnRight: railOnRight,
                           ),
                   DeckPerformanceMode.loop =>
                     deckId != null
@@ -206,7 +204,6 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                             hasTrack: hasTrack,
                             disabled: disabled,
                             bordered: false,
-                            railOnRight: railOnRight,
                             active:
                                 _selectedIndex ==
                                 kDeckPerformanceModes.indexOf(
@@ -223,7 +220,6 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                             hasTrack: hasTrack,
                             disabled: disabled,
                             bordered: false,
-                            railOnRight: railOnRight,
                           ),
                   DeckPerformanceMode.grid =>
                     deckId != null
@@ -232,7 +228,6 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                             hasTrack: hasTrack,
                             disabled: disabled,
                             bordered: false,
-                            railOnRight: railOnRight,
                             active:
                                 _selectedIndex ==
                                 kDeckPerformanceModes.indexOf(
@@ -250,7 +245,6 @@ class _DeckPerformancePanelState extends ConsumerState<DeckPerformancePanel> {
                             hasTrack: hasTrack,
                             disabled: disabled,
                             bordered: false,
-                            railOnRight: railOnRight,
                           ),
                   DeckPerformanceMode.jog =>
                     deckId != null

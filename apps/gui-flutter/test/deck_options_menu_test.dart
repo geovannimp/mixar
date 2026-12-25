@@ -668,4 +668,37 @@ void main() {
     expect(transport.deckFxRouted, isEmpty);
     expect(transport.keyLocks, isEmpty);
   });
+  testWidgets('narrow options menu stays within a narrow deck viewport', (
+    tester,
+  ) async {
+    await _pumpDeck(
+      tester,
+      size: const Size(260, 300),
+      snapshot: _offSnapshot(),
+      transport: _RecordingTransport(),
+    );
+    await tester.tap(_optionsButton());
+    await tester.pumpAndSettle();
+    final menu = _menu();
+    expect(menu, findsOneWidget);
+    final rect = tester.getRect(menu);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(260));
+    expect(rect.bottom, lessThanOrEqualTo(300));
+    for (final label in const [
+      'Master',
+      'Quantize',
+      'Slip',
+      'Stem EQ',
+      'FX',
+      'Key lock',
+    ]) {
+      expect(
+        find.descendant(of: menu, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

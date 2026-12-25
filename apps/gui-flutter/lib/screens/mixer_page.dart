@@ -51,6 +51,10 @@ class _MixerPageState extends ConsumerState<MixerPage> {
   /// The split waiting to be applied, after the frame that solved it.
   _PendingSplit? _pending;
 
+  /// The plan matching the controllers' current split, kept until a pending
+  /// solve is applied after the frame.
+  MixerPlan? _activePlan;
+
   /// Whether the body has built once with a positive height. The first solve
   /// seeds the controllers before their panes exist; later solves must wait
   /// for the frame.
@@ -209,6 +213,9 @@ class _MixerPageState extends ConsumerState<MixerPage> {
             // painted for one frame and snapping to the solved one — the jump
             // a page rebuilt after Settings used to show.
             _seed(solution, plan, config);
+            _activePlan = plan;
+          } else {
+            _activePlan ??= plan;
           }
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) {
@@ -217,11 +224,23 @@ class _MixerPageState extends ConsumerState<MixerPage> {
             final pending = _pending;
             if (pending != null) {
               _apply(pending.solution, pending.plan, pending.config);
+              if (_activePlan != pending.plan) {
+                setState(() {
+                  _activePlan = pending.plan;
+                  _pending = null;
+                });
+              } else {
+                _pending = null;
+              }
             }
           });
         }
 
-        return MixerPanes(main: _main, content: _content, plan: plan);
+        return MixerPanes(
+          main: _main,
+          content: _content,
+          plan: _activePlan ?? plan,
+        );
       },
     );
   }
@@ -260,17 +279,29 @@ class _MixerPageState extends ConsumerState<MixerPage> {
     MixerPlan plan,
     MixerLayoutConfig config,
   ) {
-    final contentEntry = _main.entries.firstWhere(
-      (entry) => entry.id == MixerPaneIds.content,
-    );
-    _main.updatePane(
-      contentEntry.copyWith(
-        minSize: PaneSize.pixel(
-          config.fourDecks
-              ? MixerPaneMetrics.contentFloorFour
-              : MixerPaneMetrics.contentFloorTwo,
-        ),
-      ),
+    final floor = config.fourDecks
+        ? MixerPaneMetrics.contentFloorFour
+        : MixerPaneMetrics.contentFloorTwo;
+    void updateOuter(String id, double? fraction, double? minPx) {
+      final entry = _main.entries.firstWhere((entry) => entry.id == id);
+      var updated = entry;
+      if (minPx != null) {
+        updated = updated.copyWith(minSize: PaneSize.pixel(minPx));
+      }
+      if (fraction != null) {
+        updated = updated.copyWith(initialSize: PaneSize.fraction(fraction));
+      }
+      if (minPx != null || fraction != null) {
+        _main.updatePane(updated);
+      }
+    }
+
+    updateOuter(MixerPaneIds.top, solution.topFraction, plan.top?.minPx);
+    updateOuter(MixerPaneIds.content, solution.contentFraction, floor);
+    updateOuter(
+      MixerPaneIds.bottom,
+      solution.bottomFraction,
+      plan.bottom?.minPx,
     );
     _setPane(_main, MixerPaneIds.top, solution.topFraction);
     _setPane(_main, MixerPaneIds.content, solution.contentFraction);

@@ -52,7 +52,6 @@ void main() {
     required bool hasTrack,
     bool disabled = false,
     bool bordered = true,
-    bool railOnRight = false,
     Size size = const Size(360, 320),
     DeckLayout layout = const DeckLayout(wide: true, tall: true),
     double textScale = 1,
@@ -147,7 +146,6 @@ void main() {
                         hasTrack: hasTrack,
                         disabled: disabled,
                         bordered: bordered,
-                        railOnRight: railOnRight,
                       ),
                     ),
                   ),
@@ -365,8 +363,8 @@ void main() {
     expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
   });
 
-  testWidgets('right-rail pad grid mirrors the header insets', (tester) async {
-    await pumpPanel(tester, hasTrack: true, railOnRight: true);
+  testWidgets('pad grid keeps the header insets symmetric', (tester) async {
+    await pumpPanel(tester, hasTrack: true);
     final panel = tester.getRect(find.byType(DeckPadsPanel));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
@@ -431,15 +429,10 @@ void main() {
     expect(firstPad.top, closeTo(select.bottom + 8, 0.01));
   });
 
-  testWidgets('short right-rail grid keeps its scrollbar in the outer inset', (
+  testWidgets('short pad grid keeps its scrollbar in the outer inset', (
     tester,
   ) async {
-    await pumpPanel(
-      tester,
-      hasTrack: true,
-      railOnRight: true,
-      size: const Size(360, 90),
-    );
+    await pumpPanel(tester, hasTrack: true, size: const Size(360, 90));
     expect(tester.takeException(), isNull);
     final scroll = gridScrollable(tester, of: find.byType(HotCuePads));
     expect(scroll.position.maxScrollExtent, greaterThan(0));

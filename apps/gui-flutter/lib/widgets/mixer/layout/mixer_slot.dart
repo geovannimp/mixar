@@ -23,6 +23,9 @@ abstract final class MixerPaneIds {
 /// card borders, and its 1px dividers are painted on the deck edge. No other
 /// module hardcodes these.
 abstract final class MixerPaneMetrics {
+  /// Hairline width used by a divider inside a slot group.
+  static const double dividerLine = 1;
+
   /// Five-pixel divider strip between the waveform band, the deck row and the
   /// library (or between stacked deck pairs): 1px border, 3px secondary fill,
   /// 1px border.
@@ -162,8 +165,12 @@ abstract final class MixerPaneMetrics {
   static const double deckOptionsSummaryChevronSize = 12;
   static const double deckOptionsSummaryIconSize = 14;
   static const double deckOptionsMenuWidth = 290;
+  static const int deckOptionsMenuRowCount = 6;
   static const double deckOptionsMenuRowHeight = 48;
   static const double deckOptionsMenuVerticalPadding = 2;
+  static const double deckOptionsMenuHeight =
+      deckOptionsMenuRowHeight * deckOptionsMenuRowCount +
+      deckOptionsMenuVerticalPadding * 2;
   static const double deckOptionsMenuRowHorizontalPadding = 16;
   static const double deckOptionsMenuCheckSize = 18;
   static const double deckOptionsMenuEdgeInset = 8;

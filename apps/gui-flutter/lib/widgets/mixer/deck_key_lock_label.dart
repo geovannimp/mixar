@@ -24,28 +24,34 @@ class DeckKeyLockLabel extends StatelessWidget {
     final on = keyLock && enabled;
     final muted = theme.colors.mutedForeground;
     final textColor = keyColor ?? (on ? theme.colors.primary : muted);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: MixerPaneMetrics.deckNarrowSubtitleGap,
-      children: [
-        if (keyLock)
-          Icon(
-            LucideIcons.lock,
-            size: 12,
-            color: on ? theme.colors.primary : muted,
+    final stateLabel = on ? 'Key lock on' : 'Key lock off';
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '$keyLabel, $stateLabel',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: MixerPaneMetrics.deckNarrowSubtitleGap,
+        children: [
+          if (keyLock)
+            Icon(
+              LucideIcons.lock,
+              size: 12,
+              color: on ? theme.colors.primary : muted,
+            ),
+          Text(
+            keyLabel,
+            maxLines: 1,
+            style: theme.typography.body.xs.copyWith(
+              fontSize: 13,
+              color: textColor,
+              fontWeight: .w600,
+              height: 1.1,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-        Text(
-          keyLabel,
-          maxLines: 1,
-          style: theme.typography.body.xs.copyWith(
-            fontSize: 13,
-            color: textColor,
-            fontWeight: .w600,
-            height: 1.1,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

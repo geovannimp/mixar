@@ -98,8 +98,8 @@ class _PadGridState extends State<PadGrid> {
           (availableHeight - kPadSpacing) / 2,
         );
         final aspectRatio = cellWidth / rowHeight;
-        // Keep the thumb inside the wider outer inset so it never covers the
-        // pads; right-rail decks carry that outer inset on the leading edge.
+        // Keep the thumb inside the symmetric outer inset so it never covers
+        // the pads.
         final scrollbarOrientation = leading > trailing
             ? ScrollbarOrientation.left
             : ScrollbarOrientation.right;

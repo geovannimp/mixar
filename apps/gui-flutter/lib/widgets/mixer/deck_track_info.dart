@@ -46,6 +46,7 @@ class DeckTrackInfo extends ConsumerStatefulWidget {
 class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
   ProviderSubscription<String?>? _trackIdSub;
   final LayerLink _headerLink = LayerLink();
+  final GlobalKey _narrowHeaderKey = GlobalKey();
 
   @override
   void initState() {
@@ -338,6 +339,7 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
     return CompositedTransformTarget(
       link: _headerLink,
       child: SizedBox(
+        key: _narrowHeaderKey,
         height: height + overviewHeight,
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -404,6 +406,7 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
                     visualCenterHeight: height,
                     narrowMaxWidth: maxOptionsWidth,
                     menuLink: _headerLink,
+                    menuAnchorKey: _narrowHeaderKey,
                     menuOffset: Offset(
                       MixerPaneMetrics.deckOptionsMenuEdgeInset,
                       height + MixerPaneMetrics.deckOptionsMenuAnchorGap,

@@ -29,7 +29,6 @@ class DeckGridPanel extends StatelessWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
-    this.railOnRight = false,
     super.key,
   });
 
@@ -45,7 +44,6 @@ class DeckGridPanel extends StatelessWidget {
   final bool bordered;
 
   /// Whether the performance tab rail sits on the right edge of the panel.
-  final bool railOnRight;
 
   bool get _controlsDisabled => disabled || !hasTrack;
 

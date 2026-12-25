@@ -94,15 +94,18 @@ MixerLayoutSolution solveMixerLayout({
         ? math.max(MixerPaneMetrics.bandMin, bandFraction * avail)
         : 0.0;
     final bottomFixed = bottomWaveActive ? MixerPaneMetrics.bandDefault : 0.0;
+    final bottomDivider = bottomWaveActive ? MixerPaneMetrics.dividerLine : 0.0;
     final usableWithBottom = math.max(0.0, avail - topStrip - strip);
     final usableWithoutBottom = math.max(0.0, avail - topStrip);
     final docked =
         config.preferDockedLibrary &&
-        usableWithBottom - band - bottomFixed - pref >=
+        usableWithBottom - band - bottomFixed - bottomDivider - pref >=
             MixerPaneMetrics.libraryMin;
     final bottomVisible = bottomWaveActive || docked;
     final usable = bottomVisible ? usableWithBottom : usableWithoutBottom;
-    final space = math.max(0.0, usable - band - bottomFixed);
+    final consumedBottomFixed =
+        bottomFixed + (docked && bottomWaveActive ? bottomDivider : 0.0);
+    final space = math.max(0.0, usable - band - consumedBottomFixed);
     var content = docked ? pref : space;
     final library = docked ? space - pref : 0.0;
 
@@ -130,7 +133,11 @@ MixerLayoutSolution solveMixerLayout({
     final nextBottomVisible = nextBottomWaveActive || docked;
     bandPx = bandAfter;
     contentPx = content;
-    bottomPx = (nextBottomWaveActive ? bottomFixed : 0.0) + library;
+    bottomPx =
+        (nextBottomWaveActive
+            ? bottomFixed + (docked ? bottomDivider : 0.0)
+            : 0.0) +
+        library;
     dockedOut = docked;
 
     if (nextTopActive == topActive &&
