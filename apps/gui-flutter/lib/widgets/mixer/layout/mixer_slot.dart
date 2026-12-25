@@ -186,6 +186,7 @@ abstract final class MixerPaneMetrics {
   static const double deckOverviewRemainingWideWidth = 84;
   static const double deckOverviewRemainingNarrowWidth = 64;
   static const double deckOverviewTotalWidth = 48;
+  static const double deckOverviewTrailingInset = 8;
   static const double deckSyncButtonHeight = 32;
   static const double deckSyncBarWidth = 56;
   static const double deckRangeBarWidth = 44;

@@ -215,11 +215,18 @@ void main() {
             layout.layout.wide ? 84 : 64,
           );
           if (layout.layout.wide) {
+            final total = tester.getRect(
+              find.byKey(const ValueKey('deck-overview-total')),
+            );
+            expect(total.width, 48);
             expect(
-              tester
-                  .getRect(find.byKey(const ValueKey('deck-overview-total')))
-                  .width,
-              48,
+              total.right,
+              closeTo(
+                tester.getRect(find.byType(DeckTrackInfo)).right -
+                    MixerPaneMetrics.deckOverviewTrailingInset,
+                0.5,
+              ),
+              reason: 'total duration keeps clear of the deck edge',
             );
           } else {
             expect(

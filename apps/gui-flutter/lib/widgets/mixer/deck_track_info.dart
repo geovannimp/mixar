@@ -447,12 +447,14 @@ class _DeckTrackInfoState extends ConsumerState<DeckTrackInfo> {
                 child: OverviewStrip(deckId: widget.deckId, height: height),
               ),
             ),
-            if (layout.wide)
+            if (layout.wide) ...[
               SizedBox(
                 key: const ValueKey('deck-overview-total'),
                 width: MixerPaneMetrics.deckOverviewTotalWidth,
                 child: Center(child: _OverviewTotal(deckId: widget.deckId)),
               ),
+              const SizedBox(width: MixerPaneMetrics.deckOverviewTrailingInset),
+            ],
           ],
         ),
       ),
