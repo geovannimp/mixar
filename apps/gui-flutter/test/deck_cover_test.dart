@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -166,6 +167,59 @@ void main() {
       const Size(32, 32),
     );
     expect(find.byIcon(LucideIcons.libraryBig), findsNothing);
+  });
+
+  testWidgets('eject is a focusable button with semantics and keyboard keys', (
+    tester,
+  ) async {
+    bool focusInEject() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context == null) {
+        return false;
+      }
+      var found = false;
+      context.visitAncestorElements((element) {
+        if (element.widget.key == const ValueKey('deck-cover-eject-hit')) {
+          found = true;
+          return false;
+        }
+        return true;
+      });
+      return found;
+    }
+
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+      await tester.pumpWidget(const SizedBox());
+      final engine = await _pump(tester, loaded: true);
+      expect(find.bySemanticsLabel('Load Deck A'), findsOneWidget);
+      expect(find.bySemanticsLabel('Unload Deck A'), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('deck-cover-eject-hit'))),
+        const Size(32, 32),
+      );
+
+      for (var i = 0; i < 6 && !focusInEject(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focusInEject(), isTrue);
+      final focusedVisual = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('deck-cover-eject')),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (focusedVisual.decoration as BoxDecoration).border!.top.color,
+        MixarThemeData.dark().colors.primary,
+      );
+
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+      expect(engine.unloads, [_deckId]);
+    }
   });
 
   testWidgets('tapping the eject button unloads the deck', (tester) async {

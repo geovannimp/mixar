@@ -33,6 +33,7 @@ class MTappable extends StatefulWidget {
     required this.builder,
     this.onPress,
     this.onSecondaryPress,
+    this.onLongPress,
     this.selected = false,
     this.semanticsLabel,
     this.focusNode,
@@ -45,6 +46,7 @@ class MTappable extends StatefulWidget {
     required Widget child,
     this.onPress,
     this.onSecondaryPress,
+    this.onLongPress,
     this.selected = false,
     this.semanticsLabel,
     this.focusNode,
@@ -55,6 +57,7 @@ class MTappable extends StatefulWidget {
   final MTappableBuilder builder;
   final VoidCallback? onPress;
   final VoidCallback? onSecondaryPress;
+  final VoidCallback? onLongPress;
   final bool selected;
   final String? semanticsLabel;
   final FocusNode? focusNode;
@@ -150,6 +153,12 @@ class _MTappableState extends State<MTappable> {
                 ? null
                 : () => _setPressed(false),
             onTap: widget.onPress,
+            onLongPress: _disabled || widget.onLongPress == null
+                ? null
+                : () {
+                    _setPressed(false);
+                    widget.onLongPress!.call();
+                  },
             onSecondaryTap: _disabled ? null : widget.onSecondaryPress,
             child: child,
           ),

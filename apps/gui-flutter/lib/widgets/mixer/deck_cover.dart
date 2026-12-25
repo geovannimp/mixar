@@ -23,8 +23,10 @@ const _coverInk = Color(0xFFF4F4F5);
 /// Scrim painted over the artwork while a track is dragged onto the deck.
 const _dropScrimFill = Color(0xB309090B);
 
-/// Unload chip fill: a small scrim at rest, a near-cover scrim while pressed.
+/// Unload chip fill: a small scrim at rest, a deeper one on hover/focus and
+/// near-solid while pressed.
 const _chipFill = Color(0x99101014);
+const _chipFillExpanded = Color(0xCC09090B);
 const _chipFillActive = Color(0xE609090B);
 
 /// Deck cover — the deck's load surface.
@@ -239,7 +241,7 @@ class _DeckCoverState extends ConsumerState<DeckCover> {
 }
 
 /// Corner eject button: an 18 px visual inside a press area up to 32 px.
-class _EjectButton extends StatefulWidget {
+class _EjectButton extends StatelessWidget {
   const new({
     required this.coverExtent,
     required this.enabled,
@@ -253,65 +255,67 @@ class _EjectButton extends StatefulWidget {
   final String tip;
 
   @override
-  State<_EjectButton> createState() => _EjectButtonState();
-}
-
-class _EjectButtonState extends State<_EjectButton> {
-  var _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final hit = math.min(
       MixerPaneMetrics.deckCoverEjectHitSize,
-      widget.coverExtent > 0 ? widget.coverExtent : double.infinity,
+      coverExtent > 0 ? coverExtent : double.infinity,
     );
     const size = MixerPaneMetrics.deckCoverEjectSize;
-    final fill = _pressed ? _chipFillActive : _chipFill;
-    final body = GestureDetector(
-      key: const ValueKey('deck-cover-eject-hit'),
-      behavior: HitTestBehavior.opaque,
-      onTapDown: widget.enabled ? (_) => setState(() => _pressed = true) : null,
-      onTapUp: widget.enabled ? (_) => setState(() => _pressed = false) : null,
-      onTapCancel: widget.enabled
-          ? () => setState(() => _pressed = false)
-          : null,
-      onTap: widget.onPress,
-      child: SizedBox(
-        width: hit,
-        height: hit,
-        child: Align(
-          alignment: Alignment.topRight,
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: SizedBox(
-              key: const ValueKey('deck-cover-eject'),
-              width: size,
-              height: size,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: theme.style.borderRadius.sm,
+    return AppTooltip(
+      tip: tip,
+      description: 'Clears the track from this deck.',
+      child: MTappable(
+        key: const ValueKey('deck-cover-eject-hit'),
+        onPress: onPress,
+        semanticsLabel: tip,
+        builder: (context, state) {
+          final fill = state.pressed
+              ? _chipFillActive
+              : state.hovered || state.focused
+              ? _chipFillExpanded
+              : _chipFill;
+          final focused = state.focused && !state.disabled;
+          return SizedBox(
+            width: hit,
+            height: hit,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.all(
+                  MixerPaneMetrics.deckCoverEjectInset,
                 ),
-                child: Center(
-                  child: Icon(
-                    LucideIcons.eject,
-                    size: 10,
-                    color: widget.enabled
-                        ? _coverInk
-                        : _coverInk.withValues(alpha: 0.55),
+                child: SizedBox(
+                  key: const ValueKey('deck-cover-eject'),
+                  width: size,
+                  height: size,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: fill,
+                      border: focused
+                          ? Border.all(
+                              color: theme.colors.primary,
+                              width: theme.style.borderWidth * 2,
+                            )
+                          : null,
+                      borderRadius: theme.style.borderRadius.sm,
+                    ),
+                    child: Center(
+                      child: Icon(
+                        LucideIcons.eject,
+                        size: MixerPaneMetrics.deckCoverEjectIconSize,
+                        color: enabled
+                            ? _coverInk
+                            : _coverInk.withValues(alpha: 0.55),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
-    );
-    return AppTooltip(
-      tip: widget.tip,
-      description: 'Clears the track from this deck.',
-      child: body,
     );
   }
 }

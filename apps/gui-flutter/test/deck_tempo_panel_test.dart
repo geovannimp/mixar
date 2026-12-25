@@ -241,6 +241,63 @@ void main() {
     expect(beats, [false, true, true]);
   });
 
+  testWidgets(
+    'Sync is a focusable button with semantics and keyboard activation',
+    (tester) async {
+      bool focusInSync() {
+        final context = FocusManager.instance.primaryFocus?.context;
+        if (context == null) {
+          return false;
+        }
+        var found = false;
+        context.visitAncestorElements((element) {
+          if (element.widget.key == const ValueKey('tempo-sync-button')) {
+            found = true;
+            return false;
+          }
+          return true;
+        });
+        return found;
+      }
+
+      final beats = <bool>[];
+      await pumpPanel(tester, onToggleSync: beats.add);
+      expect(find.bySemanticsLabel('Sync'), findsOneWidget);
+
+      for (var i = 0; i < 6 && !focusInSync(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focusInSync(), isTrue);
+      final focusedSurface = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('tempo-sync-button')),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (focusedSurface.decoration as BoxDecoration).border!.top.color,
+        MixarThemeData.dark().colors.primary,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(beats, [false]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(beats, [false, false]);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(beats, [false, false, true]);
+    },
+  );
+
   testWidgets('bar lays out from the mixer side and mirrors for deck B', (
     tester,
   ) async {

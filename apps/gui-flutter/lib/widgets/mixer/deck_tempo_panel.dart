@@ -200,9 +200,9 @@ class DeckTempoPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
-            const SizedBox(height: 8),
+            const SizedBox(height: MixerPaneMetrics.deckTempoRailTopInset),
             SizedBox(
-              height: 24,
+              height: MixerPaneMetrics.deckTempoReadoutHeight,
               child: Skeletonizer(
                 enabled: loading,
                 child: Center(
@@ -227,9 +227,9 @@ class DeckTempoPanel extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 1),
+            const SizedBox(height: MixerPaneMetrics.deckTempoLineGap),
             SizedBox(
-              height: 16,
+              height: MixerPaneMetrics.deckTempoPitchHeight,
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -248,7 +248,7 @@ class DeckTempoPanel extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: MixerPaneMetrics.deckTempoPitchSyncGap),
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: MixerPaneMetrics.deckTempoRailSideInset,
@@ -258,17 +258,17 @@ class DeckTempoPanel extends StatelessWidget {
                 child: syncButton,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MixerPaneMetrics.deckTempoSyncFaderGap),
             Expanded(
               child: Center(
                 child: SizedBox(
-                  width: 60,
+                  width: MixerPaneMetrics.deckTempoFaderWidth,
                   height: double.infinity,
                   child: fader,
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: MixerPaneMetrics.deckTempoFaderRangeGap),
             Center(
               child: SizedBox(
                 width: MixerPaneMetrics.deckRangeRailWidth,
@@ -276,7 +276,7 @@ class DeckTempoPanel extends StatelessWidget {
                 child: rangeButton,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MixerPaneMetrics.deckTempoRangeBottomGap),
           ],
         ),
       ),
@@ -327,7 +327,7 @@ class DeckTempoPanel extends StatelessWidget {
     );
     final horizontalFader = Expanded(
       child: SizedBox(
-        height: 30,
+        height: MixerPaneMetrics.deckTempoBarFaderHeight,
         child: FaderSlider(
           orientation: FaderOrientation.horizontal,
           accent: accent,
@@ -345,7 +345,7 @@ class DeckTempoPanel extends StatelessWidget {
     );
     final range = SizedBox(
       width: MixerPaneMetrics.deckRangeBarWidth,
-      height: 32,
+      height: MixerPaneMetrics.deckSyncButtonHeight,
       child: rangeButton,
     );
     final sync = SizedBox(
@@ -419,7 +419,6 @@ class _SyncButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final fill = on ? theme.colors.primaryTint : const Color(0x00000000);
     final border = on
         ? null
         : Border.all(
@@ -430,40 +429,56 @@ class _SyncButton extends StatelessWidget {
     return AppTooltip(
       tip: tip,
       description: description,
-      child: Semantics(
-        button: true,
-        enabled: !disabled,
-        label: label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Opacity(
-            opacity: disabled ? theme.colors.disabledOpacity : 1,
+      child: MTappable(
+        key: const ValueKey('tempo-sync-button'),
+        onPress: onTap,
+        onLongPress: onLongPress,
+        selected: on,
+        semanticsLabel: label,
+        builder: (context, state) {
+          final baseFill = on
+              ? theme.colors.primaryTint
+              : const Color(0x00000000);
+          final fill = state.hovered || state.pressed
+              ? Color.alphaBlend(theme.hoverWash, baseFill)
+              : baseFill;
+          final focused = state.focused && !state.disabled;
+          final visualBorder = focused
+              ? Border.all(
+                  color: theme.colors.primary,
+                  width: theme.style.borderWidth * 2,
+                )
+              : border;
+          return Opacity(
+            opacity: disabled || state.disabled
+                ? theme.colors.disabledOpacity
+                : 1,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: fill,
-                border: border,
+                border: visualBorder,
                 borderRadius: theme.style.borderRadius.pill,
               ),
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: theme.typography.body.sm.copyWith(
-                      fontSize: 14,
-                      fontWeight: .w600,
-                      color: fg,
-                      height: 1,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: theme.typography.body.sm.copyWith(
+                        fontSize: 14,
+                        fontWeight: .w600,
+                        color: fg,
+                        height: 1,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -487,30 +502,41 @@ class _RangeButton extends StatelessWidget {
       tip: 'Tempo range',
       description: 'Pitch fader span. Click to cycle the max ±% range.',
       child: MTappable(
+        key: const ValueKey('tempo-range-button'),
         onPress: onPress,
         semanticsLabel: 'Tempo range',
         builder: (context, state) {
-          final fill = state.hovered || state.pressed
+          final focused = state.focused && !state.disabled;
+          final fill = state.hovered || state.pressed || focused
               ? theme.hoverWash
               : const Color(0x00000000);
+          final border = focused
+              ? Border.all(
+                  color: theme.colors.primary,
+                  width: theme.style.borderWidth * 2,
+                )
+              : null;
           return Opacity(
             opacity: enabled ? 1 : theme.colors.disabledOpacity,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: fill,
+                border: border,
                 borderRadius: theme.style.borderRadius.pill,
               ),
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: theme.typography.body.sm.copyWith(
-                      fontSize: 14,
-                      fontWeight: .w600,
-                      color: theme.colors.mutedForeground,
-                      height: 1,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: theme.typography.body.sm.copyWith(
+                        fontSize: 14,
+                        fontWeight: .w600,
+                        color: theme.colors.mutedForeground,
+                        height: 1,
+                      ),
                     ),
                   ),
                 ),

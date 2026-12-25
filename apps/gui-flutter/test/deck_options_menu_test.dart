@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -12,12 +13,15 @@ import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/widgets/mixer/deck_cover.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
+import 'support/bus_events.dart';
 import 'support/fake_engine_transport.dart';
 import 'support/fake_library_transport.dart';
 import 'support/mixar_material_app.dart';
@@ -121,8 +125,27 @@ Finder _optionsButton() => find.byKey(const ValueKey('deck-options-button'));
 Finder _optionsVisual() =>
     find.byKey(const ValueKey('deck-options-button-visual'));
 Finder _menu() => find.byKey(const ValueKey('deck-options-menu'));
+String? _focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
 
 void main() {
+  testWidgets('narrow short options button keeps a 48 px press height', (
+    tester,
+  ) async {
+    await _pumpDeck(
+      tester,
+      size: const Size(300, 280),
+      snapshot: _offSnapshot(),
+      transport: _RecordingTransport(),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(_optionsButton()).height, 48);
+    expect(tester.getSize(_optionsVisual()).height, 28);
+    expect(
+      tester.getRect(find.byType(DeckCover)).height,
+      MixerPaneMetrics.deckTitleRowNarrowShort,
+    );
+  });
+
   testWidgets('empty narrow options button shows sliders and chevron', (
     tester,
   ) async {
@@ -330,7 +353,10 @@ void main() {
     expect(tester.getSize(_menu()), const Size(290, 292));
     final decoration = menuBox.decoration! as BoxDecoration;
     expect(decoration.color, MixarThemeData.dark().colors.secondary);
-    expect(decoration.borderRadius, BorderRadius.circular(12));
+    expect(
+      decoration.borderRadius,
+      MixarThemeData.dark().style.borderRadius.dialog,
+    );
     final border = menuBox.foregroundDecoration! as BoxDecoration;
     expect(border.border!.top.color, MixarThemeData.dark().colors.border);
 
@@ -470,6 +496,105 @@ void main() {
           .color,
       MixarThemeData.dark().colors.primary,
     );
+  });
+
+  testWidgets(
+    'menu focuses, navigates with arrows/Tab, activates and restores',
+    (tester) async {
+      final transport = _RecordingTransport();
+      await _pumpDeck(
+        tester,
+        size: const Size(306, 390),
+        snapshot: _offSnapshot(hasTrack: true, stemsAudible: true),
+        transport: transport,
+      );
+
+      await tester.tap(_optionsButton());
+      await tester.pumpAndSettle();
+      expect(_menu(), findsOneWidget);
+
+      expect(_focusedLabel(), 'deck-options-row-0');
+      final masterSurface = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('deck-menu-row-Master')),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (masterSurface.decoration as BoxDecoration).border!.top.color,
+        MixarThemeData.dark().colors.primary,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(_focusedLabel(), 'deck-options-row-1');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(_focusedLabel(), 'deck-options-row-0');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(_focusedLabel(), 'deck-options-row-1');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(transport.quantize, [(0, true)]);
+      expect(_menu(), findsOneWidget, reason: 'menu stays open while changing');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_menu(), findsNothing);
+      expect(_focusedLabel(), 'deck-options-button');
+    },
+  );
+
+  testWidgets('key lock row follows keyLock && hasTrack && engineRunning', (
+    tester,
+  ) async {
+    final transport = _RecordingTransport();
+    await _pumpDeck(
+      tester,
+      size: const Size(306, 390),
+      snapshot: const EngineUiSnapshot(
+        running: true,
+        trackPaths: {0: '/song.wav'},
+        masterDeck: -1,
+        quantize: {0: false},
+        slipEnabled: {0: false},
+        keyLocks: {0: true},
+      ),
+      transport: transport,
+    );
+
+    await tester.tap(_optionsButton());
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('deck-menu-row-Key lock'));
+    expect(
+      find.descendant(of: row, matching: find.byIcon(LucideIcons.check)),
+      findsOneWidget,
+    );
+
+    // Unload the track while the menu stays open: the row is still watched
+    // and its on state matches the key lock button rule
+    // (keyLock && hasTrack && engineRunning).
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DeckPanel)),
+    );
+    container
+        .read(engineUiProvider.notifier)
+        .apply(deckUpdatedEvent(update: deckUpdated(keyLock: true)));
+    await tester.pumpAndSettle();
+    expect(_menu(), findsOneWidget);
+    expect(
+      find.descendant(of: row, matching: find.byIcon(LucideIcons.check)),
+      findsNothing,
+    );
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(transport.keyLocks, isEmpty);
   });
 
   testWidgets('disabled menu rows do not act', (tester) async {

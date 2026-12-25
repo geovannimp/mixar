@@ -336,6 +336,27 @@ void main() {
     }
   });
 
+  testWidgets('wide title keeps at least 56 px at 480x340 and around it', (
+    tester,
+  ) async {
+    for (final scale in [1.0, 1.3]) {
+      for (final width in [480.0, 481.0, 500.0, 510.0]) {
+        final errors = await _pumpDeck(
+          tester,
+          size: Size(width, 340),
+          textScale: scale,
+        );
+        expect(errors, isEmpty, reason: errors.join('\n'));
+        expect(
+          tester.getRect(find.byKey(const ValueKey('deck-title-artist'))).width,
+          greaterThanOrEqualTo(56),
+          reason: 'wide title floor at ${width}x340 scale $scale',
+        );
+        expect(tester.getRect(find.byType(DeckCover)).height, 64);
+      }
+    }
+  });
+
   testWidgets('decks B and D mirror the rails, tools and transport', (
     tester,
   ) async {

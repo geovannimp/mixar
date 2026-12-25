@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -25,7 +26,7 @@ class DeckKeyLockLabel extends StatelessWidget {
     final textColor = keyColor ?? (on ? theme.colors.primary : muted);
     return Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: 5,
+      spacing: MixerPaneMetrics.deckNarrowSubtitleGap,
       children: [
         if (keyLock)
           Icon(

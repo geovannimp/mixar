@@ -26,7 +26,7 @@ Decks A and C put the tempo rail next to the mixer on the right; B and D mirror 
 ## Track info
 
 - Cover artwork filling the full title-row height (64 px wide tall, 44 px wide short, 48 px narrow tall, 44 px narrow short), flush to the corner. Without cover art it shows a disc icon. The cover is the deck's load surface; see [Cover actions](#cover-actions).
-- Title in 16 px bold Space Grotesk, falling back to **No track loaded**. An empty deck reads **No track loaded** over **Drop a track or click the cover**. The title shrinks to make room for the controls before it truncates, keeping at least 56 px where the layout allows it.
+- Title in 16 px bold Space Grotesk, falling back to **No track loaded**. An empty deck reads **No track loaded** over **Drop a track or click the cover**. The title shrinks to make room for the controls before it truncates, keeping at least 56 px; at squeezed widths the fixed controls scale down before the title drops below 56 px.
 - Artist in muted 14 px, or **—** when the file has none.
 - Key on a 64 × 32 pill with a lock icon on wide decks, and inline before the artist on narrow decks (a 12 px lock icon when locked, then the key). The key lock control lives there on wide decks and in the options menu on narrow decks.
 - The times moved to the **overview**, not the title row: remaining time on the left (`-m:ss.t`, `-m:ss` on narrow decks) and total duration on the right (`m:ss.t`, hidden on narrow decks) in Noto Sans Mono.
@@ -36,7 +36,7 @@ Decks A and C put the tempo rail next to the mixer on the right; B and D mirror 
 
 On wide decks the five options join into one 200 × 32 pill (164 × 32 when short) with two pixels of padding and five equal segments in this order: crown, **Q**, **S**, **ST**, **FX**. The key lock pill sits beside it. Each segment keeps its own action, tooltip and disabled rule, and its press area spans the whole title-row height.
 
-On narrow decks the five options collapse into one content-sized options button, 28 px high with a 48 px press area. It shows the options that are on in the order above with a chevron, or `slidersHorizontal` with a chevron when nothing is on. When the button would take more than the title can spare, it shows the first options that fit followed by `+n`. Clicking it opens a 290 px menu with 12 px corners and six 48 px rows: **Master**, **Quantize**, **Slip**, **Stem EQ**, **FX**, and **Key lock**. A row that is on carries a check, disabled rows follow the same rules as the wide buttons, and the menu stays open while you change options.
+On narrow decks the five options collapse into one content-sized options button, 28 px high with a 48 px press height on every narrow layout (including the 44 px short title row, where the target extends 2 px past the row). It shows the options that are on in the order above with a chevron, or `slidersHorizontal` with a chevron when nothing is on. When the button would take more than the title can spare, it shows the first options that fit followed by `+n`. Clicking it opens a 290 px menu with 12 px (`dialog`) corners and six 48 px rows: **Master**, **Quantize**, **Slip**, **Stem EQ**, **FX**, and **Key lock**. A row that is on carries a check, disabled rows follow the same rules as the wide buttons, and the menu stays open while you change options. Keyboard focus moves into the first row, arrow keys and Tab move between rows, Enter or Space activates the focused row, and Escape closes the menu and returns focus to the options button.
 
 | Key | What it does |
 | --- | --- |

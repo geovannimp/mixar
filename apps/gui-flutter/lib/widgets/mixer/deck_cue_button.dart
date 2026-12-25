@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/mixer/deck_transport_shape.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// Hold to audition cue; a short tap sets the cue point.
 ///
-/// Chrome matches deck Play: card + hairline at rest; amber border/label on
-/// hover, press, and while auditioning.
+/// Chrome uses the deck's secondary fill with `cueOn` text and pill corners.
+/// Hover, press, and auditioning brighten the border to `cueOn`; the label
+/// stays `cueOn` at 16 px semibold.
 class DeckCueButton extends StatefulWidget {
   const new({
     required this.disabled,
@@ -120,7 +122,10 @@ class _DeckCueButtonState extends State<DeckCueButton> {
           child: Opacity(
             opacity: enabled ? 1 : 0.5,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40, minWidth: 64),
+              constraints: const BoxConstraints(
+                minHeight: MixerPaneMetrics.deckTransportRowHeightNarrow,
+                minWidth: MixerPaneMetrics.deckTransportCompactDiameterWide,
+              ),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: theme.colors.secondary,

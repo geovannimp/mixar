@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
@@ -23,7 +24,6 @@ const _slipFill = Color.fromARGB(28, 96, 165, 250);
 class DeckToggles extends ConsumerStatefulWidget {
   const new({
     required this.deckId,
-    required this.hasTrack,
     required this.layout,
     required this.pressHeight,
     this.narrowMaxWidth,
@@ -33,8 +33,10 @@ class DeckToggles extends ConsumerStatefulWidget {
   });
 
   final int deckId;
-  final bool hasTrack;
   final DeckLayout layout;
+
+  /// Press height of the options control: the wide pill spans its title row;
+  /// the narrow options button always gets the 48 px press target.
   final double pressHeight;
   final double? narrowMaxWidth;
   final LayerLink? menuLink;
@@ -46,6 +48,8 @@ class DeckToggles extends ConsumerStatefulWidget {
 
 class _DeckTogglesState extends ConsumerState<DeckToggles> {
   OverlayEntry? _menuEntry;
+  final _optionsFocusNode = FocusNode(debugLabel: 'deck-options-button');
+  final _menuFocusScopeNode = FocusScopeNode(debugLabel: 'deck-options-menu');
 
   @override
   void didUpdateWidget(covariant DeckToggles oldWidget) {
@@ -64,6 +68,8 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
   @override
   void dispose() {
     _removeMenu();
+    _optionsFocusNode.dispose();
+    _menuFocusScopeNode.dispose();
     super.dispose();
   }
 
@@ -79,6 +85,11 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
     _removeMenu();
     if (mounted) {
       setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _optionsFocusNode.requestFocus();
+        }
+      });
     }
   }
 
@@ -94,12 +105,15 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
     final entry = OverlayEntry(
       builder: (overlayContext) => _NarrowOptionsOverlay(
         link: widget.menuLink,
-        offset: widget.menuOffset ?? Offset(8, widget.pressHeight + 4),
+        offset:
+            widget.menuOffset ??
+            Offset(
+              MixerPaneMetrics.deckOptionsMenuEdgeInset,
+              widget.pressHeight + MixerPaneMetrics.deckOptionsMenuAnchorGap,
+            ),
         onDismiss: _closeMenu,
-        child: _NarrowOptionsMenu(
-          deckId: widget.deckId,
-          hasTrack: widget.hasTrack,
-        ),
+        focusScopeNode: _menuFocusScopeNode,
+        child: _NarrowOptionsMenu(deckId: widget.deckId),
       ),
     );
     overlay.insert(entry);
@@ -282,8 +296,12 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
     final active = <_SummaryOption>[
       if (masterOn)
         _SummaryOption(
-          14,
-          Icon(LucideIcons.crown, size: 14, color: theme.colors.cueOn),
+          MixerPaneMetrics.deckOptionsSummaryIconSize,
+          Icon(
+            LucideIcons.crown,
+            size: MixerPaneMetrics.deckOptionsSummaryIconSize,
+            color: theme.colors.cueOn,
+          ),
         ),
       if (quantizeOn)
         _SummaryOption(
@@ -307,10 +325,10 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
         ),
     ];
 
-    const padding = 18.0;
-    const gap = 6.0;
-    const chevron = 12.0;
-    const emptyIcon = 14.0;
+    const padding = MixerPaneMetrics.deckOptionsNarrowButtonPadding * 2;
+    const gap = MixerPaneMetrics.deckOptionsSummaryGap;
+    const chevron = MixerPaneMetrics.deckOptionsSummaryChevronSize;
+    const emptyIcon = MixerPaneMetrics.deckOptionsSummaryIconSize;
     double widthFor(int count, String? plus) {
       var width = padding;
       for (var i = 0; i < count; i++) {
@@ -414,29 +432,46 @@ class _DeckTogglesState extends ConsumerState<DeckToggles> {
       child: AppTooltip(
         tip: 'Deck options',
         child: MTappable(
+          key: const ValueKey('deck-options-button-tappable'),
+          focusNode: _optionsFocusNode,
           onPress: _toggleMenu,
           selected: hasActive,
           semanticsLabel: 'Deck options',
           builder: (context, state) {
+            final focused = state.focused && !state.disabled;
+            final visualFill = state.hovered || state.pressed
+                ? Color.alphaBlend(theme.hoverWash, fill)
+                : fill;
+            final visualBorder = focused
+                ? Border.all(
+                    color: theme.colors.primary,
+                    width: theme.style.borderWidth * 2,
+                  )
+                : border;
             return Center(
               child: SizedBox(
                 key: const ValueKey('deck-options-button-visual'),
                 width: width,
-                height: 28,
+                height: MixerPaneMetrics.deckOptionsNarrowButtonHeight,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: fill,
-                    border: border,
+                    color: visualFill,
+                    border: visualBorder,
                     borderRadius: theme.style.borderRadius.pill,
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal:
+                          MixerPaneMetrics.deckOptionsNarrowButtonPadding,
+                    ),
                     child: Center(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: children,
+                        child: ExcludeSemantics(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: children,
+                          ),
                         ),
                       ),
                     ),
@@ -555,7 +590,11 @@ class _JoinedOptionsPill extends StatelessWidget {
                             final fill = state.hovered || state.pressed
                                 ? Color.alphaBlend(theme.hoverWash, base)
                                 : base;
-                            final vertical = (pressHeight - 28) / 2;
+                            final vertical =
+                                (pressHeight -
+                                    MixerPaneMetrics
+                                        .deckOptionsPillSegmentHeight) /
+                                2;
                             return Padding(
                               padding: EdgeInsets.symmetric(
                                 vertical: vertical > 0 ? vertical : 0,
@@ -566,15 +605,19 @@ class _JoinedOptionsPill extends StatelessWidget {
                                   border: state.focused
                                       ? Border.all(
                                           color: theme.colors.primary,
-                                          width: 2,
+                                          width: theme.style.borderWidth * 2,
                                         )
                                       : null,
                                   borderRadius: theme.style.borderRadius.pill,
                                 ),
                                 child: Center(
                                   child: Opacity(
-                                    opacity: state.disabled ? 0.5 : 1,
-                                    child: option.child,
+                                    opacity: state.disabled
+                                        ? theme.colors.disabledOpacity
+                                        : 1,
+                                    child: ExcludeSemantics(
+                                      child: option.child,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -598,59 +641,121 @@ class _NarrowOptionsOverlay extends StatelessWidget {
     required this.link,
     required this.offset,
     required this.onDismiss,
+    required this.focusScopeNode,
     required this.child,
   });
 
   final LayerLink? link;
   final Offset offset;
   final VoidCallback onDismiss;
+  final FocusScopeNode focusScopeNode;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final menu = child;
     final link = this.link;
-    return Stack(
-      alignment: Alignment.topLeft,
-      fit: StackFit.expand,
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: onDismiss,
-            child: const ColoredBox(color: Color(0x00000000)),
-          ),
-        ),
-        if (link != null)
-          Positioned(
-            top: 0,
-            left: 0,
-            child: CompositedTransformFollower(
-              link: link,
-              showWhenUnlinked: false,
-              offset: offset,
-              child: menu,
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onDismiss},
+      child: FocusScope(
+        node: focusScopeNode,
+        child: Stack(
+          alignment: Alignment.topLeft,
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: onDismiss,
+                child: const ColoredBox(color: Color(0x00000000)),
+              ),
             ),
-          )
-        else
-          Positioned(top: 8, left: 8, child: menu),
-      ],
+            if (link != null)
+              Positioned(
+                top: 0,
+                left: 0,
+                child: CompositedTransformFollower(
+                  link: link,
+                  showWhenUnlinked: false,
+                  offset: offset,
+                  child: menu,
+                ),
+              )
+            else
+              Positioned(
+                top: MixerPaneMetrics.deckOptionsMenuEdgeInset,
+                left: MixerPaneMetrics.deckOptionsMenuEdgeInset,
+                child: menu,
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-class _NarrowOptionsMenu extends ConsumerWidget {
-  const new({required this.deckId, required this.hasTrack});
+class _NarrowOptionsMenu extends ConsumerStatefulWidget {
+  const new({required this.deckId});
 
   final int deckId;
-  final bool hasTrack;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_NarrowOptionsMenu> createState() => _NarrowOptionsMenuState();
+}
+
+class _NarrowOptionsMenuState extends ConsumerState<_NarrowOptionsMenu> {
+  static const _rowCount = 6;
+  final List<FocusNode> _rowFocus = [
+    for (var i = 0; i < _rowCount; i++)
+      FocusNode(debugLabel: 'deck-options-row-$i'),
+  ];
+  var _enabled = List<bool>.filled(_rowCount, false);
+  var _requestedInitialFocus = false;
+
+  @override
+  void dispose() {
+    for (final node in _rowFocus) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _focusFirst() {
+    if (!mounted) {
+      return;
+    }
+    final index = _enabled.indexWhere((enabled) => enabled);
+    if (index >= 0) {
+      _rowFocus[index].requestFocus();
+    } else {
+      FocusScope.of(context).requestFocus();
+    }
+  }
+
+  void _moveFocus(int delta) {
+    final current = _rowFocus.indexWhere((node) => node.hasFocus);
+    if (current < 0) {
+      _focusFirst();
+      return;
+    }
+    var index = current;
+    for (var step = 0; step < _rowCount; step++) {
+      index = (index + delta + _rowCount) % _rowCount;
+      if (_enabled[index]) {
+        _rowFocus[index].requestFocus();
+        return;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = context.theme;
+    final deckId = widget.deckId;
     final engineRunning = ref.watch(engineRunningProvider);
     final loadDisabled =
         ref.watch(deckLoadingProvider(deckId)) || !engineRunning;
+    final hasTrack = ref.watch(deckHasTrackProvider(deckId));
     final isMaster = ref.watch(deckIsMasterProvider(deckId));
     final quantize = ref.watch(deckQuantizeProvider(deckId));
     final slip = ref.watch(deckSlipEnabledProvider(deckId));
@@ -664,23 +769,46 @@ class _NarrowOptionsMenu extends ConsumerWidget {
     final slipOn = slip && !loadDisabled;
     final stemEqOn = stemEqEnabled && stemsAudible && engineRunning;
     final fxOn = fxRouted && engineRunning;
+    final keyLockEnabled = hasTrack && engineRunning;
+    final keyLockOn = keyLock && hasTrack && engineRunning;
 
-    return Container(
+    final enabledRows = <bool>[
+      !loadDisabled && !isMaster,
+      !loadDisabled,
+      !loadDisabled,
+      engineRunning && stemsAudible,
+      engineRunning,
+      keyLockEnabled,
+    ];
+    _enabled = enabledRows;
+    if (!_requestedInitialFocus) {
+      _requestedInitialFocus = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _focusFirst();
+        }
+      });
+    }
+
+    final radius = theme.style.borderRadius.dialog;
+    final menu = Container(
       key: const ValueKey('deck-options-menu'),
-      width: 290,
+      width: MixerPaneMetrics.deckOptionsMenuWidth,
       decoration: BoxDecoration(
         color: theme.colors.secondary,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
       ),
       foregroundDecoration: BoxDecoration(
         border: Border.all(
           color: theme.colors.border,
           width: theme.style.borderWidth,
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
       ),
       clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(
+        vertical: MixerPaneMetrics.deckOptionsMenuVerticalPadding,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -688,7 +816,8 @@ class _NarrowOptionsMenu extends ConsumerWidget {
           _DeckMenuRow(
             label: 'Master',
             on: masterOn,
-            enabled: !loadDisabled && !isMaster,
+            enabled: enabledRows[0],
+            focusNode: _rowFocus[0],
             onPress: () {
               unawaited(
                 runMixerCommand(context, () => setMasterDeck(ref, deckId)),
@@ -698,7 +827,8 @@ class _NarrowOptionsMenu extends ConsumerWidget {
           _DeckMenuRow(
             label: 'Quantize',
             on: quantizeOn,
-            enabled: !loadDisabled,
+            enabled: enabledRows[1],
+            focusNode: _rowFocus[1],
             onPress: () {
               final enabled = !quantize;
               unawaited(
@@ -712,7 +842,8 @@ class _NarrowOptionsMenu extends ConsumerWidget {
           _DeckMenuRow(
             label: 'Slip',
             on: slipOn,
-            enabled: !loadDisabled,
+            enabled: enabledRows[2],
+            focusNode: _rowFocus[2],
             onPress: () {
               final enabled = !slip;
               unawaited(
@@ -726,7 +857,8 @@ class _NarrowOptionsMenu extends ConsumerWidget {
           _DeckMenuRow(
             label: 'Stem EQ',
             on: stemEqOn,
-            enabled: engineRunning && stemsAudible,
+            enabled: enabledRows[3],
+            focusNode: _rowFocus[3],
             onPress: () {
               final enabled = !stemEqEnabled;
               unawaited(
@@ -740,7 +872,8 @@ class _NarrowOptionsMenu extends ConsumerWidget {
           _DeckMenuRow(
             label: 'FX',
             on: fxOn,
-            enabled: engineRunning,
+            enabled: enabledRows[4],
+            focusNode: _rowFocus[4],
             onPress: () {
               final routed = !fxRouted;
               unawaited(
@@ -753,14 +886,24 @@ class _NarrowOptionsMenu extends ConsumerWidget {
           ),
           _DeckMenuRow(
             label: 'Key lock',
-            on: keyLock,
-            enabled: hasTrack && engineRunning,
+            on: keyLockOn,
+            enabled: enabledRows[5],
+            focusNode: _rowFocus[5],
             onPress: () {
               unawaited(deckSetKeyLock(context, ref, deckId, !keyLock));
             },
           ),
         ],
       ),
+    );
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            _moveFocus(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveFocus(-1),
+      },
+      child: menu,
     );
   }
 }
@@ -771,53 +914,68 @@ class _DeckMenuRow extends StatelessWidget {
     required this.on,
     required this.enabled,
     required this.onPress,
+    required this.focusNode,
   });
 
   final String label;
   final bool on;
   final bool enabled;
   final VoidCallback onPress;
+  final FocusNode focusNode;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     return MTappable(
+      key: ValueKey('deck-menu-row-$label'),
+      focusNode: focusNode,
       onPress: enabled ? onPress : null,
       selected: on,
       semanticsLabel: label,
       builder: (context, state) {
-        final base = state.hovered || state.pressed
-            ? theme.hoverWash
-            : const Color(0x00000000);
+        final focused = state.focused && !state.disabled;
+        final active = state.hovered || state.pressed || focused;
+        final fill = active ? theme.hoverWash : const Color(0x00000000);
+        final border = focused
+            ? Border.all(
+                color: theme.colors.primary,
+                width: theme.style.borderWidth,
+              )
+            : null;
         return Opacity(
-          opacity: enabled ? 1 : 0.5,
+          opacity: enabled ? 1 : theme.colors.disabledOpacity,
           child: DecoratedBox(
-            decoration: BoxDecoration(color: base),
+            decoration: BoxDecoration(color: fill, border: border),
             child: SizedBox(
-              height: 48,
+              height: MixerPaneMetrics.deckOptionsMenuRowHeight,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      label,
-                      style: theme.typography.body.md.copyWith(
-                        fontSize: 16,
-                        height: 1,
-                        fontWeight: on ? .w600 : .w400,
-                        color: on
-                            ? theme.colors.foreground
-                            : theme.colors.mutedForeground,
+                padding: const EdgeInsets.symmetric(
+                  horizontal:
+                      MixerPaneMetrics.deckOptionsMenuRowHorizontalPadding,
+                ),
+                child: ExcludeSemantics(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        label,
+                        style: theme.typography.body.md.copyWith(
+                          fontSize: 16,
+                          height: 1,
+                          fontWeight: on ? .w600 : .w400,
+                          color: on
+                              ? theme.colors.foreground
+                              : theme.colors.mutedForeground,
+                        ),
                       ),
-                    ),
-                    if (on)
-                      Icon(
-                        LucideIcons.check,
-                        size: 18,
-                        color: theme.colors.primary,
-                      ),
-                  ],
+                      if (on)
+                        Icon(
+                          LucideIcons.check,
+                          size: MixerPaneMetrics.deckOptionsMenuCheckSize,
+                          color: theme.colors.primary,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

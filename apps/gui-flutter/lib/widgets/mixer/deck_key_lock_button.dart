@@ -79,10 +79,19 @@ class DeckKeyLockButton extends StatelessWidget {
           selected: on,
           semanticsLabel: tip,
           builder: (context, state) {
-            final fill = on
+            final baseFill = on
                 ? theme.colors.primaryTint
                 : const Color(0x00000000);
-            final border = on
+            final fill = state.hovered || state.pressed
+                ? Color.alphaBlend(theme.hoverWash, baseFill)
+                : baseFill;
+            final focused = state.focused && !state.disabled;
+            final border = focused
+                ? Border.all(
+                    color: theme.colors.primary,
+                    width: theme.style.borderWidth * 2,
+                  )
+                : on
                 ? null
                 : Border.all(
                     color: theme.colors.border,
@@ -96,26 +105,28 @@ class DeckKeyLockButton extends StatelessWidget {
               ),
               child: Center(
                 child: Opacity(
-                  opacity: state.disabled ? 0.5 : 1,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        keyLabel,
-                        style: theme.typography.body.sm.copyWith(
-                          color: textColor,
-                          fontWeight: .w600,
-                          height: 1,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                  opacity: state.disabled ? theme.colors.disabledOpacity : 1,
+                  child: ExcludeSemantics(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: MixerPaneMetrics.deckKeyLockGap,
+                      children: [
+                        Text(
+                          keyLabel,
+                          style: theme.typography.body.sm.copyWith(
+                            color: textColor,
+                            fontWeight: .w600,
+                            height: 1,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ),
-                      Icon(
-                        keyLock ? LucideIcons.lock : LucideIcons.lockOpen,
-                        size: 14,
-                        color: iconColor,
-                      ),
-                    ],
+                        Icon(
+                          keyLock ? LucideIcons.lock : LucideIcons.lockOpen,
+                          size: MixerPaneMetrics.deckKeyLockIconSize,
+                          color: iconColor,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
