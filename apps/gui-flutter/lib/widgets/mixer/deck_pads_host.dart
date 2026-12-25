@@ -24,7 +24,7 @@ class DeckPadsHost extends ConsumerStatefulWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
-    this.railOnRight = false,
+    this.active = true,
     super.key,
   });
 
@@ -33,8 +33,9 @@ class DeckPadsHost extends ConsumerStatefulWidget {
   final bool disabled;
   final bool bordered;
 
-  /// Whether the performance tab rail sits on the right edge of the panel.
-  final bool railOnRight;
+  /// Hidden tabs stay mounted in the tab stack; only the selected one should
+  /// watch deck providers or hydrate track state.
+  final bool active;
 
   @override
   ConsumerState<DeckPadsHost> createState() => _DeckPadsHostState();
@@ -104,6 +105,9 @@ class _DeckPadsHostState extends ConsumerState<DeckPadsHost> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.active) {
+      return const SizedBox.shrink();
+    }
     ref.watch(deckTrackHydrationProvider(widget.deckId));
     final padMode = ref.watch(deckPadModeProvider(widget.deckId));
     final hotCues = ref.watch(deckHotCuesProvider(widget.deckId));
@@ -333,7 +337,6 @@ class _DeckPadsHostState extends ConsumerState<DeckPadsHost> {
       hasTrack: widget.hasTrack,
       disabled: widget.disabled,
       bordered: widget.bordered,
-      railOnRight: widget.railOnRight,
     );
   }
 

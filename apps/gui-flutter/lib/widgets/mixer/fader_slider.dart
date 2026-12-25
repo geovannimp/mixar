@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/theme/mixar_palette.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// Soft snap near mid — narrow so centering is optional (Tauri `CENTER_SNAP_THRESHOLD`).
@@ -34,8 +35,8 @@ const _faderTicks = <_FaderTick>[
 ];
 
 const _tickGap = 6.0;
-const _tickMajorLength = 12.0;
-const _tickMinorLength = 6.0;
+const _tickMajorLength = 8.0;
+const _tickMinorLength = 5.0;
 
 /// Furthest a tick paints from the lane centre (gap + major length).
 ///
@@ -72,20 +73,18 @@ class _FaderColors {
   // carries a quiet tint behind it — 900 on dark chrome, 200 on warm bone — so
   // a full-height fader reads as a soft bar instead of a neon stripe. No alpha:
   // solid steps composite the same over slot and card.
-  static _FaderColors forAccent(DeckAccent accent, Brightness brightness) {
-    // Neutral faders are chrome, not deck identity: the indicator stays mid
-    // grey (zinc-500) and the grip is author-tuned separately — zinc-200 reads
-    // close to the light plate, so it relies on the lane frame for shape.
+  static _FaderColors forAccent(
+    DeckAccent accent,
+    Brightness brightness, {
+    required Color foreground,
+  }) {
     if (accent == DeckAccent.neutral) {
-      return const _FaderColors(
-        indicator: MixarZinc.s500,
-        grip: MixarZinc.s200,
-      );
+      return _FaderColors(indicator: MixarZinc.s500, grip: foreground);
     }
     final tone = deckTone(accent);
     return _FaderColors(
       indicator: brightness == Brightness.dark ? tone.s900 : tone.s300,
-      grip: brightness == Brightness.dark ? tone.s500 : tone.s300,
+      grip: brightness == Brightness.dark ? tone.s400 : tone.s300,
     );
   }
 }
@@ -131,8 +130,14 @@ double snapTowardCenter(
 /// The horizontal plate is 26 tall so it matches the vertical cap. Compact
 /// rows let it paint slightly past their 24px box rather than shrinking the
 /// grip.
-const kFaderThumbV = Size(28, 12);
-const kFaderThumbH = Size(12, 26);
+const kFaderThumbV = Size(
+  MixerPaneMetrics.faderGripWidth,
+  MixerPaneMetrics.faderGripHeight,
+);
+const kFaderThumbH = Size(
+  MixerPaneMetrics.crossfaderGripWidth,
+  MixerPaneMetrics.crossfaderGripHeight,
+);
 
 /// Extra hit padding so the knob stays easy to grab near the track.
 const kFaderThumbHitPadding = 4.0;
@@ -314,7 +319,6 @@ class FaderSlider extends StatefulWidget {
     this.showIndicator = true,
     this.showMarkers = false,
     this.centerNotch = false,
-    this.crossfaderTrack = false,
     this.defaultValue,
     this.disabled = false,
     this.semanticLabel,
@@ -334,7 +338,6 @@ class FaderSlider extends StatefulWidget {
   final bool showIndicator;
   final bool showMarkers;
   final bool centerNotch;
-  final bool crossfaderTrack;
 
   /// Value a double click/tap on the grip returns to. Defaults to the center
   /// for a [centerNotch] fader, else [max] (a channel at unity).
@@ -460,6 +463,7 @@ class _FaderSliderState extends State<FaderSlider> {
     final colors = _FaderColors.forAccent(
       widget.accent,
       theme.colors.brightness,
+      foreground: theme.colors.foreground,
     );
     final opacity = widget.disabled ? 0.45 : 1.0;
     final t = _normalizeFaderT(widget.value, widget.min, widget.max);
@@ -581,7 +585,10 @@ class _FaderSliderState extends State<FaderSlider> {
                           orientation: widget.orientation,
                           colors: colors,
                           grooveColor: theme.colors.background,
-                          edgeColor: theme.colors.border,
+                          markerColor:
+                              theme.colors.brightness == Brightness.dark
+                              ? MixarZinc.s700
+                              : theme.colors.border,
                           faceColor: theme.faderFace,
                           // Dark cap outline on dark chrome; a light highlight
                           // ring reads better against the pale plate.
@@ -592,7 +599,6 @@ class _FaderSliderState extends State<FaderSlider> {
                           showIndicator: widget.showIndicator,
                           showMarkers: widget.showMarkers,
                           centerNotch: widget.centerNotch,
-                          crossfaderTrack: widget.crossfaderTrack,
                           dragging: _dragging,
                         ),
                       ),
@@ -614,13 +620,12 @@ class _FaderPainter extends CustomPainter {
     required this.orientation,
     required this.colors,
     required this.grooveColor,
-    required this.edgeColor,
+    required this.markerColor,
     required this.faceColor,
     required this.thumbBorderColor,
     required this.showIndicator,
     required this.showMarkers,
     required this.centerNotch,
-    required this.crossfaderTrack,
     required this.dragging,
   });
 
@@ -632,8 +637,8 @@ class _FaderPainter extends CustomPainter {
   /// tone: a slot cut through the card the mixer sits on).
   final Color grooveColor;
 
-  /// Hairline around the groove and the grip (`theme.colors.border`).
-  final Color edgeColor;
+  /// Marker and center-notch ink; the grip's own outline is separate.
+  final Color markerColor;
 
   /// Grip plate.
   final Color faceColor;
@@ -645,16 +650,10 @@ class _FaderPainter extends CustomPainter {
   final bool showIndicator;
   final bool showMarkers;
   final bool centerNotch;
-  final bool crossfaderTrack;
   final bool dragging;
 
-  static const _grooveThickness = 6.0;
-  static const _tickThickness = 2.0;
-  static const _tickTone = Color(0x3371717a); // zinc-500 @ 20%
-  static const _tickEmphasize = Color(0x4071717a); // zinc-500 @ 25%
-  static const _crossStart = Color(0x140ea5e9); // sky-500 @ 8%
-  static const _crossMid = Color(0x1a71717a); // zinc-500 @ 10%
-  static const _crossEnd = Color(0x14f43f5e); // rose-500 @ 8%
+  static const _grooveThickness = MixerPaneMetrics.faderLaneWidth;
+  static const _tickThickness = 1.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -676,48 +675,15 @@ class _FaderPainter extends CustomPainter {
             height: _grooveThickness,
           );
 
-    // Stadium slot and lane: the trail is a pill, so both ends stay curved at
-    // every value.
+    // Stadium lane: the trail is a pill, 6px wide, filled with the window
+    // tone and sitting directly on the panel.
     const trackRadius = Radius.circular(_grooveThickness / 2);
-    const laneRadius = Radius.circular((_grooveThickness - 2) / 2);
     final trackRRect = RRect.fromRectAndRadius(trackRect, trackRadius);
-    // The lane is a slot cut into the panel, not a painted line: the 1px
-    // [edgeColor] frame with the recessed surface inside it. The frame is what
-    // draws the lane at all in light mode, where the window tone (FAFAFA) and
-    // the card (FFFFFF) are five levels apart; in dark mode it is the same
-    // hairline the panels use, so the slot reads as chrome either way. Filled
-    // bands rather than a stroke, so the frame is exactly the outer 1px.
-    final laneRect = vertical
-        ? Rect.fromCenter(
-            center: trackRect.center,
-            width: _grooveThickness - 2,
-            height: trackRect.height - 2,
-          )
-        : Rect.fromCenter(
-            center: trackRect.center,
-            width: trackRect.width - 2,
-            height: _grooveThickness - 2,
-          );
-    canvas
-      ..drawRRect(trackRRect, Paint()..color = edgeColor)
-      ..drawRRect(
-        RRect.fromRectAndRadius(laneRect, laneRadius),
-        Paint()..color = grooveColor,
-      );
+    final laneRect = trackRect;
+    final laneRadius = trackRadius;
+    canvas.drawRRect(trackRRect, Paint()..color = grooveColor);
 
-    // Value fill and the crossfader tint sit inside the frame.
-    if (crossfaderTrack && !vertical) {
-      final paint = Paint()
-        ..shader = const LinearGradient(
-          colors: [_crossStart, _crossMid, _crossEnd],
-        ).createShader(laneRect);
-      canvas.drawRRect(RRect.fromRectAndRadius(laneRect, laneRadius), paint);
-    }
-
-    if (showMarkers) {
-      _paintMarkers(canvas, size, vertical, half, travel);
-    }
-
+    // Value fill sits inside the lane, from the thumb toward the low end.
     if (showIndicator) {
       final thumbCenter = faderThumbCenter(
         size: size,
@@ -741,6 +707,10 @@ class _FaderPainter extends CustomPainter {
         RRect.fromRectAndRadius(indicator, laneRadius),
         Paint()..color = colors.indicator,
       );
+    }
+
+    if (showMarkers) {
+      _paintMarkers(canvas, size, vertical, half, travel);
     }
 
     final thumbRect = faderThumbRect(
@@ -769,11 +739,11 @@ class _FaderPainter extends CustomPainter {
     // carry as a radial tick. Clipped to the plate so its stroke cannot
     // square off a corner.
     final gripStart = vertical
-        ? Offset(thumbRect.left, thumbCenter.dy)
-        : Offset(thumbCenter.dx, thumbRect.top);
+        ? Offset(thumbRect.left + 3, thumbCenter.dy)
+        : Offset(thumbCenter.dx, thumbRect.top + 3);
     final gripEnd = vertical
-        ? Offset(thumbRect.right, thumbCenter.dy)
-        : Offset(thumbCenter.dx, thumbRect.bottom);
+        ? Offset(thumbRect.right - 3, thumbCenter.dy)
+        : Offset(thumbCenter.dx, thumbRect.bottom - 3);
     canvas
       ..save()
       ..clipRRect(thumbRRect)
@@ -806,8 +776,7 @@ class _FaderPainter extends CustomPainter {
     for (final tick in _faderTicks) {
       final emphasize = centerNotch && tick.pos == 50;
       final len = _tickLength[emphasize ? _TickSize.major : tick.size]!;
-      final tone = emphasize ? _tickEmphasize : _tickTone;
-      final paint = Paint()..color = tone;
+      final paint = Paint()..color = markerColor;
       // Tick 0 = max end (top/left of travel), 100 = min end — matches thumb.
       final axis = half + (tick.pos / 100) * travel;
 
@@ -857,7 +826,7 @@ class _FaderPainter extends CustomPainter {
     }
 
     if (centerNotch) {
-      final paint = Paint()..color = _tickTone;
+      final paint = Paint()..color = markerColor;
       final mid = faderThumbCenter(
         size: size,
         orientation: orientation,
@@ -889,13 +858,12 @@ class _FaderPainter extends CustomPainter {
         orientation != oldDelegate.orientation ||
         colors != oldDelegate.colors ||
         grooveColor != oldDelegate.grooveColor ||
-        edgeColor != oldDelegate.edgeColor ||
+        markerColor != oldDelegate.markerColor ||
         faceColor != oldDelegate.faceColor ||
         thumbBorderColor != oldDelegate.thumbBorderColor ||
         showIndicator != oldDelegate.showIndicator ||
         showMarkers != oldDelegate.showMarkers ||
         centerNotch != oldDelegate.centerNotch ||
-        crossfaderTrack != oldDelegate.crossfaderTrack ||
         dragging != oldDelegate.dragging;
   }
 }

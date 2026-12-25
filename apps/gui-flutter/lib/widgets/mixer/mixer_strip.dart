@@ -22,42 +22,33 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'package:gui_flutter/widgets/mixer/crossfader_panel.dart';
 
-/// Matches Forui `MixerButton(size: .sm)` desktop height used for cue / meter spacer.
-const _columnFooterHeight = 32.0;
-
-/// Tick half-span (gap + major) ≈ 16; grip 26 — keep fader ≥ this.
-const _faderMinHitWidth = 36.0;
-
-/// Open mixer width without center VU column (4×36 + 3×8).
-const _mixerInnerWidthNoMeters = 168.0;
-
-/// Open mixer width with center VU column (5 columns + 4×8).
-const _mixerInnerWidthWithMeters = 212.0;
-const _mixerInnerWidthFour = 388.0;
-
-/// Matches [RotaryKnob] md column: label (8) + gap (2) + dial (36).
-const _gainHeaderHeight = 8.0 + 2.0 + 36.0;
-
 /// Center mixer: Tauri `DeckMixer` layout wired to [EngineTransport].
 class MixerStrip extends ConsumerWidget {
-  const new({super.key});
+  const new({this.narrowFourDecks = false, this.crossfaderHeight, super.key});
+
+  /// Whether four decks are using the narrow mixer column widths.
+  final bool narrowFourDecks;
+
+  /// Active deck transport-block height for the 2-deck crossfader, supplied
+  /// by the layout plan. Null falls back to the wide 2-deck height.
+  final double? crossfaderHeight;
 
   /// Vertical breathing room at the top of the mixer cell. The crossfader foot
   /// runs all the way to the cell's bottom edge.
   static const verticalInset = 8.0;
 
-  /// Deck gutter the strip owns on each side. It keeps the mixer's inner
-  /// columns in place while the crossfader endpoint cells fill the space up to
-  /// the deck card borders.
-  static const gutter = MixerPaneMetrics.mixerBleed;
-
-  /// The strip's own width, without the deck gutters.
-  static double widthFor({required bool fourDecks, required bool meters}) =>
-      fourDecks
-      ? _mixerInnerWidthFour
-      : meters
-      ? _mixerInnerWidthWithMeters
-      : _mixerInnerWidthNoMeters;
+  /// The strip's own width, without any external gutter.
+  static double widthFor({
+    required bool fourDecks,
+    required bool meters,
+    bool mono = true,
+    bool narrow = false,
+  }) => MixerPaneMetrics.mixerWidth(
+    fourDecks: fourDecks,
+    meters: meters,
+    mono: mono,
+    narrow: narrow,
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,48 +59,50 @@ class MixerStrip extends ConsumerWidget {
         return (
           showMeters: showsDeckMeters(settings),
           showCrossfader: settings?.showCrossfader ?? true,
-          numDecks: settings?.numDecks ?? 2,
+          fourDecks: (settings?.numDecks ?? 2) == 4,
           mono: deckMetersMono(settings),
         );
       }),
     );
     final showMeters = layout.showMeters;
     final showCrossfader = layout.showCrossfader;
-    final numDecks = layout.numDecks;
-    final innerWidth = MixerStrip.widthFor(
-      fourDecks: numDecks == 4,
+    final fourDecks = layout.fourDecks;
+    final width = MixerStrip.widthFor(
+      fourDecks: fourDecks,
       meters: showMeters,
+      mono: layout.mono,
+      narrow: narrowFourDecks,
     );
-    return Padding(
-      padding: EdgeInsets.only(
-        top: MixerStrip.verticalInset,
-        // With no foot the column keeps the old bottom breathing room; the
-        // crossfader panel itself runs to the cell's bottom edge.
-        bottom: showCrossfader ? 0 : MixerStrip.verticalInset,
-      ),
-      child: SizedBox(
-        width: innerWidth + 2 * gutter,
-        child: Column(
-          spacing: 8,
-          children: [
-            Text(
-              'Mixer',
-              style: theme.typography.body.xs2.copyWith(
-                fontWeight: .w600,
-                letterSpacing: 1.6,
-                color: theme.colors.mutedForeground,
+    return ColoredBox(
+      color: theme.colors.secondary,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: MixerStrip.verticalInset,
+          // With no foot the column keeps the bottom breathing room; the
+          // crossfader panel itself runs to the cell's bottom edge.
+          bottom: showCrossfader ? 0 : MixerStrip.verticalInset,
+        ),
+        child: SizedBox(
+          width: width,
+          child: Column(
+            children: [
+              Expanded(
+                child: _MixerChannels(
+                  fourDecks: fourDecks,
+                  showMeters: showMeters,
+                  mono: layout.mono,
+                  narrow: narrowFourDecks,
+                ),
               ),
-            ),
-            Expanded(
-              child: _MixerChannels(
-                numDecks: numDecks,
-                showMeters: showMeters,
-                mono: layout.mono,
-              ),
-            ),
-            // Settings → Layout → Crossfader: the foot goes with the rule.
-            if (showCrossfader) const CrossfaderPanel(edgeFill: gutter),
-          ],
+              if (showCrossfader)
+                CrossfaderPanel(
+                  showTopRule: false,
+                  height:
+                      crossfaderHeight ??
+                      MixerPaneMetrics.crossfaderHeight(fourDecks: fourDecks),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -118,66 +111,95 @@ class MixerStrip extends ConsumerWidget {
 
 class _MixerChannels extends ConsumerWidget {
   const new({
-    required this.numDecks,
+    required this.fourDecks,
     required this.showMeters,
     required this.mono,
+    required this.narrow,
   });
 
-  /// Deck count, meter switch and meter mode, all from [MixerStrip]'s build:
-  /// the strip sets its own width from the same values, so the columns can
-  /// never be laid out for a deck count the width was not sized for.
-  final int numDecks;
+  final bool fourDecks;
   final bool showMeters;
   final bool mono;
+  final bool narrow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(engineRunningProvider);
-    if (numDecks == 2) {
+    final eqWidth = MixerPaneMetrics.eqColumnWidth(
+      fourDecks: fourDecks,
+      narrow: narrow,
+    );
+    final volumeWidth = MixerPaneMetrics.volumeColumnWidth(
+      fourDecks: fourDecks,
+      narrow: narrow,
+    );
+
+    Widget eq(int deckId) => SizedBox(
+      key: ValueKey('mixer-eq-$deckId'),
+      width: eqWidth,
+      child: _EqColumn(
+        deckId: deckId,
+        accent: deckAccentFor(deckId)!,
+        enabled: enabled,
+      ),
+    );
+
+    Widget volume(int deckId) => SizedBox(
+      key: ValueKey('mixer-volume-$deckId'),
+      width: volumeWidth,
+      child: _VolumeColumn(
+        deckId: deckId,
+        accent: deckAccentFor(deckId)!,
+        enabled: enabled,
+      ),
+    );
+
+    Widget meters(List<int> deckIds) => SizedBox(
+      key: const ValueKey('mixer-meters'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: MixerPaneMetrics.meterSideGap,
+        ),
+        child: _LevelMetersColumn(
+          mono: mono,
+          fourDecks: fourDecks,
+          deckIds: deckIds,
+        ),
+      ),
+    );
+
+    if (!fourDecks) {
       return Row(
-        mainAxisAlignment: .center,
-        crossAxisAlignment: .stretch,
-        spacing: 8,
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _EqColumn(deckId: 0, accent: .a, enabled: enabled),
-          _VolumeColumn(deckId: 0, accent: .a, enabled: enabled),
-          if (showMeters) _LevelMetersColumn(mono: mono, deckIds: const [0, 1]),
-          _VolumeColumn(deckId: 1, accent: .b, enabled: enabled),
-          _EqColumn(deckId: 1, accent: .b, enabled: enabled),
+          eq(0),
+          volume(0),
+          if (showMeters)
+            meters(const [0, 1])
+          else
+            const SizedBox(width: MixerPaneMetrics.noMeterGap),
+          volume(1),
+          eq(1),
         ],
       );
     }
     return Row(
-      mainAxisAlignment: .center,
-      crossAxisAlignment: .stretch,
-      spacing: showMeters && !mono ? 4 : 8,
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final deckId in const [0, 1])
-          _EqColumn(
-            deckId: deckId,
-            accent: deckAccentFor(deckId)!,
-            enabled: enabled,
-          ),
-        for (final deckId in const [0, 1])
-          _VolumeColumn(
-            deckId: deckId,
-            accent: deckAccentFor(deckId)!,
-            enabled: enabled,
-          ),
+        eq(0),
+        eq(1),
+        volume(0),
+        volume(1),
         if (showMeters)
-          _LevelMetersColumn(mono: mono, deckIds: const [0, 1, 2, 3]),
-        for (final deckId in const [2, 3])
-          _VolumeColumn(
-            deckId: deckId,
-            accent: deckAccentFor(deckId)!,
-            enabled: enabled,
-          ),
-        for (final deckId in const [2, 3])
-          _EqColumn(
-            deckId: deckId,
-            accent: deckAccentFor(deckId)!,
-            enabled: enabled,
-          ),
+          meters(const [0, 1, 2, 3])
+        else
+          const SizedBox(width: MixerPaneMetrics.noMeterGap),
+        volume(2),
+        volume(3),
+        eq(2),
+        eq(3),
       ],
     );
   }
@@ -196,7 +218,11 @@ class _EqColumn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accentColor = deckInk(accent, context.theme.colors.brightness);
+    final theme = context.theme;
+    final accentColor = deckInk(accent, theme.colors.brightness);
+    final arcColor = theme.colors.brightness == Brightness.dark
+        ? deckTone(accent).s900
+        : deckTone(accent).s300;
     // Stem EQ on and the deck is really playing stems: the same three knobs
     // edit the stem EQ (VOC = vocals, B/O = bass + other, DRM = drums); the
     // engine routes SetEqBand to the stem EQ, so no extra send path is needed.
@@ -210,20 +236,22 @@ class _EqColumn extends ConsumerWidget {
       field: field,
       stemsMode: stemsMode,
       accentColor: accentColor,
+      arcColor: arcColor,
       enabled: enabled,
     );
+    const gap = MixerPaneMetrics.knobPitch - MixerPaneMetrics.knobHeight;
     return FittedBox(
-      fit: .scaleDown,
-      alignment: .topCenter,
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.topCenter,
       child: Column(
-        mainAxisSize: .min,
+        mainAxisSize: MainAxisSize.min,
         children: [
           knob(_EqField.high),
-          const SizedBox(height: 4),
+          const SizedBox(height: gap),
           knob(_EqField.mid),
-          const SizedBox(height: 4),
+          const SizedBox(height: gap),
           knob(_EqField.low),
-          const SizedBox(height: 4),
+          const SizedBox(height: gap),
           knob(_EqField.filter),
         ],
       ),
@@ -240,6 +268,7 @@ class _EqKnob extends ConsumerWidget {
     required this.field,
     required this.stemsMode,
     required this.accentColor,
+    required this.arcColor,
     required this.enabled,
   });
 
@@ -247,6 +276,7 @@ class _EqKnob extends ConsumerWidget {
   final _EqField field;
   final bool stemsMode;
   final Color accentColor;
+  final Color arcColor;
   final bool enabled;
 
   double _value(MixerChannelUi channel) => switch (field) {
@@ -278,6 +308,7 @@ class _EqKnob extends ConsumerWidget {
       value: value,
       center: kControlNormCenter,
       accentColor: accentColor,
+      ringColor: arcColor,
       disabled: !enabled,
       onValueChange: (next) {
         unawaited(runMixerCommand(context, () => _send(ref, next)));
@@ -303,7 +334,17 @@ class _VolumeColumn extends StatelessWidget {
       children: [
         _GainKnob(deckId: deckId, accent: accent, enabled: enabled),
         Expanded(
-          child: _VolumeFader(deckId: deckId, accent: accent, enabled: enabled),
+          child: Padding(
+            padding: const EdgeInsets.only(
+              top: MixerPaneMetrics.gainToFaderGap,
+              bottom: MixerPaneMetrics.faderToFooterGap,
+            ),
+            child: _VolumeFader(
+              deckId: deckId,
+              accent: accent,
+              enabled: enabled,
+            ),
+          ),
         ),
         _VolumeCueFooter(deckId: deckId, enabled: enabled),
       ],
@@ -325,7 +366,11 @@ class _GainKnob extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accentColor = deckInk(accent, context.theme.colors.brightness);
+    final theme = context.theme;
+    final accentColor = deckInk(accent, theme.colors.brightness);
+    final arcColor = theme.colors.brightness == Brightness.dark
+        ? deckTone(accent).s900
+        : deckTone(accent).s300;
     final gainTrim = ref.watch(
       deckMixerChannelProvider(deckId).select((c) => c.gainTrim),
     );
@@ -334,6 +379,7 @@ class _GainKnob extends ConsumerWidget {
       value: gainTrim,
       center: kControlNormCenter,
       accentColor: accentColor,
+      ringColor: arcColor,
       disabled: !enabled,
       onValueChange: (next) {
         unawaited(
@@ -361,28 +407,22 @@ class _VolumeFader extends ConsumerWidget {
     final volume = ref.watch(
       deckMixerChannelProvider(deckId).select((c) => c.volume),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Center(
-        child: SizedBox(
-          width: _faderMinHitWidth,
-          child: FaderSlider(
-            accent: accent,
-            value: volume * 100,
-            defaultValue: MixerChannelUi.defaults.volume * 100,
-            semanticLabel: '${deckDisplayLabel(deckId)} volume',
-            showMarkers: true,
-            disabled: !enabled,
-            onValueChange: (next) {
-              unawaited(
-                runMixerCommand(
-                  context,
-                  () => setDeckVolume(ref, deckId, next / 100),
-                ),
-              );
-            },
-          ),
-        ),
+    return SizedBox.expand(
+      child: FaderSlider(
+        accent: accent,
+        value: volume * 100,
+        defaultValue: MixerChannelUi.defaults.volume * 100,
+        semanticLabel: '${deckDisplayLabel(deckId)} volume',
+        showMarkers: true,
+        disabled: !enabled,
+        onValueChange: (next) {
+          unawaited(
+            runMixerCommand(
+              context,
+              () => setDeckVolume(ref, deckId, next / 100),
+            ),
+          );
+        },
       ),
     );
   }
@@ -415,39 +455,33 @@ class _VolumeCueFooter extends ConsumerWidget {
 }
 
 class _MixerCueFooter extends StatelessWidget {
-  const new({
-    required this.cue,
-    required this.onCue,
-    this.disabled = false,
-    this.spacer = false,
-  });
+  const new({required this.cue, required this.onCue, this.disabled = false});
 
   final bool cue;
   final VoidCallback onCue;
   final bool disabled;
-  final bool spacer;
 
   @override
   Widget build(BuildContext context) {
-    if (spacer) {
-      return const SizedBox(height: _columnFooterHeight);
-    }
     final theme = context.theme;
+    final enabled = !disabled;
+    final fg = cue && enabled
+        ? theme.colors.cueOn
+        : theme.colors.mutedForeground;
     return SizedBox(
-      height: _columnFooterHeight,
+      height: MixerPaneMetrics.columnFooterHeight,
       child: Center(
-        child: AppTooltip(
-          tip: 'Headphone cue',
-          child: MixerButton.icon(
-            variant: cue ? .secondary : .ghost,
-            size: .sm,
-            selected: cue,
-            semanticsLabel: 'Headphone cue',
-            onPress: disabled ? null : onCue,
-            child: Icon(
-              LucideIcons.headphones,
-              size: 14,
-              color: cue ? theme.colors.primary : theme.colors.mutedForeground,
+        child: Opacity(
+          opacity: enabled ? 1 : theme.colors.disabledOpacity,
+          child: AppTooltip(
+            tip: 'Headphone cue',
+            child: MixerButton.icon(
+              variant: .ghost,
+              selected: cue,
+              backgroundColor: cue ? theme.colors.cueTint : null,
+              semanticsLabel: 'Headphone cue',
+              onPress: disabled ? null : onCue,
+              child: Icon(LucideIcons.headphones, size: 18, color: fg),
             ),
           ),
         ),
@@ -458,35 +492,56 @@ class _MixerCueFooter extends StatelessWidget {
 
 /// VU ladders between faders. Mono/stereo comes from saved settings.
 class _LevelMetersColumn extends ConsumerWidget {
-  const new({required this.mono, required this.deckIds});
+  const new({
+    required this.mono,
+    required this.fourDecks,
+    required this.deckIds,
+  });
 
   final bool mono;
+  final bool fourDecks;
   final List<int> deckIds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = mono ? LevelMeterMode.mono : LevelMeterMode.stereo;
+    final ladderWidth = MixerPaneMetrics.meterWidth(
+      fourDecks: fourDecks,
+      mono: mono,
+    );
+    final meterWidth = mono ? ladderWidth : ladderWidth * 2 + 1;
     return Column(
       children: [
-        const ExcludeSemantics(child: SizedBox(height: _gainHeaderHeight)),
+        const ExcludeSemantics(
+          child: SizedBox(height: MixerPaneMetrics.knobHeight),
+        ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-            child: Row(
-              mainAxisAlignment: .center,
-              crossAxisAlignment: .stretch,
-              children: [
-                for (var i = 0; i < deckIds.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 2),
-                  RepaintBoundary(
-                    child: _LiveLevelMeter(deckId: deckIds[i], mode: mode),
-                  ),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              height: MixerPaneMetrics.meterHeight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: MixerPaneMetrics.meterDeckGap,
+                children: [
+                  for (final deckId in deckIds)
+                    SizedBox(
+                      width: meterWidth,
+                      child: RepaintBoundary(
+                        child: _LiveLevelMeter(deckId: deckId, mode: mode),
+                      ),
+                    ),
                 ],
-              ],
+              ),
             ),
           ),
         ),
-        _MixerCueFooter(cue: false, onCue: () {}, spacer: true),
+        const SizedBox(
+          height:
+              MixerPaneMetrics.columnFooterHeight +
+              MixerPaneMetrics.faderToFooterGap,
+        ),
       ],
     );
   }

@@ -12,7 +12,7 @@ import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_host.dart';
 import 'package:gui_flutter/widgets/mixer/deck_grid_panel.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
@@ -160,14 +160,15 @@ ProviderContainer _providerContainer(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(DeckGridHost)));
 
 Finder _button(String label) => find.byWidgetPredicate(
-  (widget) => widget is MixerButton && widget.semanticsLabel == label,
+  (widget) => widget is MTappable && widget.semanticsLabel == label,
 );
 
-/// Pumps a Grid panel at its 81 px width, the narrowest the deck gets in the
-/// 4-deck 1024x768 minimum layout.
+/// Pumps a Grid panel at the 191 px width a narrow short deck leaves beside
+/// its round transport pair.
 Future<void> pumpNarrowGrid(
   WidgetTester tester, {
   required ValueChanged<double> onBpmSubmit,
+  double width = 191,
   double height = 168,
   double bpm = 120,
 }) async {
@@ -181,7 +182,7 @@ Future<void> pumpNarrowGrid(
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              width: 81,
+              width: width,
               height: height,
               child: DeckGridPanel(
                 bpm: bpm,
@@ -255,7 +256,7 @@ void main() {
       read: (_) => Completer<BeatGridData?>().future,
     );
     final nudge = _button('Nudge grid forward');
-    expect(tester.widget<MixerButton>(nudge).onPress, isNull);
+    expect(tester.widget<MTappable>(nudge).onPress, isNull);
     await tester.tap(nudge);
     await tester.pumpAndSettle();
     expect(library.saves, isEmpty);
@@ -460,7 +461,7 @@ void main() {
       read: (_) async => throw StateError('read failed'),
     );
     final nudge = _button('Nudge grid forward');
-    expect(tester.widget<MixerButton>(nudge).onPress, isNull);
+    expect(tester.widget<MTappable>(nudge).onPress, isNull);
     await tester.tap(nudge);
     await tester.pumpAndSettle();
     expect(library.saves, isEmpty);
@@ -485,11 +486,8 @@ void main() {
         firstSegmentBeats: 1,
         downbeatOffset: 3,
       );
-      final now = find.ancestor(
-        of: find.text('Set downbeat'),
-        matching: find.byType(MixerButton),
-      );
-      expect(tester.widget<MixerButton>(now).onPress, isNull);
+      final now = _button('Set downbeat at playhead');
+      expect(tester.widget<MTappable>(now).onPress, isNull);
       await tester.tap(_button('Nudge grid forward'));
       await tester.pumpAndSettle();
       expect(library.saves.single.firstBeatSecs, 1.01);
@@ -626,66 +624,58 @@ void main() {
   testWidgets('the grid panel groups Tempo and Alignment', (tester) async {
     await _pumpGrid(tester, 500, bpm: 128);
 
-    expect(find.text('Grid'), findsOneWidget);
     expect(find.text('Tempo'), findsOneWidget);
     expect(find.text('Alignment'), findsOneWidget);
     expect(find.text('Set downbeat'), findsOneWidget);
     expect(find.text('Downbeat'), findsNothing);
     expect(find.text('Now'), findsNothing);
+    expect(find.text('Grid'), findsNothing);
 
     final editable = tester.widget<EditableText>(find.byType(EditableText));
     expect(editable.controller.text, '128.00');
     expect(tester.takeException(), isNull);
   });
 
-  for (final railOnRight in [false, true]) {
-    testWidgets('Grid pane padding shifts toward the '
-        '${railOnRight ? 'right' : 'left'} rail', (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
-          ],
-          child: mixarTestMaterialApp(
-            theme: MixarThemeData.dark(),
-            home: Scaffold(
-              body: SizedBox(
-                width: 300,
-                height: 360,
-                child: DeckGridPanel(
-                  bpm: 120,
-                  onSetDownbeat: () {},
-                  onNudgeBack: () {},
-                  onNudgeForward: () {},
-                  onBpmDown: () {},
-                  onBpmUp: () {},
-                  onBpmSubmit: (_) {},
-                  hasTrack: true,
-                  railOnRight: railOnRight,
-                ),
+  testWidgets('Grid pane padding is symmetric', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 360,
+              child: DeckGridPanel(
+                bpm: 120,
+                onSetDownbeat: () {},
+                onNudgeBack: () {},
+                onNudgeForward: () {},
+                onBpmDown: () {},
+                onBpmUp: () {},
+                onBpmSubmit: (_) {},
+                hasTrack: true,
               ),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final panel = tester.getRect(find.byType(DeckGridPanel));
-      final scroll = tester.getRect(
-        find.byKey(const ValueKey('deck-grid-scroll')),
-      );
-      final leading = railOnRight ? 24 : 8;
-      final trailing = railOnRight ? 8 : 24;
-      expect(scroll.left - panel.left, closeTo(leading, 0.5));
-      expect(panel.right - scroll.right, closeTo(trailing, 0.5));
-      expect(scroll.top - panel.top, closeTo(16, 0.5));
-      expect(panel.bottom - scroll.bottom, closeTo(16, 0.5));
-    });
-  }
+    final panel = tester.getRect(find.byType(DeckGridPanel));
+    final scroll = tester.getRect(
+      find.byKey(const ValueKey('deck-grid-scroll')),
+    );
+    expect(scroll.left - panel.left, closeTo(6, 0.5));
+    expect(panel.right - scroll.right, closeTo(6, 0.5));
+    expect(scroll.top - panel.top, closeTo(0, 0.5));
+    expect(panel.bottom - scroll.bottom, closeTo(0, 0.5));
+  });
 
-  testWidgets('grid icon buttons meet the 48 dp target and carry names', (
-    tester,
-  ) async {
+  testWidgets('grid end buttons are 56 wide and carry names', (tester) async {
     await _pumpGrid(tester, 500);
 
     for (final label in [
@@ -696,8 +686,8 @@ void main() {
     ]) {
       expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
       final size = tester.getSize(_button(label));
-      expect(size.width, greaterThanOrEqualTo(48), reason: label);
-      expect(size.height, greaterThanOrEqualTo(48), reason: label);
+      expect(size.width, 56, reason: label);
+      expect(size.height, 48, reason: label);
     }
   });
 
@@ -753,17 +743,14 @@ void main() {
       'Nudge grid forward',
     ]) {
       expect(
-        tester.widget<MixerButton>(_button(label)).onPress,
+        tester.widget<MTappable>(_button(label)).onPress,
         isNull,
         reason: label,
       );
       expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
     }
-    final action = find.ancestor(
-      of: find.text('Set downbeat'),
-      matching: find.byType(MixerButton),
-    );
-    expect(tester.widget<MixerButton>(action).onPress, isNull);
+    final action = _button('Set downbeat at playhead');
+    expect(tester.widget<MTappable>(action).onPress, isNull);
 
     final bpmField = find.byType(EditableText);
     expect(bpmField, findsOneWidget);
@@ -790,8 +777,8 @@ void main() {
     await loadFont('Noto Sans Mono', 'fonts/NotoSansMono-Variable.ttf');
     await loadFont('Outfit', 'fonts/Outfit-Variable.ttf');
 
-    // 81 px is the Grid panel's width at the 4-deck 1024x768 minimum: 129 px
-    // performance panel minus the 48 px tab rail.
+    // 191 px is the narrow short deck's Grid panel width beside the round
+    // transport pair.
     await pumpNarrowGrid(tester, bpm: 128, height: 250, onBpmSubmit: (_) {});
 
     final editableFinder = find.byType(EditableText);
@@ -856,7 +843,7 @@ void main() {
     tester,
   ) async {
     final submitted = <double>[];
-    await pumpNarrowGrid(tester, onBpmSubmit: submitted.add);
+    await pumpNarrowGrid(tester, height: 45, onBpmSubmit: submitted.add);
 
     final editable = find.byType(EditableText);
     expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isFalse);
@@ -887,7 +874,7 @@ void main() {
     tester,
   ) async {
     final submitted = <double>[];
-    await pumpNarrowGrid(tester, onBpmSubmit: submitted.add);
+    await pumpNarrowGrid(tester, height: 45, onBpmSubmit: submitted.add);
 
     final editable = find.byType(EditableText);
     await tester.tap(editable);

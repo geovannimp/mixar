@@ -5,13 +5,13 @@ section: "Performance Pads"
 order: 501
 ---
 
-Every deck has a grid of **eight performance pads**, and the **mode tabs** directly above it decide what those pads do. The pads are not fixed-function buttons. The selected mode turns the same eight pads into hot cues, loop rolls, beat jumps, samples, stem controls, or pitch controls. Each deck keeps its own selected mode, so two decks can show different modes at the same time.
+Every deck has a grid of **eight performance pads**, and the **mode select** directly above it decides what those pads do. The pads are not fixed-function buttons. The selected mode turns the same eight pads into hot cues, loop rolls, beat jumps, samples, stem controls, or pitch controls. Each deck keeps its own selected mode, so two decks can show different modes at the same time.
 
 ## The grid
 
 - **Eight pads** in two rows: pads **1–4** on top, pads **5–8** on the bottom.
-- **A small gap** between pads, aligned with the mode header's inset and clearing the panel's bottom edge, so each pad reads as its own rounded button. On ultra-narrow panes the gaps shrink, and on narrow panes the side and bottom inset is dropped.
-- **Mode tabs** sit directly above the grid. Selecting a tab switches what the pads do.
+- **An 8 px gap** between pads. The grid shares the mode select's inset: 8 px on wide decks and 6 px on narrow decks, with the same gap below the select and along the bottom edge. On very narrow panes the gaps shrink so four columns still fit.
+- **Mode select** sits directly above the grid. Selecting a mode switches what the pads do. In **Sample**, **Keys** and **Shift** a settings button (`settings2`) appears beside the select for banks or pages; in the other modes the select spans the full width.
 - **Cue** is the default mode when a deck starts.
 - The pads need a **track loaded** on that deck. Until then they are disabled, though you can still change the selected mode.
 - **Stems** pads additionally need stems for the loaded track, either an [NI Stem file](/docs/users/stems/native-ni) or [generated](/docs/users/stems/generate) first.
@@ -40,7 +40,7 @@ Several pad actions use **Shift** while pressing a pad: deleting hot cues and sa
 
 ## What is not a pad mode
 
-**Roll** loops are held and temporary. Latching loops that you set, save per track, and recall sit in the deck's own **Loop** tab: [Loops](/docs/users/decks/loops).
+**Roll** loops are held and temporary. Latching loops that you set, save per track, and recall sit in the deck's own **Loop** tool: [Loops](/docs/users/decks/loops).
 
 **Shift** pads transpose the deck in semitones, so they meet the deck's key lock and tempo controls. [Tempo and sync](/docs/users/decks/tempo-and-sync) covers key lock and the pitch display; [Decks](/docs/users/decks) is the map of the whole deck card.
 

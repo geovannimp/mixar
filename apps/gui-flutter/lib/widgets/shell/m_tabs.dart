@@ -29,7 +29,10 @@ class MTabs extends StatefulWidget {
     this.verticalBarWidth,
     this.verticalBarOnRight = false,
     this.verticalBarBorder = true,
+    this.verticalBarBackgroundColor,
     this.circularIndicator = false,
+    this.verticalBarButtonSize,
+    this.verticalBarIconSize = 18,
     this.lazy = false,
     super.key,
   }) : assert(children.length > 0, 'Must provide at least 1 tab.');
@@ -72,9 +75,21 @@ class MTabs extends StatefulWidget {
   /// unaffected.
   final bool verticalBarBorder;
 
+  /// Fill behind a [Axis.vertical] tab bar. Null keeps the default muted bar.
+  final Color? verticalBarBackgroundColor;
+
   /// Paints the expanded selected indicator as a centered circle instead of the
   /// full-slot rounded square.
   final bool circularIndicator;
+
+  /// When set on a vertical bar, renders round icon buttons of this size
+  /// evenly spaced over the height instead of equal expanded slots with a
+  /// sliding indicator.
+  final double? verticalBarButtonSize;
+
+  /// Icon size used inside the round vertical-bar buttons. Shell-owned default
+  /// of 18 px; callers that have their own layout metric pass it explicitly.
+  final double verticalBarIconSize;
 
   @override
   State<MTabs> createState() => _MTabsState();
@@ -136,7 +151,10 @@ class _MTabsState extends State<MTabs> {
       barBottomBorder: widget.barBottomBorder,
       verticalBarOnRight: widget.verticalBarOnRight,
       verticalBarBorder: widget.verticalBarBorder,
+      verticalBarBackgroundColor: widget.verticalBarBackgroundColor,
       circularIndicator: widget.circularIndicator,
+      verticalBarButtonSize: widget.verticalBarButtonSize,
+      verticalBarIconSize: widget.verticalBarIconSize,
     );
     final stack = IndexedStack(
       index: current,

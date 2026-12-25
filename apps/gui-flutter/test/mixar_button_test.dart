@@ -350,7 +350,7 @@ void main() {
     expect(labeledSurface.borderRadius, theme.style.borderRadius.pill);
   });
 
-  testWidgets('deck grid side cells are circular and still tap', (
+  testWidgets('deck grid rows sit in a pill with 56 px end cells', (
     tester,
   ) async {
     final theme = MixarThemeData.dark();
@@ -375,26 +375,35 @@ void main() {
       ),
     );
 
+    Finder gridControl(String label) => find.byWidgetPredicate(
+      (widget) => widget is MTappable && widget.semanticsLabel == label,
+    );
+
     for (final label in const [
       'Decrease BPM',
       'Increase BPM',
       'Nudge grid back',
       'Nudge grid forward',
     ]) {
-      final side = mixerButton(label);
+      final side = gridControl(label);
       expect(side, findsOneWidget, reason: label);
-      expectCircularSurface(tester, side, reason: label);
+      expect(tester.getSize(side), const Size(56, 48), reason: label);
+      final surface = surfaceDecorations(tester, side).last;
+      expect(surface.shape, BoxShape.rectangle, reason: label);
+      expect(
+        surface.borderRadius,
+        theme.style.borderRadius.pill,
+        reason: label,
+      );
     }
 
-    final setDownbeat = find.ancestor(
-      of: find.text('Set downbeat'),
-      matching: find.byType(MixerButton),
-    );
+    final setDownbeat = gridControl('Set downbeat at playhead');
+    expect(setDownbeat, findsOneWidget);
     final setDownbeatSurface = surfaceDecorations(tester, setDownbeat).last;
     expect(setDownbeatSurface.shape, BoxShape.rectangle);
     expect(setDownbeatSurface.borderRadius, theme.style.borderRadius.pill);
 
-    await tester.tap(mixerButton('Increase BPM'));
+    await tester.tap(gridControl('Increase BPM'));
     await tester.pump();
     expect(bpmUps, 1);
   });

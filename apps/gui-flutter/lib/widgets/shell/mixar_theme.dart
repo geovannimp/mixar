@@ -64,10 +64,8 @@ class MixarThemeData {
   /// secondary, and background surfaces.
   Color get hoverWash => colors.foreground.withValues(alpha: 0.05);
 
-  /// Dark-theme knob face shared by the rotary and fader controls: half a
-  /// palette step darker than zinc-700.
-  Color get _darkControlFace =>
-      Color.lerp(MixarZinc.s700, MixarZinc.s800, 0.5)!;
+  /// Dark-theme knob and fader faces: zinc-700 on the dark mixer chrome.
+  Color get _darkControlFace => MixarZinc.s700;
 
   /// Fader grip face. The light theme keeps the lighter mid-grey plate so the
   /// control does not read as a heavy block on pale chrome.

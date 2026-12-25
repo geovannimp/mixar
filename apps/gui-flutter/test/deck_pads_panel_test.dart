@@ -5,17 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/mixer/deck_pads_panel.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
 import 'package:gui_flutter/widgets/mixer/pads/hot_cue_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/key_shift_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/keyboard_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
 import 'package:gui_flutter/widgets/mixer/pads/sampler_pads.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,8 +52,9 @@ void main() {
     required bool hasTrack,
     bool disabled = false,
     bool bordered = true,
-    bool railOnRight = false,
     Size size = const Size(360, 320),
+    DeckLayout layout = const DeckLayout(wide: true, tall: true),
+    double textScale = 1,
     SelectStyleSetting selectStyle = SelectStyleSetting.auto,
     PadMode padMode = PadMode.hotCue,
     List<DeckHotCue> hotCues = const [DeckHotCue(slot: 0, positionMs: 12500)],
@@ -91,56 +92,62 @@ void main() {
           home: Scaffold(
             body: StatefulBuilder(
               builder: (context, setState) {
-                return SizedBox(
-                  width: size.width,
-                  height: size.height,
-                  child: DeckPadsPanel(
-                    padMode: mode,
-                    onPadMode: (next) {
-                      onPadMode?.call(next);
-                      setState(() => mode = next);
-                    },
-                    hotCues: cues,
-                    onHotCuePress: (slot, shift) {
-                      onHotCuePress?.call(slot, shift);
-                      if (!hasTrack || disabled) {
-                        return;
-                      }
-                      setState(() {
-                        cues.removeWhere((c) => c.slot == slot);
-                        cues.add(
-                          DeckHotCue(slot: slot, positionMs: slot * 1000),
-                        );
-                      });
-                    },
-                    onHotCueRelease: (_) {},
-                    onLoopRollPress: (_) {},
-                    onLoopRollRelease: (_) {},
-                    onBeatJumpPress: (_) {},
-                    onBeatJumpRelease: (_) {},
-                    samplerSlots: [
-                      ...samplerSlots,
-                      for (var i = samplerSlots.length; i < 8; i++)
-                        const SamplerSlot(),
-                    ],
-                    samplerBanks: samplerBanks,
-                    activeBankId: bankId,
-                    onSamplerPress: (_, _) {},
-                    onSamplerRelease: (_) {},
-                    onSelectBank: (id) => setState(() => bankId = id),
-                    onSaveBank: (_, _, _) {},
-                    onCreateBank: (_, _) {},
-                    onSelectPage: (_) {},
-                    onKeyShiftPress: onKeyShiftPress ?? (_) {},
-                    onKeyboardPress: onKeyboardPress ?? (_) {},
-                    onKeyboardRelease: (_) {},
-                    stemsReady: stemsReady,
-                    stemsLive: stemsLive,
-                    realtimeStemsEnabled: realtimeStemsEnabled,
-                    hasTrack: hasTrack,
-                    disabled: disabled,
-                    bordered: bordered,
-                    railOnRight: railOnRight,
+                return MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: SizedBox(
+                    width: size.width,
+                    height: size.height,
+                    child: DeckLayoutScope(
+                      layout: layout,
+                      child: DeckPadsPanel(
+                        padMode: mode,
+                        onPadMode: (next) {
+                          onPadMode?.call(next);
+                          setState(() => mode = next);
+                        },
+                        hotCues: cues,
+                        onHotCuePress: (slot, shift) {
+                          onHotCuePress?.call(slot, shift);
+                          if (!hasTrack || disabled) {
+                            return;
+                          }
+                          setState(() {
+                            cues.removeWhere((c) => c.slot == slot);
+                            cues.add(
+                              DeckHotCue(slot: slot, positionMs: slot * 1000),
+                            );
+                          });
+                        },
+                        onHotCueRelease: (_) {},
+                        onLoopRollPress: (_) {},
+                        onLoopRollRelease: (_) {},
+                        onBeatJumpPress: (_) {},
+                        onBeatJumpRelease: (_) {},
+                        samplerSlots: [
+                          ...samplerSlots,
+                          for (var i = samplerSlots.length; i < 8; i++)
+                            const SamplerSlot(),
+                        ],
+                        samplerBanks: samplerBanks,
+                        activeBankId: bankId,
+                        onSamplerPress: (_, _) {},
+                        onSamplerRelease: (_) {},
+                        onSelectBank: (id) => setState(() => bankId = id),
+                        onSaveBank: (_, _, _) {},
+                        onCreateBank: (_, _) {},
+                        onSelectPage: (_) {},
+                        onKeyShiftPress: onKeyShiftPress ?? (_) {},
+                        onKeyboardPress: onKeyboardPress ?? (_) {},
+                        onKeyboardRelease: (_) {},
+                        stemsReady: stemsReady,
+                        stemsLive: stemsLive,
+                        realtimeStemsEnabled: realtimeStemsEnabled,
+                        hasTrack: hasTrack,
+                        disabled: disabled,
+                        bordered: bordered,
+                      ),
+                    ),
                   ),
                 );
               },
@@ -152,24 +159,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Geometry the header shares at every width: the select starts `leading`
-  /// from the panel, the gear ends `trailing` from it, and `gap` separates
-  /// them. Wide panes leave 4 near the rail and 12 on the outer side.
+  /// Geometry the header shares at every width: the select starts at the
+  /// panel's inset, the gear ends at the same inset, and a fixed 6 px gap
+  /// separates them. Wide panels use 8 px, narrow panels 6 px.
   void expectHeaderLayout(
     WidgetTester tester, {
     required Rect panel,
     required Rect select,
     required Rect gear,
-    double leading = 4,
-    double trailing = 12,
-    double gap = 8,
-    Size gearSize = const Size(32, 32),
+    double inset = 8,
+    double gap = 6,
+    double height = 36,
   }) {
-    expect(gear.size, gearSize);
-    expect(select.height, moreOrLessEquals(gear.height, epsilon: 0.5));
-    expect(select.left - panel.left, leading);
-    expect(panel.right - gear.right, trailing);
-    expect(gear.left - select.right, gap);
+    expect(gear.size, Size.square(height));
+    expect(select.height, moreOrLessEquals(height, epsilon: 0.5));
+    expect(select.left - panel.left, closeTo(inset, 0.1));
+    expect(panel.right - gear.right, closeTo(inset, 0.1));
+    expect(gear.left - select.right, closeTo(gap, 0.1));
     expect(gear.center.dy, moreOrLessEquals(select.center.dy, epsilon: 0.5));
   }
 
@@ -179,12 +185,16 @@ void main() {
   Rect selectRect(WidgetTester tester) =>
       tester.getRect(find.byType(MixarSelect<PadMode>));
 
-  Rect gearRect(WidgetTester tester) => tester.getRect(
-    find.descendant(
-      of: find.byType(DeckPadsPanel),
-      matching: find.byType(MixerButton),
-    ),
+  Finder gearFinder() => find.byWidgetPredicate(
+    (w) => w is MTappable && (w.semanticsLabel?.endsWith(' settings') ?? false),
   );
+
+  Rect gearRect(WidgetTester tester) => tester.getRect(gearFinder());
+
+  bool showsSettingsButton(WidgetTester tester) {
+    final iconFinder = find.byIcon(LucideIcons.settings2);
+    return iconFinder.evaluate().isNotEmpty;
+  }
 
   testWidgets('compact cue pads remain usable without a config button', (
     tester,
@@ -334,39 +344,44 @@ void main() {
     final panel = tester.getRect(find.byType(DeckPadsPanel));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
+    final secondPad = tester.getRect(find.byType(PadButton).at(1));
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
+    final row2Pad = tester.getRect(find.byType(PadButton).at(4));
     final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // The header and grid share one asymmetric horizontal inset: 4 px beside
-    // the left rail and 12 px on the outer side. The grid's top inset leaves
-    // the 8 px gap below the header, and the bottom stays 8 px.
+    // Wide panels use the shared 8 px inset on all edges; the grid keeps an
+    // 8 px gap between cells and below the header.
     expect(select.top, closeTo(panel.top + 8, 0.5));
+    expect(select.height, closeTo(36, 0.5));
     expect(firstPad.top, closeTo(select.bottom + 8, 0.5));
     expect(firstPad.left, closeTo(select.left, 0.5));
     expect(lastPad.right, closeTo(select.right, 0.5));
-    expect(firstPad.left, closeTo(panel.left + 4, 0.5));
-    expect(lastPad.right, closeTo(panel.right - 12, 0.5));
+    expect(firstPad.left, closeTo(panel.left + 8, 0.5));
+    expect(lastPad.right, closeTo(panel.right - 8, 0.5));
+    expect(secondPad.left - firstPad.right, closeTo(8, 0.5));
+    expect(row2Pad.top - firstPad.bottom, closeTo(8, 0.5));
     expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
   });
 
-  testWidgets('right-rail pad grid mirrors the header insets', (tester) async {
-    await pumpPanel(tester, hasTrack: true, railOnRight: true);
+  testWidgets('pad grid keeps the header insets symmetric', (tester) async {
+    await pumpPanel(tester, hasTrack: true);
     final panel = tester.getRect(find.byType(DeckPadsPanel));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
     final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // 12 px on the outer (left) side and 4 px beside the right rail.
-    expect(select.left - panel.left, closeTo(12, 0.5));
-    expect(panel.right - select.right, closeTo(4, 0.5));
-    expect(firstPad.left, closeTo(panel.left + 12, 0.5));
-    expect(lastPad.right, closeTo(panel.right - 4, 0.5));
+    expect(select.left - panel.left, closeTo(8, 0.5));
+    expect(panel.right - select.right, closeTo(8, 0.5));
+    expect(firstPad.left, closeTo(panel.left + 8, 0.5));
+    expect(lastPad.right, closeTo(panel.right - 8, 0.5));
     expect(firstPad.top, closeTo(select.bottom + 8, 0.5));
     expect(bottomPad.bottom, closeTo(panel.bottom - 8, 0.5));
   });
 
-  testWidgets('header and grid share a device-snapped inset', (tester) async {
+  testWidgets('header and grid share the inset and fixed gear gap', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1.3;
     addTearDown(tester.view.reset);
     await pumpPanel(tester, hasTrack: true, padMode: PadMode.sampler);
@@ -375,21 +390,12 @@ void main() {
     final gear = gearRect(tester);
     final firstPad = tester.getRect(find.byType(PadButton).first);
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
-    const leading = 5 / 1.3;
-    const trailing = 15 / 1.3;
-    const gap = 10 / 1.3;
 
-    expect(select.left - panel.left, closeTo(leading, 0.01));
-    expect(panel.right - gear.right, closeTo(trailing, 0.01));
-    expect(gear.left - select.right, closeTo(gap, 0.01));
+    expectHeaderLayout(tester, panel: panel, select: select, gear: gear);
     expect(firstPad.left, closeTo(select.left, 0.01));
     expect(lastPad.right, closeTo(gear.right, 0.01));
-    // The asymmetric split shares one snapped total: 20 physical pixels, as
-    // the symmetric 8 px insets did before the rail-side shift.
-    expect(
-      ((select.left - panel.left) + (panel.right - gear.right)) * 1.3,
-      closeTo(20, 0.01),
-    );
+    expect((select.left - panel.left) * 1.3, closeTo(8 * 1.3, 0.01));
+    expect((gear.left - select.right) * 1.3, closeTo(6 * 1.3, 0.01));
   });
 
   testWidgets('header and grid keep spacing at a fractional pixel ratio', (
@@ -404,32 +410,29 @@ void main() {
     final firstPad = tester.getRect(find.byType(PadButton).first);
 
     expect(
-      (select.top - panel.top) * 1.2,
-      closeTo(10, 0.01),
-      reason: 'vertical inset stays 10 physical px',
+      select.top - panel.top,
+      closeTo(8, 0.01),
+      reason: 'wide vertical inset stays 8 logical px',
     );
     expect(
-      (gear.left - select.right) * 1.2,
-      closeTo(10, 0.01),
-      reason: 'header gap stays 10 physical px',
+      gear.left - select.right,
+      closeTo(6, 0.01),
+      reason: 'header gap stays 6 logical px',
     );
     expect(
-      ((select.left - panel.left) + (panel.right - gear.right)) * 1.2,
-      closeTo(20, 0.01),
-      reason: 'horizontal total stays 20 physical px',
+      select.left - panel.left,
+      closeTo(8, 0.01),
+      reason: 'horizontal inset stays 8 logical px',
     );
+    expect(panel.right - gear.right, closeTo(8, 0.01));
     expect(firstPad.left, closeTo(select.left, 0.01));
+    expect(firstPad.top, closeTo(select.bottom + 8, 0.01));
   });
 
-  testWidgets('short right-rail grid keeps its scrollbar in the outer inset', (
+  testWidgets('short pad grid keeps its scrollbar in the outer inset', (
     tester,
   ) async {
-    await pumpPanel(
-      tester,
-      hasTrack: true,
-      railOnRight: true,
-      size: const Size(360, 90),
-    );
+    await pumpPanel(tester, hasTrack: true, size: const Size(360, 90));
     expect(tester.takeException(), isNull);
     final scroll = gridScrollable(tester, of: find.byType(HotCuePads));
     expect(scroll.position.maxScrollExtent, greaterThan(0));
@@ -441,7 +444,7 @@ void main() {
     expect(rawScrollbar, findsOneWidget);
     expect(
       tester.widget<RawScrollbar>(rawScrollbar).scrollbarOrientation,
-      ScrollbarOrientation.left,
+      ScrollbarOrientation.right,
     );
 
     final customPaint = find.descendant(
@@ -457,43 +460,46 @@ void main() {
         tester.widget<CustomPaint>(customPaint).foregroundPainter!
             as ScrollbarPainter;
     final bar = tester.getRect(customPaint);
-    // The thumb sits on the wide leading inset instead of the 4 px rail side.
     expect(
       painter.hitTestOnlyThumbInteractive(
-        const Offset(3, 9),
+        Offset(bar.width - 3, 9),
         PointerDeviceKind.mouse,
       ),
       isTrue,
     );
     expect(
       painter.hitTestOnlyThumbInteractive(
-        Offset(bar.width - 3, 9),
+        const Offset(3, 9),
         PointerDeviceKind.mouse,
       ),
       isFalse,
     );
     final firstPad = tester.getRect(find.byType(PadButton).first);
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
-    expect(firstPad.left, closeTo(bar.left + 12, 0.5));
-    expect(bar.left + 6, lessThanOrEqualTo(firstPad.left));
-    expect(lastPad.right, closeTo(bar.right - 4, 0.5));
+    expect(firstPad.left, closeTo(bar.left + 8, 0.5));
+    expect(lastPad.right, closeTo(bar.right - 8, 0.5));
   });
 
-  testWidgets('a narrow pane keeps the pads flush with the header', (
-    tester,
-  ) async {
-    await pumpPanel(tester, hasTrack: true, size: const Size(81, 280));
+  testWidgets('a narrow pane uses the shared 6 px inset', (tester) async {
+    await pumpPanel(
+      tester,
+      hasTrack: true,
+      size: const Size(191, 280),
+      layout: const DeckLayout(wide: false, tall: true),
+    );
     final panel = tester.getRect(find.byType(DeckPadsPanel));
     final select = tester.getRect(find.byType(MixarSelect<PadMode>));
     final firstPad = tester.getRect(find.byType(PadButton).first);
     final lastPad = tester.getRect(find.byType(PadButton).at(3));
     final bottomPad = tester.getRect(find.byType(PadButton).at(7));
 
-    // Below the wide-header threshold both the header and the grid go flush.
+    expect(select.left - panel.left, closeTo(6, 0.5));
+    expect(panel.right - select.right, closeTo(6, 0.5));
+    expect(select.height, closeTo(32, 0.5));
     expect(firstPad.left, closeTo(select.left, 0.5));
     expect(lastPad.right, closeTo(select.right, 0.5));
-    expect(firstPad.left, closeTo(panel.left, 0.5));
-    expect(bottomPad.bottom, closeTo(panel.bottom, 0.5));
+    expect(firstPad.top, closeTo(select.bottom + 6, 0.5));
+    expect(bottomPad.bottom, closeTo(panel.bottom - 6, 0.5));
   });
 
   testWidgets('hot cue press on empty slot reports the pad', (tester) async {
@@ -518,14 +524,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(padLabel('Sample (Bank 1)'), findsOneWidget);
 
-    final configButton = find.byType(MixerButton);
-    final button = tester.widget<MixerButton>(configButton);
-    expect(button.variant, MixarButtonVariant.outline);
-    expect(button.selected, isFalse);
+    final configButton = gearFinder();
+    expect(configButton, findsOneWidget);
+    expect(tester.widget<MTappable>(configButton).selected, isFalse);
 
     await tester.tap(find.bySemanticsLabel('Sample settings'));
     await tester.pumpAndSettle();
-    expect(tester.widget<MixerButton>(configButton).selected, isTrue);
+    expect(tester.widget<MTappable>(configButton).selected, isTrue);
     expect(find.text('New bank…'), findsOneWidget);
     expect(find.text('Edit bank…'), findsOneWidget);
 
@@ -682,22 +687,20 @@ void main() {
     await pumpPanel(
       tester,
       hasTrack: true,
-      size: const Size(81, 280),
+      size: const Size(191, 280),
+      layout: const DeckLayout(wide: false, tall: true),
       padMode: PadMode.sampler,
     );
     expect(tester.takeException(), isNull);
 
-    // The narrow header drops the insets and shrinks the gear so the select
-    // keeps room for its label row and chevron.
     expectHeaderLayout(
       tester,
       panel: panelRect(tester),
       select: selectRect(tester),
       gear: gearRect(tester),
-      leading: 0,
-      trailing: 0,
-      gap: 4,
-      gearSize: const Size(24, 24),
+      inset: 6,
+      gap: 6,
+      height: 32,
     );
     expect(
       tester.getRect(find.byType(MixarSelect<PadMode>)).width,
@@ -705,71 +708,61 @@ void main() {
     );
   });
 
-  testWidgets('the header narrows in steps and drops the gear at its floor', (
+  testWidgets('settings2 shows only for Sample, Keys and Shift', (
     tester,
   ) async {
-    // 112 px: the wide tier keeps the asymmetric insets and 32 px gear.
-    await pumpPanel(
-      tester,
-      hasTrack: true,
-      size: const Size(112, 280),
-      padMode: PadMode.sampler,
-    );
-    expectHeaderLayout(
-      tester,
-      panel: panelRect(tester),
-      select: selectRect(tester),
-      gear: gearRect(tester),
-    );
+    for (final mode in [
+      PadMode.hotCue,
+      PadMode.loopRoll,
+      PadMode.beatJump,
+      PadMode.stems,
+    ]) {
+      await pumpPanel(tester, hasTrack: true, padMode: mode);
+      expect(showsSettingsButton(tester), isFalse, reason: '$mode');
+      final panel = panelRect(tester);
+      final select = selectRect(tester);
+      expect(select.left - panel.left, closeTo(8, 0.1), reason: '$mode');
+      expect(panel.right - select.right, closeTo(8, 0.1), reason: '$mode');
+      expect(select.height, closeTo(36, 0.1), reason: '$mode');
+    }
 
-    // 111 px: the narrow tier trades the insets and gear size for the select.
-    await pumpPanel(
-      tester,
-      hasTrack: true,
-      size: const Size(111, 280),
-      padMode: PadMode.sampler,
-    );
-    expectHeaderLayout(
-      tester,
-      panel: panelRect(tester),
-      select: selectRect(tester),
-      gear: gearRect(tester),
-      leading: 0,
-      trailing: 0,
-      gap: 4,
-      gearSize: const Size(24, 24),
-    );
+    for (final mode in [PadMode.sampler, PadMode.keyboard, PadMode.keyShift]) {
+      await pumpPanel(tester, hasTrack: true, padMode: mode);
+      expect(showsSettingsButton(tester), isTrue, reason: '$mode');
+      expectHeaderLayout(
+        tester,
+        panel: panelRect(tester),
+        select: selectRect(tester),
+        gear: gearRect(tester),
+      );
+      expect(
+        selectRect(tester).width,
+        lessThan(panelRect(tester).width),
+        reason: '$mode select leaves room for the settings button',
+      );
+    }
+  });
 
-    // 72 px: the narrowest header that still holds the select and the gear.
-    await pumpPanel(
-      tester,
-      hasTrack: true,
-      size: const Size(72, 280),
-      padMode: PadMode.sampler,
-    );
-    expect(tester.takeException(), isNull);
-    expectHeaderLayout(
-      tester,
-      panel: panelRect(tester),
-      select: selectRect(tester),
-      gear: gearRect(tester),
-      leading: 0,
-      trailing: 0,
-      gap: 4,
-      gearSize: const Size(24, 24),
-    );
-
-    // 71 px: the gear yields so the select keeps the full width instead of
-    // overflowing its label row.
-    await pumpPanel(
-      tester,
-      hasTrack: true,
-      size: const Size(71, 280),
-      padMode: PadMode.sampler,
-    );
-    expect(tester.takeException(), isNull);
-    expect(find.byType(MixerButton), findsNothing);
-    expect(tester.getRect(find.byType(MixarSelect<PadMode>)).width, 71);
+  testWidgets('pad select height follows the shared deck layout', (
+    tester,
+  ) async {
+    for (final (layout, expected) in [
+      (const DeckLayout(wide: true, tall: true), 36.0),
+      (const DeckLayout(wide: true, tall: false), 32.0),
+      (const DeckLayout(wide: false, tall: true), 32.0),
+      (const DeckLayout(wide: false, tall: false), 28.0),
+    ]) {
+      await pumpPanel(
+        tester,
+        hasTrack: true,
+        size: const Size(200, 200),
+        layout: layout,
+        padMode: PadMode.keyShift,
+      );
+      expect(selectRect(tester).height, closeTo(expected, 0.5));
+      expect(gearRect(tester).height, closeTo(expected, 0.5));
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('config button sits after the select in the header', (
@@ -781,21 +774,14 @@ void main() {
     await tester.tap(find.text('Sample').last);
     await tester.pumpAndSettle();
 
-    final gearFinder = find.descendant(
-      of: find.byType(DeckPadsPanel),
-      matching: find.byType(MixerButton),
-    );
-    final gear = tester.getRect(gearFinder);
+    final gear = gearRect(tester);
     expectHeaderLayout(
       tester,
       panel: panelRect(tester),
       select: selectRect(tester),
       gear: gear,
     );
-    expect(
-      tester.widget<MixerButton>(gearFinder).variant,
-      MixarButtonVariant.outline,
-    );
+    expect(tester.widget<MTappable>(gearFinder()).onPress, isNotNull);
 
     final pads = find.byType(PadButton);
     for (var i = 0; i < pads.evaluate().length; i++) {
@@ -938,6 +924,34 @@ void main() {
       tester.state<ShadSelectState<PadMode>>(select).focusNode.hasFocus,
       isFalse,
     );
+  });
+
+  testWidgets('pads panel has no overflow at text scale 1.3 across layouts', (
+    tester,
+  ) async {
+    for (final (layout, size) in [
+      (const DeckLayout(wide: true, tall: true), const Size(360, 320)),
+      (const DeckLayout(wide: true, tall: false), const Size(360, 220)),
+      (const DeckLayout(wide: false, tall: true), const Size(266, 240)),
+      (const DeckLayout(wide: false, tall: false), const Size(191, 176)),
+    ]) {
+      for (final mode in [
+        PadMode.hotCue,
+        PadMode.sampler,
+        PadMode.keyboard,
+        PadMode.keyShift,
+      ]) {
+        await pumpPanel(
+          tester,
+          hasTrack: true,
+          size: size,
+          layout: layout,
+          padMode: mode,
+          textScale: 1.3,
+        );
+        expect(tester.takeException(), isNull, reason: '$layout $mode');
+      }
+    }
   });
 
   testWidgets('keyboard selection keeps pad mode select focused', (

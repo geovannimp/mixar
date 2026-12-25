@@ -111,7 +111,14 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
   final double centerWidth;
   if (mixerCentre) {
     centerWidth = config.mixerColumnWidth;
-    center = MixerSlotSpec(content: MixerStripContent(centerWidth), minPx: 0);
+    center = MixerSlotSpec(
+      content: MixerStripContent(
+        centerWidth,
+        narrowFourDecks: config.narrowFourDecks,
+        crossfaderHeight: config.crossfaderHeight,
+      ),
+      minPx: 0,
+    );
   } else if (lanes) {
     center = MixerSlotSpec(
       content: GroupContent(Axis.vertical, [
@@ -121,7 +128,10 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
               : const WaveformContent(),
         ),
         if (config.showCrossfader)
-          const MixerGroupChild(CrossfaderContent(), fill: false),
+          MixerGroupChild(
+            CrossfaderContent(config.crossfaderHeight),
+            fill: false,
+          ),
       ]),
       minPx: 0,
     );
@@ -147,7 +157,13 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
             dividerBefore: true,
           ),
       ]),
-      minPx: MixerPaneMetrics.bandDefault,
+      // Fixed waveform + the inner divider (when a library docks below it) +
+      // the library floor: 160, ~161 or ~261.
+      minPx:
+          MixerPaneMetrics.bandDefault +
+          (docked
+              ? MixerPaneMetrics.dividerLine + MixerPaneMetrics.libraryMin
+              : 0),
     );
   } else if (docked) {
     bottom = const MixerSlotSpec(

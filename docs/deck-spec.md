@@ -47,20 +47,22 @@ A DJ deck is a **performance surface** for one loaded track. It combines:
 4. **Creative tools** — controller pads (default: hot cues), loops, FX, stems, sampler.
 5. **Mixer integration** — volume, EQ, filter, cue/PFL, crossfader assignment.
 
-Typical deck layout:
+Typical wide deck layout:
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│  Overview waveform (full track) + cue/loop markers                   │
-├──────────────────────────────────────────────────────────────────────┤
-│  Scrolling detailed waveform(s) — fixed center playhead              │
-├───────────────┬──────────────────────────────────────┬───────────────┤
-│ Track info    │  BPM · Key · Time · Sync state       │  FX / filter  │
-│ Title/Artist  │  Controller pads (mode selector)     │  Loop controls│
-├───────────────┴──────────────────────────────────────┴───────────────┤
-│  Jog wheel · CUE · PLAY · SYNC · Pitch fader · Filter · Loop · PFL   │
-└──────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┬──────────────┐
+│ Cover │ Title / Artist                [crown Q S ST FX] [key] │ BPM          │
+├──────────────────────────────────────────────────────────────┤ Pitch (muted)│
+│ remaining time │ overview waveform │ total time              │ [Sync]       │
+├──────────────────────────────────────────────────────────────┤ fader        │
+│ tool rail │ performance surface (Pads / Loop / Grid / Jog)   │              │
+│           │                                                  │ [range]      │
+├───────────┴──────────────────────────────────────────────────┤              │
+│ Cue / Play row (or round pair beside the tools)              │              │
+└──────────────────────────────────────────────────────────────┴──────────────┘
 ```
+
+A deck decides from its own size: wide from 480 px, narrow below; tall from 340 px, short below. A narrow deck swaps the vertical tempo rail for a horizontal tempo bar under the overview, the joined options pill for one options button that opens a menu, and shrinks the tool rail. The shared deck metrics drive the tool rail buttons (40/40/40/34, round with 18 px icons evenly spaced over the height) and the pad mode select height (36/32/32/28); the settings button (`settings2`) appears beside the select only for Sample, Keys and Shift, and the select takes the full width otherwise. The narrow options press target is 48 px on every narrow layout, including the 44 px short row (the press region spans the full 48 px from the title-row top into the overview while the 28 px pill stays centred), and wide fixed controls fit-scale down so the title keeps its 56 px floor. Decks B and D mirror the tempo rail/bar, tool rail and round transport to the opposite side; title row and overview never mirror.
 
 §3 is the factual **current-state** snapshot (implemented / partial / not). Feature sections below are **product requirements**, not a second status board — unfinished work is tracked in GitHub issues.
 
@@ -150,15 +152,15 @@ UI layout zones:
 
 | Zone | Priority | Contents |
 |------|----------|----------|
-| **A — Waveform stack** | P0 | Overview + scrolling lane + playhead + grid + markers |
-| **B — Metadata bar** | P0 | Title, artist, elapsed/remain/total, BPM, key |
-| **C — Controller pads** | P1 | 8 performance pads (2×4); **mode selector**; default **Hot Cue** mode |
-| **D — Loop / jump** | P1 | Loop in/out, length, ½/2×, beat jump (separate panel) |
-| **E — Transport row** | P0 | Cue, Play/Pause, Sync, optional Reverse. Below ~194px of pad-plus-transport space the row gives its height to the pads: Cue and Play stack to the right of the performance panel, each filling half its height, width capped at 72px |
-| **F — Tempo column** | P1 | Pitch fader, BPM readout, pitch range |
+| **A — Waveform stack** | P0 | Overview strip inside the deck's track info (remaining time left, waveform middle, total time right; narrow hides total) + scrolling lane in the waveform pane + playhead + grid + markers |
+| **B — Metadata bar** | P0 | Title, artist, key; times moved to the overview strip; cover artwork fills the title-row height |
+| **C — Controller pads** | P1 | 8 performance pads (4 × 2, 8 px gaps); **mode select** (36/32/32/28 px high, 8/6 px wide+narrow insets) with `settings2` beside it only in Sample, Keys and Shift and full-width select otherwise; default **Hot Cue** mode; pads keep their 4 px corner, `PadFace` and colours |
+| **D — Loop / jump** | P1 | Loop length buttons 1/2/4/8/16/32; wide: six in one row over Set in / Set out / Loop (52 px rows, 8 px gaps); narrow: 3 per row, 3 rows of 48 px with 6 px gaps (In / Out / Loop); current length highlighted; selecting a length resizes an active loop without starting one, Loop starts/stops, Shift+Loop deletes saved loop under playhead, saved loop recall and pending Set in preserved; beat jump (separate panel). **Grid**: two captioned pill rows 48 px high with 56 px end buttons — Tempo (−, editable BPM, +) and Alignment (arrowLeft, Set downbeat, arrowRight) — captions drop before rows shrink on short heights, then panel scrolls |
+| **E — Transport row** | P0 | Cue and Play/Pause. A full-width row under the tools when the space below the overview (and below the narrow tempo bar) is at least 150 px plus the 64 px wide / 54 px narrow breakpoint budget; otherwise a round pair beside the performance panel on the mixer side, Cue above Play (64 px circles with a 6 px gap wide; 68 px with an 8 px gap narrow). Under 48 px the row returns. The row itself is 58 px high wide (44 px buttons + 7 px above/below) and 50 px narrow (36 px buttons + 7 px above/below), with 10 px sides; Play is always nearer the mixer. A 1 px border separates transport from tools; Cue uses `secondary` fill and `cueOn` 16 px semibold text; Play is a 22 px icon on `primaryTint` while playing or `secondary` stopped |
+| **F — Tempo control** | P1 | Wide: full-height vertical rail on the mixer side, 88 px wide (80 short), with BPM 18 px semibold in the deck colour, muted 12 px pitch, Sync button (8 px from sides, 32 px high), fader (lane 6, grip 34 × 16, marks both sides) and 56 × 30 range chip. Narrow: 40 px (36 short) horizontal bar under the overview ordered from the mixer side outwards BPM, fader, range (44 × 32), Sync (56 × 32), mirrored for B/D. Sync reads Sync/Tempo/Beat, master is disabled dim Sync; only Sync toggles sync; BPM tooltip/semantic include pitch on the bar; no Master text in the rail |
 | **G — FX / filter** | P2 | Filter knob, 1–3 FX slots |
 | **H — Extended pad modes** | P2 | Reuse the controller grid for shipped modes; see the [user guide](https://mixar.top/docs/users/performance-pads). Slicer remains open. |
-| **I — Jog area** | P2 | Jog wheel / platter (touch or drag) |
+| **I — Jog area** | P2 | Neutral platter: plate on `background`; ring of 48 equal ticks near edge, 5° each with 2.5° gaps and 10% radius thickness, elapsed ticks `foreground`, rest `MixarZinc.s700` dark / `s300` light; cover circle at 78% diameter turning with the platter (plain disc without artwork); `background` spindle and turning `foreground` marker; touched outline `foreground`; no deck colour anywhere; gestures, inertia and MIDI following unchanged |
 
 ---
 
@@ -169,14 +171,14 @@ UI layout zones:
 | ID | Feature | Description | Priority |
 |----|---------|-------------|----------|
 | M1 | **Title & artist** | Primary and secondary line; truncate with tooltip | P0 |
-| M2 | **Album art** | Circular or square thumbnail; placeholder when missing | P1 |
-| M3 | **Duration** | Total track length | P0 |
+| M2 | **Album art** | Square cover filling the title-row height and flush to the corner, with a disc icon placeholder; loaded decks also carry an 18 px eject button in its top-right corner with a press area up to 32 px | P1 |
+| M3 | **Duration** | Total track length, shown muted on the right of the overview strip (hidden on narrow decks) | P0 |
 | M4 | **Elapsed time** | Display `position_ms` as mm:ss.ms | P0 |
-| M5 | **Remaining time** | `-mm:ss` from `duration_ms - position_ms` | P0 |
+| M5 | **Remaining time** | `-mm:ss` from `duration_ms - position_ms`, shown on the left of the overview strip (`-m:ss.t` wide, `-m:ss` narrow) | P0 |
 | M6 | **Original BPM** | From library analysis | P0 |
 | M7 | **Effective BPM** | After pitch adjustment (`original × pitch_ratio`) | P1 |
-| M8 | **Musical key** | e.g. `Gm`, `8A` (user preference) | P0 |
-| M9 | **Sync state indicator** | Off / armed / tempo synced / beat synced / master | P1 |
+| M8 | **Musical key** | e.g. `Gm`, `8A` (user preference); wide key lock pill shows sounding key + lock, narrow shows inline lock + key before artist | P0 |
+| M9 | **Sync state indicator** | Off / armed / tempo synced / beat synced / master; the Sync button reads Sync, Tempo, Beat, or disabled dim Sync on the master deck; nothing in the tempo rail says Master | P1 |
 | M10 | **Track rating / color** | Optional library field on deck | P3 |
 | M11 | **Loading / analyzing state** | Spinner when decode or waveform job running | P0 |
 
@@ -191,7 +193,7 @@ See [`dj-waveform-spec.md`](dj-waveform-spec.md) for rendering details.
 | ID | Feature | Description | Priority |
 |----|---------|-------------|----------|
 | W1 | **Scrolling main waveform** | Fixed center playhead; spectral RGB | P0 (partial) |
-| W2 | **Overview waveform** | Full-track strip above main lane; click to seek | P0 |
+| W2 | **Overview waveform** | Full-track strip in the deck's track info under the title row (36 px wide tall, 28 px wide short, 24 px narrow) with remaining time on the left, total time on the right (hidden narrow); click to seek | P0 |
 | W3 | **Beat grid overlay** | Vertical lines from `beat_grid`; downbeat emphasis | P0 |
 | W4 | **Hot cue markers** | Colored flags on overview + scroll | P1 |
 | W5 | **Loop region highlight** | Active loop bracket on waveform | P1 |
@@ -211,7 +213,7 @@ See [`dj-waveform-spec.md`](dj-waveform-spec.md) for rendering details.
 | T2 | **Cue (hold)** | Hold = temporary cue point audition; release = resume | P0 |
 | T3 | **Cue (set)** | Set temporary cue at current position | P1 |
 | T4 | **Previous cue / jump to start** | Jump to first hot cue or track start | P2 |
-| T5 | **Unload / eject** | Clear deck | P1 |
+| T5 | **Unload / eject** | Clear deck from the 18 px eject button in the cover's top-right corner (press area up to 32 px); the cover remains the load surface | P1 |
 | T6 | **Reverse** | Play backward while held or toggled | P3 |
 | T7 | **Emergency brake** | Instant stop + cue (hardware pattern) | P3 |
 
@@ -223,7 +225,7 @@ See [`dj-waveform-spec.md`](dj-waveform-spec.md) for rendering details.
 
 | ID | Feature | Description | Engine notes | Priority |
 |----|---------|-------------|--------------|----------|
-| P1 | **Pitch fader** | Vertical slider; selectable range ±6 / ±10 / ±50 % | Maps to `Deck::set_speed` | P1 |
+| P1 | **Pitch fader** | Vertical fader in the wide tempo rail, horizontal fader in the narrow tempo bar; selectable range ±6 / ±10 / ±16 / ±25 % | Maps to `Deck::set_speed` | P1 |
 | P2 | **Pitch bend buttons** | Momentary ± adjustment | Temporary speed offset | P2 |
 | P3 | **Key lock / Master Tempo** | Change tempo without changing key | [`timestretch`](https://crates.io/crates/timestretch) WideKeylock via `SetKeyLock` | P2 |
 | P4 | **Key shift** | ± semitones independent of tempo (**shipped**) | Pitch shift DSP — `stretch` pitch factor + `timestretch` `StreamingSincResampler` | P3 |
@@ -234,7 +236,9 @@ See [`dj-waveform-spec.md`](dj-waveform-spec.md) for rendering details.
 | P9 | **BPM display (live)** | Updates during pitch fader move | Derived | P1 |
 | P10 | **Snap pitch to BPM** | Optional: round effective BPM to 0.01 | UX nicety | P3 |
 
-**Key lock:** Toggle on the track-key ghost control (`lock` / `lock-open`). Tempo fader + sync use the pure-Rust [`timestretch`](https://crates.io/crates/timestretch) WideKeylock profile (`SetKeyLock`). With key lock off, pitch fader changes **both** tempo and key (classic vinyl).
+**Key lock:** Wide decks toggle it on the 64 × 32 sounding-key pill (`lock` / `lock-open`) next to the deck options; narrow decks show the lock and key inline before the artist and expose **Key lock** as a row in the options menu. Tempo fader + sync use the pure-Rust [`timestretch`](https://crates.io/crates/timestretch) WideKeylock profile (`SetKeyLock`). With key lock off, pitch fader changes **both** tempo and key (classic vinyl).
+
+**Sync:** Only the Sync button toggles sync (clicking the BPM readout no longer does). Shift+click uses beat sync, and a touch long press uses beat sync. Its label reads `Sync` off (outlined), `Tempo` for tempo sync and `Beat` for beat sync (`primaryTint` fill, `primary` text), and a disabled dim `Sync` on the master deck. The no-text-`Master` rule applies to the tempo rail and bar: the crown in the deck options marks the master.
 
 **Key shift (shipped):** Realtime semitone shift, clamped to `-16..=+16`, via the `stretch` pitch factor: keylock-stretch at `tempo/pitch` plus a `timestretch::core::resample::StreamingSincResampler` output stage. It is an additive **session-only** offset layered on top of key lock (never forces key lock on/off) and never mutates the analyzed key or writes to `library.db`. The Keyboard pads use four pitch-only pages and Key Shift five (page 5 is the reset / up / down / sync utility bank), both defaulting to page 2 (`[0..+7]`); the Keyboard root is the selected hot cue and each mode's page is session-only. See [keyboard-key-shift-pad-modes-design.md](keyboard-key-shift-pad-modes-design.md).
 
@@ -244,7 +248,7 @@ See [`dj-waveform-spec.md`](dj-waveform-spec.md) for rendering details.
 
 See the [user guide](https://mixar.top/docs/users/performance-pads) for current pad modes and their controls; this spec does not duplicate their interaction guide.
 
-Controller pads are the primary abstraction: the eight deck buttons carry a selectable `pad_mode` (hot cue, loop roll, beat jump, sampler, stems, keyboard, key shift), each with its own labels and active state. Keyboard and Key Shift shipped in [#298](https://github.com/geovannimp/mixar/issues/298) and are specified in [keyboard-key-shift-pad-modes-design.md](keyboard-key-shift-pad-modes-design.md).
+Controller pads are the primary abstraction: the eight deck buttons carry a selectable `pad_mode` (hot cue, loop roll, beat jump, sampler, stems, keyboard, key shift), each with its own labels and active state. The panel header is a mode select over the 4 × 2 grid (8 px gaps); the `settings2` button appears only for Sample, Keyboard and Key Shift, matching `_showsConfig`, and otherwise the select spans the full width. Keyboard and Key Shift shipped in [#298](https://github.com/geovannimp/mixar/issues/298) and are specified in [keyboard-key-shift-pad-modes-design.md](keyboard-key-shift-pad-modes-design.md).
 
 ---
 
@@ -253,8 +257,8 @@ Controller pads are the primary abstraction: the eight deck buttons carry a sele
 | ID | Feature | Description | Priority |
 |----|---------|-------------|----------|
 | L1 | **Auto loop** | Quantized loop of N beats (1, 2, 4, 8, 16, 32) | P1 |
-| L2 | **Loop in / out** | Manual set in and out points | P1 |
-| L3 | **Loop halve / double** | ÷2 / ×2 current length | P1 |
+| L2 | **Loop in / out** | Manual set in and out points; pending Set in look preserved (wide labels Set in/Set out, narrow In/Out) | P1 |
+| L3 | **Loop length** | Six length buttons 1/2/4/8/16/32, current length highlighted; selecting a length resizes an active loop without starting one; MIDI halve/double unchanged | P1 |
 | L4 | **Loop roll** | Temporary loop while held | P2 |
 | L5 | **Saved loops** | Up to 10 loops remembered automatically per track, independent of length; imported loops preserved | P2 |
 | L6 | **Active loop on waveform** | Visual bracket + beat count | P1 |
@@ -269,7 +273,7 @@ Loop engine must **wrap read position** within `[in, out)` while optionally adva
 | ID | Feature | Description | Priority |
 |----|---------|-------------|----------|
 | G1 | **Beat grid display** | From library analysis | P0 |
-| G2 | **Grid edit mode** | Adjust downbeat / BPM | P3 |
+| G2 | **Grid edit mode** | Two captioned pill rows, 48 px high with 56 px end buttons: Tempo (−, editable BPM, +) and Alignment (arrowLeft, Set downbeat, arrowRight); BPM remains editable with scroll/Shift steps; short panes drop captions before shrinking rows, then scroll | P3 |
 | G3 | **Quantize toggle (Q)** | Snap cue/loop/hotcue to grid; quantized play matches the other playing deck's phase | P1 |
 | G4 | **Quantize value** | 1/2 beat, 1 beat, 1 bar | P1 |
 | G5 | **Phase nudge** | Micro-adjust phase vs master (± ms) | P2 |

@@ -1,107 +1,334 @@
 import 'package:flutter/widgets.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/scroll_physics.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
-/// Below this width the tool's icon buttons move onto their own line so the
-/// labelled control above them keeps its text.
-const double kDeckToolStackWidth = 200;
+/// Fill treatment for a pill button on a deck tool panel.
+enum DeckToolButtonTone {
+  /// `secondary` fill with a 1 px `border` — loop lengths and filled actions.
+  filled,
 
-/// Two 48 px `xl` buttons plus their gap. Below this a pair stacks vertically,
-/// one per line, so a four-deck pane's 49 px control area still fits them.
-const double kDeckToolUltraNarrowWidth = 104;
-
-/// Short performance panes tighten the wide form's spacing so its last row
-/// stays in the first viewport (and the scroll view only handles the rest).
-const double kDeckToolShortHeight = 260;
-
-enum DeckToolLayout { wide, stacked, ultra }
-
-/// Picks the deck tool form from the width available to its content.
-///
-/// `wide` keeps icon buttons beside the labelled control, `stacked` puts them
-/// on a row underneath it, and `ultra` stacks each icon on its own line.
-DeckToolLayout deckToolLayoutFor(double groupWidth) {
-  if (groupWidth < kDeckToolUltraNarrowWidth) {
-    return DeckToolLayout.ultra;
-  }
-  if (groupWidth < kDeckToolStackWidth) {
-    return DeckToolLayout.stacked;
-  }
-  return DeckToolLayout.wide;
+  /// Transparent fill with a 1 px `border` — outlined actions that sit beside
+  /// filled controls, such as the loop region keys.
+  outlined,
 }
 
-/// Sizing rules shared by every deck tool panel.
+/// Pill action shared by the Loop and Grid tools.
 ///
-/// The forms and gaps are derived once so the Grid and Loop tabs cannot drift
-/// apart, and a short wide pane tightens its spacing to keep its last row in
-/// the first viewport.
-class DeckToolMetrics {
-  const new({
-    required this.layout,
-    required this.wide,
-    required this.ultra,
-    required this.short,
-    required this.labelGap,
-    required this.sectionGap,
-    required this.groupGap,
-    required this.padding,
-  });
-
-  final DeckToolLayout layout;
-  final bool wide;
-  final bool ultra;
-  final bool short;
-
-  /// Gap between a group's caption and its controls.
-  final double labelGap;
-
-  /// Gap between the tool's tab caption and its first group.
-  final double sectionGap;
-
-  /// Gap between the tool's groups.
-  final double groupGap;
-
-  /// Outer padding, tight enough for a four-deck pane's control area.
-  final EdgeInsets padding;
-}
-
-/// Resolves the shared sizing rules from the panel's own constraints.
-///
-/// [railOnRight] flips the horizontal padding toward the performance tab rail
-/// while keeping the same total width.
-DeckToolMetrics deckToolMetricsOf(
-  BoxConstraints constraints, {
-  bool railOnRight = false,
+/// Unselected controls use [tone]; selected controls take `primaryTint` with
+/// `primary` ink and no stroke. `pending` keeps the filled secondary look of a
+/// pending loop-in on an outlined action.
+Widget deckToolButton({
+  required Widget child,
+  required String semanticsLabel,
+  required double height,
+  VoidCallback? onPress,
+  String? tip,
+  String? description,
+  DeckToolButtonTone tone = DeckToolButtonTone.filled,
+  bool selected = false,
+  bool pending = false,
+  EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 8),
 }) {
-  final layout = deckToolLayoutFor(constraints.maxWidth - 32);
-  final wide = layout == DeckToolLayout.wide;
-  final ultra = layout == DeckToolLayout.ultra;
-  final short =
-      wide &&
-      constraints.hasBoundedHeight &&
-      constraints.maxHeight < kDeckToolShortHeight;
-  final vertical = wide ? (short ? 4.0 : 16.0) : 8.0;
-  // Ultra-narrow keeps 4 px on both sides so a single 48 dp target fits the
-  // four-deck pane's 49 px control area. Otherwise the rail side takes 8 px
-  // and the outer side 24 px, preserving the 32 px total.
-  final leading = ultra ? 4.0 : (railOnRight ? 24.0 : 8.0);
-  final trailing = ultra ? 4.0 : (railOnRight ? 8.0 : 24.0);
-  return DeckToolMetrics(
-    layout: layout,
-    wide: wide,
-    ultra: ultra,
-    short: short,
-    labelGap: short ? 0 : (wide ? 6 : 2),
-    sectionGap: short ? 2 : (wide ? 12 : 8),
-    groupGap: short ? 2 : (wide ? 12 : 8),
-    padding: EdgeInsets.fromLTRB(leading, vertical, trailing, vertical),
+  return _DeckToolButton(
+    semanticsLabel: semanticsLabel,
+    height: height,
+    onPress: onPress,
+    tip: tip,
+    description: description,
+    tone: tone,
+    selected: selected,
+    pending: pending,
+    padding: padding,
+    child: child,
   );
 }
 
-/// Neutral bordered surface both deck tool tabs sit on.
+class _DeckToolButton extends StatelessWidget {
+  const new({
+    required this.child,
+    required this.semanticsLabel,
+    required this.height,
+    required this.onPress,
+    required this.tip,
+    required this.description,
+    required this.tone,
+    required this.selected,
+    required this.pending,
+    required this.padding,
+  });
+
+  final Widget child;
+  final String semanticsLabel;
+  final double height;
+  final VoidCallback? onPress;
+  final String? tip;
+  final String? description;
+  final DeckToolButtonTone tone;
+  final bool selected;
+  final bool pending;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final disabled = onPress == null;
+    Widget button = MTappable(
+      onPress: onPress,
+      selected: selected,
+      semanticsLabel: semanticsLabel,
+      builder: (context, state) {
+        final baseFill = selected
+            ? theme.colors.primaryTint
+            : pending
+            ? theme.colors.secondary
+            : switch (tone) {
+                DeckToolButtonTone.filled => theme.colors.secondary,
+                DeckToolButtonTone.outlined => const Color(0x00000000),
+              };
+        final fill = state.hovered || state.pressed
+            ? Color.alphaBlend(theme.hoverWash, baseFill)
+            : baseFill;
+        final foreground = selected
+            ? theme.colors.primary
+            : pending
+            ? theme.colors.secondaryForeground
+            : theme.colors.foreground;
+        final border = selected
+            ? null
+            : Border.all(
+                color: theme.colors.border,
+                width: theme.style.borderWidth,
+              );
+        final visualBorder = state.focused && !disabled
+            ? Border.all(
+                color: theme.colors.primary,
+                width: theme.style.borderWidth * 2,
+              )
+            : border;
+        return Opacity(
+          opacity: disabled ? theme.colors.disabledOpacity : 1,
+          child: SizedBox(
+            height: height,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: fill,
+                border: visualBorder,
+                borderRadius: theme.style.borderRadius.pill,
+              ),
+              child: Padding(
+                padding: padding,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ExcludeSemantics(
+                      child: DefaultTextStyle.merge(
+                        style: theme.typography.body.md.copyWith(
+                          fontSize: MixerPaneMetrics.deckLoopLabelSize,
+                          fontWeight: .w600,
+                          color: foreground,
+                          height: 1,
+                        ),
+                        child: IconTheme.merge(
+                          data: IconThemeData(
+                            color: foreground,
+                            size: MixerPaneMetrics.deckLoopIconSize,
+                          ),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (tip != null && tip!.isNotEmpty) {
+      button = AppTooltip(tip: tip!, description: description, child: button);
+    }
+    return button;
+  }
+}
+
+/// Transparent glyph button for one end of a Grid pill row.
+Widget deckToolGlyphButton({
+  required IconData icon,
+  required String tip,
+  required String semanticsLabel,
+  required double width,
+  required double height,
+  VoidCallback? onPress,
+}) {
+  return _DeckToolGlyphButton(
+    icon: icon,
+    tip: tip,
+    semanticsLabel: semanticsLabel,
+    width: width,
+    height: height,
+    onPress: onPress,
+  );
+}
+
+class _DeckToolGlyphButton extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.tip,
+    required this.semanticsLabel,
+    required this.width,
+    required this.height,
+    required this.onPress,
+  });
+
+  final IconData icon;
+  final String tip;
+  final String semanticsLabel;
+  final double width;
+  final double height;
+  final VoidCallback? onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final disabled = onPress == null;
+    return AppTooltip(
+      tip: tip,
+      child: MTappable(
+        onPress: onPress,
+        semanticsLabel: semanticsLabel,
+        builder: (context, state) {
+          final fill = state.hovered || state.pressed
+              ? Color.alphaBlend(theme.hoverWash, const Color(0x00000000))
+              : const Color(0x00000000);
+          final border = state.focused && !disabled
+              ? Border.all(
+                  color: theme.colors.primary,
+                  width: theme.style.borderWidth * 2,
+                )
+              : null;
+          return Opacity(
+            opacity: disabled ? theme.colors.disabledOpacity : 1,
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: fill,
+                  border: border,
+                  borderRadius: theme.style.borderRadius.pill,
+                ),
+                child: Center(
+                  child: Icon(
+                    icon,
+                    size: MixerPaneMetrics.deckGridIconSize,
+                    color: theme.colors.foreground,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Transparent labelled button filling the middle of a Grid pill row.
+Widget deckToolTextButton({
+  required String label,
+  required String semanticsLabel,
+  required double height,
+  VoidCallback? onPress,
+  String? tip,
+}) {
+  return _DeckToolTextButton(
+    label: label,
+    semanticsLabel: semanticsLabel,
+    height: height,
+    onPress: onPress,
+    tip: tip,
+  );
+}
+
+class _DeckToolTextButton extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.semanticsLabel,
+    required this.height,
+    required this.onPress,
+    required this.tip,
+  });
+
+  final String label;
+  final String semanticsLabel;
+  final double height;
+  final VoidCallback? onPress;
+  final String? tip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final disabled = onPress == null;
+    Widget button = MTappable(
+      onPress: onPress,
+      semanticsLabel: semanticsLabel,
+      builder: (context, state) {
+        final fill = state.hovered || state.pressed
+            ? Color.alphaBlend(theme.hoverWash, const Color(0x00000000))
+            : const Color(0x00000000);
+        final border = state.focused && !disabled
+            ? Border.all(
+                color: theme.colors.primary,
+                width: theme.style.borderWidth * 2,
+              )
+            : null;
+        return Opacity(
+          opacity: disabled ? theme.colors.disabledOpacity : 1,
+          child: SizedBox(
+            height: height,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: fill,
+                border: border,
+                borderRadius: theme.style.borderRadius.pill,
+              ),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ExcludeSemantics(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: theme.typography.body.md.copyWith(
+                          fontSize: MixerPaneMetrics.deckGridValueSize,
+                          fontWeight: .w600,
+                          color: theme.colors.foreground,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (tip != null && tip!.isNotEmpty) {
+      button = AppTooltip(tip: tip!, child: button);
+    }
+    return button;
+  }
+}
+
+/// Neutral bordered surface for a standalone tool panel preview.
 BoxDecoration deckToolSurfaceDecoration(BuildContext context) {
   final theme = context.theme;
   return BoxDecoration(
@@ -111,178 +338,15 @@ BoxDecoration deckToolSurfaceDecoration(BuildContext context) {
   );
 }
 
-/// Pads, width-limits and scroll-wraps a tool panel's [child].
-///
-/// The width cap keeps the wide form readable in a tall pane, and the scroll
-/// area is the fallback that stops a short pane from clipping the last row.
-Widget deckToolFrame({
-  required DeckToolMetrics metrics,
-  required Key scrollKey,
-  required Widget child,
-}) {
-  return Padding(
-    padding: metrics.padding,
-    child: DeckToolScrollArea(
-      center: metrics.wide,
-      scrollKey: scrollKey,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 280),
-        child: child,
-      ),
-    ),
-  );
-}
-
-/// Picks the arrangement matching [layout]'s three forms.
-Widget deckToolArrangement({
-  required DeckToolLayout layout,
-  required Widget wide,
-  required Widget stacked,
-  required Widget ultra,
-}) {
-  return switch (layout) {
-    DeckToolLayout.wide => wide,
-    DeckToolLayout.stacked => stacked,
-    DeckToolLayout.ultra => ultra,
-  };
-}
-
-/// Arrangement shared by every two-icon group.
-///
-/// The wide form flanks [center] with its icons; stacked puts the pair on a row
-/// underneath it; ultra stacks each icon on its own line.
-Widget deckToolIconPair({
-  required DeckToolLayout layout,
-  required Widget leading,
-  required Widget center,
-  required Widget trailing,
-}) {
-  return deckToolArrangement(
-    layout: layout,
-    wide: Row(
-      children: [
-        leading,
-        const SizedBox(width: 8),
-        Expanded(child: center),
-        const SizedBox(width: 8),
-        trailing,
-      ],
-    ),
-    stacked: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        center,
-        const SizedBox(height: 8),
-        Row(children: [leading, const Spacer(), trailing]),
-      ],
-    ),
-    ultra: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        center,
-        const SizedBox(height: 8),
-        Center(child: leading),
-        const SizedBox(height: 8),
-        Center(child: trailing),
-      ],
-    ),
-  );
-}
-
-/// Small, wide-tracked caption above the tool's groups (for example "Grid").
-TextStyle deckToolSectionStyle(BuildContext context) {
-  final theme = context.theme;
-  return theme.typography.body.xs.copyWith(
-    color: theme.colors.mutedForeground,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 1.4,
-  );
-}
-
-/// Label style for one group of controls (for example "Tempo").
+/// Caption style for one Grid group (for example "Tempo").
 TextStyle deckToolGroupStyle(BuildContext context) {
   final theme = context.theme;
   return theme.typography.body.xs.copyWith(
+    fontSize: 12,
     color: theme.colors.mutedForeground,
     fontWeight: FontWeight.w600,
     letterSpacing: 0.8,
-  );
-}
-
-/// Label style for a labelled action button.
-TextStyle deckToolActionStyle(BuildContext context) {
-  return context.theme.typography.body.sm.copyWith(fontWeight: FontWeight.w700);
-}
-
-/// Group caption with the tool's spacing beneath it.
-Widget deckToolGroupLabel(
-  BuildContext context,
-  String label, {
-  double bottom = 6,
-}) => Padding(
-  padding: EdgeInsets.only(bottom: bottom),
-  child: Text(label, style: deckToolGroupStyle(context)),
-);
-
-/// 48 px `xl` icon action with a tooltip and semantics label.
-///
-/// [onPress] is nullable so callers gate disabled controls themselves.
-Widget deckToolIconAction({
-  required String tip,
-  required IconData icon,
-  required VoidCallback? onPress,
-}) {
-  return AppTooltip(
-    tip: tip,
-    child: MixerButton.icon(
-      variant: .outline,
-      size: .xl,
-      semanticsLabel: tip,
-      onPress: onPress,
-      child: Icon(icon, size: 18),
-    ),
-  );
-}
-
-/// 48 px `xl` labelled action that wraps its label instead of overflowing.
-///
-/// MixerButton lays its label out in a Row, which gives children an unbounded
-/// width. A fixed text width lets the label wrap, and narrow actions drop
-/// their horizontal insets so whole words stay readable. [onPress] is nullable
-/// so callers gate disabled controls themselves.
-Widget deckToolLabelledAction({
-  required String label,
-  required VoidCallback? onPress,
-  String? semanticsLabel,
-  MixarButtonVariant variant = MixarButtonVariant.outline,
-}) {
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      final padding = EdgeInsets.symmetric(
-        horizontal: constraints.maxWidth < 140 ? 2 : 10,
-      );
-      final textWidth = constraints.hasBoundedWidth
-          ? (constraints.maxWidth - padding.horizontal).clamp(
-              0.0,
-              double.infinity,
-            )
-          : null;
-      return MixerButton(
-        variant: variant,
-        size: .xl,
-        padding: padding,
-        semanticsLabel: semanticsLabel,
-        onPress: onPress,
-        child: SizedBox(
-          width: textWidth,
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: deckToolActionStyle(context),
-          ),
-        ),
-      );
-    },
+    height: 1,
   );
 }
 
@@ -290,8 +354,8 @@ Widget deckToolLabelledAction({
 ///
 /// A short pane's height is not guaranteed to fit every form, so the content
 /// always gets a scroll path; the thumb stays hidden when there is nothing to
-/// scroll. [center] centres short content (the wide form) instead of pinning it
-/// to the top, and [scrollKey] lets callers keep an existing test/scroll key.
+/// scroll. [center] centres short content instead of pinning it to the top,
+/// and [scrollKey] keeps an existing test/scroll key.
 class DeckToolScrollArea extends StatefulWidget {
   const new({
     required this.center,
@@ -322,9 +386,6 @@ class _DeckToolScrollAreaState extends State<DeckToolScrollArea> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // The panel height is not guaranteed: wide forms are taller than a
-        // short four-deck pane too. Always leave a scroll path and show the
-        // thumb (it stays hidden when there is nothing to scroll).
         final minHeight = constraints.hasBoundedHeight
             ? constraints.maxHeight
             : 0.0;

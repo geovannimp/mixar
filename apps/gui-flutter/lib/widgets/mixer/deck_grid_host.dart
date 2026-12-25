@@ -18,7 +18,6 @@ class DeckGridHost extends ConsumerStatefulWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
-    this.railOnRight = false,
     this.active = true,
     super.key,
   });
@@ -27,9 +26,6 @@ class DeckGridHost extends ConsumerStatefulWidget {
   final bool hasTrack;
   final bool disabled;
   final bool bordered;
-
-  /// Whether the performance tab rail sits on the right edge of the panel.
-  final bool railOnRight;
 
   /// Hidden tabs stay mounted in the tab stack; only the selected one should
   /// watch deck providers.
@@ -217,7 +213,6 @@ class _DeckGridHostState extends ConsumerState<DeckGridHost> {
       hasTrack: widget.hasTrack && trackId != null,
       disabled: panelDisabled,
       bordered: widget.bordered,
-      railOnRight: widget.railOnRight,
       onSetDownbeat: trackId == null || !canSetDownbeat
           ? null
           : () {

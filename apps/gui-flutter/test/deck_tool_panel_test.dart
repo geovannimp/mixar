@@ -4,7 +4,7 @@ import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,79 +12,170 @@ import 'package:material_ui/material_ui.dart';
 import 'support/mixar_material_app.dart';
 
 void main() {
-  group('deckToolLayoutFor', () {
-    test('splits ultra, stacked and wide at the layout thresholds', () {
-      expect(deckToolLayoutFor(103), DeckToolLayout.ultra);
-      expect(deckToolLayoutFor(104), DeckToolLayout.stacked);
-      expect(deckToolLayoutFor(199), DeckToolLayout.stacked);
-      expect(deckToolLayoutFor(200), DeckToolLayout.wide);
-    });
-  });
-
-  group('deck tool actions', () {
-    Future<void> pumpAction(
-      WidgetTester tester,
-      Widget action, {
-      double width = 200,
-    }) async {
-      final theme = MixarThemeData.dark();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            appSettingsProvider.overrideWith(
-              (ref) async => defaultAppSettings(),
-            ),
-          ],
-          child: MaterialApp(
-            theme: materialUiThemeFromMixar(theme),
-            builder: mixarMaterialAppBuilder(theme),
-            home: Scaffold(
-              body: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: width),
-                  child: action,
-                ),
-              ),
+  Future<void> pumpWidget(
+    WidgetTester tester,
+    Widget child, {
+    double width = 220,
+  }) async {
+    final theme = MixarThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
+        ],
+        child: MaterialApp(
+          theme: materialUiThemeFromMixar(theme),
+          builder: mixarMaterialAppBuilder(theme),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(width: width, child: child),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder control(String semanticsLabel) => find.byWidgetPredicate(
+    (w) => w is MTappable && w.semanticsLabel == semanticsLabel,
+  );
+
+  testWidgets('deckToolButton renders a pill action at the requested height', (
+    tester,
+  ) async {
+    await pumpWidget(
+      tester,
+      deckToolButton(
+        height: 52,
+        semanticsLabel: '4 beats',
+        onPress: () {},
+        child: const Text('4'),
+      ),
+    );
+    expect(tester.getSize(control('4 beats')).height, 52);
+    expect(find.text('4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('deckToolButton styles filled, selected, pending and disabled', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    await pumpWidget(
+      tester,
+      Column(
+        children: [
+          deckToolButton(
+            height: 48,
+            semanticsLabel: 'idle',
+            onPress: () {},
+            child: const Text('idle'),
+          ),
+          deckToolButton(
+            height: 48,
+            semanticsLabel: 'selected',
+            selected: true,
+            onPress: () {},
+            child: const Text('selected'),
+          ),
+          deckToolButton(
+            height: 48,
+            semanticsLabel: 'pending',
+            tone: DeckToolButtonTone.outlined,
+            pending: true,
+            onPress: () {},
+            child: const Text('pending'),
+          ),
+          deckToolButton(
+            height: 48,
+            semanticsLabel: 'outlined',
+            tone: DeckToolButtonTone.outlined,
+            onPress: () {},
+            child: const Text('outlined'),
+          ),
+          deckToolButton(
+            height: 48,
+            semanticsLabel: 'disabled',
+            child: const Text('disabled'),
+          ),
+        ],
+      ),
+    );
+
+    BoxDecoration deco(String key) {
+      return (tester
+              .widget<DecoratedBox>(
+                find
+                    .descendant(
+                      of: control(key),
+                      matching: find.byType(DecoratedBox),
+                    )
+                    .first,
+              )
+              .decoration
+          as BoxDecoration);
     }
 
-    testWidgets('icon action is a 48 px square', (tester) async {
-      await pumpAction(
-        tester,
-        deckToolIconAction(
-          tip: 'Increase BPM',
-          icon: LucideIcons.plus,
-          onPress: () {},
-        ),
-      );
-      expect(tester.getSize(find.byType(MixerButton)), const Size.square(48));
-    });
+    expect(deco('idle').color, theme.colors.secondary);
+    expect((deco('idle').border! as Border).top.color, theme.colors.border);
+    expect(deco('selected').color, theme.colors.primaryTint);
+    expect(deco('selected').border, isNull);
+    expect(deco('pending').color, theme.colors.secondary);
+    expect(deco('outlined').color, const Color(0x00000000));
+    expect((deco('outlined').border! as Border).top.color, theme.colors.border);
+    expect(tester.widget<MTappable>(control('disabled')).onPress, isNull);
+    expect(tester.takeException(), isNull);
+  });
 
-    testWidgets('labelled action is 48 px high', (tester) async {
-      await pumpAction(
-        tester,
-        deckToolLabelledAction(label: 'Set downbeat', onPress: () {}),
-      );
-      expect(tester.getSize(find.byType(MixerButton)).height, 48);
-    });
-
-    testWidgets('narrow labelled action fits without losing label width', (
+  testWidgets('deckToolButton calls its callback and wraps its tooltip', (
+    tester,
+  ) async {
+    var presses = 0;
+    await pumpWidget(
       tester,
-    ) async {
-      await pumpAction(
-        tester,
-        deckToolLabelledAction(label: 'Set downbeat', onPress: () {}),
-        width: 100,
-      );
-      expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.byType(MixerButton)).width, 100);
-      // The label gets the full width left by the two 2 px insets.
-      expect(tester.getSize(find.text('Set downbeat')).width, 96);
-    });
+      deckToolButton(
+        height: 48,
+        semanticsLabel: 'Toggle loop',
+        tip: 'Loop tooltip',
+        onPress: () => presses++,
+        child: const Text('Loop'),
+      ),
+    );
+    await tester.tap(control('Toggle loop'));
+    await tester.pumpAndSettle();
+    expect(presses, 1);
+  });
+
+  testWidgets('grid shared controls have 56 px end and labelled centre', (
+    tester,
+  ) async {
+    await pumpWidget(
+      tester,
+      Row(
+        children: [
+          deckToolGlyphButton(
+            icon: LucideIcons.minus,
+            tip: 'Decrease BPM',
+            semanticsLabel: 'Decrease BPM',
+            width: 56,
+            height: 48,
+            onPress: () {},
+          ),
+          Expanded(
+            child: deckToolTextButton(
+              label: 'Set downbeat',
+              semanticsLabel: 'Set downbeat at playhead',
+              height: 48,
+              onPress: () {},
+            ),
+          ),
+        ],
+      ),
+    );
+    expect(tester.getSize(control('Decrease BPM')), const Size(56, 48));
+    expect(find.text('Set downbeat'), findsOneWidget);
+    expect(tester.getSize(control('Set downbeat at playhead')).height, 48);
   });
 
   group('DeckToolScrollArea', () {

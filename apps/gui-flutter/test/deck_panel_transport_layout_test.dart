@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/engine_ui.dart';
+import 'package:gui_flutter/core/theme/app_typography.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
@@ -11,7 +12,10 @@ import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/widgets/mixer/deck_cue_button.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
+import 'package:gui_flutter/widgets/mixer/deck_tempo_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
+import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -32,11 +36,11 @@ class _EngineUi extends EngineUi {
 /// Tolerance for sub-pixel layout rounding.
 const _kEpsilon = 0.5;
 
-/// Mirrors `_kDeckSideInset` in `deck_panel.dart`.
-const _kSideInset = 10.0;
+/// Row side inset from [MixerPaneMetrics.deckTransportRowSideInset].
+const _kSideInset = MixerPaneMetrics.deckTransportRowSideInset;
 
-/// Mirrors `_kTransportRowGap` in `deck_panel.dart`.
-const _kRowGap = 8.0;
+/// Row gap from [MixerPaneMetrics.deckTransportRowGap].
+const _kRowGap = MixerPaneMetrics.deckTransportRowGap;
 
 void main() {
   Future<void> pumpDeck(
@@ -87,28 +91,29 @@ void main() {
     play: tester.getRect(find.byIcon(LucideIcons.play)),
   );
 
+  Finder playSurfaceFinder() => find
+      .ancestor(
+        of: find.byIcon(LucideIcons.play),
+        matching: find.byType(DecoratedBox),
+      )
+      .first;
+
   testWidgets('compact deck stacks circular transport beside the panel', (
     tester,
   ) async {
     await pumpDeck(tester, size: const Size(370, 290));
 
     final (:panel, :cue, :play) = rects(tester);
-    final playTile = tester.getRect(
-      find
-          .ancestor(
-            of: find.byIcon(LucideIcons.play),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
-    );
+    final playTile = tester.getRect(playSurfaceFinder());
 
     // Beside the pads, not under them.
     expect(cue.left, greaterThanOrEqualTo(panel.right - _kEpsilon));
     // The panel runs flush to the deck's content edges, with no side margin.
     final board = tester.getRect(find.byType(DeckTrackInfo));
     expect(panel.left, board.left);
-    // The pair keeps the deck's side gutter on the outside edge.
-    expect(cue.right, board.right - _kSideInset);
+    // The pair keeps the narrow compact gutter on the outside edge.
+    const compactInset = MixerPaneMetrics.deckTransportCompactSideInsetNarrow;
+    expect(cue.right, board.right - compactInset);
 
     // The divider hugs the panel; the circles are centred in the gutter.
     final dividerFinder = find.byKey(
@@ -122,7 +127,7 @@ void main() {
     );
     expect(divider.left, closeTo(panel.right, _kEpsilon));
     expect(divider.center.dx, lessThan(cue.left));
-    expect(cue.left - divider.right, closeTo(_kSideInset, _kEpsilon));
+    expect(cue.left - divider.right, closeTo(compactInset, _kEpsilon));
     final painted = tester.getRect(
       find
           .descendant(of: dividerFinder, matching: find.byType(ColoredBox))
@@ -133,15 +138,15 @@ void main() {
       closeTo(MixarThemeData.dark().style.borderWidth, _kEpsilon),
     );
     expect(painted.height, closeTo(panel.height, _kEpsilon));
-    // Both tiles are perfect circles, square to their cap.
+    // Both tiles are perfect circles at the narrow-short 68 px diameter.
     expect(cue.width, closeTo(cue.height, _kEpsilon));
     expect(playTile.width, closeTo(playTile.height, _kEpsilon));
     expect(cue.width, closeTo(playTile.width, _kEpsilon));
-    expect(cue.width, 72, reason: 'the width cap sets the diameter here');
+    expect(cue.width, MixerPaneMetrics.deckTransportCompactDiameterNarrow);
     expect(
       playTile.top - cue.bottom,
-      closeTo(_kRowGap, _kEpsilon),
-      reason: 'the pair keeps its fixed gap',
+      closeTo(MixerPaneMetrics.deckTransportCompactGapNarrow, _kEpsilon),
+      reason: 'the pair keeps its fixed narrow gap',
     );
     // Stacked as a pair, centred in the pads area.
     expect(
@@ -157,10 +162,11 @@ void main() {
     // The panel reaches the deck pane's bottom: no foot clearance.
     expect(panel.bottom, closeTo(290, _kEpsilon));
 
-    // The pads clear the panel's bottom edge by its shared inset; the gap
-    // only lives between rows, so no closing hairline is needed.
     final padBottom = tester.getRect(find.byType(PadButton).at(7)).bottom;
-    expect(padBottom, closeTo(panel.bottom - 8, _kEpsilon));
+    expect(
+      padBottom,
+      closeTo(panel.bottom - MixerPaneMetrics.deckPadInsetNarrow, _kEpsilon),
+    );
   });
 
   testWidgets('right-hand deck puts the compact transport left of the panel', (
@@ -170,31 +176,26 @@ void main() {
 
     final panel = tester.getRect(find.byType(DeckPerformancePanel));
     final cue = tester.getRect(find.byType(DeckCueButton));
-    final playTile = tester.getRect(
-      find
-          .ancestor(
-            of: find.byIcon(LucideIcons.play),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
-    );
+    final playTile = tester.getRect(playSurfaceFinder());
     final board = tester.getRect(find.byType(DeckTrackInfo));
+    const compactInset = MixerPaneMetrics.deckTransportCompactSideInsetNarrow;
 
     // Transport on the left, panel to its right.
     expect(cue.right, lessThanOrEqualTo(panel.left + _kEpsilon));
     expect(playTile.right, lessThanOrEqualTo(panel.left + _kEpsilon));
     // The pair keeps the deck's outer gutter and is centred in its column.
-    expect(cue.left, board.left + _kSideInset);
+    expect(cue.left, board.left + compactInset);
     // The divider sits between the transport and the panel.
     final divider = tester.getRect(
       find.byKey(const ValueKey('deck-performance-transport-divider')),
     );
     expect(divider.center.dx, greaterThan(cue.right));
     expect(divider.center.dx, lessThan(panel.left));
-    expect(divider.left, closeTo(cue.right + _kSideInset, _kEpsilon));
-    // The two circles keep their size and stack in deck order.
+    expect(divider.left, closeTo(cue.right + compactInset, _kEpsilon));
+    // The two circles keep their size; Cue stays above Play in the round
+    // column for every deck.
     expect(cue.width, closeTo(playTile.width, _kEpsilon));
-    expect(cue.center.dy, greaterThan(playTile.center.dy));
+    expect(cue.center.dy, lessThan(playTile.center.dy));
   });
 
   testWidgets('a narrow compact deck keeps the panel usable', (tester) async {
@@ -205,34 +206,27 @@ void main() {
     final panel = tester.getRect(find.byType(DeckPerformancePanel));
     final cue = tester.getRect(find.byType(DeckCueButton));
 
-    // Too narrow for the side column: the transport takes the bottom row and
-    // the panel keeps the deck's full width minus its margins.
-    expect(cue.top, greaterThanOrEqualTo(panel.bottom - _kEpsilon));
-    expect(panel.width, greaterThan(96));
+    // The 68 px circles still leave the 120 px panel floor in the compact
+    // layout.
+    expect(cue.left, greaterThanOrEqualTo(panel.right - _kEpsilon));
+    expect(panel.width, greaterThanOrEqualTo(120 - _kEpsilon));
+    expect(cue.width, greaterThanOrEqualTo(48 - _kEpsilon));
   });
 
   testWidgets('a width-limited deck shrinks the circles to keep the pads', (
     tester,
   ) async {
-    await pumpDeck(tester, size: const Size(294, 290));
+    await pumpDeck(tester, size: const Size(196, 290));
 
-    final rect = rects(tester);
-    final panel = rect.panel;
-    final cue = rect.cue;
-    final playTile = tester.getRect(
-      find
-          .ancestor(
-            of: find.byIcon(LucideIcons.play),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
-    );
+    final panel = tester.getRect(find.byType(DeckPerformancePanel));
+    final cue = tester.getRect(find.byType(DeckCueButton));
+    final playTile = tester.getRect(playSurfaceFinder());
 
     // The width budget, not the height cap, sets the circles here: the pads
     // keep their 120 px floor and their full height instead of a bottom row.
     expect(cue.left, greaterThanOrEqualTo(panel.right - _kEpsilon));
     expect(panel.width, greaterThanOrEqualTo(120 - _kEpsilon));
-    expect(cue.width, closeTo(60, _kEpsilon));
+    expect(cue.width, closeTo(67, _kEpsilon));
     expect(cue.width, closeTo(cue.height, _kEpsilon));
     expect(cue.width, closeTo(playTile.width, _kEpsilon));
   });
@@ -240,26 +234,35 @@ void main() {
   testWidgets('the stacked breakpoint budgets the whole transport block', (
     tester,
   ) async {
-    // Mirrors the stacked footprint in deck_panel.dart: the panel floor, the
-    // buttons, both row gaps, and the divider hairline.
-    const panelFloor = 150.0;
-    const buttonHeight = 36.0;
-    final borderWidth = MixarThemeData.dark().style.borderWidth;
-    final threshold = panelFloor + buttonHeight + _kRowGap * 2 + borderWidth;
+    // Mirrors the stacked breakpoint in deck_panel.dart: the panel floor plus
+    // the approved narrow breakpoint budget (54 px) that keeps frame layouts
+    // stable while the rendered row is 36 px + two 7 px gaps.
+    const panelFloor = MixerPaneMetrics.deckMinStackedPanelHeight;
+    const block = MixerPaneMetrics.deckTransportRowBreakHeightNarrow;
 
-    // Read the fixed deck chrome (track info) above the panel.
-    await pumpDeck(tester, size: const Size(294, 560));
+    // Read the fixed short-deck chrome (track info and tempo bar) above the
+    // panel.
+    await pumpDeck(tester, size: const Size(294, 300));
     final chrome = tester.getRect(find.byType(DeckTrackInfo)).height;
+    final bar = tester.getRect(find.byType(DeckTempoPanel)).height;
+    final layout = DeckLayout.fromSize(const Size(294, 300));
+    expect(layout.wide, isFalse);
+    expect(layout.tall, isFalse);
 
     // One pixel below the threshold: compact, so the panel keeps full height.
-    await pumpDeck(tester, size: Size(294, threshold + chrome - 1));
+    const threshold = panelFloor + block;
+    await pumpDeck(tester, size: Size(294, threshold + chrome + bar - 1));
     var cue = tester.getRect(find.byType(DeckCueButton));
     var panel = tester.getRect(find.byType(DeckPerformancePanel));
     expect(cue.width, closeTo(cue.height, _kEpsilon));
-    expect(panel.height, greaterThan(190));
+    expect(
+      tester.getRect(find.byType(DeckTempoPanel)).height,
+      MixerPaneMetrics.deckTempoBarNarrowShort,
+    );
+    expect(panel.height, greaterThan(150));
 
     // At the threshold: stacked, and the panel still keeps its floor.
-    await pumpDeck(tester, size: Size(294, threshold + chrome));
+    await pumpDeck(tester, size: Size(294, threshold + chrome + bar));
     cue = tester.getRect(find.byType(DeckCueButton));
     panel = tester.getRect(find.byType(DeckPerformancePanel));
     expect(cue.width, greaterThan(cue.height * 1.5));
@@ -281,14 +284,12 @@ void main() {
     expect(
       find.text('-3:25'),
       findsOneWidget,
-      reason: 'the narrow row keeps whole seconds and drops the total',
+      reason: 'the narrow overview keeps whole seconds and drops the total',
     );
     expect(find.text('3:25.0'), findsNothing);
-    expect(
-      tester.widget<Text>(find.text('-3:25')).style?.fontSize,
-      MixarThemeData.dark().typography.body.xs.fontSize,
-      reason: 'the compact readout steps down a size so it paints in full',
-    );
+    final style = tester.widget<Text>(find.text('-3:25')).style!;
+    expect(style.fontSize, 14);
+    expect(style.fontFamily, MixarFonts.notoSansMono);
   });
 
   testWidgets('tall deck keeps the full-width transport row under the panel', (
@@ -325,13 +326,8 @@ void main() {
     expect(painted.width, closeTo(panel.width, _kEpsilon));
     expect(divider.left, closeTo(panel.left, _kEpsilon));
     expect(divider.right, closeTo(panel.right, _kEpsilon));
-    // The buttons keep a side gutter inside the full-bleed deck body.
-    final playSurface = find
-        .ancestor(
-          of: find.byIcon(LucideIcons.play),
-          matching: find.byType(DecoratedBox),
-        )
-        .first;
+    // The buttons keep the shared side gutter inside the full-bleed body.
+    final playSurface = playSurfaceFinder();
     expect(cue.left, _kSideInset);
     final board = tester.getRect(find.byType(DeckTrackInfo));
     // The panel runs flush to the deck's content edges, with no side margin.
@@ -340,9 +336,13 @@ void main() {
     expect(tester.getRect(playSurface).right, board.right - _kSideInset);
     // The row keeps equal space above and below the controls.
     final playRect = tester.getRect(playSurface);
-    expect(playRect.top - divider.bottom, closeTo(_kRowGap, _kEpsilon));
+    expect(
+      playRect.top - divider.bottom,
+      closeTo(_kRowGap - MixarThemeData.dark().style.borderWidth, _kEpsilon),
+    );
     expect(560 - playRect.bottom, closeTo(_kRowGap, _kEpsilon));
-    // Half-width each, not squares.
+    // Half-width each, not squares, at the narrow 36 px row height.
+    expect(cue.height, MixerPaneMetrics.deckTransportRowHeightNarrow);
     expect(cue.width, greaterThan(cue.height * 1.5));
   });
 
@@ -360,17 +360,12 @@ void main() {
           matching: find.byType(DecoratedBox),
         )
         .first;
-    final playSurface = find
-        .ancestor(
-          of: find.byIcon(LucideIcons.play),
-          matching: find.byType(DecoratedBox),
-        )
-        .first;
+    final playSurface = playSurfaceFinder();
 
     final surfaces = [(cueSurface, 'Cue'), (playSurface, 'Play')];
 
-    // Short deck: the pair stacks beside the pads as square tiles.
-    await pumpDeck(tester, size: const Size(370, 316));
+    // Short deck: the pair stacks beside the pads as round tiles.
+    await pumpDeck(tester, size: const Size(370, 300));
     for (final (surface, what) in surfaces) {
       final radius = chromeOf(surface).topLeft.x;
       final size = tester.getSize(surface);
@@ -379,6 +374,7 @@ void main() {
         greaterThanOrEqualTo(size.shortestSide / 2),
         reason: '$what keeps fully rounded ends while it is a tile',
       );
+      expect(size.width, closeTo(size.height, _kEpsilon));
     }
 
     // Tall deck: the same pair spans the row as wide bars, still fully

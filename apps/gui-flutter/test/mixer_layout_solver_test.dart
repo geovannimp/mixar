@@ -44,17 +44,18 @@ double? _bottomPx(MixerLayoutSolution s, double avail) =>
 void _expectSumsToOne(MixerLayoutSolution s) {
   final sum =
       (s.topFraction ?? 0) + s.contentFraction + (s.bottomFraction ?? 0);
-  expect(sum, closeTo(1, 1e-9));
+  expect(sum, lessThanOrEqualTo(1 + 1e-9));
+  expect(sum, greaterThan(0));
   expect(s.contentFraction, greaterThan(0));
 }
 
 void main() {
-  test('top band, two decks at 760: band 160, content 410, library 190', () {
+  test('top band, two decks at 760: band 160, content 410, library 180', () {
     final s = _solve(760, _config());
 
     expect(_topPx(s, 760), closeTo(160, 1e-9));
     expect(s.contentFraction * 760, closeTo(410, 1e-9));
-    expect(_bottomPx(s, 760), closeTo(190, 1e-9));
+    expect(_bottomPx(s, 760), closeTo(180, 1e-9));
     expect(s.libraryDocked, isTrue);
     _expectSumsToOne(s);
   });
@@ -63,16 +64,16 @@ void main() {
     final s = _solve(760, _config(numDecks: 4));
 
     expect(_topPx(s, 760), closeTo(160, 1e-9));
-    expect(s.contentFraction * 760, closeTo(600, 1e-9));
+    expect(s.contentFraction * 760, closeTo(595, 1e-9));
     expect(s.bottomFraction, isNull);
     expect(s.libraryDocked, isFalse);
     _expectSumsToOne(s);
   });
 
-  test('top band, four decks at 728: content 568', () {
+  test('top band, four decks at 728: content 563', () {
     final s = _solve(728, _config(numDecks: 4));
 
-    expect(s.contentFraction * 728, closeTo(568, 1e-9));
+    expect(s.contentFraction * 728, closeTo(563, 1e-9));
     expect(_topPx(s, 728), closeTo(160, 1e-9));
     expect(s.bottomFraction, isNull);
     expect(s.libraryDocked, isFalse);
@@ -95,7 +96,7 @@ void main() {
       final s = _solve(600, _config());
 
       expect(_topPx(s, 600), closeTo(160, 1e-9));
-      expect(s.contentFraction * 600, closeTo(440, 1e-9));
+      expect(s.contentFraction * 600, closeTo(435, 1e-9));
       expect(s.bottomFraction, isNull);
       expect(s.libraryDocked, isFalse);
       _expectSumsToOne(s);
@@ -107,7 +108,7 @@ void main() {
 
     expect(s.topFraction, isNull);
     expect(s.contentFraction * 760, closeTo(410, 1e-9));
-    expect(_bottomPx(s, 760), closeTo(350, 1e-9));
+    expect(_bottomPx(s, 760), closeTo(345, 1e-9));
     expect(s.libraryDocked, isTrue);
     _expectSumsToOne(s);
   });
@@ -118,7 +119,7 @@ void main() {
       _config(kind: MixerLayoutKind.waveformBottom, numDecks: 4),
     );
 
-    expect(s.contentFraction * 760, closeTo(600, 1e-9));
+    expect(s.contentFraction * 760, closeTo(595, 1e-9));
     expect(_bottomPx(s, 760), closeTo(160, 1e-9));
     expect(s.libraryDocked, isFalse);
     _expectSumsToOne(s);
@@ -138,7 +139,7 @@ void main() {
 
     expect(s.libraryDocked, isFalse);
     expect(_topPx(s, 760), closeTo(160, 1e-9));
-    expect(s.contentFraction * 760, closeTo(600, 1e-9));
+    expect(s.contentFraction * 760, closeTo(595, 1e-9));
     expect(s.bottomFraction, isNull);
     _expectSumsToOne(s);
   });
@@ -148,9 +149,56 @@ void main() {
 
     expect(s.topFraction, isNull);
     expect(s.contentFraction * 760, closeTo(410, 1e-9));
-    expect(_bottomPx(s, 760), closeTo(350, 1e-9));
+    expect(_bottomPx(s, 760), closeTo(345, 1e-9));
     expect(s.libraryDocked, isTrue);
     _expectSumsToOne(s);
+  });
+
+  test('docking boundary pays for the bottom strip and stays consistent', () {
+    final below = _solve(679, _config());
+    expect(below.libraryDocked, isFalse);
+    expect(below.bottomFraction, isNull);
+    expect(below.topFraction! * 679, closeTo(160, 1e-9));
+    expect(below.contentFraction * 679, closeTo(514, 1e-9));
+    final belowSum = (below.topFraction ?? 0) + below.contentFraction;
+    expect(belowSum * 679, closeTo(679 - MixerPaneMetrics.dividerStrip, 1e-9));
+
+    final docked = _solve(680, _config());
+    expect(docked.libraryDocked, isTrue);
+    expect(docked.topFraction! * 680, closeTo(160, 1e-9));
+    expect(docked.contentFraction * 680, closeTo(410, 1e-9));
+    expect(docked.bottomFraction! * 680, closeTo(100, 1e-9));
+    final dockedSum =
+        (docked.topFraction ?? 0) +
+        docked.contentFraction +
+        (docked.bottomFraction ?? 0);
+    expect(
+      dockedSum * 680,
+      closeTo(680 - 2 * MixerPaneMetrics.dividerStrip, 1e-9),
+    );
+  });
+
+  test('each shown outer slot reserves its 5px divider strip', () {
+    final both = _solve(760, _config());
+    final bothSum =
+        (both.topFraction ?? 0) +
+        both.contentFraction +
+        (both.bottomFraction ?? 0);
+    expect(
+      bothSum * 760,
+      closeTo(760 - 2 * MixerPaneMetrics.dividerStrip, 1e-9),
+    );
+
+    final topOnly = _solve(760, _config(numDecks: 4));
+    final topSum =
+        (topOnly.topFraction ?? 0) +
+        topOnly.contentFraction +
+        (topOnly.bottomFraction ?? 0);
+    expect(topSum * 760, closeTo(760 - MixerPaneMetrics.dividerStrip, 1e-9));
+
+    final idle = _solve(400, _config(numDecks: 4));
+    expect(idle.topFraction, isNull);
+    expect(idle.contentFraction, closeTo(1, 1e-9));
   });
 
   test('a body with no space left hides every slot but the content row', () {

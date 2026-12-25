@@ -5,17 +5,19 @@ section: "Decks"
 order: 304
 ---
 
-A loop repeats a span of the loaded track until you exit it. Start one from the **Loop** key, reshape it by hand, and the deck remembers it for the next time you load the track. The **Loop** tab holds one panel:
+A loop repeats a span of the loaded track until you exit it. Start one from the **Loop** button, pick a length, reshape it by hand, and the deck remembers it for the next time you load the track. The **Loop** tool holds one panel. Wide decks lay the six lengths in one row over the region actions; narrow decks use three buttons per row:
 
-```
+```text
 Loop
-‹ beats ›
-IN   OUT
+1   2   4   8   16   32
+Set in   Set out   Loop
 ```
+
+Narrow decks show the lengths as two rows of three above **In**, **Out** and **Loop**.
 
 Loops work on the loaded track's playhead, so the panel needs a track. Anything that has to find a beat (an auto loop, or a boundary being snapped) also needs an analysed BPM.
 
-## The Loop key
+## The Loop button
 
 One press does whichever of these applies first:
 
@@ -25,7 +27,7 @@ One press does whichever of these applies first:
 | A saved loop sits under the playhead | Recalls it without jumping: playback continues from the current position and wraps at the loop out. If the playhead is already past the loop, it seeks to the in point |
 | Nothing saved under the playhead, no active loop | Starts an auto loop at the current length, snapped to the nearest beat |
 
-The key is lit while a loop is active. Exiting does not erase the loop: its band stays on the waveform as a shaded block, and pressing **Loop** with the playhead inside that band recalls it.
+The **Loop** button is lit while a loop is active. Exiting does not erase the loop: its band stays on the waveform as a shaded block, and pressing **Loop** with the playhead inside that band recalls it.
 
 ## Loops are remembered automatically
 
@@ -37,37 +39,33 @@ You do not save loops by hand. Whenever a loop becomes active, the deck remember
 
 Up to **10** loops are remembered per track. The limit is independent of loop length: a 1-beat loop and a 32-beat loop both take one place. When an eleventh loop is remembered, the least recently updated auto-remembered loop is replaced.
 
-Resizing an active loop with **‹** or **›** updates the remembered loop in place instead of creating another one.
+Resizing an active loop with a length button updates the remembered loop in place instead of creating another one.
 
 Exit a loop and its shaded band remains on the waveform. Press **Loop** while the playhead is inside any shaded band to reloop it.
 
 ## Change the loop length
 
-The chip between **‹** and **›** holds the loop length in beats: **1**, **2**, **4**, **8**, **16**, **32**.
+The length row holds six buttons: **1**, **2**, **4**, **8**, **16** and **32** beats. The current length is highlighted. Pressing a length selects it; it does not start a loop by itself.
 
-| Key | Action | Disabled |
-| --- | --- | --- |
-| **‹** | Halve the length (tooltip "Halve loop length") | At **1** |
-| **›** | Double the length (tooltip "Double loop length") | At **32** |
+1. Press the length you want. Its button takes the active tint.
+2. If a loop is already running, selecting a length resizes it from the playhead and updates the remembered loop.
+3. Press **Loop** to start the selected length when no loop is active, or to stop the active loop.
 
-1. Press **‹** or **›** to step the length.
-2. Watch the running loop: changing the length while a loop is active resizes it from the playhead and updates the remembered loop.
-
-The length chip is a readout, not a save control.
+The length buttons are selection controls, not save controls.
 
 ## Mark a loop by hand
 
-**IN** and **OUT** mark the region by hand, always at the playhead.
+**Set in** and **Set out** (labelled **In** and **Out** on narrow decks) mark the region by hand, always at the playhead.
 
-1. Press **IN** with no loop. A pending in-point drops, marked on the waveform with a flag.
-2. Press **OUT**. The region completes from that pending point and is remembered automatically.
+1. Press **Set in** with no loop. A pending in-point drops: the button takes a lit fill, and the point is marked on the waveform with a flag.
+2. Press **Set out**. The region completes from that pending point and is remembered automatically.
 
-With a loop already active, **IN** and **OUT** move that region's ends instead of starting a new one.
+With a loop already active, **Set in** and **Set out** move that region's ends instead of starting a new one.
 
 The panel reports these mistakes rather than acting on a half-valid region:
 
-- **OUT** with nothing pending and no active loop: "Set Loop In before Loop Out, or edit an active loop."
-- **OUT** before the pending in-point: "Loop out must be after loop in."
+- **Set out** with nothing pending and no active loop: "Set Loop In before Loop Out, or edit an active loop."
+- **Set out** before the pending in-point: "Loop out must be after loop in."
 
 ## Quantize loop boundaries
 

@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,12 +104,6 @@ Future<FakeEngineTransport> _pump(
 ProviderContainer _container(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(DeckCover)));
 
-/// The eject chip's animated box — its size is what hover grows.
-Finder get _chipBox => find.descendant(
-  of: find.byType(DeckCover),
-  matching: find.byType(AnimatedContainer),
-);
-
 Future<TestGesture> _hoverCover(WidgetTester tester) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   await mouse.addPointer();
@@ -145,25 +140,92 @@ void main() {
     expect(_container(tester).read(libraryDrawerOpenProvider), isFalse);
   });
 
-  testWidgets('hovering a loaded cover grows the eject chip to the cover', (
+  testWidgets('a loaded cover keeps an 18 px eject inside a 32 px hit area', (
     tester,
   ) async {
     await _pump(tester, loaded: true);
 
-    expect(tester.getSize(_chipBox), const Size(20, 20));
+    expect(
+      tester.getSize(find.byKey(const ValueKey('deck-cover-eject'))),
+      const Size(18, 18),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('deck-cover-eject-hit'))),
+      const Size(32, 32),
+    );
     expect(find.byIcon(LucideIcons.libraryBig), findsNothing);
 
     await _hoverCover(tester);
 
-    expect(tester.getSize(_chipBox), const Size(64, 64));
+    // Hover does not grow the eject chip over the load surface.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('deck-cover-eject'))),
+      const Size(18, 18),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('deck-cover-eject-hit'))),
+      const Size(32, 32),
+    );
     expect(find.byIcon(LucideIcons.libraryBig), findsNothing);
   });
 
-  testWidgets('clicking a grown cover unloads the deck', (tester) async {
+  testWidgets('eject is a focusable button with semantics and keyboard keys', (
+    tester,
+  ) async {
+    bool focusInEject() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context == null) {
+        return false;
+      }
+      var found = false;
+      context.visitAncestorElements((element) {
+        if (element.widget.key == const ValueKey('deck-cover-eject-hit')) {
+          found = true;
+          return false;
+        }
+        return true;
+      });
+      return found;
+    }
+
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+      await tester.pumpWidget(const SizedBox());
+      final engine = await _pump(tester, loaded: true);
+      expect(find.bySemanticsLabel('Replace track on Deck A'), findsOneWidget);
+      expect(find.bySemanticsLabel('Unload Deck A'), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('deck-cover-eject-hit'))),
+        const Size(32, 32),
+      );
+
+      for (var i = 0; i < 6 && !focusInEject(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focusInEject(), isTrue);
+      final focusedVisual = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('deck-cover-eject')),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (focusedVisual.decoration as BoxDecoration).border!.top.color,
+        MixarThemeData.dark().colors.primary,
+      );
+
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+      expect(engine.unloads, [_deckId]);
+    }
+  });
+
+  testWidgets('tapping the eject button unloads the deck', (tester) async {
     final engine = await _pump(tester, loaded: true);
 
-    await _hoverCover(tester);
-    await tester.tap(find.byType(DeckCover));
+    await tester.tap(find.byKey(const ValueKey('deck-cover-eject-hit')));
     await tester.pumpAndSettle();
 
     expect(engine.unloads, [_deckId]);
@@ -171,10 +233,22 @@ void main() {
     expect(find.byIcon(LucideIcons.plus), findsOneWidget);
   });
 
+  testWidgets('a loaded cover stays the load surface and opens the library', (
+    tester,
+  ) async {
+    await _pump(tester, loaded: true, drawerMode: true);
+
+    final cover = tester.getRect(find.byType(DeckCover));
+    await tester.tapAt(cover.bottomLeft + const Offset(8, -8));
+    await tester.pumpAndSettle();
+
+    expect(_container(tester).read(libraryDrawerOpenProvider), isTrue);
+  });
+
   testWidgets('a playing deck asks before it is unloaded', (tester) async {
     final engine = await _pump(tester, loaded: true, playing: true);
 
-    await tester.tap(find.byType(DeckCover));
+    await tester.tap(find.byKey(const ValueKey('deck-cover-eject-hit')));
     await tester.pumpAndSettle();
 
     expect(find.text('Unload Deck A?'), findsOneWidget);
@@ -192,7 +266,7 @@ void main() {
   ) async {
     final engine = await _pump(tester, loaded: true, playing: true);
 
-    await tester.tap(find.byType(DeckCover));
+    await tester.tap(find.byKey(const ValueKey('deck-cover-eject-hit')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -207,7 +281,7 @@ void main() {
   ) async {
     final engine = await _pump(tester, loaded: true, playing: true);
 
-    await tester.tap(find.byType(DeckCover));
+    await tester.tap(find.byKey(const ValueKey('deck-cover-eject-hit')));
     await tester.pumpAndSettle();
     expect(find.text('Unload Deck A?'), findsOneWidget);
 
@@ -242,7 +316,7 @@ void main() {
   testWidgets('a load in flight blocks unload until it lands', (tester) async {
     final engine = await _pump(tester, loaded: true, loadInFlight: true);
 
-    await tester.tap(find.byType(DeckCover));
+    await tester.tap(find.byKey(const ValueKey('deck-cover-eject-hit')));
     await tester.pumpAndSettle();
 
     expect(engine.unloads, isEmpty);
@@ -253,6 +327,8 @@ void main() {
     final engine = await _pump(tester, loaded: true, engineRunning: false);
 
     await tester.tap(find.byType(DeckCover));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('deck-cover-eject-hit')));
     await tester.pumpAndSettle();
 
     expect(engine.unloads, isEmpty);

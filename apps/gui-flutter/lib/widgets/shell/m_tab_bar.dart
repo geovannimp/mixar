@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/m_tab_header.dart';
 import 'package:gui_flutter/widgets/shell/m_tabs.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 class MTabBar extends StatelessWidget {
@@ -17,7 +18,10 @@ class MTabBar extends StatelessWidget {
     this.barBottomBorder,
     this.verticalBarOnRight = false,
     this.verticalBarBorder = true,
+    this.verticalBarBackgroundColor,
     this.circularIndicator = false,
+    this.verticalBarButtonSize,
+    this.verticalBarIconSize = 18,
   });
 
   final Axis direction;
@@ -35,9 +39,18 @@ class MTabBar extends StatelessWidget {
   /// Whether a vertical bar paints its trailing hairline at all.
   final bool verticalBarBorder;
 
+  /// Fill behind a vertical bar; null keeps the muted bar fill.
+  final Color? verticalBarBackgroundColor;
+
   /// Paints the expanded selected indicator as a centered circle instead of the
   /// full-slot rounded square.
   final bool circularIndicator;
+
+  /// Round vertical rail buttons of this size, evenly spaced over the height.
+  final double? verticalBarButtonSize;
+
+  /// Icon size inside the round vertical rail buttons.
+  final double verticalBarIconSize;
 
   static const _slideDuration = Duration(milliseconds: 300);
 
@@ -47,6 +60,7 @@ class MTabBar extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _slideDuration;
+    final roundButtonSize = horizontal ? null : verticalBarButtonSize;
 
     final headers = <Widget>[
       for (var i = 0; i < children.length; i++)
@@ -65,7 +79,46 @@ class MTabBar extends StatelessWidget {
         ? Row(children: headers)
         : Column(children: headers);
 
-    final strip = expands
+    List<Widget> roundButtons() => [
+      for (var i = 0; i < children.length; i++)
+        _RoundTabButton(
+          selected: i == current,
+          onPress: () => onSelect(i),
+          theme: theme,
+          size: roundButtonSize!,
+          iconSize: verticalBarIconSize,
+          child: children[i].label,
+        ),
+    ];
+
+    final strip = roundButtonSize != null
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              final total = children.length * roundButtonSize;
+              final buttons = roundButtons();
+              if (constraints.hasBoundedHeight &&
+                  constraints.maxHeight < total) {
+                return Center(
+                  child: SizedBox(
+                    width: roundButtonSize,
+                    height: constraints.maxHeight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: buttons,
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: buttons,
+              );
+            },
+          )
+        : expands
         ? Stack(
             children: [
               Positioned.fill(
@@ -128,7 +181,9 @@ class MTabBar extends StatelessWidget {
     // being covered by it (DecoratedBox under-fill).
     return Container(
       key: kMTabBarKey,
-      decoration: BoxDecoration(color: theme.colors.muted),
+      decoration: BoxDecoration(
+        color: verticalBarBackgroundColor ?? theme.colors.muted,
+      ),
       foregroundDecoration: BoxDecoration(border: border),
       child: strip,
     );
@@ -173,6 +228,74 @@ class MTabBar extends StatelessWidget {
     }
     final t = -1.0 + (2.0 * index) / (count - 1);
     return horizontal ? Alignment(t, 0) : Alignment(0, t);
+  }
+}
+
+/// Round icon button used by the deck tool rail: selected fills with
+/// `primaryTint` and takes the `primary` icon, unselected stays transparent
+/// with the muted icon.
+class _RoundTabButton extends StatelessWidget {
+  const new({
+    required this.selected,
+    required this.onPress,
+    required this.theme,
+    required this.size,
+    required this.iconSize,
+    required this.child,
+  });
+
+  final bool selected;
+  final VoidCallback onPress;
+  final MixarThemeData theme;
+  final double size;
+  final double iconSize;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = selected
+        ? theme.colors.primary
+        : theme.colors.mutedForeground;
+    return MTappable(
+      selected: selected,
+      onPress: onPress,
+      builder: (context, state) {
+        final baseFill = selected
+            ? theme.colors.primaryTint
+            : const Color(0x00000000);
+        final fill = state.hovered || state.pressed
+            ? Color.alphaBlend(theme.hoverWash, baseFill)
+            : baseFill;
+        final focused = state.focused && !state.disabled;
+        return SizedBox.square(
+          dimension: size,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fill,
+              shape: BoxShape.circle,
+              border: focused
+                  ? Border.all(
+                      color: theme.colors.primary,
+                      width: theme.style.borderWidth * 2,
+                    )
+                  : null,
+            ),
+            child: Center(
+              child: IconTheme.merge(
+                data: IconThemeData(color: foreground, size: iconSize),
+                child: DefaultTextStyle.merge(
+                  style: theme.typography.body.sm.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: foreground,
+                  ),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 

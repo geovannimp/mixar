@@ -25,6 +25,7 @@ class MixarInput extends StatelessWidget {
     this.inputFormatters,
     this.style,
     this.size = MixarSize.md,
+    this.height,
     this.horizontalPadding,
     this.errorText,
     this.borderless = false,
@@ -52,8 +53,12 @@ class MixarInput extends StatelessWidget {
   /// inset. Defaults to [MixarSize.md] (36 px).
   final MixarSize size;
 
+  /// Explicit minimum height overriding [size], for compact deck tools that
+  /// share a fixed row height across sizes.
+  final double? height;
+
   /// Overrides the size-derived horizontal inset only. The height still comes
-  /// from [size].
+  /// from [size] (or [height]).
   final double? horizontalPadding;
 
   /// Validation message. Renders below the field and requests the field's
@@ -75,11 +80,22 @@ class MixarInput extends StatelessWidget {
     // An empty message is not an error state; only non-empty text is.
     final error = (errorText == null || errorText!.isEmpty) ? null : errorText;
     final fieldStyle = style ?? theme.typography.body.sm;
-    final height = theme.style.sizes.height(size);
+    final controlHeight = height ?? theme.style.sizes.height(size);
     final horizontal = horizontalPadding ?? mixarFieldHorizontalInset(size);
+    final textScaler =
+        MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
+    final textScale = textScaler.scale(1);
+    // Enlarged text needs less vertical padding so the control keeps its
+    // height; reduced text keeps the stock padding so the trigger does not
+    // collapse past its token height.
+    final paddingStyle = textScale > 1
+        ? fieldStyle.copyWith(
+            fontSize: textScaler.scale(fieldStyle.fontSize ?? 14),
+          )
+        : fieldStyle;
     final vertical = mixarTextControlVerticalPadding(
-      height,
-      fieldStyle,
+      controlHeight,
+      paddingStyle,
       borderWidth: borderless ? 0 : theme.style.borderWidth,
     );
     final placeholderStyle = fieldStyle.copyWith(
@@ -100,7 +116,7 @@ class MixarInput extends StatelessWidget {
       style: fieldStyle,
       maxLines: maxLines,
       padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical),
-      constraints: BoxConstraints(minHeight: height),
+      constraints: BoxConstraints(minHeight: controlHeight),
       decoration: _decoration(error != null),
       placeholder: hint == null ? null : Text(hint!),
       placeholderStyle: placeholderStyle,

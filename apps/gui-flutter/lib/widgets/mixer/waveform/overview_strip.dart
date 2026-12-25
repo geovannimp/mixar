@@ -15,10 +15,8 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-ShimmerEffect _skeletonEffect(MixarColors colors) => ShimmerEffect(
-  baseColor: colors.waveformBackground,
-  highlightColor: colors.border,
-);
+ShimmerEffect _skeletonEffect(MixarColors colors) =>
+    ShimmerEffect(baseColor: colors.background, highlightColor: colors.border);
 
 class OverviewStrip extends ConsumerWidget {
   const new({required this.deckId, this.height = 28, super.key});
@@ -47,7 +45,7 @@ class OverviewStrip extends ConsumerWidget {
         width: double.infinity,
         height: height,
         replacement: Skeleton.leaf(
-          child: ColoredBox(color: theme.colors.waveformBackground),
+          child: ColoredBox(color: theme.colors.background),
         ),
         child: SizedBox(
           height: height,
@@ -77,7 +75,7 @@ class OverviewStrip extends ConsumerWidget {
                         builder: (context) => CustomPaint(
                           painter: WaveformShaderPainter(
                             texture: texture,
-                            background: theme.colors.waveformBackground,
+                            background: theme.colors.background,
                             mode: mode,
                             devicePixelWidth: width * dpr,
                             devicePixelRatio: dpr,

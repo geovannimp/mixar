@@ -8,6 +8,7 @@ import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/widgets/mixer/fader_slider.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
@@ -16,86 +17,91 @@ import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Mixer foot: the section rule and the crossfader on their own panel.
+/// Mixer foot: the crossfader on the shared secondary surface.
 ///
-/// Shared with the waveform center column, which keeps the crossfader under the
-/// lanes instead of hiding it with the rest of the mixer.
-class CrossfaderPanel extends StatelessWidget {
-  const new({this.edgeFill = 0, super.key});
+/// Shared with the waveform centre column: that placement has no mixer above
+/// it, so it keeps the 1px top rule ([showTopRule]); the mixer omits it so the
+/// two surfaces read as one.
+class CrossfaderPanel extends ConsumerWidget {
+  const new({this.showTopRule = true, this.height, super.key});
 
-  /// Extra width each endpoint cell takes on its outer side, so the A/B chips
-  /// fill the deck gutter while the fader keeps its width.
-  final double edgeFill;
+  /// Draw the 1px top rule (only under a centre waveform column).
+  final bool showTopRule;
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const _SectionRule(),
-        _CrossfaderStrip(edgeFill: edgeFill),
-      ],
-    );
-  }
-}
-
-/// Section hairline spanning the whole mixer foot, deck card to deck card.
-class _SectionRule extends StatelessWidget {
-  const new();
+  /// Height supplied by the layout plan so a 2-deck crossfader matches the
+  /// active deck transport block (58px wide decks, 50px narrow decks).
+  final double? height;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    return SizedBox(
-      height: theme.style.borderWidth,
-      width: double.infinity,
-      child: ColoredBox(
-        key: const ValueKey('crossfader-rule'),
-        color: theme.colors.border,
+    final fourDecks = ref.watch(
+      appSettingsProvider.select((settings) {
+        final value = settings.value;
+        return (value?.numDecks ?? 2) == 4;
+      }),
+    );
+    final resolvedHeight =
+        height ?? MixerPaneMetrics.crossfaderHeight(fourDecks: fourDecks);
+    return ColoredBox(
+      color: theme.colors.secondary,
+      child: SizedBox(
+        height: resolvedHeight,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const _CrossfaderStrip(),
+            if (showTopRule)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: SizedBox(
+                  height: theme.style.borderWidth,
+                  child: ColoredBox(
+                    key: const ValueKey('crossfader-rule'),
+                    color: theme.colors.border,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Base width of a crossfader assignment cell.
-///
-/// Each endpoint adds the gutter on its outer side ([CrossfaderPanel.edgeFill]),
-/// and [CrossAxisAlignment.stretch] makes both cells fill the foot height.
-const _crossfaderAssignExtent = 32.0;
-
-/// Fader box height: the full marker envelope, so ticks never paint past it.
-const _crossfaderFaderHeight = kFaderMarkerExtent * 2;
-
-/// Height of the crossfader foot below the section rule.
-///
-/// The fader box is centred with 8px of breathing room above and below, while
-/// the A/B cells fill every pixel of the foot, border to border.
-const _crossfaderFootHeight = 52.0;
-
 class _CrossfaderStrip extends StatelessWidget {
-  const new({required this.edgeFill});
-
-  /// Extra width the outer side of each endpoint cell takes from the gutter.
-  final double edgeFill;
+  const new();
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: _crossfaderFootHeight,
+    return const Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: MixerPaneMetrics.crossfaderEdgeInset,
+      ),
       child: Row(
-        spacing: 2,
+        spacing: MixerPaneMetrics.crossfaderGap,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _CrossfaderAssignmentMenu(
-            key: const ValueKey('crossfader-assign-a'),
-            side: CrossfaderAssign.a,
-            width: _crossfaderAssignExtent + edgeFill,
+          SizedBox(
+            width: MixerPaneMetrics.crossfaderAssignButton,
+            child: Center(
+              child: _CrossfaderAssignmentMenu(
+                key: ValueKey('crossfader-assign-a'),
+                side: CrossfaderAssign.a,
+              ),
+            ),
           ),
-          const Expanded(child: _CrossfaderFader()),
-          _CrossfaderAssignmentMenu(
-            key: const ValueKey('crossfader-assign-b'),
-            side: CrossfaderAssign.b,
-            width: _crossfaderAssignExtent + edgeFill,
+          Expanded(child: _CrossfaderFader()),
+          SizedBox(
+            width: MixerPaneMetrics.crossfaderAssignButton,
+            child: Center(
+              child: _CrossfaderAssignmentMenu(
+                key: ValueKey('crossfader-assign-b'),
+                side: CrossfaderAssign.b,
+              ),
+            ),
           ),
         ],
       ),
@@ -114,7 +120,7 @@ class _CrossfaderFader extends ConsumerWidget {
     final crossfader = ref.watch(crossfaderProvider) * 100;
     return Center(
       child: SizedBox(
-        height: _crossfaderFaderHeight,
+        height: MixerPaneMetrics.crossfaderFaderHeight,
         width: double.infinity,
         child: FaderSlider(
           orientation: .horizontal,
@@ -124,7 +130,6 @@ class _CrossfaderFader extends ConsumerWidget {
           showIndicator: false,
           showMarkers: true,
           centerNotch: true,
-          crossfaderTrack: true,
           disabled: !enabled || crossfaderDisabled,
           onValueChange: (next) {
             unawaited(
@@ -138,10 +143,9 @@ class _CrossfaderFader extends ConsumerWidget {
 }
 
 class _CrossfaderAssignmentMenu extends ConsumerWidget {
-  const new({required this.side, required this.width, super.key});
+  const new({required this.side, super.key});
 
   final CrossfaderAssign side;
-  final double width;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -159,34 +163,29 @@ class _CrossfaderAssignmentMenu extends ConsumerWidget {
       enabled: enabled,
       minWidth: 160,
       dialogTitle: 'Crossfader $label decks',
-      childBuilder: (context, controller) => SizedBox(
-        width: width,
-        height: _crossfaderFootHeight,
-        child: Center(
-          child: MixerButton.icon(
-            variant: .ghost,
-            size: .lg,
-            onPress: enabled ? controller.toggle : null,
-            semanticsLabel: 'Crossfader $label deck assignments',
-            child: Row(
-              mainAxisSize: .min,
-              spacing: 2,
-              children: [
-                Text(
-                  label,
-                  style: theme.typography.body.sm.copyWith(
-                    color: enabled ? color : theme.colors.mutedForeground,
-                    fontWeight: .w600,
-                  ),
-                ),
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: 12,
-                  color: enabled ? color : theme.colors.mutedForeground,
-                ),
-              ],
+      childBuilder: (context, controller) => MixerButton.icon(
+        variant: .ghost,
+        size: .lg,
+        onPress: enabled ? controller.toggle : null,
+        semanticsLabel: 'Crossfader $label deck assignments',
+        child: Row(
+          mainAxisSize: .min,
+          spacing: 4,
+          children: [
+            Text(
+              label,
+              style: theme.typography.body.sm.copyWith(
+                fontSize: MixerPaneMetrics.crossfaderAssignTextSize,
+                color: enabled ? color : theme.colors.mutedForeground,
+                fontWeight: .w600,
+              ),
             ),
-          ),
+            Icon(
+              LucideIcons.chevronDown,
+              size: MixerPaneMetrics.crossfaderAssignIconSize,
+              color: enabled ? color : theme.colors.mutedForeground,
+            ),
+          ],
         ),
       ),
       menuBuilder: (_, _) => Consumer(

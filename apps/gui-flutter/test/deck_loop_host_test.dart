@@ -140,10 +140,47 @@ void main() {
       activeLoop: const LoopRegion(inMs: 0, outMs: 4000, active: true),
     );
 
-    expect(find.text('8 beats'), findsOneWidget);
+    expect(find.bySemanticsLabel('8 beats'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Halve loop length'));
+    await tester.tap(find.bySemanticsLabel('4 beats'));
     await tester.pumpAndSettle();
     expect(engine.autoLoopCalls, [(0, 4.0)]);
+  });
+
+  testWidgets('selecting a length without an active loop does not start one', (
+    tester,
+  ) async {
+    final engine = FakeEngineTransport();
+    final library = FakeLibraryTransport();
+    await pumpHost(
+      tester,
+      engine: engine,
+      library: Future.value(library),
+      positionMs: 500,
+    );
+
+    await tester.tap(find.bySemanticsLabel('8 beats'));
+    await tester.pumpAndSettle();
+    expect(engine.autoLoopCalls, isEmpty);
+    expect(find.bySemanticsLabel('8 beats'), findsOneWidget);
+
+    await tester.tap(find.text('Loop'));
+    await tester.pumpAndSettle();
+    expect(engine.autoLoopCalls, [(0, 8.0)]);
+  });
+
+  testWidgets('selecting a length resizes an active loop', (tester) async {
+    final engine = FakeEngineTransport();
+    final library = FakeLibraryTransport();
+    await pumpHost(
+      tester,
+      engine: engine,
+      library: Future.value(library),
+      activeLoop: const LoopRegion(inMs: 0, outMs: 4000, active: true),
+    );
+
+    await tester.tap(find.bySemanticsLabel('16 beats'));
+    await tester.pumpAndSettle();
+    expect(engine.autoLoopCalls, [(0, 16.0)]);
   });
 }

@@ -1,24 +1,22 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
-import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/core/utils/waveform_beat_grid.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tool_panel.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Beat-grid edit panel for the performance surface.
 ///
-/// ```text
-/// Grid
-/// Tempo
-/// −  [128.00]  +
-/// Alignment
-/// ←  Set downbeat  →
-/// ```
+/// Two captioned pill rows: Tempo (minus, editable BPM, plus) and Alignment
+/// (nudge back, Set downbeat, nudge forward). Captions drop before rows shrink
+/// when the pane is short; below the minimum row height the panel scrolls.
 class DeckGridPanel extends StatelessWidget {
   const new({
     required this.bpm,
@@ -31,7 +29,6 @@ class DeckGridPanel extends StatelessWidget {
     this.hasTrack = false,
     this.disabled = false,
     this.bordered = true,
-    this.railOnRight = false,
     super.key,
   });
 
@@ -46,105 +43,227 @@ class DeckGridPanel extends StatelessWidget {
   final bool disabled;
   final bool bordered;
 
-  /// Whether the performance tab rail sits on the right edge of the panel.
-  final bool railOnRight;
-
   bool get _controlsDisabled => disabled || !hasTrack;
 
   @override
   Widget build(BuildContext context) {
     final controlsDisabled = _controlsDisabled;
 
-    Widget iconAction({
-      required String tip,
-      required IconData icon,
-      required VoidCallback? onPress,
+    Widget caption(BuildContext context, String label) {
+      return SizedBox(
+        height: MixerPaneMetrics.deckGridCaptionHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(label, style: deckToolGroupStyle(context)),
+        ),
+      );
+    }
+
+    Widget gridRow({
+      required BuildContext context,
+      required double rowHeight,
+      required Widget leading,
+      required Widget center,
+      required Widget trailing,
+      bool dividers = false,
     }) {
-      return deckToolIconAction(
-        tip: tip,
-        icon: icon,
-        onPress: controlsDisabled ? null : onPress,
+      final theme = context.theme;
+      final dividerHeight = rowHeight < 24 ? rowHeight : 24.0;
+      return SizedBox(
+        height: rowHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colors.secondary,
+            border: Border.all(
+              color: theme.colors.border,
+              width: theme.style.borderWidth,
+            ),
+            borderRadius: theme.style.borderRadius.pill,
+          ),
+          child: Row(
+            children: [
+              leading,
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    center,
+                    if (dividers) ...[
+                      Positioned(
+                        left: 0,
+                        top: (rowHeight - dividerHeight) / 2,
+                        child: SizedBox(
+                          width: theme.style.borderWidth,
+                          height: dividerHeight,
+                          child: ColoredBox(color: theme.colors.border),
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        top: (rowHeight - dividerHeight) / 2,
+                        child: SizedBox(
+                          width: theme.style.borderWidth,
+                          height: dividerHeight,
+                          child: ColoredBox(color: theme.colors.border),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              trailing,
+            ],
+          ),
+        ),
       );
     }
 
-    Widget tempoGroup(DeckToolLayout layout) {
-      final field = _BpmField(
-        bpm: bpm,
-        enabled: !controlsDisabled,
-        onSubmit: onBpmSubmit,
-        compact: layout == DeckToolLayout.ultra,
-      );
-      final minus = iconAction(
-        tip: 'Decrease BPM',
-        icon: LucideIcons.minus,
-        onPress: onBpmDown,
-      );
-      final plus = iconAction(
-        tip: 'Increase BPM',
-        icon: LucideIcons.plus,
-        onPress: onBpmUp,
-      );
-      return deckToolIconPair(
-        layout: layout,
-        leading: minus,
-        center: field,
-        trailing: plus,
-      );
-    }
-
-    Widget downbeatAction() {
-      return deckToolLabelledAction(
-        label: 'Set downbeat',
-        semanticsLabel: 'Set downbeat at playhead',
-        onPress: controlsDisabled ? null : onSetDownbeat,
-      );
-    }
-
-    Widget alignmentGroup(DeckToolLayout layout) {
-      final back = iconAction(
-        tip: 'Nudge grid back',
-        icon: LucideIcons.arrowLeftFromLine,
-        onPress: onNudgeBack,
-      );
-      final forward = iconAction(
-        tip: 'Nudge grid forward',
-        icon: LucideIcons.arrowRightFromLine,
-        onPress: onNudgeForward,
-      );
-      return deckToolIconPair(
-        layout: layout,
-        leading: back,
-        center: downbeatAction(),
-        trailing: forward,
-      );
-    }
-
-    // Every mode can meet a short deck pane: the stacked and ultra forms add
-    // 48 dp rows, and a short wide pane tightens its spacing. The scroll area
-    // is the final fallback so the bottom nudge row is never clipped.
     final body = LayoutBuilder(
       builder: (context, constraints) {
-        final metrics = deckToolMetricsOf(
-          constraints,
-          railOnRight: railOnRight,
+        final available = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : double.infinity;
+        const captionHeight = MixerPaneMetrics.deckGridCaptionHeight;
+        const captionGap = MixerPaneMetrics.deckGridCaptionGap;
+        const rowBase = MixerPaneMetrics.deckGridRowHeight;
+        const groupGap = MixerPaneMetrics.deckGridGroupGap;
+        const rowGap = MixerPaneMetrics.deckGridRowGap;
+        const minRow = MixerPaneMetrics.deckGridMinRowHeight;
+        const fullHeight =
+            captionHeight +
+            captionGap +
+            rowBase +
+            groupGap +
+            captionHeight +
+            captionGap +
+            rowBase;
+        const bareHeight = rowBase + rowGap + rowBase;
+        const minHeight = minRow * 2 + rowGap;
+
+        final showCaptions = available >= fullHeight;
+        final double rowHeight;
+        if (showCaptions || available >= bareHeight) {
+          rowHeight = rowBase;
+        } else if (available >= minHeight) {
+          rowHeight = ((available - rowGap) / 2).clamp(minRow, rowBase);
+        } else {
+          rowHeight = minRow;
+        }
+
+        final rowWidth = constraints.hasBoundedWidth
+            ? math.min(
+                MixerPaneMetrics.deckGridMaxWidth,
+                math.max(
+                  0.0,
+                  constraints.maxWidth -
+                      MixerPaneMetrics.deckGridHorizontalInset * 2,
+                ),
+              )
+            : MixerPaneMetrics.deckGridMaxWidth;
+        final endWidth = rowWidth >= rowBase * 2 + minRow
+            ? MixerPaneMetrics.deckGridEndButtonWidth
+            : ((rowWidth - minRow) / 2).clamp(
+                0.0,
+                MixerPaneMetrics.deckGridEndButtonWidth,
+              );
+
+        Widget endButton({
+          required IconData icon,
+          required String tip,
+          required String semanticsLabel,
+          required VoidCallback onPress,
+        }) {
+          return deckToolGlyphButton(
+            icon: icon,
+            tip: tip,
+            semanticsLabel: semanticsLabel,
+            width: endWidth,
+            height: rowHeight,
+            onPress: controlsDisabled ? null : onPress,
+          );
+        }
+
+        final tempoRow = gridRow(
+          context: context,
+          rowHeight: rowHeight,
+          leading: endButton(
+            icon: LucideIcons.minus,
+            tip: 'Decrease BPM',
+            semanticsLabel: 'Decrease BPM',
+            onPress: onBpmDown,
+          ),
+          center: _BpmField(
+            bpm: bpm,
+            enabled: !controlsDisabled,
+            height: rowHeight,
+            onSubmit: onBpmSubmit,
+          ),
+          trailing: endButton(
+            icon: LucideIcons.plus,
+            tip: 'Increase BPM',
+            semanticsLabel: 'Increase BPM',
+            onPress: onBpmUp,
+          ),
         );
+
+        final alignmentRow = gridRow(
+          context: context,
+          rowHeight: rowHeight,
+          dividers: true,
+          leading: endButton(
+            icon: LucideIcons.arrowLeft,
+            tip: 'Nudge grid back',
+            semanticsLabel: 'Nudge grid back',
+            onPress: onNudgeBack,
+          ),
+          center: deckToolTextButton(
+            label: 'Set downbeat',
+            semanticsLabel: 'Set downbeat at playhead',
+            height: rowHeight,
+            onPress: controlsDisabled ? null : onSetDownbeat,
+          ),
+          trailing: endButton(
+            icon: LucideIcons.arrowRight,
+            tip: 'Nudge grid forward',
+            semanticsLabel: 'Nudge grid forward',
+            onPress: onNudgeForward,
+          ),
+        );
+
         final controls = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Grid', style: deckToolSectionStyle(context)),
-            SizedBox(height: metrics.sectionGap),
-            deckToolGroupLabel(context, 'Tempo', bottom: metrics.labelGap),
-            tempoGroup(metrics.layout),
-            SizedBox(height: metrics.groupGap),
-            deckToolGroupLabel(context, 'Alignment', bottom: metrics.labelGap),
-            alignmentGroup(metrics.layout),
+            if (showCaptions) ...[
+              caption(context, 'Tempo'),
+              const SizedBox(height: captionGap),
+            ],
+            tempoRow,
+            SizedBox(height: showCaptions ? groupGap : rowGap),
+            if (showCaptions) ...[
+              caption(context, 'Alignment'),
+              const SizedBox(height: captionGap),
+            ],
+            alignmentRow,
           ],
         );
-        return deckToolFrame(
-          metrics: metrics,
-          scrollKey: const ValueKey('deck-grid-scroll'),
-          child: controls,
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: MixerPaneMetrics.deckGridHorizontalInset,
+          ),
+          child: DeckToolScrollArea(
+            center: true,
+            scrollKey: const ValueKey('deck-grid-scroll'),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: MixerPaneMetrics.deckGridMaxWidth,
+                ),
+                child: SizedBox(width: double.infinity, child: controls),
+              ),
+            ),
+          ),
         );
       },
     );
@@ -164,17 +283,14 @@ class _BpmField extends StatefulWidget {
   const new({
     required this.bpm,
     required this.enabled,
+    required this.height,
     required this.onSubmit,
-    this.compact = false,
   });
 
   final double? bpm;
   final bool enabled;
+  final double height;
   final ValueChanged<double> onSubmit;
-
-  /// Ultra-narrow decks drop the field's horizontal insets so the full
-  /// two-decimal value fits beside the 48 dp icon pairs.
-  final bool compact;
 
   @override
   State<_BpmField> createState() => _BpmFieldState();
@@ -272,8 +388,10 @@ class _BpmFieldState extends State<_BpmField> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final bpmTextStyle = theme.typography.mono.md.copyWith(
-      fontWeight: FontWeight.w700,
+    final bpmTextStyle = theme.typography.mono.sm.copyWith(
+      fontSize: MixerPaneMetrics.deckGridValueSize,
+      fontWeight: FontWeight.w600,
+      height: 1,
       fontFeatures: const [
         FontFeature.tabularFigures(),
         FontFeature.slashedZero(),
@@ -285,8 +403,9 @@ class _BpmFieldState extends State<_BpmField> {
       child: MixarInput(
         enabled: widget.enabled,
         hint: 'BPM',
-        size: MixarSize.xl,
-        horizontalPadding: widget.compact ? 4 : 12,
+        borderless: true,
+        height: widget.height,
+        horizontalPadding: 4,
         textAlign: TextAlign.center,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.done,

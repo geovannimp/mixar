@@ -33,7 +33,6 @@ import 'package:gui_flutter/widgets/mixer/library_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
 import 'package:gui_flutter/widgets/mixer/pads/loop_roll_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
-import 'package:gui_flutter/widgets/mixer/rotary_knob.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/overview_strip.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/scrolling_lane.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/vertical_lane.dart';
@@ -284,7 +283,10 @@ void main() {
     // The decks take its room: the band keeps its height and the body fills
     // the page down to the bottom of the window.
     final content = tester.getRect(mixerContentRow);
-    expect(tester.getRect(find.byType(WaveformSection)).bottom, content.top);
+    expect(
+      content.top - tester.getRect(find.byType(WaveformSection)).bottom,
+      MixerPaneMetrics.dividerStrip,
+    );
     expect(content.height, greaterThan(500));
     expect(
       Scrollable.maybeOf(tester.element(mixerContentRow)),
@@ -472,7 +474,7 @@ void main() {
     expect(find.text('Drop a track or click the cover'), findsWidgets);
     expect(find.byKey(const ValueKey('mixer-panel-toggle')), findsNothing);
     expect(find.byKey(const ValueKey('crossfader-panel-toggle')), findsNothing);
-    expect(find.text('Mixer'), findsOneWidget);
+    expect(find.text('Mixer'), findsNothing);
     expect(find.byKey(const ValueKey('master-panel-toggle')), findsNothing);
     expect(find.byKey(const ValueKey('master-meter')), findsOneWidget);
     expect(find.byType(LevelsPanel), findsNothing);
@@ -818,71 +820,38 @@ void main() {
     expect(engine.cueMixes.last, inInclusiveRange(0.0, 1.0));
   });
 
-  testWidgets('crossfader foot spans the deck gutter; row is centred', (
+  testWidgets('crossfader sits on the mixer with no rule and centred row', (
     tester,
   ) async {
     await pumpShell(tester);
-    Finder hiKnobs() =>
-        find.byWidgetPredicate((w) => w is RotaryKnob && w.label == 'HI');
-    Finder xfader() => find.byWidgetPredicate(
-      (w) => w is FaderSlider && w.orientation == FaderOrientation.horizontal,
-    );
 
-    expect(hiKnobs(), findsWidgets);
-    expect(xfader(), findsOneWidget);
-
-    // The strip owns the deck gutter on both sides, so the rule spans its full
-    // width and its endpoint cells (not dead space) fill down to the cards.
     final strip = find.byType(MixerStrip);
     final stripRect = tester.getRect(strip);
     expect(stripRect.left, tester.getRect(_deck('DECK A')).right);
     expect(stripRect.right, tester.getRect(_deck('DECK B')).left);
+    expect(find.byKey(const ValueKey('crossfader-rule')), findsNothing);
 
-    final rule = find.byKey(const ValueKey('crossfader-rule'));
-    expect(tester.getSize(rule).width, stripRect.width);
-    expect(tester.getTopLeft(rule).dx, stripRect.left);
+    final crossfader = tester.getRect(find.byType(CrossfaderPanel));
+    expect(crossfader.height, MixerPaneMetrics.crossfaderHeightTwo);
+    expect(crossfader.bottom, stripRect.bottom);
 
-    // Both endpoints take the gutter on their outer side and the full height
-    // below the rule; neither leaves a dead band around the chip.
-    final footTop = tester.getRect(rule).bottom;
     final assignA = find.byKey(const ValueKey('crossfader-assign-a'));
     final assignB = find.byKey(const ValueKey('crossfader-assign-b'));
     for (final cell in [assignA, assignB]) {
-      final rect = tester.getRect(cell);
-      expect(
-        rect.width,
-        32 + MixerPaneMetrics.mixerBleed,
-        reason: 'endpoint must fill the gutter',
-      );
-      expect(
-        rect.height,
-        stripRect.bottom - footTop,
-        reason: 'endpoint must fill the foot height',
-      );
-      expect(rect.top, footTop);
-      expect(rect.bottom, stripRect.bottom);
+      expect(tester.getSize(cell), const Size(44, 44));
+      expect(tester.getRect(cell).center.dy, crossfader.center.dy);
     }
-    expect(tester.getRect(assignA).left, stripRect.left);
-    expect(tester.getRect(assignB).right, stripRect.right);
+    expect(tester.getRect(assignA).left - stripRect.left, 8);
+    expect(stripRect.right - tester.getRect(assignB).right, 8);
 
-    // The crossfader row sits centred between the rule and the panel bottom.
-    final faderRect = tester.getRect(xfader());
-    final rowCentre = faderRect.center.dy;
-    expect(
-      rowCentre - footTop,
-      closeTo(tester.getRect(strip).bottom - rowCentre, 0.5),
+    final faderFinder = find.byWidgetPredicate(
+      (w) => w is FaderSlider && w.orientation == FaderOrientation.horizontal,
     );
-
-    // The fader box (and therefore its markers) stays inside the foot band
-    // with clearance on both sides, whatever the foot height becomes.
-    expect(faderRect.top, greaterThan(footTop));
-    expect(faderRect.bottom, lessThan(stripRect.bottom));
-    expect(
-      faderRect.height,
-      kFaderMarkerExtent * 2,
-      reason: 'the fader box must contain its markers',
-    );
-    expect(faderRect.height, lessThan(stripRect.bottom - footTop));
+    final faderRect = tester.getRect(faderFinder);
+    expect(faderRect.height, 34);
+    expect(faderRect.center.dy, crossfader.center.dy);
+    expect(faderRect.top, greaterThan(crossfader.top));
+    expect(faderRect.bottom, lessThan(crossfader.bottom));
   });
 
   testWidgets('hiding mixer meters narrows the strip', (tester) async {
@@ -893,10 +862,9 @@ void main() {
         mixerMeters: MixerMetersSetting.none,
       ),
     );
-    // The strip carries the deck gutter inside its own box now.
     expect(
       tester.getSize(find.byType(MixerStrip)).width,
-      168 + 2 * MixerPaneMetrics.mixerBleed,
+      MixerPaneMetrics.mixerWidthTwoNoMeters,
     );
     expect(find.byKey(const ValueKey('master-meter')), findsOneWidget);
   });
@@ -1069,18 +1037,22 @@ void main() {
 
     expect(
       tester.getTopLeft(rail).dy,
-      tester.getBottomLeft(find.byType(WaveformSection)).dy,
-      reason: 'the rail has no card top edge: it meets the waveform pane',
+      tester.getBottomLeft(find.byType(WaveformSection)).dy +
+          MixerPaneMetrics.dividerStrip,
+      reason: 'the rail starts under the waveform/deck strip',
     );
     expect(
       tester.getBottomLeft(rail).dy,
-      tester.getTopLeft(find.byType(LibraryPanel)).dy,
-      reason: 'the rail meets the divider above the docked library',
+      tester.getTopLeft(find.byType(LibraryPanel)).dy -
+          MixerPaneMetrics.dividerStrip,
+      reason: 'the rail ends at the deck/library strip',
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('header foot hairline caps the waveform pane', (tester) async {
+  testWidgets('waveform/deck divider strip caps the waveform pane', (
+    tester,
+  ) async {
     await pumpShell(tester);
 
     final theme = MixarThemeData.light();
@@ -1100,10 +1072,8 @@ void main() {
 
     final wave = find.byType(WaveformSection);
     final header = tester.getRect(find.byType(AppHeader));
-    // The deck row's leading rule overlays the slot edge; the waveform pane
-    // still ends where the deck row starts.
-    final foot = tester.getRect(
-      find.byKey(const ValueKey('mixer-rule-content')),
+    final strip = tester.getRect(
+      find.byKey(const ValueKey('mixer-divider-top')),
     );
 
     // The top hairline belongs to the header so Settings gets it too; the
@@ -1112,9 +1082,37 @@ void main() {
     expect(headerHairline(), expected);
     expect(tester.getTopLeft(wave).dy, header.bottom);
 
-    expect(foot.width, tester.getSize(mixerContentRow).width);
-    expect(foot.height, hairline);
-    expect(foot.top, tester.getBottomLeft(wave).dy);
+    expect(strip.width, tester.getSize(mixerContentRow).width);
+    expect(strip.height, MixerPaneMetrics.dividerStrip);
+    expect(strip.top, tester.getBottomLeft(wave).dy);
+    expect(strip.bottom, tester.getTopLeft(mixerContentRow).dy);
+
+    final topLine = tester.getRect(
+      find.byKey(const ValueKey('mixer-divider-top-line-top')),
+    );
+    expect(topLine.height, hairline);
+    expect(topLine.width, strip.width);
+    expect(
+      tester
+          .widget<ColoredBox>(
+            find.byKey(const ValueKey('mixer-divider-top-line-top')),
+          )
+          .color,
+      theme.colors.border,
+    );
+
+    final bottomLeft = tester.getRect(
+      find.byKey(const ValueKey('mixer-divider-top-line-bottom-left')),
+    );
+    final bottomRight = tester.getRect(
+      find.byKey(const ValueKey('mixer-divider-top-line-bottom-right')),
+    );
+    final mixer = tester.getRect(find.byType(MixerStrip));
+    expect(bottomLeft.left, strip.left);
+    expect(bottomLeft.right, mixer.left);
+    expect(bottomRight.left, mixer.right);
+    expect(bottomRight.right, strip.right);
+    expect(bottomLeft.top, strip.bottom - hairline);
 
     // The reported gap: Settings had no line under the tab bar because the
     // hairline lived on the mixer's waveform pane.
@@ -1304,7 +1302,7 @@ void main() {
     );
   });
 
-  testWidgets('stacked decks are split by a hairline across the column', (
+  testWidgets('stacked decks are split by a 5px strip across the column', (
     tester,
   ) async {
     await pumpShell(
@@ -1312,12 +1310,12 @@ void main() {
       settings: copyAppSettings(defaultAppSettings(), numDecks: 4),
     );
 
-    final hairline = MixarThemeData.light().style.borderWidth;
     final deckA = tester.getRect(_deck('DECK A'));
     final deckC = tester.getRect(_deck('DECK C'));
     final split = tester.getRect(find.byKey(const ValueKey('deck-split-0')));
 
-    expect(deckC.top - deckA.bottom, hairline);
+    expect(deckC.top - deckA.bottom, MixerPaneMetrics.dividerStrip);
+    expect(split.height, MixerPaneMetrics.dividerStrip);
     expect(split.top, deckA.bottom);
     expect(split.bottom, deckC.top);
     expect(
@@ -1402,9 +1400,10 @@ void main() {
 
     final hairline = MixarThemeData.light().style.borderWidth;
     expect(
-      tester.getBottomLeft(find.byType(WaveformSection)).dy,
-      tester.getTopLeft(mixerContentRow).dy,
-      reason: 'the deck row starts where the waveform pane ends',
+      tester.getTopLeft(mixerContentRow).dy -
+          tester.getBottomLeft(find.byType(WaveformSection)).dy,
+      MixerPaneMetrics.dividerStrip,
+      reason: 'the waveform/deck strip sits between the band and decks',
     );
     expect(find.byType(VerticalWaveformLane), findsNothing);
     expect(find.byType(MixerStrip), findsOneWidget);
@@ -1430,9 +1429,9 @@ void main() {
     final wave = find.byType(WaveformSection);
     expect(wave, findsOneWidget);
     expect(
-      tester.getTopLeft(wave).dy,
-      tester.getBottomLeft(mixerContentRow).dy,
-      reason: 'the band follows the deck row; its rule overlays its first row',
+      tester.getTopLeft(wave).dy - tester.getBottomLeft(mixerContentRow).dy,
+      MixerPaneMetrics.dividerStrip,
+      reason: 'the deck/waveform strip sits between the row and band',
     );
     expect(
       tester.getBottomLeft(wave).dy + hairline,
@@ -1602,8 +1601,12 @@ void main() {
       );
 
       final deckRow = tester.getRect(mixerContentRow);
-      final crossfader = find.byWidgetPredicate(
-        (w) => w is FaderSlider && w.orientation == FaderOrientation.horizontal,
+      final crossfader = find.descendant(
+        of: find.byType(CrossfaderPanel),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is FaderSlider && w.orientation == FaderOrientation.horizontal,
+        ),
       );
       expect(crossfader, findsOneWidget);
       final slider = tester.getRect(crossfader);

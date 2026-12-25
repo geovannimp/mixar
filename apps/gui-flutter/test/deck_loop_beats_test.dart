@@ -16,13 +16,6 @@ void main() {
     expect(autoLoopBeatIndex(99), 2);
   });
 
-  test('stepAutoLoopBeats clamps at ends', () {
-    expect(stepAutoLoopBeats(1, -1), 1);
-    expect(stepAutoLoopBeats(1, 1), 2);
-    expect(stepAutoLoopBeats(32, 1), 32);
-    expect(stepAutoLoopBeats(32, -1), 16);
-  });
-
   test('savedLoopAtPosition prefers tightest then lowest slot', () {
     const loops = [
       SavedLoop(slot: 2, inMs: 0, outMs: 8000),

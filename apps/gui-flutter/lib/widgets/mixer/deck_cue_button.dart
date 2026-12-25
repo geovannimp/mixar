@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/mixer/deck_transport_shape.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// Hold to audition cue; a short tap sets the cue point.
 ///
-/// Chrome matches deck Play: card + hairline at rest; amber border/label on
-/// hover, press, and while auditioning.
+/// Chrome uses the deck's secondary fill with `cueOn` text and pill corners.
+/// Hover, press, and auditioning brighten the border to `cueOn`; the label
+/// stays `cueOn` at 16 px semibold.
 class DeckCueButton extends StatefulWidget {
   const new({
     required this.disabled,
@@ -99,11 +101,7 @@ class _DeckCueButtonState extends State<DeckCueButton> {
     final theme = context.theme;
     final enabled = !widget.disabled;
     final accented = _accented;
-    final cueOn = theme.colors.cueOn;
-    final borderColor = accented ? cueOn : theme.colors.border;
-    final fg = accented ? cueOn : theme.colors.foreground;
-    // Soft solid amber only while auditioning — hover stays outline-only.
-    final fill = _auditioning ? theme.colors.cueTint : theme.colors.card;
+    final borderColor = accented ? theme.colors.cueOn : theme.colors.border;
 
     return Semantics(
       button: true,
@@ -124,10 +122,13 @@ class _DeckCueButtonState extends State<DeckCueButton> {
           child: Opacity(
             opacity: enabled ? 1 : 0.5,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36, minWidth: 64),
+              constraints: BoxConstraints(
+                minHeight: MixerPaneMetrics.deckTransportRowHeightNarrow,
+                minWidth: MixerPaneMetrics.deckTransportCompactDiameterWide,
+              ),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: fill,
+                  color: theme.colors.secondary,
                   border: Border.all(
                     color: borderColor,
                     width: theme.style.borderWidth,
@@ -141,10 +142,11 @@ class _DeckCueButtonState extends State<DeckCueButton> {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         'Cue',
-                        style: theme.typography.body.sm.copyWith(
-                          color: fg,
-                          fontWeight: .w700,
-                          letterSpacing: 0.4,
+                        style: theme.typography.body.md.copyWith(
+                          color: theme.colors.cueOn,
+                          fontSize: 16,
+                          fontWeight: .w600,
+                          height: 1,
                         ),
                       ),
                     ),
