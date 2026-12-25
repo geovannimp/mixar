@@ -115,6 +115,7 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
       content: MixerStripContent(
         centerWidth,
         narrowFourDecks: config.narrowFourDecks,
+        crossfaderHeight: config.crossfaderHeight,
       ),
       minPx: 0,
     );
@@ -127,7 +128,10 @@ MixerPlan mixerPlanFor(MixerLayoutConfig config, MixerLayoutSolution solution) {
               : const WaveformContent(),
         ),
         if (config.showCrossfader)
-          const MixerGroupChild(CrossfaderContent(), fill: false),
+          MixerGroupChild(
+            CrossfaderContent(config.crossfaderHeight),
+            fill: false,
+          ),
       ]),
       minPx: 0,
     );

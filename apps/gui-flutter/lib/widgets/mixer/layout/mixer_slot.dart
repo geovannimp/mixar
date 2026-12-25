@@ -195,8 +195,10 @@ abstract final class MixerPaneMetrics {
   static const double deckTempoBarSyncGap = 2;
   static const double deckTempoBarGap = 8;
 
-  /// Crossfader area height, matching the 2-deck Cue/Play area.
+  /// Crossfader area height, matching the 2-deck Cue/Play area. Narrow decks
+  /// use the 40px narrow transport row; wide decks use the 50px wide row.
   static const double crossfaderHeightTwo = deckTransportAreaTwo;
+  static const double crossfaderHeightTwoNarrow = deckTransportAreaNarrow;
   static const double crossfaderHeightFour = 56;
   static const double crossfaderAssignButton = 44;
   static const double crossfaderEdgeInset = 8;
@@ -293,8 +295,14 @@ abstract final class MixerPaneMetrics {
       ? volumeColumnWidthFourNarrow
       : volumeColumnWidthFour;
 
-  static double crossfaderHeight({required bool fourDecks}) =>
-      fourDecks ? crossfaderHeightFour : crossfaderHeightTwo;
+  static double crossfaderHeight({
+    required bool fourDecks,
+    bool narrow = false,
+  }) => fourDecks
+      ? crossfaderHeightFour
+      : narrow
+      ? crossfaderHeightTwoNarrow
+      : crossfaderHeightTwo;
 
   static double meterWidth({required bool fourDecks, required bool mono}) =>
       mono

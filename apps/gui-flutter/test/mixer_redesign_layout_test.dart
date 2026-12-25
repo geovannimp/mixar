@@ -123,6 +123,87 @@ void main() {
     );
   });
 
+  testWidgets('narrow two-deck crossfader matches the 54px transport block', (
+    tester,
+  ) async {
+    await pumpMixer(tester, defaultAppSettings(), size: const Size(1024, 800));
+    final deck = find.byKey(const ValueKey('deck-0'));
+    final divider = find.descendant(
+      of: deck,
+      matching: find.byKey(
+        const ValueKey('deck-performance-transport-divider'),
+      ),
+    );
+    final deckRect = tester.getRect(deck);
+    final dividerRect = tester.getRect(divider);
+    final crossfader = tester.getRect(find.byType(CrossfaderPanel));
+    expect(
+      MixerPaneMetrics.deckTransportAreaNarrow,
+      MixerPaneMetrics.crossfaderHeightTwoNarrow,
+    );
+    expect(deckRect.bottom - dividerRect.top, closeTo(54, 0.01));
+    expect(crossfader.height, closeTo(54, 0.01));
+
+    // Buttons and fader stay centred and fit inside the 54px band.
+    final assignA = find.byKey(const ValueKey('crossfader-assign-a'));
+    final assignB = find.byKey(const ValueKey('crossfader-assign-b'));
+    for (final assign in [assignA, assignB]) {
+      expect(tester.getSize(assign), const Size(44, 44));
+      expect(
+        tester.getRect(assign).center.dy,
+        closeTo(crossfader.center.dy, 0.01),
+      );
+      expect(tester.getRect(assign).top, greaterThanOrEqualTo(crossfader.top));
+    }
+    final fader = tester.getRect(
+      find.descendant(
+        of: find.byType(CrossfaderPanel),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is FaderSlider && w.orientation == FaderOrientation.horizontal,
+        ),
+      ),
+    );
+    expect(fader.height, 34);
+    expect(fader.center.dy, closeTo(crossfader.center.dy, 0.01));
+    expect(fader.top, greaterThan(crossfader.top));
+    expect(fader.bottom, lessThan(crossfader.bottom));
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow centre-waveform crossfader also matches the 54px band', (
+    tester,
+  ) async {
+    await pumpMixer(
+      tester,
+      copyAppSettings(
+        defaultAppSettings(),
+        waveformPosition: WaveformPositionSetting.middleHorizontal,
+        showMixer: false,
+        libraryDrawerEnabled: true,
+      ),
+      size: const Size(932, 430),
+    );
+    expect(
+      tester.getRect(find.byType(CrossfaderPanel)).height,
+      closeTo(54, 0.01),
+    );
+    expect(find.byKey(const ValueKey('crossfader-rule')), findsOneWidget);
+    final deck = find.byKey(const ValueKey('deck-0'));
+    final divider = find.descendant(
+      of: deck,
+      matching: find.byKey(
+        const ValueKey('deck-performance-transport-divider'),
+      ),
+    );
+    expect(
+      tester.getRect(deck).bottom - tester.getRect(divider).top,
+      closeTo(54, 0.01),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('waveform/deck and deck/library strips omit the mixer line', (
     tester,
   ) async {
@@ -333,7 +414,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('crossfader-rule')), findsOneWidget);
     final panel = tester.getRect(find.byType(CrossfaderPanel));
-    expect(panel.height, MixerPaneMetrics.crossfaderHeightTwo);
+    expect(panel.height, MixerPaneMetrics.crossfaderHeightTwoNarrow);
     expect(
       tester.getRect(find.byKey(const ValueKey('crossfader-rule'))).top,
       panel.top,

@@ -55,15 +55,18 @@ final class DeckPairContent extends MixerContent {
 /// moves the pane a frame later — the strip keeps its own width, centred in the
 /// pane, and the pane's viewport clips it instead of the layout failing.
 final class MixerStripContent extends MixerContent {
-  const new(this.width, {this.narrowFourDecks = false});
+  const new(this.width, {this.narrowFourDecks = false, this.crossfaderHeight});
 
   final double width;
   final bool narrowFourDecks;
+  final double? crossfaderHeight;
 }
 
 /// The crossfader, under a waveform centre column in place of the strip.
 final class CrossfaderContent extends MixerContent {
-  const new();
+  const new(this.height);
+
+  final double height;
 }
 
 /// The docked library.
@@ -106,28 +109,40 @@ final class MixerGroupChild {
 }
 
 /// Builds the widget for [content]; `null` content is an empty slot.
-Widget buildMixerContent(
-  BuildContext context,
-  MixerContent? content,
-) => switch (content) {
-  null => const SizedBox.shrink(),
-  WaveformContent() => const WaveformSection(),
-  VerticalLanesContent() => _lanes(context),
-  DeckContent(:final deckId) => _deck(context, deckId),
-  DeckPairContent(:final topId, :final bottomId) => _split(
-    context,
-    topId,
-    bottomId,
-  ),
-  MixerStripContent(:final width, :final narrowFourDecks) => OverflowBox(
-    minWidth: width,
-    maxWidth: double.infinity,
-    child: RepaintBoundary(child: MixerStrip(narrowFourDecks: narrowFourDecks)),
-  ),
-  CrossfaderContent() => const CrossfaderPanel(),
-  LibraryContent() => const LibraryPanel(),
-  GroupContent(:final axis, :final children) => _group(context, axis, children),
-};
+Widget buildMixerContent(BuildContext context, MixerContent? content) =>
+    switch (content) {
+      null => const SizedBox.shrink(),
+      WaveformContent() => const WaveformSection(),
+      VerticalLanesContent() => _lanes(context),
+      DeckContent(:final deckId) => _deck(context, deckId),
+      DeckPairContent(:final topId, :final bottomId) => _split(
+        context,
+        topId,
+        bottomId,
+      ),
+      MixerStripContent(
+        :final width,
+        :final narrowFourDecks,
+        :final crossfaderHeight,
+      ) =>
+        OverflowBox(
+          minWidth: width,
+          maxWidth: double.infinity,
+          child: RepaintBoundary(
+            child: MixerStrip(
+              narrowFourDecks: narrowFourDecks,
+              crossfaderHeight: crossfaderHeight,
+            ),
+          ),
+        ),
+      CrossfaderContent(:final height) => CrossfaderPanel(height: height),
+      LibraryContent() => const LibraryPanel(),
+      GroupContent(:final axis, :final children) => _group(
+        context,
+        axis,
+        children,
+      ),
+    };
 
 /// Whether the deck cards in this column paint the 1px border against the
 /// mixer / waveform column next to them. Off for the outer window edge.

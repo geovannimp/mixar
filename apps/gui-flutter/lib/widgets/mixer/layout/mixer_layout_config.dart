@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_strip.dart';
@@ -29,26 +28,8 @@ class MixerLayoutConfig {
     required this.mixerColumnWidth,
     required this.laneColumnWidth,
     this.narrowFourDecks = false,
+    this.narrowTwoDecks = false,
   });
-
-  // A named constructor would trip `unnecessary_type_name_in_constructor`,
-  // which this app promotes to a warning, so the settings edge is a static
-  // factory function instead.
-  // ignore: prefer_constructors_over_static_methods
-  static MixerLayoutConfig fromSettings(
-    AppSettings settings, {
-    double contentRowWidth = double.infinity,
-  }) => fromLayout(
-    waveformPosition: settings.waveformPosition,
-    numDecks: settings.numDecks,
-    showWaveform: settings.showWaveform,
-    showMixer: settings.showMixer,
-    showCrossfader: settings.showCrossfader,
-    preferDockedLibrary: !settings.libraryDrawerEnabled,
-    showMeters: showsDeckMeters(settings),
-    mono: deckMetersMono(settings),
-    contentRowWidth: contentRowWidth,
-  );
 
   /// Builds the config from the layout-only settings fields, so the page can
   /// select narrow values without subscribing to unrelated settings.
@@ -75,15 +56,31 @@ class MixerLayoutConfig {
       mono: mono,
       narrow: narrow,
     );
+    final kind = switch (waveformPosition) {
+      WaveformPositionSetting.top => MixerLayoutKind.waveformTop,
+      WaveformPositionSetting.bottom => MixerLayoutKind.waveformBottom,
+      WaveformPositionSetting.middleHorizontal =>
+        MixerLayoutKind.centreHorizontal,
+      WaveformPositionSetting.middleVertical => MixerLayoutKind.centreVertical,
+    };
+    final laneWidth = fourDecks
+        ? MixerPaneMetrics.laneWidthFour
+        : MixerPaneMetrics.laneWidthTwo;
+    final lanes =
+        showWaveform &&
+        (kind == MixerLayoutKind.centreHorizontal ||
+            kind == MixerLayoutKind.centreVertical);
+    final mixerCentre = !lanes && showMixer;
+    final centerWidth = mixerCentre
+        ? mixerWidth
+        : lanes
+        ? laneWidth
+        : 0.0;
+    final narrowTwoDecks =
+        !fourDecks &&
+        (contentRowWidth - centerWidth) / 2 < MixerPaneMetrics.deckWideMinWidth;
     return MixerLayoutConfig(
-      kind: switch (waveformPosition) {
-        WaveformPositionSetting.top => MixerLayoutKind.waveformTop,
-        WaveformPositionSetting.bottom => MixerLayoutKind.waveformBottom,
-        WaveformPositionSetting.middleHorizontal =>
-          MixerLayoutKind.centreHorizontal,
-        WaveformPositionSetting.middleVertical =>
-          MixerLayoutKind.centreVertical,
-      },
+      kind: kind,
       numDecks: numDecks,
       showWaveform: showWaveform,
       showMixer: showMixer,
@@ -92,10 +89,9 @@ class MixerLayoutConfig {
       // There is no separate deck gutter: the centre pane is pinned to the
       // strip's own width.
       mixerColumnWidth: mixerWidth,
-      laneColumnWidth: fourDecks
-          ? MixerPaneMetrics.laneWidthFour
-          : MixerPaneMetrics.laneWidthTwo,
+      laneColumnWidth: laneWidth,
       narrowFourDecks: narrow,
+      narrowTwoDecks: narrowTwoDecks,
     );
   }
 
@@ -126,7 +122,16 @@ class MixerLayoutConfig {
   /// Whether four decks use the narrow mixer column widths.
   final bool narrowFourDecks;
 
+  /// Whether a two-deck layout's decks are narrow (under 480px wide), so the
+  /// crossfader matches the narrow 54px transport block.
+  final bool narrowTwoDecks;
+
   bool get fourDecks => numDecks == 4;
+
+  double get crossfaderHeight => MixerPaneMetrics.crossfaderHeight(
+    fourDecks: fourDecks,
+    narrow: narrowTwoDecks,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -140,7 +145,8 @@ class MixerLayoutConfig {
           other.preferDockedLibrary == preferDockedLibrary &&
           other.mixerColumnWidth == mixerColumnWidth &&
           other.laneColumnWidth == laneColumnWidth &&
-          other.narrowFourDecks == narrowFourDecks;
+          other.narrowFourDecks == narrowFourDecks &&
+          other.narrowTwoDecks == narrowTwoDecks;
 
   @override
   int get hashCode => Object.hash(
@@ -153,5 +159,6 @@ class MixerLayoutConfig {
     mixerColumnWidth,
     laneColumnWidth,
     narrowFourDecks,
+    narrowTwoDecks,
   );
 }

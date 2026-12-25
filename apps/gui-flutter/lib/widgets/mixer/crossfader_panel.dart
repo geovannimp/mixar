@@ -23,10 +23,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// it, so it keeps the 1px top rule ([showTopRule]); the mixer omits it so the
 /// two surfaces read as one.
 class CrossfaderPanel extends ConsumerWidget {
-  const new({this.showTopRule = true, super.key});
+  const new({this.showTopRule = true, this.height, super.key});
 
   /// Draw the 1px top rule (only under a centre waveform column).
   final bool showTopRule;
+
+  /// Height supplied by the layout plan so a 2-deck crossfader matches the
+  /// active deck transport block (64px wide decks, 54px narrow decks).
+  final double? height;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,11 +41,12 @@ class CrossfaderPanel extends ConsumerWidget {
         return (value?.numDecks ?? 2) == 4;
       }),
     );
-    final height = MixerPaneMetrics.crossfaderHeight(fourDecks: fourDecks);
+    final resolvedHeight =
+        height ?? MixerPaneMetrics.crossfaderHeight(fourDecks: fourDecks);
     return ColoredBox(
       color: theme.colors.secondary,
       child: SizedBox(
-        height: height,
+        height: resolvedHeight,
         child: Stack(
           fit: StackFit.expand,
           children: [

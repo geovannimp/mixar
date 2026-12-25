@@ -24,10 +24,14 @@ export 'package:gui_flutter/widgets/mixer/crossfader_panel.dart';
 
 /// Center mixer: Tauri `DeckMixer` layout wired to [EngineTransport].
 class MixerStrip extends ConsumerWidget {
-  const new({this.narrowFourDecks = false, super.key});
+  const new({this.narrowFourDecks = false, this.crossfaderHeight, super.key});
 
   /// Whether four decks are using the narrow mixer column widths.
   final bool narrowFourDecks;
+
+  /// Active deck transport-block height for the 2-deck crossfader, supplied
+  /// by the layout plan. Null falls back to the wide 2-deck height.
+  final double? crossfaderHeight;
 
   /// Vertical breathing room at the top of the mixer cell. The crossfader foot
   /// runs all the way to the cell's bottom edge.
@@ -90,7 +94,13 @@ class MixerStrip extends ConsumerWidget {
                   narrow: narrowFourDecks,
                 ),
               ),
-              if (showCrossfader) const CrossfaderPanel(showTopRule: false),
+              if (showCrossfader)
+                CrossfaderPanel(
+                  showTopRule: false,
+                  height:
+                      crossfaderHeight ??
+                      MixerPaneMetrics.crossfaderHeight(fourDecks: fourDecks),
+                ),
             ],
           ),
         ),

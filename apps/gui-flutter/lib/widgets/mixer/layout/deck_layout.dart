@@ -1,12 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 
-/// Width class of one deck pane.
-enum DeckWidthClass { narrow, wide }
-
-/// Height class of one deck pane.
-enum DeckHeightClass { short, tall }
-
 /// The shared deck layout variant and its sizes, decided from the deck's own
 /// constraints: wide from [MixerPaneMetrics.deckWideMinWidth], tall from
 /// [MixerPaneMetrics.deckTallMinHeight].
@@ -31,11 +25,6 @@ class DeckLayout {
 
   final bool wide;
   final bool tall;
-
-  DeckWidthClass get widthClass =>
-      wide ? DeckWidthClass.wide : DeckWidthClass.narrow;
-  DeckHeightClass get heightClass =>
-      tall ? DeckHeightClass.tall : DeckHeightClass.short;
 
   double get titleRowHeight => switch ((wide, tall)) {
     (true, true) => MixerPaneMetrics.deckTitleRowWideTall,
