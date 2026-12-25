@@ -21,13 +21,6 @@ abstract final class MixerPaneIds {
 /// card borders, and its 1px dividers are painted on the deck edge. No other
 /// module hardcodes these.
 abstract final class MixerPaneMetrics {
-  /// Deck gutter the mixer strip owns on each side, up to the deck card
-  /// borders. The redesign absorbs the old 18px gutters into the strip.
-  static const double mixerBleed = 0;
-
-  /// Hairline width used by borders between areas.
-  static const double dividerLine = 1;
-
   /// Five-pixel divider strip between the waveform band, the deck row and the
   /// library (or between stacked deck pairs): 1px border, 3px secondary fill,
   /// 1px border.
@@ -56,8 +49,16 @@ abstract final class MixerPaneMetrics {
   static const double meterSideGap = 8;
   static const double noMeterGap = 16;
 
+  /// Two-deck Cue/Play area: a 50px row with 7px above and below, the 1px
+  /// divider overlay sitting inside the top gap. The 2-deck crossfader is
+  /// structurally the same height so both start at the same line.
+  static const double deckTransportButtonHeight = 50;
+  static const double deckTransportRowGap = 7;
+  static const double deckTransportAreaTwo =
+      deckTransportButtonHeight + deckTransportRowGap * 2;
+
   /// Crossfader area height, matching the 2-deck Cue/Play area.
-  static const double crossfaderHeightTwo = 64;
+  static const double crossfaderHeightTwo = deckTransportAreaTwo;
   static const double crossfaderHeightFour = 56;
   static const double crossfaderAssignButton = 44;
   static const double crossfaderEdgeInset = 8;
@@ -65,11 +66,14 @@ abstract final class MixerPaneMetrics {
   static const double crossfaderFaderHeight = 34;
   static const double crossfaderGripWidth = 16;
   static const double crossfaderGripHeight = 30;
+  static const double crossfaderAssignTextSize = 16;
+  static const double crossfaderAssignIconSize = 14;
 
   /// Mixer control sizes.
   static const double knobDialSize = 44;
   static const double knobLabelHeight = 14;
   static const double knobLabelGap = 3;
+  static const double knobLabelFontSize = 12;
   static const double knobHeight = 62;
   static const double knobPitch = 78;
   static const double columnFooterHeight = 36;

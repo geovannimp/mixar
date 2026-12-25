@@ -77,53 +77,58 @@ MixerLayoutSolution solveMixerLayout({
       config.kind == MixerLayoutKind.waveformTop && config.showWaveform;
   var bottomWaveActive =
       config.kind == MixerLayoutKind.waveformBottom && config.showWaveform;
-  var bottomVisible = bottomWaveActive;
 
   var bandPx = 0.0;
   var contentPx = 0.0;
   var bottomPx = 0.0;
   var dockedOut = false;
+  var converged = false;
 
-  // The 5px strips between the outer slots consume layout space and are only
-  // there when the slot they lead into is shown; converge the visibility and
-  // strip count together.
+  // The 5px strips between outer slots consume layout space and exist only
+  // when the slot they lead into is shown. The docking check pays for the
+  // bottom slot's own strip, then this loop converges the top/bottom yield
+  // decisions to a fixed point.
   for (var pass = 0; pass < 8; pass++) {
-    final strips = (topActive ? strip : 0.0) + (bottomVisible ? strip : 0.0);
-    final usable = math.max(0.0, avail - strips);
-
-    var band = topActive
+    final topStrip = topActive ? strip : 0.0;
+    final band = topActive
         ? math.max(MixerPaneMetrics.bandMin, bandFraction * avail)
         : 0.0;
     final bottomFixed = bottomWaveActive ? MixerPaneMetrics.bandDefault : 0.0;
-    final space = math.max(0.0, usable - band - bottomFixed);
+    final usableWithBottom = math.max(0.0, avail - topStrip - strip);
+    final usableWithoutBottom = math.max(0.0, avail - topStrip);
     final docked =
         config.preferDockedLibrary &&
-        space - pref >= MixerPaneMetrics.libraryMin;
+        usableWithBottom - band - bottomFixed - pref >=
+            MixerPaneMetrics.libraryMin;
+    final bottomVisible = bottomWaveActive || docked;
+    final usable = bottomVisible ? usableWithBottom : usableWithoutBottom;
+    final space = math.max(0.0, usable - band - bottomFixed);
     var content = docked ? pref : space;
     final library = docked ? space - pref : 0.0;
 
+    var bandAfter = band;
     var nextTopActive = topActive;
     var nextBottomWaveActive = bottomWaveActive;
 
     if (!docked && content < floor) {
       // The band yields down to its floor, then hides.
-      if (band > 0) {
-        band = math.max(0.0, band - (floor - content));
-        if (band < MixerPaneMetrics.bandMin) {
-          band = 0.0;
+      if (bandAfter > 0) {
+        bandAfter = math.max(0.0, bandAfter - (floor - content));
+        if (bandAfter < MixerPaneMetrics.bandMin) {
+          bandAfter = 0.0;
         }
-        nextTopActive = band > 0;
-        content = math.max(0.0, usable - band - bottomFixed);
+        nextTopActive = bandAfter > 0;
+        content = math.max(0.0, usable - bandAfter - bottomFixed);
       }
     }
-    if (!docked && content < floor && bottomFixed > 0) {
+    if (!docked && content < floor && bottomWaveActive) {
       // The bottom band yields entirely before the content row would clip.
       nextBottomWaveActive = false;
-      content = math.max(0.0, usable - band);
+      content = math.max(0.0, usable - bandAfter);
     }
 
-    final nextBottomVisible = docked || nextBottomWaveActive;
-    bandPx = band;
+    final nextBottomVisible = nextBottomWaveActive || docked;
+    bandPx = bandAfter;
     contentPx = content;
     bottomPx = (nextBottomWaveActive ? bottomFixed : 0.0) + library;
     dockedOut = docked;
@@ -131,12 +136,13 @@ MixerLayoutSolution solveMixerLayout({
     if (nextTopActive == topActive &&
         nextBottomWaveActive == bottomWaveActive &&
         nextBottomVisible == bottomVisible) {
+      converged = true;
       break;
     }
     topActive = nextTopActive;
     bottomWaveActive = nextBottomWaveActive;
-    bottomVisible = nextBottomVisible;
   }
+  assert(converged, 'mixer layout solver did not converge');
 
   return MixerLayoutSolution(
     topFraction: bandPx > 0 ? bandPx / avail : null,

@@ -200,7 +200,9 @@ class _RotaryKnobState extends State<RotaryKnob> {
                     style: theme.typography.body.xs.copyWith(
                       fontWeight: FontWeight.w500,
                       letterSpacing: 0.17,
-                      fontSize: widget.size == RotaryKnobSize.sm ? 8 : 12,
+                      fontSize: widget.size == RotaryKnobSize.sm
+                          ? 8
+                          : MixerPaneMetrics.knobLabelFontSize,
                       color: theme.colors.mutedForeground,
                       height: 1,
                     ),

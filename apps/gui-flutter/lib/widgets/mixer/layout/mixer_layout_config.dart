@@ -38,20 +38,45 @@ class MixerLayoutConfig {
   static MixerLayoutConfig fromSettings(
     AppSettings settings, {
     double contentRowWidth = double.infinity,
+  }) => fromLayout(
+    waveformPosition: settings.waveformPosition,
+    numDecks: settings.numDecks,
+    showWaveform: settings.showWaveform,
+    showMixer: settings.showMixer,
+    showCrossfader: settings.showCrossfader,
+    preferDockedLibrary: !settings.libraryDrawerEnabled,
+    showMeters: showsDeckMeters(settings),
+    mono: deckMetersMono(settings),
+    contentRowWidth: contentRowWidth,
+  );
+
+  /// Builds the config from the layout-only settings fields, so the page can
+  /// select narrow values without subscribing to unrelated settings.
+  // ignore: prefer_constructors_over_static_methods
+  static MixerLayoutConfig fromLayout({
+    required WaveformPositionSetting waveformPosition,
+    required int numDecks,
+    required bool showWaveform,
+    required bool showMixer,
+    required bool showCrossfader,
+    required bool preferDockedLibrary,
+    required bool showMeters,
+    required bool mono,
+    required double contentRowWidth,
   }) {
-    final fourDecks = settings.numDecks == 4;
+    final fourDecks = numDecks == 4;
     final narrow = MixerPaneMetrics.usesNarrowFourDeckMixer(
       fourDecks: fourDecks,
       rowWidth: contentRowWidth,
     );
     final mixerWidth = MixerStrip.widthFor(
       fourDecks: fourDecks,
-      meters: showsDeckMeters(settings),
-      mono: deckMetersMono(settings),
+      meters: showMeters,
+      mono: mono,
       narrow: narrow,
     );
     return MixerLayoutConfig(
-      kind: switch (settings.waveformPosition) {
+      kind: switch (waveformPosition) {
         WaveformPositionSetting.top => MixerLayoutKind.waveformTop,
         WaveformPositionSetting.bottom => MixerLayoutKind.waveformBottom,
         WaveformPositionSetting.middleHorizontal =>
@@ -59,14 +84,14 @@ class MixerLayoutConfig {
         WaveformPositionSetting.middleVertical =>
           MixerLayoutKind.centreVertical,
       },
-      numDecks: settings.numDecks,
-      showWaveform: settings.showWaveform,
-      showMixer: settings.showMixer,
-      showCrossfader: settings.showCrossfader,
-      preferDockedLibrary: !settings.libraryDrawerEnabled,
-      // The mixer strip owns the deck gutter on each side; the centre pane is
-      // pinned to its full outer width.
-      mixerColumnWidth: mixerWidth + 2 * MixerPaneMetrics.mixerBleed,
+      numDecks: numDecks,
+      showWaveform: showWaveform,
+      showMixer: showMixer,
+      showCrossfader: showCrossfader,
+      preferDockedLibrary: preferDockedLibrary,
+      // There is no separate deck gutter: the centre pane is pinned to the
+      // strip's own width.
+      mixerColumnWidth: mixerWidth,
       laneColumnWidth: fourDecks
           ? MixerPaneMetrics.laneWidthFour
           : MixerPaneMetrics.laneWidthTwo,
@@ -92,7 +117,7 @@ class MixerLayoutConfig {
   /// Whether a docked library is preferred; false keeps it in the drawer.
   final bool preferDockedLibrary;
 
-  /// Centre column width when the mixer takes it, gutters included.
+  /// Centre column width when the mixer takes it.
   final double mixerColumnWidth;
 
   /// Centre column width when the waveform takes it.

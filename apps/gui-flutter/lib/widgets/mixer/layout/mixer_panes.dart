@@ -165,6 +165,85 @@ class _OuterStackState extends State<_OuterStack> {
     };
   }
 
+  double _minPixelsFor(PaneEntry entry, double scale) =>
+      switch (entry.minSize) {
+        null => 0.0,
+        PaneSizePixel(:final pixels) => pixels,
+        PaneSizeFraction(:final fraction) => fraction * scale,
+      };
+
+  double _maxPixelsFor(PaneEntry entry, double scale) =>
+      switch (entry.maxSize) {
+        null => double.infinity,
+        PaneSizePixel(:final pixels) => pixels,
+        PaneSizeFraction(:final fraction) => fraction * scale,
+      };
+
+  /// Resizes two visible outer slots directly in the displayed unit the stack
+  /// lays out in: usable height (container minus visible divider strips) over
+  /// the visible fraction sum. Hidden slots' stored fractions never enter the
+  /// scale, so drag deltas stay 1:1 and floors clamp in visible pixels.
+  void _resizeVisiblePair({
+    required String paneId,
+    required String adjacentId,
+    required double delta,
+    required double containerHeight,
+  }) {
+    final visible = [
+      for (final entry in widget.controller.entries)
+        if (widget.controller.isVisible(entry.id)) entry,
+    ];
+    if (visible.length < 2) {
+      return;
+    }
+    const strip = MixerPaneMetrics.dividerStrip;
+    final dividerCount = math.max(0, visible.length - 1);
+    final usable = math.max(0.0, containerHeight - dividerCount * strip);
+
+    var fixedPixels = 0.0;
+    var fractionSum = 0.0;
+    for (final entry in visible) {
+      final pixel = _pixelSize(entry.id);
+      if (pixel != null) {
+        fixedPixels += pixel;
+      } else {
+        fractionSum += _fractionFor(entry);
+      }
+    }
+    final flexSpace = math.max(0.0, usable - fixedPixels);
+    if (fractionSum <= 0 || flexSpace <= 0) {
+      return;
+    }
+    final entryA = visible.firstWhere((entry) => entry.id == paneId);
+    final entryB = visible.firstWhere((entry) => entry.id == adjacentId);
+    if (_pixelSize(entryA.id) != null || _pixelSize(entryB.id) != null) {
+      return;
+    }
+
+    final scale = flexSpace / fractionSum;
+    final heightA = _fractionFor(entryA) * scale;
+    final heightB = _fractionFor(entryB) * scale;
+    final minA = _minPixelsFor(entryA, scale);
+    final maxA = _maxPixelsFor(entryA, scale);
+    final minB = _minPixelsFor(entryB, scale);
+    final maxB = _maxPixelsFor(entryB, scale);
+
+    final lower = math.max(minA - heightA, heightB - maxB);
+    final upper = math.min(maxA - heightA, heightB - minB);
+    if (lower > upper) {
+      return;
+    }
+    final applied = delta.clamp(lower, upper);
+    if (applied == 0) {
+      return;
+    }
+
+    final newFractionA = (heightA + applied) / scale;
+    final newFractionB = (heightB - applied) / scale;
+    widget.controller.updateSize(entryA.id, PaneSize.fraction(newFractionA));
+    widget.controller.updateSize(entryB.id, PaneSize.fraction(newFractionB));
+  }
+
   double get _mixerCenterWidth {
     final row = widget.plan.content;
     final center = row?.center;
@@ -233,8 +312,12 @@ class _OuterStackState extends State<_OuterStack> {
                   controller: widget.controller,
                   paneId: entry.id,
                   adjacentPaneId: next.id,
-                  containerSize: containerSize,
-                  resizerThickness: strip,
+                  onResize: (delta) => _resizeVisiblePair(
+                    paneId: entry.id,
+                    adjacentId: next.id,
+                    delta: delta,
+                    containerHeight: containerSize,
+                  ),
                   child: MixerDividerStrip(
                     keyPrefix: isTop
                         ? 'mixer-divider-top'
@@ -258,23 +341,20 @@ class _OuterStackState extends State<_OuterStack> {
   }
 }
 
-/// Draggable handle over a divider strip, resizing the pane before it against
-/// the one after it through the shared [PaneController].
+/// Draggable handle over a divider strip, resizing the visible pair around it.
 class _DividerHandle extends StatefulWidget {
   const new({
     required this.controller,
     required this.paneId,
     required this.adjacentPaneId,
-    required this.containerSize,
-    required this.resizerThickness,
+    required this.onResize,
     required this.child,
   });
 
   final PaneController controller;
   final String paneId;
   final String adjacentPaneId;
-  final double containerSize;
-  final double resizerThickness;
+  final ValueChanged<double> onResize;
   final Widget child;
 
   @override
@@ -313,13 +393,7 @@ class _DividerHandleState extends State<_DividerHandle> {
           if (delta == 0) {
             return;
           }
-          widget.controller.resize(
-            paneId: widget.paneId,
-            delta: delta,
-            containerSize: widget.containerSize,
-            resizerThickness: widget.resizerThickness,
-            adjacentPaneId: widget.adjacentPaneId,
-          );
+          widget.onResize(delta);
         },
         onPanEnd: (_) {
           _reset();

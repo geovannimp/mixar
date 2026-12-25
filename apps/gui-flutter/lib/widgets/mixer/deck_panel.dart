@@ -13,6 +13,7 @@ import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_tempo_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
 import 'package:gui_flutter/widgets/mixer/deck_transport_shape.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/track_drop_zone.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_divider.dart';
@@ -22,15 +23,14 @@ import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Height of the transport buttons when they sit in their own row.
-const _kTransportButtonHeight = 50.0;
+const _kTransportButtonHeight = MixerPaneMetrics.deckTransportButtonHeight;
 
 /// Breathing room above and below the full-width transport buttons.
-const _kTransportRowGap = 7.0;
+const _kTransportRowGap = MixerPaneMetrics.deckTransportRowGap;
 
 /// Height the full-width transport block takes: the buttons plus the gap above
-/// and below them. The divider hairline is added at layout time.
-const _kStackedTransportHeight =
-    _kTransportButtonHeight + _kTransportRowGap * 2;
+/// and below them, shared with the 2-deck crossfader height.
+const _kStackedTransportHeight = MixerPaneMetrics.deckTransportAreaTwo;
 
 /// Performance-panel height worth keeping before the transport row gives up
 /// its space and moves beside the pads.

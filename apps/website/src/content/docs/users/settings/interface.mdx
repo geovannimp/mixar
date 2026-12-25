@@ -91,12 +91,12 @@ Card subtitle: "Channels, faders, EQ, crossfader, and meters between the decks. 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | **Show mixer strip** | header switch | on / off | on | Draws the shared mixer between the decks. |
-| **Crossfader** | checkbox | on / off | on | Shows the crossfader strip and its hairline. |
+| **Crossfader** | checkbox | on / off | on | Shows the crossfader strip; under a centre waveform it keeps its 1px top line, while in the mixer it shares the mixer surface. |
 | **Mixer meters** | select | **None** / **Mono** / **Stereo** | Mono | Deck VU ladders between the volume faders. |
 
-The decks are not a switch: they always stay on screen. **Mixer strip** is the shared mixer between the decks, meaning channels, faders, EQ, and meters. With the switch off the decks widen into the freed space and meet on a single hairline, with the mixer's gutter closed. Deck pads, transport, and the top-bar **Levels** and **Beat FX** buttons keep working.
+The decks are not a switch: they always stay on screen. **Mixer strip** is the shared mixer between the decks, meaning channels, faders, EQ, and meters. With the switch off the decks widen into the freed space and meet on a single 1px border. Deck pads, transport, and the top-bar **Levels** and **Beat FX** buttons keep working.
 
-**Crossfader** hides the crossfader strip and its hairline at the foot of the mixer column. It hides the same strip under a **Middle horizontal** or **Middle vertical** waveform. The checkbox stays visible while either foot is on screen, so a mid-centered waveform with the strip off can still hide its crossfader.
+**Crossfader** hides the crossfader strip at the foot of the mixer column, where it shares the mixer surface without a rule between them. It hides the same strip under a **Middle horizontal** or **Middle vertical** waveform, where it keeps its 1px top line. The checkbox stays visible while either foot is on screen, so a mid-centered waveform with the strip off can still hide its crossfader.
 
 **Mixer meters** are the deck VU ladders between the volume faders; the master meter stays in the **Levels** panel. **None** removes the meter lane. **Mono** draws one ladder per deck (max of left/right), and **Stereo** draws separate left and right ladders.
 

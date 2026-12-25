@@ -12,6 +12,7 @@ import 'package:gui_flutter/widgets/mixer/deck_cue_button.dart';
 import 'package:gui_flutter/widgets/mixer/deck_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_performance_panel.dart';
 import 'package:gui_flutter/widgets/mixer/deck_track_info.dart';
+import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -36,7 +37,7 @@ const _kEpsilon = 0.5;
 const _kSideInset = 10.0;
 
 /// Mirrors `_kTransportRowGap` in `deck_panel.dart`.
-const _kRowGap = 7.0;
+const _kRowGap = MixerPaneMetrics.deckTransportRowGap;
 
 void main() {
   Future<void> pumpDeck(
@@ -243,7 +244,7 @@ void main() {
     // Mirrors the stacked footprint in deck_panel.dart: the panel floor, the
     // buttons, both row gaps, and the divider hairline.
     const panelFloor = 150.0;
-    const buttonHeight = 50.0;
+    const buttonHeight = MixerPaneMetrics.deckTransportButtonHeight;
     final threshold = panelFloor + buttonHeight + _kRowGap * 2;
 
     // Read the fixed deck chrome (track info) above the panel.

@@ -46,6 +46,7 @@ Future<({ProviderContainer container, _RoutingTransport engine})> _pumpStrip(
   MixerMetersSetting? meters,
   bool narrow = false,
   MixarThemeData? theme,
+  double stripHeight = 500,
 }) async {
   final engine = _RoutingTransport();
   final container = ProviderContainer(
@@ -82,7 +83,7 @@ Future<({ProviderContainer container, _RoutingTransport engine})> _pumpStrip(
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              height: 500,
+              height: stripHeight,
               child: MixerStrip(narrowFourDecks: narrow),
             ),
           ),
@@ -581,5 +582,28 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
     }
+  });
+  testWidgets('short mixer scales EQ knobs down together with no overflow', (
+    tester,
+  ) async {
+    await _pumpStrip(tester, numDecks: 2, stripHeight: 220);
+    expect(tester.takeException(), isNull);
+
+    final eqKnobs = find.byWidgetPredicate(
+      (widget) =>
+          widget is RotaryKnob &&
+          const {'HI', 'MID', 'LOW', 'FLT'}.contains(widget.label),
+    );
+    // Two decks, four EQ knobs each; the first four belong to deck A.
+    expect(eqKnobs, findsNWidgets(8));
+    final rects = [for (var i = 0; i < 4; i++) tester.getRect(eqKnobs.at(i))];
+    for (final rect in rects) {
+      expect(rect.height, lessThan(MixerPaneMetrics.knobHeight));
+      expect(rect.height, closeTo(rects.first.height, 0.01));
+      expect(rect.width, closeTo(rects.first.width, 0.01));
+    }
+    expect(rects.first.top, greaterThanOrEqualTo(0));
+    final crossfader = tester.getRect(find.byType(CrossfaderPanel));
+    expect(rects.last.bottom, lessThanOrEqualTo(crossfader.top + 0.5));
   });
 }

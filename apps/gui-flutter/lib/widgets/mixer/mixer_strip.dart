@@ -33,10 +33,6 @@ class MixerStrip extends ConsumerWidget {
   /// runs all the way to the cell's bottom edge.
   static const verticalInset = 8.0;
 
-  /// Deck gutter the strip owns on each side. The redesign absorbs the old
-  /// gutter into the mixer width; kept as a shared metric for layout maths.
-  static const gutter = MixerPaneMetrics.mixerBleed;
-
   /// The strip's own width, without any external gutter.
   static double widthFor({
     required bool fourDecks,
@@ -83,7 +79,7 @@ class MixerStrip extends ConsumerWidget {
           bottom: showCrossfader ? 0 : MixerStrip.verticalInset,
         ),
         child: SizedBox(
-          width: width + 2 * gutter,
+          width: width,
           child: Column(
             children: [
               Expanded(

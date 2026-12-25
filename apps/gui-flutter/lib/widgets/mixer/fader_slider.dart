@@ -319,7 +319,6 @@ class FaderSlider extends StatefulWidget {
     this.showIndicator = true,
     this.showMarkers = false,
     this.centerNotch = false,
-    this.crossfaderTrack = false,
     this.defaultValue,
     this.disabled = false,
     this.semanticLabel,
@@ -339,7 +338,6 @@ class FaderSlider extends StatefulWidget {
   final bool showIndicator;
   final bool showMarkers;
   final bool centerNotch;
-  final bool crossfaderTrack;
 
   /// Value a double click/tap on the grip returns to. Defaults to the center
   /// for a [centerNotch] fader, else [max] (a channel at unity).
@@ -601,7 +599,6 @@ class _FaderSliderState extends State<FaderSlider> {
                           showIndicator: widget.showIndicator,
                           showMarkers: widget.showMarkers,
                           centerNotch: widget.centerNotch,
-                          crossfaderTrack: widget.crossfaderTrack,
                           dragging: _dragging,
                         ),
                       ),
@@ -629,7 +626,6 @@ class _FaderPainter extends CustomPainter {
     required this.showIndicator,
     required this.showMarkers,
     required this.centerNotch,
-    required this.crossfaderTrack,
     required this.dragging,
   });
 
@@ -654,7 +650,6 @@ class _FaderPainter extends CustomPainter {
   final bool showIndicator;
   final bool showMarkers;
   final bool centerNotch;
-  final bool crossfaderTrack;
   final bool dragging;
 
   static const _grooveThickness = MixerPaneMetrics.faderLaneWidth;
@@ -869,7 +864,6 @@ class _FaderPainter extends CustomPainter {
         showIndicator != oldDelegate.showIndicator ||
         showMarkers != oldDelegate.showMarkers ||
         centerNotch != oldDelegate.centerNotch ||
-        crossfaderTrack != oldDelegate.crossfaderTrack ||
         dragging != oldDelegate.dragging;
   }
 }

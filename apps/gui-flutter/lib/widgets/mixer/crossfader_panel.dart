@@ -66,9 +66,6 @@ class CrossfaderPanel extends ConsumerWidget {
   }
 }
 
-/// Fader box height: the marker envelope plus a small breathing margin.
-const _crossfaderFaderHeight = MixerPaneMetrics.crossfaderFaderHeight;
-
 class _CrossfaderStrip extends StatelessWidget {
   const new();
 
@@ -118,7 +115,7 @@ class _CrossfaderFader extends ConsumerWidget {
     final crossfader = ref.watch(crossfaderProvider) * 100;
     return Center(
       child: SizedBox(
-        height: _crossfaderFaderHeight,
+        height: MixerPaneMetrics.crossfaderFaderHeight,
         width: double.infinity,
         child: FaderSlider(
           orientation: .horizontal,
@@ -128,7 +125,6 @@ class _CrossfaderFader extends ConsumerWidget {
           showIndicator: false,
           showMarkers: true,
           centerNotch: true,
-          crossfaderTrack: true,
           disabled: !enabled || crossfaderDisabled,
           onValueChange: (next) {
             unawaited(
@@ -174,14 +170,14 @@ class _CrossfaderAssignmentMenu extends ConsumerWidget {
             Text(
               label,
               style: theme.typography.body.sm.copyWith(
-                fontSize: 16,
+                fontSize: MixerPaneMetrics.crossfaderAssignTextSize,
                 color: enabled ? color : theme.colors.mutedForeground,
                 fontWeight: .w600,
               ),
             ),
             Icon(
               LucideIcons.chevronDown,
-              size: 14,
+              size: MixerPaneMetrics.crossfaderAssignIconSize,
               color: enabled ? color : theme.colors.mutedForeground,
             ),
           ],

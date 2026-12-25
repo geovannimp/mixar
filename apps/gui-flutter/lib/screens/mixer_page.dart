@@ -125,12 +125,25 @@ class _MixerPageState extends ConsumerState<MixerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final (settings, libraryDrawerEnabled, libraryDrawerSide) = ref.watch(
+    final layout = ref.watch(
       appSettingsProvider.select((async) {
         final value = async.value ?? defaultAppSettings();
-        return (value, value.libraryDrawerEnabled, value.libraryDrawerSide);
+        return (
+          waveformPosition: value.waveformPosition,
+          numDecks: value.numDecks,
+          showWaveform: value.showWaveform,
+          showMixer: value.showMixer,
+          showCrossfader: value.showCrossfader,
+          preferDockedLibrary: !value.libraryDrawerEnabled,
+          showMeters: showsDeckMeters(value),
+          mono: deckMetersMono(value),
+          libraryDrawerEnabled: value.libraryDrawerEnabled,
+          libraryDrawerSide: value.libraryDrawerSide,
+        );
       }),
     );
+    final libraryDrawerEnabled = layout.libraryDrawerEnabled;
+    final libraryDrawerSide = layout.libraryDrawerSide;
 
     ref.listen(libraryDrawerOpenProvider, (_, open) {
       if (!open) {
@@ -152,8 +165,15 @@ class _MixerPageState extends ConsumerState<MixerPage> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final config = MixerLayoutConfig.fromSettings(
-          settings,
+        final config = MixerLayoutConfig.fromLayout(
+          waveformPosition: layout.waveformPosition,
+          numDecks: layout.numDecks,
+          showWaveform: layout.showWaveform,
+          showMixer: layout.showMixer,
+          showCrossfader: layout.showCrossfader,
+          preferDockedLibrary: layout.preferDockedLibrary,
+          showMeters: layout.showMeters,
+          mono: layout.mono,
           contentRowWidth: constraints.maxWidth,
         );
         final bandFraction =

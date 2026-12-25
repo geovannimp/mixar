@@ -154,6 +154,30 @@ void main() {
     _expectSumsToOne(s);
   });
 
+  test('docking boundary pays for the bottom strip and stays consistent', () {
+    final below = _solve(679, _config());
+    expect(below.libraryDocked, isFalse);
+    expect(below.bottomFraction, isNull);
+    expect(below.topFraction! * 679, closeTo(160, 1e-9));
+    expect(below.contentFraction * 679, closeTo(514, 1e-9));
+    final belowSum = (below.topFraction ?? 0) + below.contentFraction;
+    expect(belowSum * 679, closeTo(679 - MixerPaneMetrics.dividerStrip, 1e-9));
+
+    final docked = _solve(680, _config());
+    expect(docked.libraryDocked, isTrue);
+    expect(docked.topFraction! * 680, closeTo(160, 1e-9));
+    expect(docked.contentFraction * 680, closeTo(410, 1e-9));
+    expect(docked.bottomFraction! * 680, closeTo(100, 1e-9));
+    final dockedSum =
+        (docked.topFraction ?? 0) +
+        docked.contentFraction +
+        (docked.bottomFraction ?? 0);
+    expect(
+      dockedSum * 680,
+      closeTo(680 - 2 * MixerPaneMetrics.dividerStrip, 1e-9),
+    );
+  });
+
   test('each shown outer slot reserves its 5px divider strip', () {
     final both = _solve(760, _config());
     final bothSum =

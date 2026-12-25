@@ -19,6 +19,17 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/collection_tracks_override.dart';
 import 'support/mixar_material_app.dart';
 
+class _TestSettings extends Notifier<AppSettings> {
+  @override
+  AppSettings build() => defaultAppSettings();
+
+  void set(AppSettings value) => state = value;
+}
+
+final _testSettingsProvider = NotifierProvider<_TestSettings, AppSettings>(
+  _TestSettings.new,
+);
+
 void main() {
   const collection = LibraryCollectionSummary(
     id: 'c1',
@@ -106,6 +117,10 @@ void main() {
     final crossfader = tester.getRect(find.byType(CrossfaderPanel));
     expect(deck.bottom - transportDivider.top, crossfader.height);
     expect(crossfader.height, MixerPaneMetrics.crossfaderHeightTwo);
+    expect(
+      MixerPaneMetrics.crossfaderHeightTwo,
+      MixerPaneMetrics.deckTransportAreaTwo,
+    );
   });
 
   testWidgets('waveform/deck and deck/library strips omit the mixer line', (
@@ -161,6 +176,39 @@ void main() {
           .width,
       row.width,
     );
+  });
+
+  testWidgets('divider drag is 1:1 and clamps floors with a hidden top slot', (
+    tester,
+  ) async {
+    await pumpMixer(
+      tester,
+      copyAppSettings(defaultAppSettings(), showWaveform: false),
+    );
+    final content = find.byKey(const ValueKey('mixer-slot-mixer.content'));
+    final bottom = find.byKey(const ValueKey('mixer-slot-mixer.bottom'));
+    expect(tester.getRect(content).height, closeTo(410, 0.01));
+    expect(tester.getRect(bottom).height, closeTo(385, 0.01));
+
+    await tester.drag(
+      find.byKey(const ValueKey('mixer-divider-bottom')),
+      const Offset(0, 40),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(content).height, closeTo(450, 0.01));
+    expect(tester.getRect(bottom).height, closeTo(345, 0.01));
+
+    await tester.drag(
+      find.byKey(const ValueKey('mixer-divider-bottom')),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(content).height,
+      closeTo(MixerPaneMetrics.contentFloorTwo, 0.01),
+    );
+    expect(tester.getRect(bottom).height, closeTo(495, 0.01));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('outer divider strips resize the waveform and library panes', (
@@ -310,5 +358,65 @@ void main() {
       final crossfader = find.byType(FaderSlider);
       expect(crossfader, findsWidgets);
     }
+  });
+  testWidgets('unrelated settings changes do not rebuild MixerPage', (
+    tester,
+  ) async {
+    const size = Size(1200, 800);
+    final theme = MixarThemeData.dark();
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          collectionsProvider.overrideWith((ref) async => [collection]),
+          overrideCollectionTracksValue(const []),
+          historySessionsProvider.overrideWith((ref) async => const []),
+          historyCanResumeProvider.overrideWith((ref) async => false),
+          historySettingsBootstrapProvider.overrideWith((ref) {}),
+          librarySettingsBootstrapProvider.overrideWith((ref) {}),
+          appSettingsProvider.overrideWith(
+            (ref) => ref.watch(_testSettingsProvider),
+          ),
+        ],
+        child: MaterialApp(
+          theme: materialUiThemeFromMixar(theme),
+          builder: mixarMaterialAppBuilder(theme),
+          home: const Scaffold(body: MixerPage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MixerPage)),
+    );
+
+    var mixerPageBuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      if (element.widget is MixerPage) {
+        mixerPageBuilds++;
+      }
+      previous?.call(element, builtOnce);
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+
+    container
+        .read(_testSettingsProvider.notifier)
+        .set(copyAppSettings(defaultAppSettings(), showTooltips: false));
+    await tester.pump();
+    expect(mixerPageBuilds, 0, reason: 'tooltips are not layout settings');
+
+    container
+        .read(_testSettingsProvider.notifier)
+        .set(copyAppSettings(defaultAppSettings(), showMixer: false));
+    await tester.pumpAndSettle();
+    expect(mixerPageBuilds, greaterThan(0));
+    expect(find.byType(MixerStrip), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }
