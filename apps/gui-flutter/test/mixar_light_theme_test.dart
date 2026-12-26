@@ -32,7 +32,7 @@ void main() {
     expect(light.card, MixarBone.s50);
     expect(light.secondary, MixarBone.s200);
     expect(light.muted, MixarBone.s200);
-    expect(light.waveformBackground, MixarBone.s200);
+    expect(light.waveformBackground, light.background);
     expect(light.border, MixarBone.s300);
     expect(light.foreground, MixarBone.s900);
   });

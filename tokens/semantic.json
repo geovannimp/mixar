@@ -48,7 +48,8 @@
         },
         "destructive": {
           "$type": "color",
-          "$value": "#e7000b"
+          "$description": "Delete and errors (red-600).",
+          "$value": "#dc2626"
         },
         "destructiveForeground": {
           "$type": "color",
@@ -58,10 +59,15 @@
           "$type": "color",
           "$value": "{color.bone.50}"
         },
+        "fieldRaised": {
+          "$type": "color",
+          "$description": "Fill of the search field in the title bar. In dark it is one step lighter than the bar; in light the outline carries it.",
+          "$value": "{color.bone.50}"
+        },
         "waveformBackground": {
           "$type": "color",
-          "$description": "Waveform lane fill the spectral bars are drawn over. Baked into recorded strip pictures, so it travels with the strip cache key and re-records when the theme flips.",
-          "$value": "{color.bone.200}"
+          "$description": "Waveform lane fill the spectral bars are drawn over: the page colour, so a lane reads as a cut through the deck. Baked into recorded strip pictures, so it travels with the strip cache key and re-records when the theme flips.",
+          "$value": "{color.bone.100}"
         },
         "border": {
           "$type": "color",
@@ -78,7 +84,8 @@
         },
         "primaryTint": {
           "$type": "color",
-          "$value": "{color.teal.50}"
+          "$description": "Fill behind anything that is on or picked. Same step as `selection`; teal-50 was too close to the card to read as on.",
+          "$value": "{color.teal.100}"
         },
         "primaryDim": {
           "$type": "color",
@@ -86,7 +93,7 @@
         },
         "accentTint": {
           "$type": "color",
-          "$value": "{color.teal.50}"
+          "$value": "{color.teal.100}"
         },
         "cueTint": {
           "$type": "color",
@@ -115,7 +122,8 @@
         },
         "primaryForeground": {
           "$type": "color",
-          "$value": "{color.zinc.950}"
+          "$description": "Text and icons on a `primary` fill: the deepest step of the accent, so it follows the accent the user picks.",
+          "$value": "{color.teal.950}"
         },
         "secondary": {
           "$type": "color",
@@ -154,10 +162,14 @@
           "$type": "color",
           "$value": "#18181c"
         },
+        "fieldRaised": {
+          "$type": "color",
+          "$value": "#232328"
+        },
         "waveformBackground": {
           "$type": "color",
-          "$description": "Near-black so the spectral bars read as glowing on it.",
-          "$value": "#050508"
+          "$description": "The page colour, near-black so the spectral bars read as glowing on it.",
+          "$value": "{color.zinc.950}"
         },
         "border": {
           "$type": "color",

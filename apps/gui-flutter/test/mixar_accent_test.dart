@@ -18,6 +18,7 @@ void main() {
       ('primary', seeded.primary, stock.primary),
       ('accent', seeded.accent, stock.accent),
       ('primaryHover', seeded.primaryHover, stock.primaryHover),
+      ('primaryForeground', seeded.primaryForeground, stock.primaryForeground),
       ('selection', seeded.selection, stock.selection),
       ('primaryTint', seeded.primaryTint, stock.primaryTint),
       ('primaryDim', seeded.primaryDim, stock.primaryDim),
@@ -51,8 +52,8 @@ void main() {
     expect(seeded.primary, MixarBlue.s700);
     expect(seeded.accent, MixarBlue.s700);
     expect(seeded.selection, MixarBlue.s100);
-    expect(seeded.primaryTint, MixarBlue.s50);
-    expect(seeded.accentTint, MixarBlue.s50);
+    expect(seeded.primaryTint, MixarBlue.s100);
+    expect(seeded.accentTint, MixarBlue.s100);
     expect(seeded.primaryDim, MixarBlue.s500);
     expect(seeded.border, MixarColors.light.border);
     expect(seeded.background, MixarColors.light.background);
@@ -65,6 +66,7 @@ void main() {
     );
     expect(seeded.primary, MixarPink.s400);
     expect(seeded.accent, MixarPink.s400);
+    expect(seeded.primaryForeground, MixarPink.s950);
     expect(seeded.selection, MixarPink.s950);
     // The deep wash must stay blue-leaning (magenta), not red-leaning: the
     // shipped Tailwind pink-950 `#500724` is R>B and reads maroon.
@@ -141,6 +143,25 @@ void main() {
         greaterThanOrEqualTo(4.5),
         reason: '${colors.brightness} primary hover label',
       );
+    }
+  });
+
+  test('every accent keeps its labels readable', () {
+    for (final palette in MixarAccentPalette.values) {
+      for (final base in [MixarColors.light, MixarColors.dark]) {
+        final colors = base.withAccentScale(palette.scale);
+        for (final (name, ink, fill) in [
+          ('label on primary', colors.primaryForeground, colors.primary),
+          ('label on hover', colors.primaryForeground, colors.primaryHover),
+          ('primary on its tint', colors.primary, colors.primaryTint),
+        ]) {
+          expect(
+            contrast(ink, fill),
+            greaterThanOrEqualTo(4.5),
+            reason: '$palette ${colors.brightness} $name',
+          );
+        }
+      }
     }
   });
 
