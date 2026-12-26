@@ -8,17 +8,17 @@ The settings page has a 60 px header that now holds little more than a search bu
 
 ## Design file
 
-`docs/design/mixar-redesign.pen`, page "4 · Settings" (`Q8Xzg`). Open the file with the `pencil` MCP tools. Every frame in that file is approved. Each frame has a number, which is the start of its name, and an id.
+`docs/design/design.pen`, page "App · Settings" (`LlczA`). Open the file with the `pencil` MCP tools. Every frame on that page is approved. Each frame has a number, which is the start of its name, and an id.
 
 | Frame | Id |
 |---|---|
-| UI, menu open | 4.1 `ZfJJj` |
-| Layout, menu collapsed, unsaved changes | 4.2 `Bvbpw` |
-| Audio | 4.3 `c3KOIB` |
-| Controllers | 4.4 `isGKV` |
-| Search results | 4.5 `AHkuu` |
-| Phone landscape, menu collapsed / open | 4.6 `TSB79` / 4.7 `PU7kq` |
-| Phone, list / section | 4.8 `pIDIS` / 4.9 `g42MZ` |
+| UI, menu open | 4.1 `WvdkY` |
+| Layout, menu collapsed, unsaved changes | 4.2 `k5Uq0` |
+| Audio | 4.3 `vwrh7` |
+| Controllers | 4.4 `YNrTo` |
+| Search results | 4.5 `IV6gs` |
+| Phone landscape, menu collapsed / open | 4.6 `F2ITTc` / 4.7 `cmMqP` |
+| Phone, list / section | 4.8 `g2EzPY` / 4.9 `b6ZzOl` |
 
 Audio and Controllers were drawn after the last review, in the approved style. The other nine sections are not drawn; "Sections" below says how to build them. Texts and values in the frames are samples: use the app's strings unless this document gives a new one. Where a frame and this document disagree, this document wins.
 
@@ -188,8 +188,8 @@ Keep every condition, option, limit and format in the current panels. "→" mean
 | Deck | Jog wheel → Top jog mode, Outer jog mode. Auto cue: switch. Track end warning: switch → Warn before the end. Vinyl brake pause: switch → Stop time. Fader start: switch → Fader threshold, When fader opens, When fader closes. Tempo and Key → Default tempo range, Default key lock (switch). Sampler → Sampler play mode, one default bank row per deck |
 | Mixer | Crossfader: switch → Default curve, Invert (switch). Meters: choice. Volume normalizer: switch → Target LUFS. Sampler routing: select. Realtime Stems: switch or benchmark button, with its status and warning texts |
 | Waveform | Display mode: choice with its small pictures. EQ & gain shaping: switch |
-| Audio | See 4.3 `c3KOIB` and below |
-| Controllers | See 4.4 `isGKV` and below |
+| Audio | See 4.3 `vwrh7` and below |
+| Controllers | See 4.4 `YNrTo` and below |
 | Library | File tags: switch. Musical key → Key display mode, Key color mode. Library list → Dim played tracks, Track row layout. Visible fields. Stems → Stem model, SCNet overlap (only for that model), Stem format |
 | Analysis | Analysis quality: select. Cue detection → Silence threshold |
 | Session | Performance history: switch → Session idle timeout, Minimum play duration, Minimum effective deck volume |
@@ -199,7 +199,7 @@ Keep every condition, option, limit and format in the current panels. "→" mean
 - **Default curve** can have many custom entries: use the joined choice for up to four, and a select with the small curve pictures above that **(call)**.
 - **Visible fields** stays a grid of checkboxes, because it is one list of twelve items **(call)**: 3 columns, 2 under 560, inside one panel.
 
-**Layout** (4.2 `Bvbpw`)
+**Layout** (4.2 `k5Uq0`)
 
 - Preset: choice of Desktop, Tablet, Mobile. When the options match no preset, none is selected and the description says so.
 - Decks: 2 or 4.
@@ -209,7 +209,7 @@ Keep every condition, option, limit and format in the current panels. "→" mean
 - Library: choice of "Docked" or "In a drawer" (`libraryDrawerEnabled`) → with a drawer, Drawer position: Left, Right, Top, Bottom. This row is not drawn.
 - Menu style (today "Select style"): Auto, Desktop, Mobile.
 
-**Audio** (4.3 `c3KOIB`)
+**Audio** (4.3 `vwrh7`)
 
 - First panel: Resampler quality, Buffer size (slider, steps of 64, value at the right).
 - Master bus → Device, Sample rate, Channel mode, Channels. The "Overridden by … mapping" badge is at the right of the topic row.
@@ -218,7 +218,7 @@ Keep every condition, option, limit and format in the current panels. "→" mean
 - Loading texts and the low-quality device note stay.
 - The deep link from the Levels panel still scrolls to Preview bus and flashes it (`SettingsGlowFlash`).
 
-**Controllers** (4.4 `isGKV`)
+**Controllers** (4.4 `YNrTo`)
 
 - Mappings: topic row with "Update all". Then one 68 row per mapping: name; "Version x · Attached" or "Version x · Update available"; joined toggles Attach, Trust and, when the mapping has audio routes, Audio; then a "…" menu.
 - "Update" is shown only when an update is available. The "…" menu always has "Restore shipped version", which calls the same `updateMapping`, and shows the mapping id and device id, which are no longer on the row **(call)**.

@@ -8,21 +8,21 @@ The library does not look like the rest of Mixar, its sizes and spacing are unev
 
 ## Design file
 
-`docs/design/mixar-redesign.pen`, page "3 · Library" (`D0L890`). Open the file with the `pencil` MCP tools. Every frame in that file is approved. Each frame has a number, which is the start of its name, and an id.
+`docs/design/design.pen`, page "App · Library" (`NQh8a`). Open the file with the `pencil` MCP tools. Every frame on that page is approved. Each frame has a number, which is the start of its name, and an id.
 
 | Frame | Id |
 |---|---|
-| Dock | 3.1 `dvVVJ` |
-| Dock, history | 3.4 `Vduex` |
-| Dock, cards | 3.2 `FA1uJ` |
-| Dock, manual playlist, compact | 3.3 `QM7ue` |
-| Dock at 1280 | 3.5 `s5W3NC` |
-| Drawer: collections / drive / history (first page) | 3.6 `j8hLs` / 3.7 `K0AOhm` / 3.8 `cqsyl` |
-| Drawer: tracks / session (second page) | 3.9 `ioi8Q` / 3.10 `JFexo` |
-| Phone: history / tracks | 3.11 `Idor5` / 3.12 `G5ey8` |
-| Press areas | 3.13 `twJ1y` |
+| Dock | 3.1 `Bg9MQ` |
+| Dock, history | 3.4 `iB6e5` |
+| Dock, cards | 3.2 `FJhSe` |
+| Dock, manual playlist, compact | 3.3 `mOuiW` |
+| Dock at 1280 | 3.5 `vHb2n` |
+| Drawer: collections / drive / history (first page) | 3.6 `tVGms` / 3.7 `G0KLUK` / 3.8 `P6p2o` |
+| Drawer: tracks / session (second page) | 3.9 `a1NBn` / 3.10 `DO5bu` |
+| Phone: history / tracks | 3.11 `hdRXu` / 3.12 `cBe7B` |
+| Press areas | 3.13 `ArNR8` |
 
-The library inside the booth is on the page "Whole app" (`RjfRj`). Where a frame and this document disagree, this document wins.
+The library inside the booth is on the page "App · Whole app" (`D1oH8B`). Where a frame and this document disagree, this document wins.
 
 ## Related specs
 
@@ -166,7 +166,7 @@ A selected rail icon is `primary`; the others are `mutedForeground`. Cards have 
 - **BPM range:** lowest and highest BPM recorded in the plays, rounded: `78–96 BPM`. Equal values show one number; no BPM data omits the part.
 - The narrow list has day headings, 36 high (Today, Yesterday, then the date), with the time on each row. The dock has no headings and shows the date on the row **(call)**.
 - **Plays:** play number, deck badge, title over artist and start and end time, tempo, key, menu. The dock separates tempo and key; narrow stacks them.
-- History offers Compact and Comfortable only (3.4 `Vduex`): plays are read in order **(call)**.
+- History offers Compact and Comfortable only (3.4 `iB6e5`): plays are read in order **(call)**.
 
 **Data.** Add a library call that takes a session id and returns up to four distinct tracks (track id and location) with the lowest and highest BPM. It reads through the summary cache and parses outside the library lock. Flutter requests it per visible row and refreshes it on the existing history tick. While it loads, or if the file is missing or unreadable, the row shows plain tiles and no BPM range; the row still works **(call)**.
 

@@ -48,7 +48,7 @@ The website shows app screens as pictures. They came from a temporary light copy
 
 ## Files
 
-`docs/design/design.pen` is new and becomes the reference. `mixar-redesign.pen` and `mixar-website.pen` are the approved sources it is copied from. They are not edited, and are removed once the specs point to the new file.
+`docs/design/design.pen` is new and becomes the reference. `mixar-redesign.pen` and `mixar-website.pen` are the approved sources it is copied from. They were removed on 25 December 2026 and are in the git history.
 
 Frame numbers and ids may change. The specs are updated later.
 
@@ -81,7 +81,7 @@ Rules:
 
 ### Pages
 
-Start here, Colours and text, Basics, Controls, Parts, Sections, then the app pages (whole app, top bar, decks and mixer, library, settings) and the website pages. "Start here" explains how to use, change and add a component, in one screen of text.
+Start here, Colours, text and sizes, Basics, Controls, Parts, Sections, then the app pages (whole app, top bar, decks and mixer, library, settings) and the website pages. "Start here" explains how to use, change and add a component, in one screen of text.
 
 ## App screens
 
@@ -121,3 +121,37 @@ Everything goes into PR #867, one commit per step.
 ## Left to the builder
 
 The exact list of components, how layers are arranged inside them, and the order inside each step.
+
+## Sizes
+
+Added 25 December 2026. App components no longer have their own numbers. The full list is in `design.pen`, on the page "Colours, text and sizes".
+
+- **Control height:** 24, 32, 36, 44 or 48. These are `MixarSizes` in the code. The round Cue and Play buttons on small decks are 64.
+- **Row height:** 48, 56, 64, 72 or 80.
+- **Side padding of a control:** 8, 10, 12, 14 or 16, one for each control height. This is `mixarFieldHorizontalInset` in the code.
+- **Gaps and padding:** 2, 4, 6, 8, 12, 16, 24 or 32. The code has no names for these yet.
+- **Text:** 10, 12, 14, 16, 18, 20 or 22.
+- **Width:** a component fills the space it is given. Faders, meters, waveforms, pads and rows stretch.
+
+pen.dev can use a variable for gaps, padding and text, but not for width or height. So heights are plain numbers that must match the list.
+
+What changed in the approved screens. Where an older app spec has another number, `design.pen` is right:
+
+| Part | Before | Now |
+| --- | --- | --- |
+| Cue and Play, two decks | 50 | 48 |
+| Cue and Play, phone | 40 | 44 |
+| Cue and Play, round | 68 | 64 |
+| Tool rail buttons in two decks | 40 | 36 |
+| Loop and Grid tool buttons | 52 | 48 |
+| Overview in four decks | 28 | 32 |
+| Library rail buttons | 40 | 44 |
+| Library fields on a phone | 40 | 44 |
+| Collection and drive rows in the drawer | 60 | 56 |
+| Recent sessions row | 68 | 72 |
+| Settings rows | 52 and 68 | 56 and 72 |
+| Settings labels and notes | 15 and 13 text | 16 and 14 text |
+| Settings page title | 24 text | 22 text |
+| Unsaved changes bar | 60 | 64 |
+
+The jog wheel is the one part that does not stretch. It has four drawn sizes (164, 196, 212 and 230), because pen.dev cannot scale its ring.

@@ -8,23 +8,23 @@ Deck and mixer controls have uneven sizes and spacing, and several are too small
 
 ## Design file
 
-`docs/design/mixar-redesign.pen`, page "2 · Decks and mixer" (`boep7`). Open the file with the `pencil` MCP tools. Every frame in that file is approved. Each frame has a number, which is the start of its name, and an id.
+`docs/design/design.pen`, page "App · Decks and mixer" (`dDMqr`). Open the file with the `pencil` MCP tools. Every frame on that page is approved. Each frame has a number, which is the start of its name, and an id.
 
 | Frame | Id |
 |---|---|
-| 2 decks | 2.1 `PWqhO` |
-| 2 decks, empty | 2.2 `uAAH3` |
-| 4 decks | 2.3 `QasdU` |
-| 4 decks at 1024 | 2.4 `OC90m` |
-| Phone preset | 2.5 `B1Wwsx` |
-| Phone, deck options open | 2.6 `xmEQj` |
-| Vertical waveforms in the centre | 2.7 `kYYhS` |
-| Mixer hidden | 2.8 `IdxCl` |
-| Mixer: no meters / no crossfader / stereo meters | 2.9 `nzJMb` / 2.10 `VgsiM` / 2.11 `KuQbO` |
-| Pads: Roll / Jump / Sample / Keys / Shift | 2.12 `W6zys` / 2.13 `oPUSt` / 2.14 `G1fdjl` / 2.15 `ATrwO` / 2.16 `v2LP9g` |
-| Jog, close view | 2.17 `hzQ48` |
+| 2 decks | 2.1 `zT61D` |
+| 2 decks, empty | 2.2 `jvODX` |
+| 4 decks | 2.3 `Zo2Ec` |
+| 4 decks at 1024 | 2.4 `WHWuv` |
+| Phone preset | 2.5 `DunVE` |
+| Phone, deck options open | 2.6 `T4V0c9` |
+| Vertical waveforms in the centre | 2.7 `r5QDQ` |
+| Mixer hidden | 2.8 `FuYmK` |
+| Mixer: no meters / no crossfader / stereo meters | 2.9 `D4ehk` / 2.10 `Eksy0` / 2.11 `zZfaP` |
+| Pads: Roll / Jump / Sample / Keys / Shift | 2.12 `g89iTf` / 2.13 `ZDjft` / 2.14 `S8iJF` / 2.15 `bmt9o` / 2.16 `FclEp` |
+| Jog, close view | 2.17 `AfxUI` |
 
-The whole booth, with dividers between areas, is on the page "Whole app" (`RjfRj`): 0.1 `nh8rK` for 2 decks, 0.2 `pvOZU` for 4 decks, 0.3 `GSBiD` for 4 decks at 1024.
+The whole booth, with dividers between areas, is on the page "App · Whole app" (`D1oH8B`): 0.1 `D5gjc` for 2 decks, 0.2 `lsK7B` for 4 decks, 0.3 `nyWkV` for 4 decks at 1024.
 
 Waveforms in all frames are rough sketches: do not change how waveforms are drawn. Where a frame and this document disagree, this document wins.
 
@@ -109,7 +109,7 @@ Each deck decides from its own size.
 - If the round buttons would be under 48, use the row, as today.
 - **Tall or short (call):** tall from 340 high; short below.
 
-| Part | Wide, tall (2.1 `PWqhO`) | Wide, short (2.3 `QasdU`) | Narrow, tall (2.5 `B1Wwsx`) | Narrow, short (2.4 `OC90m`) |
+| Part | Wide, tall (2.1 `zT61D`) | Wide, short (2.3 `Zo2Ec`) | Narrow, tall (2.5 `DunVE`) | Narrow, short (2.4 `WHWuv`) |
 |---|---|---|---|---|
 | Title row and cover | 64 | 44 | 48 | 44 |
 | Overview | 36 | 28 | 24 | 24 |
@@ -243,7 +243,7 @@ No "Mixer" title. Columns, left to right:
 ### Dividers between areas
 
 - Deck and mixer, deck and waveforms, deck and deck side by side: 1 px `border`.
-- Waveforms and decks, decks and library, upper and lower deck: a 5 px strip, which is 1 px `border`, 3 px `secondary`, 1 px `border`. Where the strip meets the mixer it has no line on the mixer's side, so the mixer and strip read as one surface (see 0.1 `nh8rK`).
+- Waveforms and decks, decks and library, upper and lower deck: a 5 px strip, which is 1 px `border`, 3 px `secondary`, 1 px `border`. Where the strip meets the mixer it has no line on the mixer's side, so the mixer and strip read as one surface (see 0.1 `D5gjc`).
 - Resizing by dragging still works on the strips that can be dragged today.
 
 ### Heights
@@ -252,7 +252,7 @@ No "Mixer" title. Columns, left to right:
 
 ### States
 
-Empty, loading, stopped-engine, drop-target and focus states keep today's behaviour, restyled with the tokens above. See 2.2 `uAAH3` for empty decks.
+Empty, loading, stopped-engine, drop-target and focus states keep today's behaviour, restyled with the tokens above. See 2.2 `jvODX` for empty decks.
 
 ## Constraints
 

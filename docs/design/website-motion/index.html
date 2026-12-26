@@ -12,12 +12,12 @@ button,.b{font:600 17px Outfit;border-radius:28px;border:1px solid var(--line);b
 h1,h2{font:700 112px/.96 "Space Grotesk";letter-spacing:-.04em;text-align:center}h2{font-size:76px;position:absolute;top:58px;width:100%}
 #copy{position:absolute;top:118px;width:100%;text-align:center}#copy p{color:var(--mut);margin:17px 0 21px}#copy .b{margin:0 4px}
 #cam{position:absolute;inset:0;perspective:1900px;perspective-origin:50% 45%}
-#app,.pc,.sd{position:absolute;transform-style:preserve-3d}#app{left:160px;top:0;width:1120px;height:693.4px}
-.pc{transform-origin:0 0}.f{position:absolute;inset:0;background-image:url(booth-l.webp);background-size:1120px 693.4px}.dark .f{background-image:url(booth-d.webp)}
-.e{position:absolute;left:0;top:100%;width:100%;height:20px;background:var(--side);transform-origin:0 0;transform:rotateX(-90deg)}
-.er{position:absolute;left:100%;top:0;height:100%;width:20px;background:var(--side);transform-origin:0 0;transform:rotateY(90deg)}
+#app,.pc,.sd{position:absolute;transform-style:preserve-3d}#app{left:40px;top:0;width:1360px;height:870px}
+.pc{transform-origin:0 0}.f{position:absolute;inset:0;background-image:url(booth-l.webp);background-size:1360px 870px}.dark .f{background-image:url(booth-d.webp)}
+.e{position:absolute;left:0;top:100%;width:100%;height:24px;background:var(--side);transform-origin:0 0;transform:rotateX(-90deg)}
+.er{position:absolute;left:100%;top:0;height:100%;width:24px;background:var(--side);transform-origin:0 0;transform:rotateY(90deg)}
 .sd{background:var(--sh)}
-.n{position:absolute;left:-20px;top:-20px;width:46px;height:46px;border-radius:50%;background:var(--tint);color:var(--pri);border:1px solid var(--line);font:600 21px/44px Outfit;text-align:center;transform:translateZ(2px)}
+.n{position:absolute;left:-24px;top:-24px;width:56px;height:56px;border-radius:50%;background:var(--tint);color:var(--pri);border:1px solid var(--line);font:600 26px/54px Outfit;text-align:center;transform:translateZ(2px)}
 #cap{position:absolute;top:772px;left:40px;right:40px;display:grid;grid-template-columns:repeat(4,1fr);gap:20px}#cap div{display:flex;gap:16px;font-size:17px;line-height:1.4;color:var(--mut)}#cap b{display:block;font-size:24px;line-height:1.3;color:var(--fg);font-weight:600}#cap .n{position:static;flex:none;width:40px;height:40px;font-size:18px;line-height:38px}
 .next{height:70vh;display:grid;place-items:center;color:var(--mut);border-top:1px solid var(--line)}
 :root{--sec:#E6E3DC;--n2:#E3E0D8;--n4:#D9D5CB}.dark{--sec:#121216;--n2:#1B1B20;--n4:#222228}
@@ -25,11 +25,12 @@ h1,h2{font:700 112px/.96 "Space Grotesk";letter-spacing:-.04em;text-align:center
 #duo .h{position:absolute;top:0;height:100%;overflow:hidden;cursor:pointer;border:0;border-radius:0;background:var(--bg);text-align:left;padding:0;display:block;color:inherit;font:inherit}#duo .b4{background:var(--sec)}#duo .h:focus-visible{outline:3px solid var(--pri);outline-offset:-6px}
 #duo .num{position:absolute;right:-16px;top:-90px;font:700 620px/.96 "Space Grotesk";letter-spacing:-.04em;color:var(--n2)}#duo .b4 .num{color:var(--n4)}
 #duo .t{position:absolute;left:40px;top:80px;font:700 80px/.96 "Space Grotesk";letter-spacing:-.04em;white-space:nowrap;transition:color .3s}#duo .s{position:absolute;left:40px;top:172px;width:420px;font:20px/1.45 Outfit;color:var(--mut);transition:opacity .3s}#duo [aria-expanded=false] .t{color:var(--mut)}
-#duo .dk{position:absolute;left:0;top:0;width:560px;height:272px;border-radius:6px;border:1px solid var(--line);background:url(decks-l.webp) 0 0/1612.2px 550.2px;transform-origin:0 0;box-shadow:0 18px 40px -18px var(--sh)}.dark #duo .dk{background-image:url(decks-d.webp)}
+#duo .dk{position:absolute;left:0;top:0;width:570.5px;height:280px;border-radius:6px;border:1px solid var(--line);background:url(decks-l.webp) 0 0/1641px 560px;transform-origin:0 0;box-shadow:0 18px 40px -18px var(--sh)}.dark #duo .dk{background-image:url(decks-d.webp)}
 #duo .h{transition:left var(--ez),width var(--ez)}#duo .dk{transition:transform var(--ez),opacity .35s}
 #duo.ph{width:390px;transition:height var(--ez)}.ph .t{font-size:48px!important;left:20px!important;top:36px!important}.ph .s{font-size:17px!important;left:20px!important;top:90px!important;width:290px!important}.ph .num{font-size:260px!important;top:-40px!important;right:-6px!important}#duo.ph .h{transition:top var(--ez),height var(--ez)}#duo.ph .h .t{color:var(--fg)}
 #duo .go{display:none}.ph .go{display:grid!important;place-items:center;position:absolute;right:20px;top:36px;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);transition:opacity .3s}.ph [aria-expanded=true] .go{opacity:0}.ph .dk{box-shadow:none!important}
 @media(prefers-reduced-motion:reduce){#duo *{transition:none!important}}
+.parts #copy,.parts h2,.parts #cap,.parts nav,.parts #stars{display:none}.parts #stick{background:var(--bg)}.parts.dark #stick{background:#1C1B20}
 </style>
 <div id="track"><div id="stick"><div id="stars"></div><div id="stage">
 <div id="cam"><div id="app"></div></div>
@@ -38,15 +39,15 @@ h1,h2{font:700 112px/.96 "Space Grotesk";letter-spacing:-.04em;text-align:center
 <nav><i></i><button id="th">Light or dark</button></nav></div></div></div>
 <div class="next">The performance panels come here</div><div id="duo"></div><div class="next">Stems come next</div>
 <script>
-const $=s=>document.querySelector(s),q=new URLSearchParams(location.search),K=1120/1641;
-const P=[['waves',0,0,1641,247,0,-1,26,1],['deckA',0,247,671,417,-1,0,26,2],['mixer',671,247,300,417,0,0,64,3],['deckB',971,247,670,417,1,0,26,2],['lib',0,664,1641,352,0,1,26,4]];
-const app=$('#app');const el=P.map(([n,x,y,w,h,,,,num])=>{const s=document.createElement('div');s.className='sd';app.append(s);const d=document.createElement('div');d.className='pc';d.innerHTML=`<div class="e"></div><div class="er"></div><div class="f" style="background-position:${-x*K}px ${-y*K}px"></div><div class="n">${num}</div>`;for(const o of[s,d])Object.assign(o.style,{left:x*K+'px',top:y*K+'px',width:w*K+'px',height:h*K+'px'});app.append(d);return[s,d]});
+const $=s=>document.querySelector(s),q=new URLSearchParams(location.search);
+const P=[['waves',0,0,1360,248,0,-1,32,1],['deckA',0,248,530,416,-1,0,32,2],['mixer',530,248,300,416,0,0,78,3],['deckB',830,248,530,416,1,0,32,2],['lib',0,664,1360,206,0,1,32,4]];
+const app=$('#app');const still=q.has('parts');document.documentElement.classList.toggle('parts',still);const el=P.map(([n,x,y,w,h,,,,num])=>{const s=document.createElement('div');s.className='sd';app.append(s);const d=document.createElement('div');d.className='pc';d.innerHTML=`<div class="e"></div><div class="er"></div><div class="f" style="background-position:${-x}px ${-y}px"></div><div class="n">${num}</div>`;for(const o of[s,d])Object.assign(o.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});app.append(d);return[s,d]});
 $('#cap').innerHTML=[['Waveforms','Red for bass, blue for treble, so you see the drop coming.'],['Decks','Pads, loops, beat grid and jog wheel.'],['Mixer','EQ, filter, faders and headphone cue.'],['Library','Your folders and playlists, docked under the decks.']].map((c,i)=>`<div><span class="n">${i+1}</span><span><b>${c[0]}</b>${c[1]}</span></div>`).join('');
 const seg=(p,a,b)=>{const t=Math.min(1,Math.max(0,(p-a)/(b-a)));return t*t*(3-2*t)},mix=(a,b,t)=>a+(b-a)*t;
 function draw(p){const lin=Math.min(1,p/.8),t=lin*(2-lin),e=.75*lin+.25*lin*lin*(3-2*lin),c=seg(p,.74,.9);
  $('#copy').style.transform=`translateY(${-560*seg(p,0,.42)}px)`;$('#copy').style.opacity=1-seg(p,.1,.36);$('#stars').style.opacity=1-e;
- app.style.transform=`translateY(${mix(516,96,seg(p,0,.62))}px) scale(${mix(1,.7,e)}) rotateX(${17*t}deg)`;
- el.forEach(([s,d],i)=>{const [,,,,,gx,gy,z]=P[i],g=38*e,th=20*t,lift=z*e+th+.01*i;d.style.transform=`translate3d(${gx*g}px,${gy*g}px,${lift}px)`;
+ app.style.transform=still?'translateY(6px) scale(.81) rotateX(17deg)':`translateY(${mix(520,14,seg(p,0,.62))}px) scale(${mix(1,.576,e)}) rotateX(${17*t}deg)`;
+ el.forEach(([s,d],i)=>{const [,,,,,gx,gy,z]=P[i],g=46*e,th=24*t,lift=z*e+th+.01*i;d.style.transform=`translate3d(${gx*g}px,${gy*g}px,${lift}px)`;
   d.children[0].style.height=d.children[1].style.width=th+'px';d.children[3].style.opacity=c;d.children[3].style.scale=mix(.6,1,c);
   s.style.transform=`translate3d(${gx*g+lift*.55}px,${gy*g+lift*.5}px,0)`;s.style.filter=`blur(${mix(8,16,e)}px)`;s.style.opacity=t;
   d.children[2].style.boxShadow=`0 0 0 ${e>.02?1:0}px var(--line)`});
@@ -55,14 +56,14 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const on=()=>{$('#stage').style.scale=Math.min(innerWidth/1440,innerHeight/900);let p=q.has('p')?+q.get('p'):scrollY/2100;if(calm&&!q.has('p'))p=p<.4?0:1;draw(Math.min(1,p))};
 addEventListener('scroll',on,{passive:true});addEventListener('resize',on);$('#th').onclick=()=>document.documentElement.classList.toggle('dark');if(q.get('t')=='d')document.documentElement.classList.add('dark');on();
 
-const duo=$('#duo'),C=['#38BDF8','#FB7185','#FBBF24','#A78BFA'],XY=[[0,0],[1071,0],[0,282.5],[1071,282.5]];
-duo.innerHTML=[['2','Two decks','All you need to go from one track to the next.'],['4','Or four','Layer more tracks, each in its own colour.']].map(([n,t,d])=>`<button class="h b${n}"><span class="num" aria-hidden="true">${n}</span><span class="t">${t}</span><span class="go" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span><span class="s">${d}</span></button>`).join('')+XY.map(([x,y])=>`<div class="dk" style="background-position:${-x*560/570}px ${-y*560/570}px"></div>`).join('');
+const duo=$('#duo'),C=['#38BDF8','#FB7185','#FBBF24','#A78BFA'],XY=[[0,0],[1070.5,0],[0,283],[1070.5,283]];
+duo.innerHTML=[['2','Two decks','All you need to go from one track to the next.'],['4','Or four','Layer more tracks, each in its own colour.']].map(([n,t,d])=>`<button class="h b${n}"><span class="num" aria-hidden="true">${n}</span><span class="t">${t}</span><span class="go" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span><span class="s">${d}</span></button>`).join('')+XY.map(([x,y])=>`<div class="dk" style="background-position:${-x}px ${-y}px"></div>`).join('');
 const [h2b,h4b]=duo.querySelectorAll('.h'),dks=[...duo.querySelectorAll('.dk')];let four=false;const place=(e,o)=>Object.assign(e.style,o);
 function lay(){const vw=document.documentElement.clientWidth,ph=vw<760;duo.classList.toggle('ph',ph);duo.style.zoom=vw/(ph?390:1440);
  h2b.setAttribute('aria-expanded',!four);h4b.setAttribute('aria-expanded',four);const a=ph?(four?160:536):(four?500:940),b=four?900:160;
  if(ph){place(h2b,{left:0,top:0,width:'390px',height:a+'px'});place(h4b,{left:0,top:a+'px',width:'390px',height:b+'px'});place(duo,{height:a+b+'px'})}
  else{place(h2b,{left:0,top:0,width:a+'px',height:'920px'});place(h4b,{left:a+'px',top:0,width:1440-a+'px',height:'920px'});place(duo,{height:'920px'})}
- dks.forEach((d,i)=>{const show=four||i<2;let x,y,k=1;if(ph){k=350/560;x=20;y=(four?a:0)+160+(show?i:1)*182}else{x=150+(i%2)*580;y=four?280+(i>>1)*292:426}
+ dks.forEach((d,i)=>{const show=four||i<2;let x,y,k=1;if(ph){k=350/570.5;x=20;y=(four?a:0)+160+(show?i:1)*182}else{x=139.5+(i%2)*590.5;y=four?280+(i>>1)*300:426}
   place(d,{transform:`translate(${x}px,${y}px) scale(${k})`,opacity:show?1:0,zIndex:i<2?2:1})})}
 const set=v=>{if(four!==v){four=v;lay()}};
 for(const [b,v] of [[h2b,false],[h4b,true]]){b.addEventListener('pointerenter',e=>{if(e.pointerType=='mouse')set(v)});b.addEventListener('click',()=>set(v))}

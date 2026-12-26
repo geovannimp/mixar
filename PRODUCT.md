@@ -12,7 +12,7 @@ DJs at every level — bedroom practice through club and mobile live performance
 
 ## Product Purpose
 
-Mixar is open-source DJ software: dual decks, a mixer, a track library, and performance tools (hot cues, loops, pads, sampler, beat sync) on a low-latency Rust audio engine. Success means reliable live mixing, a complete booth workflow, and a codebase contributors can inspect and extend. The product is under active development and is not a released product yet.
+Mixar is open-source DJ software: two or four decks, a mixer, a track library, and performance tools (hot cues, loops, pads, stems, sampler, Beat FX, beat sync) on a low-latency Rust audio engine. Success means reliable live mixing, a complete booth workflow, and a codebase contributors can inspect and extend. The product is under active development: early builds are published as pre-releases, and there is no stable release yet.
 
 ## Positioning
 
@@ -21,36 +21,41 @@ A modular Rust audio engine with runtime-selectable backends (CPAL/PipeWire on L
 ## Operating Context
 
 - **Primary dev platform:** Linux x86_64; desktop UI via Flutter (`apps/gui-flutter`), engine in Rust (`crates/`).
-- **Typical session:** Load tracks from folder collections, analyze BPM/key offline, perform with dual decks, mixer (gain/EQ/filter/crossfader/cue), hot cues, loops, and MIDI controllers.
+- **Typical session:** Load tracks from folder collections, analyze BPM/key offline, perform with two or four decks, mixer (gain/EQ/filter/crossfader/cue), hot cues, loops, and MIDI controllers.
 - **Library storage:** `{applicationSupport}/library.db` (app id `top.mixar.app`).
 - **Set history:** Session logging to XSPF under app support; external tools (e.g. OBS) can watch active session files.
-- **Marketing site:** Static Astro site at `apps/website` — landing page and developer guide; not the mixing product itself.
+- **Marketing site:** Static Astro site at `apps/website` — landing page, user guides, developer docs and the privacy page; not the mixing product itself.
+- **First run:** a short setup asks for language, theme and accent, controllers to trust (when one is found), a music folder or library to import, and whether to share anonymous data. Setup can be skipped at any point. Sharing is off unless the user turns it on.
 
 ## Capabilities and Constraints
 
 **Shipped or in progress (confirmed in repo):**
 
-- Dual decks: overview + scrolling waveforms, beat grid, play/pause, seek, tempo
+- Two or four decks: overview + scrolling waveforms, beat grid, play/pause, seek, tempo
 - Mixer: gain, 3-band EQ, filter, volume, crossfader, cue/PFL, VU meters
-- Hot cues, loops, performance pads, sampler, beat sync
+- Hot cues, loops, performance pads (hot cue, roll, jump, sample, stems, keys, shift), beat sync
+- Beat FX
+- Stems: play NI Stems files, or generate them from a library track
 - Library with folder collections, metadata, offline analysis (BPM, key, loudness, artwork)
-- MIDI controller mappings
+- Import from Rekordbox and Mixxx; optional write-back of metadata tags and Serato markers to audio files, off by default
+- Collection export to a CDJ USB drive (new; not yet tested on real players)
+- Set history, with session files other tools can read
+- MIDI controller mappings; the DDJ-400 mapping ships with the app, and users can make their own
+- App telemetry is opt-in and anonymous; website analytics is cookieless and EU-hosted
 - Default engine: 48 kHz, 512-frame buffers; latency tied to buffer size
 - Engine/library/controller I/O via MessagePack buses; Flutter bridges via FRB transports
 
 **Platform status:**
 
-- **Linux:** primary development and current shipping target for desktop
-- **macOS, Windows, iOS, Android:** on roadmap (not yet available)
+- **Linux:** primary development platform; pre-release AppImage
+- **macOS, Windows:** pre-release builds, unsigned by default (macOS is not notarized; Windows SmartScreen warns)
+- **iOS, Android:** on roadmap (not yet available)
 
 **Explicit non-goals / deferred (MVP scope):**
 
 - Recording/streaming
-- App telemetry is opt-in anonymous analytics; website analytics is cookieless and EU-hosted.
-- WASAPI exclusive / ASIO / CoreAudio low-latency backends — [#453](https://github.com/geovannimp/mixar/issues/453)
+- ASIO — [#549](https://github.com/geovannimp/mixar/issues/549); WASAPI exclusive mode — [#550](https://github.com/geovannimp/mixar/issues/550)
 - WASM browser mixing — [#59](https://github.com/geovannimp/mixar/issues/59)
-- Optional file-tag write-back — [#451](https://github.com/geovannimp/mixar/issues/451)
-- CDJ USB playlist export — [#452](https://github.com/geovannimp/mixar/issues/452)
 
 **License:** GPL-3.0
 
@@ -61,14 +66,16 @@ A modular Rust audio engine with runtime-selectable backends (CPAL/PipeWire on L
 - **Name:** Mixar
 - **Repository:** https://github.com/geovannimp/mixar
 - **Voice (marketing):** Direct, respectful of the DJ — professional tools without lock-in; "no paywall surprises"; software for how you mix today
-- **Status badge:** "In development" on the landing page until a real release ships
-- **Open source:** GPL-3.0; contributions welcome at every skill level
+- **Status:** say plainly that builds are pre-releases, next to every download, until a stable release ships
+- **Open source:** GPL-3.0; contributions welcome at every skill level, including from people who don't write code
+- **Privacy wording:** say why data is collected and that no personal information is. Check any such claim against what is really sent before publishing it
 
 ## Evidence on Hand
 
 | Asset | Location |
 |-------|----------|
 | Product screenshot / hero | `docs/mixar-banner.png`, `apps/website/public/mixar-banner.png` |
+| Design system, app and website screens | `docs/design/design.pen` (rules in `DESIGN.md`) |
 | Technical architecture | `docs/tech-spec.md` |
 | Deck UI roadmap & data model | `docs/deck-spec.md` |
 | Waveform & analyzer specs | `docs/dj-waveform-spec.md`, `docs/audio-analyzer-spec.md` |
