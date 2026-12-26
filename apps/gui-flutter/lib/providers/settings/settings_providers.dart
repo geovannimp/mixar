@@ -53,6 +53,53 @@ class SettingsMenuCollapsed extends Notifier<bool?> {
 final settingsMenuCollapsedProvider =
     NotifierProvider<SettingsMenuCollapsed, bool?>(SettingsMenuCollapsed.new);
 
+/// Title-bar search text and focus, shared by the shell bar and Settings page.
+///
+/// The field and the results live in different widgets, so both read this one
+/// state. Leaving Settings clears it, dropping both text and focus.
+class SettingsSearchState {
+  const new({this.query = '', this.focused = false, this.focusRequest = 0});
+
+  final String query;
+  final bool focused;
+
+  /// Bumped when a keyboard shortcut asks the mounted field to take focus.
+  final int focusRequest;
+
+  SettingsSearchState copyWith({
+    String? query,
+    bool? focused,
+    int? focusRequest,
+  }) => SettingsSearchState(
+    query: query ?? this.query,
+    focused: focused ?? this.focused,
+    focusRequest: focusRequest ?? this.focusRequest,
+  );
+}
+
+class SettingsSearchController extends Notifier<SettingsSearchState> {
+  @override
+  SettingsSearchState build() => const SettingsSearchState();
+
+  void setQuery(String query) => state = state.copyWith(query: query);
+
+  void setFocused(bool focused) => state = state.copyWith(focused: focused);
+
+  void requestFocus() =>
+      state = state.copyWith(focusRequest: state.focusRequest + 1);
+
+  /// Clears the text while keeping the field focused (Esc or the clear button).
+  void clearQuery() => state = state.copyWith(query: '');
+
+  /// Clears text and focus when Settings closes or a result opens a section.
+  void clear() => state = SettingsSearchState(focusRequest: state.focusRequest);
+}
+
+final settingsSearchProvider =
+    NotifierProvider<SettingsSearchController, SettingsSearchState>(
+      SettingsSearchController.new,
+    );
+
 final settingsTransportProvider = FutureProvider<SettingsTransport>((
   ref,
 ) async {

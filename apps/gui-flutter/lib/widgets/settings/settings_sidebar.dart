@@ -106,14 +106,27 @@ class SettingsSidebar extends StatelessWidget {
 }
 
 class _MenuGroup {
-  const new({required this.group, required this.sections});
+  const new({
+    required this.group,
+    required this.sections,
+    this.counts = const {},
+  });
 
   final SettingsSectionGroup group;
   final List<SettingsSection> sections;
+  final Map<SettingsSection, int> counts;
 }
 
 List<_MenuGroup> _visibleGroups(String query, AppLocalizations l10n) {
-  final matching = matchingSettingsSections(query, l10n).toSet();
+  final trimmed = query.trim();
+  final results = trimmed.isEmpty ? null : searchSettings(trimmed, l10n);
+  final matching = results == null
+      ? kSettingsSections.toSet()
+      : {for (final result in results.sections) result.section};
+  final counts = {
+    if (results != null)
+      for (final result in results.sections) result.section: result.count,
+  };
   final groups = <_MenuGroup>[];
   for (final group in SettingsSectionGroup.values) {
     final sections = [
@@ -121,7 +134,7 @@ List<_MenuGroup> _visibleGroups(String query, AppLocalizations l10n) {
         if (matching.contains(section)) section,
     ];
     if (sections.isNotEmpty) {
-      groups.add(_MenuGroup(group: group, sections: sections));
+      groups.add(_MenuGroup(group: group, sections: sections, counts: counts));
     }
   }
   return groups;
@@ -170,6 +183,7 @@ class _OpenMenuContent extends StatelessWidget {
                   child: _OpenMenuRow(
                     section: section,
                     selected: section == active,
+                    count: groups[i].counts[section],
                     height: itemHeight,
                     onPress: () => onSelect(section),
                   ),
@@ -216,12 +230,14 @@ class _OpenMenuRow extends StatelessWidget {
     required this.selected,
     required this.height,
     required this.onPress,
+    this.count,
   });
 
   final SettingsSection section;
   final bool selected;
   final double height;
   final VoidCallback onPress;
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
@@ -266,6 +282,17 @@ class _OpenMenuRow extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (count != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '$count',
+                      maxLines: 1,
+                      style: theme.typography.body.xs.copyWith(
+                        color: colors.mutedForeground,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

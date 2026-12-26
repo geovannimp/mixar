@@ -8,10 +8,13 @@ import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_numeric_stepper.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
+import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
-class SettingsBusRouteFields extends StatelessWidget {
+class SettingsBusRouteFields extends StatelessWidget
+    implements SettingsSearchEntryGroup {
   const new({
     required this.route,
     required this.devices,
@@ -39,6 +42,14 @@ class SettingsBusRouteFields extends StatelessWidget {
   /// The other live bus, when it exists. Buses on one device share one stream, so
   /// an explicit rate there decides the rate a "Device default" bus actually runs at.
   final BusRouteSettings? siblingBus;
+
+  @override
+  List<String> get searchEntryIds => [
+    deviceEntryId,
+    sampleRateEntryId,
+    channelModeEntryId,
+    channelsEntryId,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -210,12 +221,27 @@ class SettingsBusRouteFields extends StatelessWidget {
       ),
     ];
 
+    final filter = SettingsSearchScope.filterOf(context);
+    final visibleRows = filter == null
+        ? rows
+        : [
+            for (final row in rows)
+              if (row is SettingsSearchEntryGroup &&
+                  (row as SettingsSearchEntryGroup).searchEntryIds.any(
+                    filter.shows,
+                  ))
+                row,
+          ];
+    if (filter != null && visibleRows.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        ...settingsPanelChildren(context, rows),
-        if (devicesLoading)
+        ...settingsPanelChildren(context, visibleRows),
+        if (devicesLoading && filter == null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Text(

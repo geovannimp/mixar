@@ -7,11 +7,19 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 /// Animates only a border overlay; [child] is built once and not rebuilt
 /// on each animation tick.
 class SettingsGlowFlash extends StatefulWidget
-    implements SettingsSearchableCard {
+    implements SettingsSearchableCard, SettingsCatalogCard {
   const new({required this.child, this.active = false, super.key});
 
   final Widget child;
   final bool active;
+
+  @override
+  List<String> get searchEntryIds {
+    final child = this.child;
+    return child is SettingsCatalogCard
+        ? (child as SettingsCatalogCard).searchEntryIds
+        : const [];
+  }
 
   @override
   bool matchesSettingsSearch(BuildContext context, String foldedQuery) {

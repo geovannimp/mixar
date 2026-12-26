@@ -19,36 +19,49 @@ void main() {
     );
   });
 
-  testWidgets('settingsTitle localizes under pt_BR and differs from en', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      mixarTestMaterialApp(
-        theme: MixarThemeData.dark(),
-        locale: const Locale('pt', 'BR'),
-        home: Builder(
-          builder: (context) =>
-              Text(AppLocalizations.of(context)!.settingsTitle),
+  testWidgets(
+    'settings search copy localizes under pt_BR and differs from en',
+    (tester) async {
+      await tester.pumpWidget(
+        mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          locale: const Locale('pt', 'BR'),
+          home: Builder(
+            builder: (context) {
+              final l10n = AppLocalizations.of(context)!;
+              return Column(
+                children: [
+                  Text(l10n.settingsSearchPlaceholder),
+                  Text(l10n.settingsSearchResultsCount(1)),
+                  Text(l10n.settingsSearchResultsCount(2)),
+                  Text(l10n.settingsSearchResultsSummary(2, 'tema')),
+                ],
+              );
+            },
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('CONFIGURAÇÕES'), findsOneWidget);
-    expect(find.text('SETTINGS'), findsNothing);
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pesquisar configurações'), findsOneWidget);
+      expect(find.text('1 resultado'), findsOneWidget);
+      expect(find.text('2 resultados'), findsOneWidget);
+      expect(find.text('De 2 seções, para “tema”'), findsOneWidget);
+      expect(find.text('Search settings'), findsNothing);
 
-    await tester.pumpWidget(
-      mixarTestMaterialApp(
-        theme: MixarThemeData.dark(),
-        home: Builder(
-          builder: (context) =>
-              Text(AppLocalizations.of(context)!.settingsTitle),
+      await tester.pumpWidget(
+        mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Builder(
+            builder: (context) =>
+                Text(AppLocalizations.of(context)!.settingsSearchPlaceholder),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('SETTINGS'), findsOneWidget);
-    expect(find.text('CONFIGURAÇÕES'), findsNothing);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Search settings'), findsOneWidget);
+      expect(find.text('Pesquisar configurações'), findsNothing);
+    },
+  );
 
   testWidgets('SettingsSidebar chrome follows pt_BR locale', (tester) async {
     final theme = MixarThemeData.dark();

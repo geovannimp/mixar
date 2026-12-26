@@ -1,10 +1,8 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
-import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_leave_guard.dart';
@@ -22,7 +20,7 @@ import 'package:gui_flutter/widgets/settings/settings_library_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_privacy_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_sticky_header.dart';
+import 'package:gui_flutter/widgets/settings/settings_section_heading.dart';
 import 'package:gui_flutter/widgets/settings/settings_session_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar_toggle_button.dart';
@@ -31,23 +29,15 @@ import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_waveform_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
-import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Scroll view holding the active section's panel.
+/// Scroll view holding the active section's panel or search results.
 ///
 /// The sidebar scrolls on its own, so tests that measure or drive the page
 /// content target this key instead of the first `SingleChildScrollView`.
 const kSettingsContentScrollKey = ValueKey('settings-content-scroll');
-
-/// Height of the Settings page's own header band (glyph, title, search).
-const double kSettingsHeaderHeight = 60;
-
-/// How long the search toggle takes to slide between its two seats.
-const Duration _kSettingsHeaderSlide = Duration(milliseconds: 200);
-const Curve _kSettingsHeaderCurve = Curves.easeOutCubic;
 
 class SettingsPage extends ConsumerStatefulWidget {
   const new({
@@ -83,11 +73,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   var _previewScrollAttempts = 0;
 
-  /// Header search: the button expands the title row into a field.
-  var _searchOpen = false;
-  var _searchQuery = '';
-  final _searchController = TextEditingController();
-  final _searchFocus = FocusNode();
   final _collapseButtonFocus = FocusNode(debugLabel: 'Settings collapse menu');
   final _expandButtonFocus = FocusNode(debugLabel: 'Settings expand menu');
 
@@ -95,12 +80,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   /// top instead of inheriting the offset of the section the user left.
   final _contentScroll = ScrollController();
 
-  /// Section the user was on when the search first hid it. Clearing puts them
-  /// back there instead of stranding them on a section the search picked.
-  SettingsSection? _sectionBeforeSearch;
-
   /// Captured on mount: `ref` is unsafe to touch from [dispose].
   SettingsLeaveGuard? _leaveGuard;
+  SettingsSearchController? _searchController;
 
   /// A sidebar pick is being confirmed or saved; further picks wait for it.
   var _selecting = false;
@@ -166,6 +148,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // while it builds; the first frame is the earliest slot for it.
     final leaveGuard = ref.read(settingsLeaveGuardProvider.notifier);
     _leaveGuard = leaveGuard;
+    _searchController = ref.read(settingsSearchProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         leaveGuard.set(_confirmLeave);
@@ -185,101 +168,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (leaveGuard != null) {
       Future.microtask(() => leaveGuard.clearIf(guard));
     }
-    _searchController.dispose();
-    _searchFocus.dispose();
+    final searchController = _searchController;
+    if (searchController != null) {
+      Future.microtask(() {
+        try {
+          searchController.clear();
+        } on Object {
+          // The provider container went away with the page.
+        }
+      });
+    }
     _collapseButtonFocus.dispose();
     _expandButtonFocus.dispose();
     _contentScroll.dispose();
     super.dispose();
   }
 
-  void _openSearch() {
-    setState(() => _searchOpen = true);
-    _searchFocus.requestFocus();
-  }
-
-  /// Collapses the header back to the page title and drops the query, so the
-  /// nav list and the panel show everything again.
-  void _closeSearch() {
-    _searchFocus.unfocus();
-    _searchController.clear();
-    setState(() {
-      _searchOpen = false;
-      _searchQuery = '';
-    });
-    _restoreSectionAfterSearch();
-  }
-
-  /// The header's circular search control. The toggle that opens the bar and
-  /// the one that clears it share one size, so the two circles stay the same
-  /// in both states.
-  Widget _searchHeaderButton({
-    required String semanticsLabel,
-    required IconData icon,
-    required VoidCallback onPress,
-  }) {
-    return AppButton.icon(
-      variant: .ghost,
-      size: MixarSize.lg,
-      semanticsLabel: semanticsLabel,
-      onPress: onPress,
-      child: Icon(icon, size: 16),
-    );
-  }
-
-  void _onSearchChanged(String query) {
-    setState(() => _searchQuery = query);
-    if (query.trim().isEmpty) {
-      _restoreSectionAfterSearch();
-      return;
-    }
-    _ensureSelectionMatches();
-  }
-
-  /// Keeps the open section inside the filtered nav list.
-  void _ensureSelectionMatches() {
-    final l10n = AppLocalizations.of(context)!;
-    final matches = matchingSettingsSections(_searchQuery, l10n);
-    if (matches.isEmpty || matches.contains(_section)) {
-      return;
-    }
-    _sectionBeforeSearch ??= _section;
-    _selectFromSearch(matches.first);
-  }
-
-  /// Returns to the section the search hid, if the query was cleared.
-  void _restoreSectionAfterSearch() {
-    final restore = _sectionBeforeSearch;
-    _sectionBeforeSearch = null;
-    if (restore != null) {
-      _selectFromSearch(restore);
-    }
-  }
-
-  /// Search-driven section move (auto-pick, or restore when the query clears).
-  ///
-  /// Not a user pick: the one-shot deep-link glow stays armed, and landing back
-  /// on Audio re-arms its pending scroll in case the first attempt was skipped
-  /// while another section owned the pane.
-  void _selectFromSearch(SettingsSection section) {
-    setState(() => _section = section);
-    _resetContentScroll();
-    if (section != SettingsSection.audio ||
-        !widget.scrollToPreviewBus ||
-        _didSchedulePreviewScroll) {
-      return;
-    }
-    // A previous poll may have spent its attempts while another section owned
-    // the pane; restart the budget so this re-arm can actually reach the card.
-    _previewScrollAttempts = 0;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _tryPreviewScroll());
-  }
-
   /// Opens the current section at its own top.
   ///
-  /// Sections share one scroll view, so without this the next section would
-  /// start wherever the previous one was left. Called right after the section
-  /// swap: the offset belongs to the old content, and zero is valid in both.
+  /// Sections and search results share one scroll view, so without this the
+  /// next view would start wherever the previous one was left. Called right
+  /// after the content swap: the offset belongs to the old content, and zero
+  /// is valid in both.
   void _resetContentScroll() {
     if (!_contentScroll.hasClients) {
       return;
@@ -317,6 +227,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
+  Widget _saveAction(BuildContext context, AppSettings draft) {
+    final l10n = AppLocalizations.of(context)!;
+    return AppButton(
+      size: .sm,
+      mainAxisSize: .min,
+      onPress: _busy ? null : () => _save(draft),
+      child: Text(_busy ? l10n.settingsSaving : l10n.settingsSaveChanges),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -324,391 +244,250 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settingsAsync = ref.watch(appSettingsProvider);
     final benchmark = ref.watch(realtimeStemsBenchmarkProvider);
     final menuPreference = ref.watch(settingsMenuCollapsedProvider);
+    final searchState = ref.watch(settingsSearchProvider);
     ref.listen(appSettingsProvider, (previous, next) {
       final saved = next.asData?.value;
       if (saved != null) {
         _adoptSavedSettings(saved);
       }
     });
+    ref.listen(settingsSearchProvider, (previous, next) {
+      if ((previous?.query ?? '') != next.query) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _resetContentScroll();
+          }
+        });
+      }
+    });
 
-    return settingsAsync.when(
-      loading: () => Center(
-        child: Text(
-          l10n.settingsLoading,
-          style: theme.typography.body.sm.copyWith(
-            color: theme.colors.mutedForeground,
+    return ColoredBox(
+      color: theme.colors.background,
+      child: settingsAsync.when(
+        loading: () => Center(
+          child: Text(
+            l10n.settingsLoading,
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
           ),
         ),
-      ),
-      error: (e, _) => Center(
-        child: Text(
-          '$e',
-          style: theme.typography.body.sm.copyWith(
-            color: theme.colors.destructive,
+        error: (e, _) => Center(
+          child: Text(
+            '$e',
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.destructive,
+            ),
           ),
         ),
-      ),
-      data: (settings) {
-        _baseline ??= settings;
-        _draft ??= settings;
-        final draft = _draft!;
-        final baseline = _baseline!;
-        final dirty = _isDirty(draft, baseline);
-        final searchQuery = _searchQuery.trim();
-        final noSectionMatches = matchingSettingsSections(
-          _searchQuery,
-          l10n,
-        ).isEmpty;
-        // The band grows with the text scale: the title pair is the tallest
-        // thing in it, and a fixed square would clip it on a scaled desktop.
-        // The search square is one band tall, so it grows with it.
-        final headerHeight = MediaQuery.textScalerOf(context)
-            .scale(kSettingsHeaderHeight);
-        return LayoutBuilder(
-          builder: (pageContext, pageConstraints) {
-            final collapsed =
-                menuPreference ??
-                settingsSidebarCollapsedBySize(
-                  pageConstraints.maxWidth,
-                  pageConstraints.maxHeight,
-                );
-            final reduceMotion =
-                MediaQuery.maybeOf(pageContext)?.disableAnimations ?? false;
-            final menuDuration = reduceMotion
-                ? Duration.zero
-                : kSettingsSidebarAnimationDuration;
-            void toggleMenu() {
-              final nextCollapsed = !collapsed;
-              ref
-                  .read(settingsMenuCollapsedProvider.notifier)
-                  .set(nextCollapsed);
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) {
-                  return;
-                }
-                final target = nextCollapsed
-                    ? _expandButtonFocus
-                    : _collapseButtonFocus;
-                if (target.canRequestFocus) {
-                  target.requestFocus();
-                }
-              });
-            }
+        data: (settings) {
+          _baseline ??= settings;
+          _draft ??= settings;
+          final draft = _draft!;
+          final baseline = _baseline!;
+          final dirty = _isDirty(draft, baseline);
+          final trimmedQuery = searchState.query.trim();
+          final results = trimmedQuery.isEmpty
+              ? null
+              : searchSettings(searchState.query, l10n);
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: theme.colors.card,
-                    border: Border(
-                      bottom: BorderSide(color: theme.colors.border),
-                    ),
-                  ),
-                  // A fixed height, not IntrinsicHeight: the row holds a text
-                  // field in its search state, and an intrinsic pass over a field
-                  // and a square cell fights over the same dimension.
-                  child: SizedBox(
-                    height: headerHeight,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        // The toggle travels between the corner cell and the right
-                        // end, so both ends are plain geometry: no key lookups and
-                        // nothing to measure mid-animation.
-                        final toggleLeft = _searchOpen
-                            ? 0.0
-                            : constraints.maxWidth - headerHeight;
-                        return Stack(
-                          children: [
-                            Row(
-                              children: [
-                                // Square corner cell. Closed, it names the page;
-                                // open, the search toggle covers it.
-                                SizedBox(
-                                  width: headerHeight,
-                                  child: Center(
-                                    child: AnimatedOpacity(
-                                      duration: _kSettingsHeaderSlide,
-                                      opacity: _searchOpen ? 0 : 1,
-                                      child: Icon(
-                                        LucideIcons.settings,
-                                        size: 16,
-                                        color: theme.colors.mutedForeground,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 4),
-                                    child: _searchOpen
-                                        ? Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: TapRegion(
-                                              // A press outside closes an empty
-                                              // bar only: with a query in it the
-                                              // search is still doing work, so the
-                                              // clear button is the way out. The
-                                              // press itself reaches what it hit.
-                                              onTapOutside: (_) {
-                                                if (_searchQuery
-                                                    .trim()
-                                                    .isEmpty) {
-                                                  _closeSearch();
-                                                }
-                                              },
-                                              child: MixarInput(
-                                                controller: _searchController,
-                                                focusNode: _searchFocus,
-                                                hint: l10n.settingsSearchHint,
-                                                borderless: true,
-                                                style: theme.typography.body.sm,
-                                                textInputAction:
-                                                    TextInputAction.search,
-                                                onChanged: _onSearchChanged,
-                                                onSubmitted: (_) =>
-                                                    _ensureSelectionMatches(),
-                                              ),
-                                            ),
-                                          )
-                                        : Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              // One line each: the band is a fixed
-                                              // height, so a wrapped subtitle would
-                                              // overflow it. Narrow windows and big
-                                              // text scales ellipsize instead.
-                                              Text(
-                                                l10n.settingsTitle,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme.typography.body.xs
-                                                    .copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      letterSpacing: 2,
-                                                    ),
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                l10n.settingsSubtitle,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme.typography.body.sm
-                                                    .copyWith(
-                                                      color: theme
-                                                          .colors
-                                                          .mutedForeground,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                  ),
-                                ),
-                                // Reserved so the title and the field never reflow
-                                // under the controls: the toggle's cell while the
-                                // bar is closed, the clear button's while it is
-                                // open.
-                                SizedBox(width: headerHeight),
-                              ],
-                            ),
-                            AnimatedPositioned(
-                              duration: _kSettingsHeaderSlide,
-                              curve: _kSettingsHeaderCurve,
-                              left: toggleLeft,
-                              top: 0,
-                              width: headerHeight,
-                              height: headerHeight,
-                              child: _searchOpen
-                                  // Once it arrives it is a marker, not a control:
-                                  // the header is the search bar, and a press
-                                  // anywhere outside closes it.
-                                  ? const IgnorePointer(
-                                      child: Center(
-                                        child: Icon(
-                                          LucideIcons.search,
-                                          size: 16,
-                                        ),
-                                      ),
-                                    )
-                                  : Center(
-                                      // Keep the control's own square: a
-                                      // stretched cell would turn the circular
-                                      // hover wash into a disc that touches the
-                                      // header edges.
-                                      child: _searchHeaderButton(
-                                        semanticsLabel: l10n.settingsSearchHint,
-                                        icon: LucideIcons.search,
-                                        onPress: _openSearch,
-                                      ),
-                                    ),
-                            ),
-                            if (_searchOpen)
-                              Positioned(
-                                right: 0,
-                                top: 0,
-                                width: headerHeight,
-                                height: headerHeight,
-                                child: Center(
-                                  child: _searchHeaderButton(
-                                    semanticsLabel: l10n.settingsSearchClose,
-                                    icon: LucideIcons.x,
-                                    onPress: _closeSearch,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
+          Widget buildPanel(
+            SettingsSection section, {
+            SettingsSearchFilter? filter,
+            String query = '',
+          }) => SettingsSearchScope(
+            query: query,
+            filter: filter,
+            embedded: true,
+            child: _SettingsSectionPanel(
+              section: section,
+              draft: draft,
+              baseline: baseline,
+              highlightPreviewBus: _highlightPreviewBus,
+              previewBusCardKey: _previewBusCardKey,
+              realtimeStemsCapability: benchmark.capability,
+              benchmarkRunning: benchmark.running,
+              benchmarkFraction: benchmark.fraction,
+              benchmarkError: benchmark.error,
+              onRunRealtimeStemsBenchmark: () =>
+                  ref.read(realtimeStemsBenchmarkProvider.notifier).run(),
+              onChanged: (next) => setState(() => _draft = next),
+            ),
+          );
+
+          Widget contentColumn({
+            required double paneWidth,
+            required Widget child,
+          }) {
+            final side = paneWidth < 640 ? 16.0 : 24.0;
+            return SingleChildScrollView(
+              key: kSettingsContentScrollKey,
+              controller: _contentScroll,
+              padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: child,
                 ),
-                Expanded(
-                  child: Stack(
+              ),
+            );
+          }
+
+          return LayoutBuilder(
+            builder: (pageContext, pageConstraints) {
+              final collapsed =
+                  menuPreference ??
+                  settingsSidebarCollapsedBySize(
+                    pageConstraints.maxWidth,
+                    pageConstraints.maxHeight,
+                  );
+              final reduceMotion =
+                  MediaQuery.maybeOf(pageContext)?.disableAnimations ?? false;
+              final menuDuration = reduceMotion
+                  ? Duration.zero
+                  : kSettingsSidebarAnimationDuration;
+              void toggleMenu() {
+                final nextCollapsed = !collapsed;
+                ref
+                    .read(settingsMenuCollapsedProvider.notifier)
+                    .set(nextCollapsed);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) {
+                    return;
+                  }
+                  final target = nextCollapsed
+                      ? _expandButtonFocus
+                      : _collapseButtonFocus;
+                  if (target.canRequestFocus) {
+                    target.requestFocus();
+                  }
+                });
+              }
+
+              final Widget content;
+              if (results == null) {
+                content = contentColumn(
+                  paneWidth: pageConstraints.maxWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SettingsSidebar(
-                            active: _section,
-                            query: _searchQuery,
-                            onSelect: _selectSection,
-                            collapsed: collapsed,
-                            onToggle: toggleMenu,
-                            expandFocusNode: _expandButtonFocus,
-                          ),
-                          Expanded(
-                            child: noSectionMatches
-                                ? SingleChildScrollView(
-                                    key: kSettingsContentScrollKey,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 24,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                      ),
-                                      child: Text(
-                                        l10n.settingsSearchNoResultsFor(
-                                          searchQuery,
-                                        ),
-                                        style: theme.typography.body.sm
-                                            .copyWith(
-                                              color:
-                                                  theme.colors.mutedForeground,
-                                            ),
-                                      ),
-                                    ),
-                                  )
-                                // The section header is a pinned sliver: it names the
-                                // section and carries its Save button while the cards
-                                // scroll under it.
-                                : CustomScrollView(
-                                    key: kSettingsContentScrollKey,
-                                    controller: _contentScroll,
-                                    slivers: [
-                                      SliverPersistentHeader(
-                                        pinned: true,
-                                        delegate: SettingsSectionStickyHeader(
-                                          title: _section.label(l10n),
-                                          description: _section.description(
-                                            l10n,
-                                          ),
-                                          theme: theme,
-                                          textScaler: MediaQuery.textScalerOf(
-                                            context,
-                                          ),
-                                          action: dirty
-                                              ? AppButton(
-                                                  size: .sm,
-                                                  mainAxisSize: .min,
-                                                  onPress: _busy
-                                                      ? null
-                                                      : () => _save(draft),
-                                                  child: Text(
-                                                    _busy
-                                                        ? l10n.settingsSaving
-                                                        : l10n.settingsSaveChanges,
-                                                  ),
-                                                )
-                                              : null,
-                                        ),
-                                      ),
-                                      SliverPadding(
-                                        // Full-bleed width: the panel insets only its
-                                        // fields, so its cards run to the pane edges.
-                                        padding: const EdgeInsets.only(
-                                          bottom: 24,
-                                        ),
-                                        sliver: SliverToBoxAdapter(
-                                          child: SettingsSearchScope(
-                                            query: _searchQuery,
-                                            child: _SettingsSectionPanel(
-                                              section: _section,
-                                              draft: draft,
-                                              baseline: baseline,
-                                              highlightPreviewBus:
-                                                  _highlightPreviewBus,
-                                              previewBusCardKey:
-                                                  _previewBusCardKey,
-                                              realtimeStemsCapability:
-                                                  benchmark.capability,
-                                              benchmarkRunning:
-                                                  benchmark.running,
-                                              benchmarkFraction:
-                                                  benchmark.fraction,
-                                              benchmarkError: benchmark.error,
-                                              onRunRealtimeStemsBenchmark: () => ref
-                                                  .read(
-                                                    realtimeStemsBenchmarkProvider
-                                                        .notifier,
-                                                  )
-                                                  .run(),
-                                              onChanged: (next) =>
-                                                  setState(() => _draft = next),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                          ),
-                        ],
+                      const SizedBox(height: kSettingsHeadingTopInset),
+                      SettingsSectionHeading(
+                        title: _section.label(l10n),
+                        description: _section.description(l10n),
+                        action: dirty ? _saveAction(context, draft) : null,
                       ),
-                      AnimatedPositioned(
-                        duration: menuDuration,
-                        curve: Curves.easeOutCubic,
-                        left:
-                            (collapsed
-                                ? kSettingsSidebarCollapsedWidth
-                                : kSettingsSidebarWidth) -
-                            kSettingsSidebarTogglePressSize / 2,
-                        top: 2,
-                        width: kSettingsSidebarTogglePressSize,
-                        height: kSettingsSidebarTogglePressSize,
-                        child: IgnorePointer(
-                          ignoring: collapsed,
-                          child: collapsed
-                              ? const SizedBox.shrink()
-                              : SettingsSidebarToggleButton(
-                                  tooltip: l10n.settingsCollapseMenu,
-                                  icon: LucideIcons.chevronLeft,
-                                  focusNode: _collapseButtonFocus,
-                                  onPress: toggleMenu,
-                                ),
+                      const SizedBox(height: 24),
+                      buildPanel(_section),
+                    ],
+                  ),
+                );
+              } else if (results.isEmpty) {
+                content = contentColumn(
+                  paneWidth: pageConstraints.maxWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: kSettingsHeadingTopInset),
+                      SettingsSectionHeading(
+                        title: l10n.settingsSearchNoResults,
+                        action: dirty ? _saveAction(context, draft) : null,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        l10n.settingsSearchNoResultsFor(results.query),
+                        style: theme.typography.body.sm.copyWith(
+                          color: theme.colors.mutedForeground,
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+                );
+              } else {
+                content = contentColumn(
+                  paneWidth: pageConstraints.maxWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: kSettingsHeadingTopInset),
+                      SettingsSectionHeading(
+                        title: l10n.settingsSearchResultsCount(results.count),
+                        description: l10n.settingsSearchResultsSummary(
+                          results.sections.length,
+                          results.query,
+                        ),
+                        action: dirty ? _saveAction(context, draft) : null,
+                      ),
+                      const SizedBox(height: 24),
+                      for (var i = 0; i < results.sections.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 24),
+                        SettingsSectionHeading(
+                          title: results.sections[i].section.label(l10n),
+                          fontSize: 18,
+                        ),
+                        const SizedBox(height: 12),
+                        buildPanel(
+                          results.sections[i].section,
+                          filter: SettingsSearchFilter(
+                            visibleEntryIds:
+                                results.sections[i].visibleEntryIds,
+                          ),
+                          query: results.query,
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }
+
+              return Stack(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SettingsSidebar(
+                        active: _section,
+                        query: searchState.query,
+                        onSelect: _selectSection,
+                        collapsed: collapsed,
+                        onToggle: toggleMenu,
+                        expandFocusNode: _expandButtonFocus,
+                      ),
+                      Expanded(child: content),
+                    ],
+                  ),
+                  AnimatedPositioned(
+                    duration: menuDuration,
+                    curve: Curves.easeOutCubic,
+                    left:
+                        (collapsed
+                            ? kSettingsSidebarCollapsedWidth
+                            : kSettingsSidebarWidth) -
+                        kSettingsSidebarTogglePressSize / 2,
+                    top: 2,
+                    width: kSettingsSidebarTogglePressSize,
+                    height: kSettingsSidebarTogglePressSize,
+                    child: IgnorePointer(
+                      ignoring: collapsed,
+                      child: collapsed
+                          ? const SizedBox.shrink()
+                          : SettingsSidebarToggleButton(
+                              tooltip: l10n.settingsCollapseMenu,
+                              icon: LucideIcons.chevronLeft,
+                              focusNode: _collapseButtonFocus,
+                              onPress: toggleMenu,
+                            ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -788,16 +567,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  /// Sidebar pick: a dirty section asks before it is left.
+  /// Sidebar pick.
   ///
-  /// The draft follows the page, not the section, so a section is only ever
-  /// left clean: Save keeps the edits, Discard drops them, and neither leaves
-  /// the next section showing values the user cannot account for.
+  /// While results are showing, a pick opens the section and clears the query
+  /// without an unsaved prompt: the draft is kept, and the user is only moving
+  /// out of search results. In a section, a dirty section still asks first.
   Future<void> _selectSection(SettingsSection section) async {
-    // The sidebar stays tappable while a confirm or the save it starts is in
-    // flight; a second continuation could otherwise land the pane on the
-    // section that was picked first.
     if (_selecting) {
+      return;
+    }
+    final searching = ref.read(settingsSearchProvider).query.trim().isNotEmpty;
+    if (searching) {
+      final changing = section != _section;
+      ref.read(settingsSearchProvider.notifier).clear();
+      setState(() {
+        if (changing) {
+          // One-shot deep-link glow.
+          _highlightPreviewBus = false;
+        }
+        _section = section;
+      });
+      _resetContentScroll();
       return;
     }
     final changing = section != _section;
@@ -810,9 +600,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return;
       }
       setState(() {
-        // An explicit pick is where the user wants to be, so it survives the
-        // query clearing.
-        _sectionBeforeSearch = null;
         if (changing) {
           // One-shot deep-link glow.
           _highlightPreviewBus = false;

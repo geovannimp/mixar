@@ -16,6 +16,7 @@ import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
 import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
 import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_field.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
 import 'package:gui_flutter/widgets/shell/app_pages_menu.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
@@ -72,8 +73,11 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   final _leftGroupKey = GlobalKey();
   final _rightGroupKey = GlobalKey();
   final _backKey = GlobalKey();
+  final _controlsKey = GlobalKey();
   final _levelsTriggerKey = GlobalKey();
   final _fxSettingsTriggerKey = GlobalKey();
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'Settings search');
   final _levelsFocus = FocusNode(debugLabel: 'Header Levels');
   final _fxSettingsFocus = FocusNode(debugLabel: 'Header Beat FX settings');
   final _levelsPanelFocus = FocusNode(debugLabel: 'Levels panel');
@@ -88,6 +92,8 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   var _fitStep = 0;
   var _forceHideBeatFx = false;
   var _forceHideLibrary = false;
+  var _searchWidth = kSettingsSearchMaxWidth;
+  var _searchFieldAvailable = false;
   _FitKey? _lastFitKey;
   late final HeaderWindowDragHooks _windowDragHooks;
 
@@ -96,10 +102,33 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
     super.initState();
     _windowDragHooks =
         widget.windowDragHooks ?? HeaderWindowDragHooks.fromWindow();
+    _searchController.text = ref.read(settingsSearchProvider).query;
+    _searchFocus.addListener(_onSearchFocusChanged);
     _levelsPanelFocus.addListener(_rememberPanelFocus);
     _beatFxPanelFocus.addListener(_rememberPanelFocus);
     _panelPortal.show();
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
+    ref.listenManual<SettingsSearchState>(settingsSearchProvider, (
+      previous,
+      next,
+    ) {
+      if (_searchController.text != next.query) {
+        _searchController.value = TextEditingValue(
+          text: next.query,
+          selection: TextSelection.collapsed(offset: next.query.length),
+        );
+      }
+      if (previous != null && previous.focusRequest != next.focusRequest) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _searchFieldAvailable) {
+            _searchFocus.requestFocus();
+          }
+        });
+      }
+      if (!next.focused && _searchFocus.hasFocus) {
+        _searchFocus.unfocus();
+      }
+    });
     ref.listenManual<HeaderPanel>(headerPanelProvider, (previous, next) {
       if (next == HeaderPanel.none && previous != HeaderPanel.none) {
         _handlePanelClosed();
@@ -115,13 +144,39 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
+    _searchFocus.removeListener(_onSearchFocusChanged);
     _levelsPanelFocus.removeListener(_rememberPanelFocus);
     _beatFxPanelFocus.removeListener(_rememberPanelFocus);
+    _searchController.dispose();
+    _searchFocus.dispose();
     _levelsFocus.dispose();
     _fxSettingsFocus.dispose();
     _levelsPanelFocus.dispose();
     _beatFxPanelFocus.dispose();
     super.dispose();
+  }
+
+  void _onSearchFocusChanged() {
+    if (!mounted) {
+      return;
+    }
+    final focused = _searchFocus.hasFocus;
+    if (ref.read(settingsSearchProvider).focused != focused) {
+      ref.read(settingsSearchProvider.notifier).setFocused(focused);
+    }
+  }
+
+  void _clearSearchText() {
+    _searchController.clear();
+    ref.read(settingsSearchProvider.notifier).clearQuery();
+  }
+
+  void _handleSearchEscape() {
+    if (_searchController.text.isNotEmpty) {
+      _clearSearchText();
+      return;
+    }
+    _searchFocus.unfocus();
   }
 
   bool get _panelHasFocus =>
@@ -141,13 +196,24 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   }
 
   bool _onHardwareKey(KeyEvent event) {
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape) {
-      final panel = ref.read(headerPanelProvider);
-      if (panel != HeaderPanel.none) {
-        _capturePanelFocusBeforeClose();
-        ref.read(headerPanelProvider.notifier).close();
+    if (event is KeyDownEvent) {
+      final keyboard = HardwareKeyboard.instance;
+      if (widget.tab == ShellTab.settings &&
+          _searchFieldAvailable &&
+          !keyboard.isAltPressed &&
+          !keyboard.isShiftPressed &&
+          (keyboard.isControlPressed || keyboard.isMetaPressed) &&
+          event.logicalKey == LogicalKeyboardKey.keyF) {
+        ref.read(settingsSearchProvider.notifier).requestFocus();
         return true;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        final panel = ref.read(headerPanelProvider);
+        if (panel != HeaderPanel.none) {
+          _capturePanelFocusBeforeClose();
+          ref.read(headerPanelProvider.notifier).close();
+          return true;
+        }
       }
     }
     return false;
@@ -249,6 +315,7 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
     final desktop = isDesktopWindow;
     final barHeight = kAppHeaderHeight;
     final panel = ref.watch(headerPanelProvider);
+    final searchState = ref.watch(settingsSearchProvider);
     final drawerAvailable =
         ref.watch(
           appSettingsProvider.select(
@@ -331,6 +398,10 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
             builder: (context, constraints) {
               final width = constraints.maxWidth;
               final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final showSearch =
+                  widget.tab == ShellTab.settings && width >= 640;
+              _searchFieldAvailable = showSearch;
+              final searchHeight = barHeight <= 40 ? 32.0 : 36.0;
               final fitKey = (
                 width: width,
                 barHeight: barHeight,
@@ -355,6 +426,13 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                   libraryVisible: libraryVisible,
                   hideBeatFx: hideBeatFx,
                   hideLibrary: hideLibrary,
+                );
+              }
+              if (showSearch) {
+                _scheduleSettingsSearchFitCheck(
+                  width: width,
+                  trailingInset: trailingInset,
+                  controlsVisible: controlsVisible,
                 );
               }
 
@@ -486,7 +564,30 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                                       .toggle();
                                 },
                               ),
-                            if (controlsVisible) const WindowTitleBarControls(),
+                            if (showSearch)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: controlsVisible ? 4 : 0,
+                                ),
+                                child: SettingsSearchField(
+                                  width: _searchWidth,
+                                  height: searchHeight,
+                                  controller: _searchController,
+                                  focusNode: _searchFocus,
+                                  query: searchState.query,
+                                  focused: searchState.focused,
+                                  onChanged: (value) => ref
+                                      .read(settingsSearchProvider.notifier)
+                                      .setQuery(value),
+                                  onClear: () {
+                                    _clearSearchText();
+                                    _searchFocus.requestFocus();
+                                  },
+                                  onEscape: _handleSearchEscape,
+                                ),
+                              ),
+                            if (controlsVisible)
+                              WindowTitleBarControls(key: _controlsKey),
                           ],
                         ),
                       ),
@@ -499,6 +600,44 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
         ),
       ),
     );
+  }
+
+  void _scheduleSettingsSearchFitCheck({
+    required double width,
+    required double trailingInset,
+    required bool controlsVisible,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_searchFieldAvailable) {
+        return;
+      }
+      final pagesBox =
+          _pagesKey.currentContext?.findRenderObject() as RenderBox?;
+      if (pagesBox == null || !pagesBox.hasSize) {
+        return;
+      }
+      final controlsBox = controlsVisible
+          ? _controlsKey.currentContext?.findRenderObject() as RenderBox?
+          : null;
+      if (controlsVisible && (controlsBox == null || !controlsBox.hasSize)) {
+        return;
+      }
+      final controlsWidth = controlsBox?.size.width ?? 0.0;
+      final gapToControls = controlsVisible ? 12.0 : 0.0;
+      final searchRight = width - trailingInset - controlsWidth - gapToControls;
+      final pagesRight = (width + pagesBox.size.width) / 2;
+      final available = searchRight - pagesRight;
+      final target = available >= kSettingsSearchMaxWidth
+          ? kSettingsSearchMaxWidth
+          : available >= kSettingsSearchMinWidth
+          ? available
+          : available > 0
+          ? available
+          : 0.0;
+      if ((target - _searchWidth).abs() > 0.5) {
+        setState(() => _searchWidth = target);
+      }
+    });
   }
 
   void _scheduleFitCheck({

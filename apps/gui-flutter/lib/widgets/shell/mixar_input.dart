@@ -30,6 +30,7 @@ class MixarInput extends StatelessWidget {
     this.errorText,
     this.borderless = false,
     this.maxLines = 1,
+    this.verticalPadding,
   });
 
   final TextEditingController? controller;
@@ -71,6 +72,9 @@ class MixarInput extends StatelessWidget {
   ///
   /// The field keeps its size-derived height and horizontal inset; dense
   /// toolbars can pass [horizontalPadding] or a smaller [size] when needed.
+  /// Explicit vertical inset, for compact title-bar fields whose trailing
+  /// control already sets the row height.
+  final double? verticalPadding;
   final bool borderless;
   final int? maxLines;
 
@@ -93,11 +97,13 @@ class MixarInput extends StatelessWidget {
             fontSize: textScaler.scale(fieldStyle.fontSize ?? 14),
           )
         : fieldStyle;
-    final vertical = mixarTextControlVerticalPadding(
-      controlHeight,
-      paddingStyle,
-      borderWidth: borderless ? 0 : theme.style.borderWidth,
-    );
+    final vertical =
+        verticalPadding ??
+        mixarTextControlVerticalPadding(
+          controlHeight,
+          paddingStyle,
+          borderWidth: borderless ? 0 : theme.style.borderWidth,
+        );
     final placeholderStyle = fieldStyle.copyWith(
       color: theme.colors.mutedForeground,
     );
@@ -118,7 +124,14 @@ class MixarInput extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical),
       constraints: BoxConstraints(minHeight: controlHeight),
       decoration: _decoration(error != null),
-      placeholder: hint == null ? null : Text(hint!),
+      placeholder: hint == null
+          ? null
+          : Text(
+              hint!,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
       placeholderStyle: placeholderStyle,
       leading: leading,
       trailing: trailing,

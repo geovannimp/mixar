@@ -14,7 +14,20 @@ class SettingsSectionBody extends StatelessWidget {
 
   final List<Widget> cards;
 
-  List<Widget> _visibleCards(BuildContext context, String foldedQuery) {
+  List<Widget> _visibleCards(
+    BuildContext context,
+    String foldedQuery,
+    SettingsSearchFilter? filter,
+  ) {
+    if (filter != null) {
+      final matching = <Widget>[
+        for (final card in cards)
+          if (card is SettingsCatalogCard &&
+              (card as SettingsCatalogCard).searchEntryIds.any(filter.shows))
+            card,
+      ];
+      return matching;
+    }
     if (foldedQuery.isEmpty) {
       return cards;
     }
@@ -32,32 +45,50 @@ class SettingsSectionBody extends StatelessWidget {
     return matching.isEmpty ? cards : matching;
   }
 
+  Widget _column(
+    BuildContext context,
+    List<Widget> visibleCards, {
+    required double? topInset,
+  }) {
+    final before = this.before;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (before != null) ...[
+          if (topInset != null) SizedBox(height: topInset),
+          before,
+          const SizedBox(height: 12),
+        ],
+        for (var i = 0; i < visibleCards.length; i++) ...[
+          if (i > 0) const SizedBox(height: kSettingsPanelGap),
+          visibleCards[i],
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final before = this.before;
-    final query = foldSettingsSearchText(
-      SettingsSearchScope.queryOf(context).trim(),
-    );
-    final visibleCards = _visibleCards(context, query);
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<SettingsSearchScope>();
+    final filter = scope?.filter;
+    final embedded = scope?.embedded ?? false;
+    final query = foldSettingsSearchText((scope?.query ?? '').trim());
+    final visibleCards = _visibleCards(context, query, filter);
+    if (embedded) {
+      return _column(context, visibleCards, topInset: null);
+    }
+    final topInset = before == null ? null : 16.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         final side = constraints.maxWidth < 640 ? 16.0 : 24.0;
         return Padding(
-          padding: EdgeInsets.fromLTRB(side, 16, side, 24),
+          padding: EdgeInsets.fromLTRB(side, topInset ?? 16, side, 24),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (before != null) ...[before, const SizedBox(height: 12)],
-                  for (var i = 0; i < visibleCards.length; i++) ...[
-                    if (i > 0) const SizedBox(height: kSettingsPanelGap),
-                    visibleCards[i],
-                  ],
-                ],
-              ),
+              child: _column(context, visibleCards, topInset: null),
             ),
           ),
         );

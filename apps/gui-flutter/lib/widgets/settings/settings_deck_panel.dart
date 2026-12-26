@@ -87,20 +87,19 @@ class SettingsDeckPanel extends ConsumerWidget {
                   onChanged(copyAppSettings(draft, trackEndWarning: v)),
             ),
           ),
-          options: draft.trackEndWarning
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.deckEndWarningWindow),
-                    isTopic: false,
-                    control: _EndWarningSlider(
-                      value: draft.trackEndWarningSecs,
-                      onChanged: (seconds) => onChanged(
-                        copyAppSettings(draft, trackEndWarningSecs: seconds),
-                      ),
-                    ),
-                  ),
-                ]
-              : null,
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckEndWarningWindow),
+              isTopic: false,
+              control: _EndWarningSlider(
+                value: draft.trackEndWarningSecs,
+                onChanged: (seconds) => onChanged(
+                  copyAppSettings(draft, trackEndWarningSecs: seconds),
+                ),
+              ),
+            ),
+          ],
+          expanded: draft.trackEndWarning,
         ),
         SettingsCollapsiblePanel(
           entries: settingsPanelEntries('deck.vinylBrake'),
@@ -113,25 +112,23 @@ class SettingsDeckPanel extends ConsumerWidget {
                   onChanged(copyAppSettings(draft, vinylBrakePause: v)),
             ),
           ),
-          options: draft.vinylBrakePause
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.deckVinylBrakeStopTime),
-                    isTopic: false,
-                    control: SettingsNumericStepper(
-                      value: draft.vinylBrakeStopSecs,
-                      min: kMinVinylBrakeStopSecs,
-                      max: kMaxVinylBrakeStopSecs,
-                      step: kVinylBrakeStopSecsStep,
-                      format: (v) => '${v.toStringAsFixed(2)} s',
-                      fieldLabel: l10n.settingsDeckVinylBrakeStopTime,
-                      onChanged: (v) => onChanged(
-                        copyAppSettings(draft, vinylBrakeStopSecs: v),
-                      ),
-                    ),
-                  ),
-                ]
-              : null,
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckVinylBrakeStopTime),
+              isTopic: false,
+              control: SettingsNumericStepper(
+                value: draft.vinylBrakeStopSecs,
+                min: kMinVinylBrakeStopSecs,
+                max: kMaxVinylBrakeStopSecs,
+                step: kVinylBrakeStopSecsStep,
+                format: (v) => '${v.toStringAsFixed(2)} s',
+                fieldLabel: l10n.settingsDeckVinylBrakeStopTime,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, vinylBrakeStopSecs: v)),
+              ),
+            ),
+          ],
+          expanded: draft.vinylBrakePause,
         ),
         SettingsCollapsiblePanel(
           entries: settingsPanelEntries('deck.faderStart'),
@@ -144,55 +141,49 @@ class SettingsDeckPanel extends ConsumerWidget {
                   onChanged(copyAppSettings(draft, faderStartEnabled: v)),
             ),
           ),
-          options: draft.faderStartEnabled
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.deckFaderStartThreshold),
-                    isTopic: false,
-                    control: SettingsNumericStepper(
-                      value: draft.faderStartThresholdPct.toDouble(),
-                      min: 1,
-                      max: 20,
-                      step: 1,
-                      format: (v) => l10n
-                          .settingsDeckFaderStartThresholdPercent(v.round()),
-                      fieldLabel: l10n.settingsDeckFaderStartThreshold,
-                      onChanged: (v) => onChanged(
-                        copyAppSettings(
-                          draft,
-                          faderStartThresholdPct: v.round(),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.deckFaderStartOpen),
-                    isTopic: false,
-                    control: SettingsSelect(
-                      dialogTitle: l10n.settingsDeckFaderStartOnNonZero,
-                      value: draft.faderStartOnNonZero,
-                      options: _faderStartOnNonZeroOptions,
-                      labelBuilder: (m) => _faderStartOnNonZeroLabel(l10n, m),
-                      onChanged: (m) => onChanged(
-                        copyAppSettings(draft, faderStartOnNonZero: m),
-                      ),
-                    ),
-                  ),
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.deckFaderStartClose),
-                    isTopic: false,
-                    control: SettingsSelect(
-                      dialogTitle: l10n.settingsDeckFaderStartOnZero,
-                      value: draft.faderStartOnZero,
-                      options: _faderStartOnZeroOptions,
-                      labelBuilder: (m) => _faderStartOnZeroLabel(l10n, m),
-                      onChanged: (m) => onChanged(
-                        copyAppSettings(draft, faderStartOnZero: m),
-                      ),
-                    ),
-                  ),
-                ]
-              : null,
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckFaderStartThreshold),
+              isTopic: false,
+              control: SettingsNumericStepper(
+                value: draft.faderStartThresholdPct.toDouble(),
+                min: 1,
+                max: 20,
+                step: 1,
+                format: (v) =>
+                    l10n.settingsDeckFaderStartThresholdPercent(v.round()),
+                fieldLabel: l10n.settingsDeckFaderStartThreshold,
+                onChanged: (v) => onChanged(
+                  copyAppSettings(draft, faderStartThresholdPct: v.round()),
+                ),
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckFaderStartOpen),
+              isTopic: false,
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsDeckFaderStartOnNonZero,
+                value: draft.faderStartOnNonZero,
+                options: _faderStartOnNonZeroOptions,
+                labelBuilder: (m) => _faderStartOnNonZeroLabel(l10n, m),
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, faderStartOnNonZero: m)),
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckFaderStartClose),
+              isTopic: false,
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsDeckFaderStartOnZero,
+                value: draft.faderStartOnZero,
+                options: _faderStartOnZeroOptions,
+                labelBuilder: (m) => _faderStartOnZeroLabel(l10n, m),
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, faderStartOnZero: m)),
+              ),
+            ),
+          ],
+          expanded: draft.faderStartEnabled,
         ),
         SettingsPanel(
           entries: settingsPanelEntries('deck.tempoKey'),

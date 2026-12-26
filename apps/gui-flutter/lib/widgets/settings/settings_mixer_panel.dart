@@ -107,36 +107,35 @@ class SettingsMixerPanel extends StatelessWidget {
               ),
             ),
           ),
-          options: crossfaderEnabled
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.mixerCrossfaderCurve),
-                    isTopic: false,
-                    control: _curveControl(
-                      context: context,
-                      l10n: l10n,
-                      theme: theme,
-                      options: curveOptions,
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerCrossfaderCurve),
+              isTopic: false,
+              control: _curveControl(
+                context: context,
+                l10n: l10n,
+                theme: theme,
+                options: curveOptions,
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerCrossfaderInvert),
+              isTopic: false,
+              control: SettingsHeaderSwitch(
+                value: draft.crossfaderBehavior.hamster,
+                onChanged: (value) => onChanged(
+                  copyAppSettings(
+                    draft,
+                    crossfaderBehavior: CrossfaderBehaviorSetting(
+                      disabled: draft.crossfaderBehavior.disabled,
+                      hamster: value,
                     ),
                   ),
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.mixerCrossfaderInvert),
-                    isTopic: false,
-                    control: SettingsHeaderSwitch(
-                      value: draft.crossfaderBehavior.hamster,
-                      onChanged: (value) => onChanged(
-                        copyAppSettings(
-                          draft,
-                          crossfaderBehavior: CrossfaderBehaviorSetting(
-                            disabled: draft.crossfaderBehavior.disabled,
-                            hamster: value,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ]
-              : null,
+                ),
+              ),
+            ),
+          ],
+          expanded: crossfaderEnabled,
         ),
         SettingsPanel(
           entries: settingsPanelEntries('mixer.meters'),
@@ -172,24 +171,23 @@ class SettingsMixerPanel extends StatelessWidget {
                   onChanged(copyAppSettings(draft, volumeNormalizerEnabled: v)),
             ),
           ),
-          options: draft.volumeNormalizerEnabled
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.mixerTargetLufs),
-                    isTopic: false,
-                    control: SettingsNumericStepper(
-                      value: draft.targetLufs,
-                      min: kMinTargetLufs,
-                      max: kMaxTargetLufs,
-                      step: 0.5,
-                      format: (v) => v.toStringAsFixed(1),
-                      fieldLabel: l10n.settingsMixerTargetLufs,
-                      onChanged: (v) =>
-                          onChanged(copyAppSettings(draft, targetLufs: v)),
-                    ),
-                  ),
-                ]
-              : null,
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerTargetLufs),
+              isTopic: false,
+              control: SettingsNumericStepper(
+                value: draft.targetLufs,
+                min: kMinTargetLufs,
+                max: kMaxTargetLufs,
+                step: 0.5,
+                format: (v) => v.toStringAsFixed(1),
+                fieldLabel: l10n.settingsMixerTargetLufs,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, targetLufs: v)),
+              ),
+            ),
+          ],
+          expanded: draft.volumeNormalizerEnabled,
         ),
         SettingsPanel(
           entries: settingsPanelEntries('mixer.samplerRouting'),

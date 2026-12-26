@@ -14,17 +14,32 @@ class AppLocalizationsPt extends AppLocalizations {
       'Avance a posição de reprodução para definir o primeiro tempo do compasso.';
 
   @override
-  String get settingsTitle => 'CONFIGURAÇÕES';
+  String get settingsSearchPlaceholder => 'Pesquisar configurações';
 
   @override
-  String get settingsSubtitle =>
-      'Salvar reinicia a engine automaticamente se ela estiver em execução.';
+  String get settingsSearchClear => 'Limpar pesquisa';
 
   @override
-  String get settingsSearchHint => 'Pesquisar';
+  String settingsSearchResultsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count resultados',
+      one: '1 resultado',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get settingsSearchClose => 'Fechar busca';
+  String settingsSearchResultsSummary(int count, String query) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'De $count seções, para “$query”',
+      one: 'De 1 seção, para “$query”',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get settingsSearchNoResults => 'Nenhuma configuração correspondente';

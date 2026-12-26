@@ -19,7 +19,7 @@ import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 /// The full curve editor stays out of the application for now; this card only
 /// moves an imported curve in and out and lets it become the default.
 class CurveImportExportCard extends StatefulWidget
-    implements SettingsSearchableCard {
+    implements SettingsSearchableCard, SettingsCatalogCard {
   const new({
     required this.draft,
     required this.onChanged,
@@ -32,6 +32,9 @@ class CurveImportExportCard extends StatefulWidget
   final ValueChanged<AppSettings> onChanged;
   final VirtualDjCurveImporter? importer;
   final VirtualDjCurveExporter? exporter;
+
+  @override
+  List<String> get searchEntryIds => const [SettingsIds.integrationsCurves];
 
   @override
   bool matchesSettingsSearch(BuildContext context, String foldedQuery) {

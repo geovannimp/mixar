@@ -65,6 +65,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (!mounted) {
           return;
         }
+        ref.read(settingsSearchProvider.notifier).clear();
       }
       if (tab != ShellTab.mixer) {
         _closeLibraryDrawer();
@@ -100,6 +101,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         return;
       }
       _closeLibraryDrawer();
+      ref.read(settingsSearchProvider.notifier).clear();
       setState(() {
         _tab = ShellTab.settings;
         _settingsDeepLink = next;

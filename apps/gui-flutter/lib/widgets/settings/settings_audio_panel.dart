@@ -110,23 +110,22 @@ class SettingsAudioPanel extends ConsumerWidget {
                     onChanged(copyAppSettings(draft, previewEnabled: v)),
               ),
             ),
-            options: draft.previewEnabled
-                ? [
-                    SettingsBusRouteFields(
-                      route: previewRoute,
-                      devices: deviceList,
-                      devicesLoading: devicesAsync.isLoading,
-                      siblingBus: masterRoute,
-                      deviceEntryId: SettingsIds.audioPreviewDevice,
-                      sampleRateEntryId: SettingsIds.audioPreviewSampleRate,
-                      channelModeEntryId: SettingsIds.audioPreviewChannelMode,
-                      channelsEntryId: SettingsIds.audioPreviewChannels,
-                      onChanged: (bus) => onChanged(
-                        editControllerAudioBus(draft, bus, master: false),
-                      ),
-                    ),
-                  ]
-                : null,
+            options: [
+              SettingsBusRouteFields(
+                route: previewRoute,
+                devices: deviceList,
+                devicesLoading: devicesAsync.isLoading,
+                siblingBus: masterRoute,
+                deviceEntryId: SettingsIds.audioPreviewDevice,
+                sampleRateEntryId: SettingsIds.audioPreviewSampleRate,
+                channelModeEntryId: SettingsIds.audioPreviewChannelMode,
+                channelsEntryId: SettingsIds.audioPreviewChannels,
+                onChanged: (bus) => onChanged(
+                  editControllerAudioBus(draft, bus, master: false),
+                ),
+              ),
+            ],
+            expanded: draft.previewEnabled,
           ),
         ),
       ],

@@ -32,58 +32,51 @@ class SettingsSessionPanel extends StatelessWidget {
                   onChanged(copyAppSettings(draft, historyEnabled: enabled)),
             ),
           ),
-          options: draft.historyEnabled
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.sessionIdleTimeout),
-                    isTopic: false,
-                    control: _InputControl(
-                      initialValue: '${draft.historySessionIdleMinutes}',
-                      suffix: l10n.settingsSessionMinutes,
-                      onChanged: (text) {
-                        final parsed = int.tryParse(text.trim());
-                        if (parsed != null && parsed > 0) {
-                          onChanged(
-                            copyAppSettings(
-                              draft,
-                              historySessionIdleMinutes: parsed,
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.sessionMinPlay),
-                    isTopic: false,
-                    control: _InputControl(
-                      initialValue: '${draft.historyMinPlaySeconds}',
-                      suffix: l10n.settingsSessionSeconds,
-                      onChanged: (text) {
-                        final parsed = int.tryParse(text.trim());
-                        if (parsed != null && parsed > 0) {
-                          onChanged(
-                            copyAppSettings(
-                              draft,
-                              historyMinPlaySeconds: parsed,
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.sessionMinDeckVolume),
-                    isTopic: false,
-                    control: _MinDeckVolumeSlider(
-                      value: draft.historyMinDeckVolume,
-                      onChanged: (volume) => onChanged(
-                        copyAppSettings(draft, historyMinDeckVolume: volume),
-                      ),
-                    ),
-                  ),
-                ]
-              : null,
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.sessionIdleTimeout),
+              isTopic: false,
+              control: _InputControl(
+                initialValue: '${draft.historySessionIdleMinutes}',
+                suffix: l10n.settingsSessionMinutes,
+                onChanged: (text) {
+                  final parsed = int.tryParse(text.trim());
+                  if (parsed != null && parsed > 0) {
+                    onChanged(
+                      copyAppSettings(draft, historySessionIdleMinutes: parsed),
+                    );
+                  }
+                },
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.sessionMinPlay),
+              isTopic: false,
+              control: _InputControl(
+                initialValue: '${draft.historyMinPlaySeconds}',
+                suffix: l10n.settingsSessionSeconds,
+                onChanged: (text) {
+                  final parsed = int.tryParse(text.trim());
+                  if (parsed != null && parsed > 0) {
+                    onChanged(
+                      copyAppSettings(draft, historyMinPlaySeconds: parsed),
+                    );
+                  }
+                },
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.sessionMinDeckVolume),
+              isTopic: false,
+              control: _MinDeckVolumeSlider(
+                value: draft.historyMinDeckVolume,
+                onChanged: (volume) => onChanged(
+                  copyAppSettings(draft, historyMinDeckVolume: volume),
+                ),
+              ),
+            ),
+          ],
+          expanded: draft.historyEnabled,
         ),
       ],
     );

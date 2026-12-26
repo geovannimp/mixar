@@ -240,6 +240,39 @@ void main() {
     }
   });
 
+  testWidgets(
+    'open menu shows matching counts and collapsed keeps icons only',
+    (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      await pumpSidebar(
+        tester,
+        active: SettingsSection.ui,
+        query: 'crossfader',
+        onSelect: (_) {},
+      );
+      expect(find.text(l10n.settingsSectionLayout), findsOneWidget);
+      expect(find.text(l10n.settingsSectionMixer), findsOneWidget);
+      expect(find.text(l10n.settingsSectionUi), findsNothing);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+
+      await pumpSidebar(
+        tester,
+        active: SettingsSection.ui,
+        query: 'crossfader',
+        collapsed: true,
+        onSelect: (_) {},
+      );
+      expect(find.text(l10n.settingsSectionLayout), findsNothing);
+      expect(find.text(l10n.settingsSectionMixer), findsNothing);
+      expect(find.text('1'), findsNothing);
+      expect(find.text('3'), findsNothing);
+      expect(find.bySemanticsLabel(l10n.settingsSectionLayout), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.settingsSectionMixer), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.settingsSectionUi), findsNothing);
+    },
+  );
+
   testWidgets('selected row uses accent tint and accent text/icon', (
     tester,
   ) async {

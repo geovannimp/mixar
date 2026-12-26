@@ -102,31 +102,31 @@ abstract class AppLocalizations {
   /// **'Move the playhead forward to set the downbeat.'**
   String get deckGridDownbeatBeforeStart;
 
-  /// Settings page header title
+  /// Placeholder of the Settings title-bar search field
   ///
   /// In en, this message translates to:
-  /// **'SETTINGS'**
-  String get settingsTitle;
+  /// **'Search settings'**
+  String get settingsSearchPlaceholder;
 
-  /// No description provided for @settingsSubtitle.
+  /// Screen-reader label for clearing the Settings title-bar search field
   ///
   /// In en, this message translates to:
-  /// **'Saving restarts the engine automatically if it\'s running.'**
-  String get settingsSubtitle;
+  /// **'Clear search'**
+  String get settingsSearchClear;
 
-  /// Placeholder of the Settings header search field
+  /// Title above the Settings search results
   ///
   /// In en, this message translates to:
-  /// **'Search'**
-  String get settingsSearchHint;
+  /// **'{count, plural, =1{1 result} other{{count} results}}'**
+  String settingsSearchResultsCount(int count);
 
-  /// Closes the Settings header search field
+  /// Summary under the Settings search results title
   ///
   /// In en, this message translates to:
-  /// **'Close search'**
-  String get settingsSearchClose;
+  /// **'{count, plural, =1{From 1 section, for “{query}”} other{From {count} sections, for “{query}”}}'**
+  String settingsSearchResultsSummary(int count, String query);
 
-  /// Shown when the Settings sidebar search matches no section
+  /// Shown when the Settings search matches no setting
   ///
   /// In en, this message translates to:
   /// **'No matching settings'**

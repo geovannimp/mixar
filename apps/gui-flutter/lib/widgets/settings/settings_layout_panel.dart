@@ -122,30 +122,29 @@ class SettingsLayoutPanel extends StatelessWidget {
                   onChanged(copyAppSettings(draft, showWaveform: show)),
             ),
           ),
-          options: draft.showWaveform
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.layoutWaveformPosition),
-                    isTopic: false,
-                    control: SettingsSegmentedChoice<WaveformPositionSetting>(
-                      value: draft.waveformPosition,
-                      options: [
-                        for (final value in WaveformPositionSetting.values)
-                          SettingsSegmentedOption<WaveformPositionSetting>(
-                            value: value,
-                            label: _positionLabel(l10n, value),
-                            leading: _WaveformPositionGlyph(position: value),
-                            iconOnly: true,
-                          ),
-                      ],
-                      width: 300,
-                      onChanged: (position) => onChanged(
-                        copyAppSettings(draft, waveformPosition: position),
-                      ),
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.layoutWaveformPosition),
+              isTopic: false,
+              control: SettingsSegmentedChoice<WaveformPositionSetting>(
+                value: draft.waveformPosition,
+                options: [
+                  for (final value in WaveformPositionSetting.values)
+                    SettingsSegmentedOption<WaveformPositionSetting>(
+                      value: value,
+                      label: _positionLabel(l10n, value),
+                      leading: _WaveformPositionGlyph(position: value),
+                      iconOnly: true,
                     ),
-                  ),
-                ]
-              : null,
+                ],
+                width: 300,
+                onChanged: (position) => onChanged(
+                  copyAppSettings(draft, waveformPosition: position),
+                ),
+              ),
+            ),
+          ],
+          expanded: draft.showWaveform,
         ),
         SettingsCollapsiblePanel(
           entries: settingsPanelEntries('layout.mixer'),
@@ -172,7 +171,8 @@ class SettingsLayoutPanel extends StatelessWidget {
                     ),
                   ),
                 ]
-              : null,
+              : const [],
+          expanded: hasCrossfader,
         ),
         SettingsPanel(
           entries: settingsPanelEntries('layout.beatFx'),
@@ -210,28 +210,26 @@ class SettingsLayoutPanel extends StatelessWidget {
               ),
             ),
           ),
-          options: draft.libraryDrawerEnabled
-              ? [
-                  SettingsRow(
-                    entry: settingsEntry(SettingsIds.layoutDrawerPosition),
-                    isTopic: false,
-                    control: SettingsSegmentedChoice<LibraryDrawerSideSetting>(
-                      value: draft.libraryDrawerSide,
-                      options: [
-                        for (final value in LibraryDrawerSideSetting.values)
-                          SettingsSegmentedOption<LibraryDrawerSideSetting>(
-                            value: value,
-                            label: _drawerSideLabel(l10n, value),
-                          ),
-                      ],
-                      width: 300,
-                      onChanged: (side) => onChanged(
-                        copyAppSettings(draft, libraryDrawerSide: side),
-                      ),
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.layoutDrawerPosition),
+              isTopic: false,
+              control: SettingsSegmentedChoice<LibraryDrawerSideSetting>(
+                value: draft.libraryDrawerSide,
+                options: [
+                  for (final value in LibraryDrawerSideSetting.values)
+                    SettingsSegmentedOption<LibraryDrawerSideSetting>(
+                      value: value,
+                      label: _drawerSideLabel(l10n, value),
                     ),
-                  ),
-                ]
-              : null,
+                ],
+                width: 300,
+                onChanged: (side) =>
+                    onChanged(copyAppSettings(draft, libraryDrawerSide: side)),
+              ),
+            ),
+          ],
+          expanded: draft.libraryDrawerEnabled,
         ),
         SettingsPanel(
           entries: settingsPanelEntries('layout.menuStyle'),

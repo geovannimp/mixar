@@ -29,11 +29,14 @@ final rekordboxDatabasePathProvider = FutureProvider<String?>((ref) async {
 /// The database is auto-detected; the action stays disabled until one is found.
 /// The database stays read-only: the host unlocks a private copy of it.
 class RekordboxImportPanel extends ConsumerStatefulWidget
-    implements SettingsSearchableCard {
+    implements SettingsSearchableCard, SettingsCatalogCard {
   const new({this.decorated = true, super.key});
 
   /// Band chrome; setup steps turn it off.
   final bool decorated;
+
+  @override
+  List<String> get searchEntryIds => const [SettingsIds.integrationsRekordbox];
 
   @override
   bool matchesSettingsSearch(BuildContext context, String foldedQuery) {

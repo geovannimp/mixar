@@ -10,7 +10,6 @@ import 'package:gui_flutter/widgets/settings/settings_integrations_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_library_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_sticky_header.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
@@ -68,9 +67,8 @@ void main() {
     tester,
   ) async {
     await pumpIntegrations(tester);
-    // The section title and description live in the page's pinned header, not
-    // in the panel: the panel is only its cards.
-    expect(find.byType(SettingsSectionStickyHeaderBody), findsNothing);
+    // The section title and description live in SettingsPage's scrolling
+    // heading, not in the panel: the panel is only its cards.
     expect(find.text('Import from Mixxx'), findsOneWidget);
     expect(find.text('Import from Rekordbox'), findsOneWidget);
     expect(find.text('Import & export'), findsOneWidget);
@@ -222,13 +220,15 @@ void main() {
       expect(panel.left, sidebar.right + (paneWidth - 760) / 2);
       expect(panel.right, lessThan(1600));
 
-      // The section title/subtitle stay in the pinned header above the column.
+      // The section title/description scroll with the content above the column.
       final scroll = tester.getRect(find.byKey(kSettingsContentScrollKey));
-      final header = tester.getRect(
-        find.byType(SettingsSectionStickyHeaderBody),
+      final title = find.descendant(
+        of: find.byKey(kSettingsContentScrollKey),
+        matching: find.text('UI'),
       );
-      expect(header.top, scroll.top);
-      expect(panel.top, greaterThanOrEqualTo(header.bottom));
+      expect(title, findsOneWidget);
+      expect(tester.getRect(title).top, greaterThan(scroll.top));
+      expect(panel.top, greaterThan(tester.getRect(title).bottom));
 
       // Rows keep their 16px side inset inside the panel.
       expect(

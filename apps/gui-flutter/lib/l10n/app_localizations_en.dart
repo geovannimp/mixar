@@ -14,17 +14,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'Move the playhead forward to set the downbeat.';
 
   @override
-  String get settingsTitle => 'SETTINGS';
+  String get settingsSearchPlaceholder => 'Search settings';
 
   @override
-  String get settingsSubtitle =>
-      'Saving restarts the engine automatically if it\'s running.';
+  String get settingsSearchClear => 'Clear search';
 
   @override
-  String get settingsSearchHint => 'Search';
+  String settingsSearchResultsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '1 result',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get settingsSearchClose => 'Close search';
+  String settingsSearchResultsSummary(int count, String query) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'From $count sections, for “$query”',
+      one: 'From 1 section, for “$query”',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get settingsSearchNoResults => 'No matching settings';

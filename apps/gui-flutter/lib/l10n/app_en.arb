@@ -1,22 +1,38 @@
 {
   "@@locale": "en",
   "deckGridDownbeatBeforeStart": "Move the playhead forward to set the downbeat.",
-  "settingsTitle": "SETTINGS",
-  "@settingsTitle": {
-    "description": "Settings page header title"
+  "settingsSearchPlaceholder": "Search settings",
+  "@settingsSearchPlaceholder": {
+    "description": "Placeholder of the Settings title-bar search field"
   },
-  "settingsSubtitle": "Saving restarts the engine automatically if it's running.",
-  "settingsSearchHint": "Search",
-  "@settingsSearchHint": {
-    "description": "Placeholder of the Settings header search field"
+  "settingsSearchClear": "Clear search",
+  "@settingsSearchClear": {
+    "description": "Screen-reader label for clearing the Settings title-bar search field"
   },
-  "settingsSearchClose": "Close search",
-  "@settingsSearchClose": {
-    "description": "Closes the Settings header search field"
+  "settingsSearchResultsCount": "{count, plural, =1{1 result} other{{count} results}}",
+  "@settingsSearchResultsCount": {
+    "description": "Title above the Settings search results",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSearchResultsSummary": "{count, plural, =1{From 1 section, for “{query}”} other{From {count} sections, for “{query}”}}",
+  "@settingsSearchResultsSummary": {
+    "description": "Summary under the Settings search results title",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "query": {
+        "type": "String"
+      }
+    }
   },
   "settingsSearchNoResults": "No matching settings",
   "@settingsSearchNoResults": {
-    "description": "Shown when the Settings sidebar search matches no section"
+    "description": "Shown when the Settings search matches no setting"
   },
   "settingsSearchNoResultsFor": "No settings available for your \"{query}\"",
   "@settingsSearchNoResultsFor": {

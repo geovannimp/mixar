@@ -3,9 +3,11 @@ import 'package:gui_flutter/core/models/settings_catalog.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/widgets/settings/settings_highlighted_text.dart';
 import 'package:gui_flutter/widgets/settings/settings_row_control.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
+import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
-class SettingsRow extends StatelessWidget {
+class SettingsRow extends StatelessWidget implements SettingsSearchEntryGroup {
   const new({
     required SettingsCatalogEntry this.entry,
     this.control,
@@ -52,6 +54,12 @@ class SettingsRow extends StatelessWidget {
   final String? titleOverride;
   final String? _rawDescription;
 
+  @override
+  List<String> get searchEntryIds {
+    final catalogEntry = entry;
+    return catalogEntry == null ? const [] : [catalogEntry.id];
+  }
+
   /// Overrides the catalog description for this build (e.g. custom preset).
   final String? descriptionOverride;
 
@@ -84,6 +92,15 @@ class SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
+    final filter = SettingsSearchScope.filterOf(context);
+    final catalogEntry = entry;
+    if (filter != null &&
+        catalogEntry != null &&
+        !filter.shows(catalogEntry.id)) {
+      return const SizedBox.shrink();
+    }
+    final effectiveHighlight =
+        highlightQuery ?? SettingsSearchScope.highlightQueryOf(context);
     final title = titleOverride ?? entry!.nameOf(l10n);
     final description =
         descriptionOverride ??
@@ -115,7 +132,7 @@ class SettingsRow extends StatelessWidget {
       children: [
         SettingsHighlightedText(
           text: title,
-          query: highlightQuery,
+          query: effectiveHighlight,
           style: titleStyle,
         ),
         if (descriptionBuilder case final builder?)

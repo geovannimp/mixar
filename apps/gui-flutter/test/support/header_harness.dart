@@ -48,6 +48,7 @@ Future<HeaderHarness> pumpAppHeader(
   List<FxSlotState>? fxSlots,
   HeaderWindowDragHooks? dragHooks,
   Future<void> Function(ShellTab)? onTabChanged,
+  Locale locale = const Locale('en'),
 }) async {
   debugOverrideDesktopWindow = desktop;
   debugOverrideMacOSChromePreview = macOSPreview;
@@ -86,6 +87,7 @@ Future<HeaderHarness> pumpAppHeader(
       container: container,
       child: mixarTestMaterialApp(
         theme: theme,
+        locale: locale,
         home: MediaQuery(
           data: MediaQueryData(
             size: Size(width, height),

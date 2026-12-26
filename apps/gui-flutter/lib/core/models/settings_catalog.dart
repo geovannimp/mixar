@@ -1012,6 +1012,170 @@ List<SettingsSection> _filterSections(
     if (test(section)) section,
 ];
 
+/// Search results for the Settings title-bar query.
+@immutable
+class SettingsSearchSectionResult {
+  const new({
+    required this.section,
+    required this.visibleEntryIds,
+    required this.matchedEntryIds,
+  });
+
+  final SettingsSection section;
+
+  /// Catalog rows rendered for this section, including a topic shown as
+  /// context for an option match.
+  final Set<String> visibleEntryIds;
+
+  /// Catalog rows that matched and are counted. A topic shown only as context
+  /// for a matching option is absent here.
+  final Set<String> matchedEntryIds;
+
+  int get count => matchedEntryIds.length;
+}
+
+@immutable
+class SettingsSearchResults {
+  const new({required this.query, required this.sections});
+
+  final String query;
+  final List<SettingsSearchSectionResult> sections;
+
+  bool get isEmpty => sections.isEmpty;
+  int get count => sections.fold(0, (total, result) => total + result.count);
+}
+
+/// Resolves [query] against the settings catalog in preference order:
+/// section metadata, row names, row descriptions/terms, then fuzzy sections.
+///
+/// Every match carries the catalog rows to render and the rows to count, so
+/// the results page, menu counts and header count agree by construction.
+SettingsSearchResults searchSettings(String query, AppLocalizations l10n) {
+  final trimmed = query.trim();
+  final needle = foldSettingsSearchText(trimmed);
+  if (needle.isEmpty) {
+    return const SettingsSearchResults(query: '', sections: []);
+  }
+
+  final bySection = _filterSections(
+    (section) => section.matchesSectionSearch(needle, l10n),
+  );
+  if (bySection.isNotEmpty) {
+    return SettingsSearchResults(
+      query: trimmed,
+      sections: [for (final section in bySection) _wholeSection(section)],
+    );
+  }
+
+  final nameMatches = [
+    for (final entry in settingsCatalog)
+      if (settingsSearchMatches(entry.nameOf(l10n), needle)) entry,
+  ];
+  if (nameMatches.isNotEmpty) {
+    return SettingsSearchResults(
+      query: trimmed,
+      sections: _sectionsForEntries(nameMatches),
+    );
+  }
+
+  final detailMatches = [
+    for (final entry in settingsCatalog)
+      if (_entryDetailMatches(entry, needle, l10n)) entry,
+  ];
+  if (detailMatches.isNotEmpty) {
+    return SettingsSearchResults(
+      query: trimmed,
+      sections: _sectionsForEntries(detailMatches),
+    );
+  }
+
+  final fuzzy = _fuzzyMatchingSections(needle, l10n);
+  return SettingsSearchResults(
+    query: trimmed,
+    sections: [for (final section in fuzzy) _wholeSection(section)],
+  );
+}
+
+bool _entryDetailMatches(
+  SettingsCatalogEntry entry,
+  String needle,
+  AppLocalizations l10n,
+) {
+  if (entry.descriptionOf(l10n) case final description
+      when description.isNotEmpty &&
+          settingsSearchMatches(description, needle)) {
+    return true;
+  }
+  return entry
+      .termsOf(l10n)
+      .any((term) => term.isNotEmpty && settingsSearchMatches(term, needle));
+}
+
+SettingsSearchSectionResult _wholeSection(SettingsSection section) {
+  final ids = {for (final entry in settingsSectionEntries(section)) entry.id};
+  return SettingsSearchSectionResult(
+    section: section,
+    visibleEntryIds: Set.unmodifiable(ids),
+    matchedEntryIds: Set.unmodifiable(ids),
+  );
+}
+
+/// Builds per-section visibility sets from matched catalog entries.
+///
+/// A matching topic opens its whole panel and counts its options. A matching
+/// option brings its topic row as context and counts only the match.
+List<SettingsSearchSectionResult> _sectionsForEntries(
+  List<SettingsCatalogEntry> matched,
+) {
+  final results = <SettingsSearchSectionResult>[];
+  for (final section in kSettingsSections) {
+    final sectionMatches = [
+      for (final entry in matched)
+        if (entry.section == section) entry,
+    ];
+    if (sectionMatches.isEmpty) {
+      continue;
+    }
+    final byPanel = <String, List<SettingsCatalogEntry>>{};
+    for (final entry in sectionMatches) {
+      byPanel.putIfAbsent(entry.panel, () => []).add(entry);
+    }
+    final visible = <String>{};
+    final counted = <String>{};
+    for (final MapEntry(key: panel, value: entries) in byPanel.entries) {
+      final panelEntries = settingsPanelEntries(panel);
+      if (panelEntries.isEmpty) {
+        for (final entry in entries) {
+          visible.add(entry.id);
+          counted.add(entry.id);
+        }
+        continue;
+      }
+      final topic = panelEntries.first;
+      if (entries.any((entry) => entry.id == topic.id)) {
+        for (final entry in panelEntries) {
+          visible.add(entry.id);
+          counted.add(entry.id);
+        }
+      } else {
+        visible.add(topic.id);
+        for (final entry in entries) {
+          visible.add(entry.id);
+          counted.add(entry.id);
+        }
+      }
+    }
+    results.add(
+      SettingsSearchSectionResult(
+        section: section,
+        visibleEntryIds: Set.unmodifiable(visible),
+        matchedEntryIds: Set.unmodifiable(counted),
+      ),
+    );
+  }
+  return results;
+}
+
 /// Typo-tolerant fallback: Jaro-Winkler scores the query against section
 /// labels and catalog terms, returning the best matches above
 /// [settingsSearchFuzzyThreshold] in descending score order.
