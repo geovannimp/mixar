@@ -8,20 +8,20 @@ The home page should look like the redesigned app and feel alive. It shows the a
 
 ## Design file
 
-`docs/design/mixar-website.pen`. Open it with the `pencil` MCP tools. Each frame has a number, which is the start of its name, and an id. Frames 1.1 to 1.4 are on the page "1 · Home page" (`nRW0V`), the others on "2 · Moving parts" (`wJjjz`). The table gives the light frame; its dark version has the same number.
+`docs/design/design.pen`. Open it with the `pencil` MCP tools. Each frame has a number, which is the start of its name, and an id. Frames 1.1 to 1.4 are on the page "Website · Home page" (`pMBjh`), the others on "Website · Moving parts" (`JxWeh`). The table gives the light frame; its dark version has the same number.
 
 | Frame | Id |
 |---|---|
-| Home, light and dark (1440 wide) | 1.1 `obRCb`, 1.2 `v4VCE` |
-| Home on a phone, light and dark (390 wide) | 1.3 `uvVbV`, 1.4 `vl71E` |
-| Scroll, five moments | 2.1 `H8Jfp`, 2.2 `yYPoy`, 2.3 `HyKte`, 2.4 `A5gUFR`, 2.5 `gwgCB` |
-| Two decks, four decks | 2.6 `RPVaL`, 2.7 `k2eyXK` |
-| Two decks, four decks on a phone | 2.8 `Utp3o`, 2.9 `WBF4n` |
-| Pad modes, all seven **(call)** | 2.10 `kmrPT` |
-| Download on Linux, macOS, Windows | 2.11 `D5zWA`, 2.12 `V5DKk4`, 2.13 `b6EDD` |
-| Download on iPhone, Android | 2.14 `MD3RJ`, 2.15 `JZBDn` |
-| Phone menu **(call)** | 2.16 `U41ji` |
-| Button states **(call)** | 2.17 `VK9SK` |
+| Home, light and dark (1440 wide) | 1.1 `DwHaD`, 1.2 `XhIoK` |
+| Home on a phone, light and dark (390 wide) | 1.3 `zr1Lc`, 1.4 `Y7Yckx` |
+| Scroll, five moments (2.1 to 2.5) | Pictures, not frames: `docs/design/images/website/app-light-scroll-1.jpg` to `-5.jpg` |
+| Two decks, four decks | 2.6 `CTNIs`, 2.7 `ydPwS` |
+| Two decks, four decks on a phone | 2.8 `BYbfk`, 2.9 `fgBbk` |
+| Pad modes, all seven **(call)** | 2.10 `Q4vvq8` |
+| Download on Linux, macOS, Windows | 2.11 `X2rDj`, 2.12 `eoTfC`, 2.13 `CSUDV` |
+| Download on iPhone, Android | 2.14 `XMyxu`, 2.15 `dWHuG` |
+| Phone menu **(call)** | 2.16 `ryp7x` |
+| Button states **(call)** | 2.17 `SE147` |
 
 Frames 2.10, 2.16 and 2.17 were drawn for this document and have not been reviewed. All the others are approved. Frames 2.1 to 2.5 come from the motion reference and have a simplified header; the real one is in 1.1.
 
@@ -40,7 +40,7 @@ The page shows the app after its redesign: `2026-12-22-top-bar-redesign-design.m
 
 ## Non-goals
 
-- New layouts for the docs, `/developers` and `/privacy`. They get the new header, footer and buttons, and keep the rest.
+- New layouts for the docs, `/developers` and `/privacy`. In this work they get the new header, footer and buttons, and keep the rest. Their redesign is in `2026-12-25-website-other-pages-redesign-design.md`.
 - A demo of the app that runs in the browser.
 - Changes to analytics, beyond what the new links need.
 - Phone apps. They are planned.
@@ -128,9 +128,9 @@ The stage is 1440 × 900 and scales to fit the window. Scrolling 2100 px takes i
 | Part | From | To | What happens |
 |---|---|---|---|
 | Hero text | 0 | 0.42 | Moves up 560. Fades out between 0.10 and 0.36 |
-| App position | 0 | 0.62 | Moves from 516 to 96 below the top of the stage |
+| App position | 0 | 0.62 | Moves from 520 to 14 below the top of the stage |
 | Tilt | 0 | 0.80 | From flat to 17 degrees, fast at first |
-| Parts move apart | 0 | 0.80 | 38 px gaps; app scales from 1 to 0.7; mixer rises most (64), the rest 26 |
+| Parts move apart | 0 | 0.80 | 46 px gaps; the 1360 × 870 app scales from 1 to 0.576; mixer rises most (78), the rest 32 |
 | Stars | 0 | 0.80 | Fade out |
 | Title, numbers, labels | 0.74 | 0.90 | Fade in and rise 24 to 30 |
 
@@ -168,7 +168,7 @@ One preview, always in the centre of the screen, on top of both panels.
 | | Two decks chosen | Four decks chosen |
 |---|---|---|
 | Panel widths at 1440 | 940 and 500 | 500 and 940 |
-| Preview | A and B, 1140 × 272, from 426 | A and B from 280, C and D from 572 |
+| Preview | A and B, 1161 × 280, from 426 | A and B from 280, C and D from 580 |
 | Gray title | "Or four" | "Two decks" |
 
 - The section is 920 high in both. Only the panels change width. The decks keep their size: A and B move up, and C and D come out from under them.

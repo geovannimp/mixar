@@ -145,7 +145,7 @@
     /* --accent is inherited from the theme. Remapping it here as
        `var(--accent)` would be a self-referential cycle, which the spec
        resolves to invalid — taking every accent stroke/fill with it. */
-    --accent-tint: var(--accent-dim);
+    --diagram-accent-tint: var(--accent-dim);
     --zone-fill: color-mix(in srgb, var(--text) 2%, transparent);
     --zone-border: color-mix(in srgb, var(--text) 10%, transparent);
     --zone-label: color-mix(in srgb, var(--text) 40%, transparent);

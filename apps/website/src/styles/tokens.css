@@ -14,6 +14,9 @@
   --accent: #0f766e;
   --accent-hover: #115e59;
   --accent-dim: #0f766e1a; /* Hover wash. Web-only role: the app expresses the same idea with solid `primaryTint`/`selection` steps, so the two stay separate tokens. */
+  --accent-tint: #ccfbf1; /* Solid fill behind picked rows, pills and number marks. The app's `primaryTint`. */
+  --ghost: #e3e0d8; /* Very large quiet numbers and words behind content. Decoration only: too faint for text. */
+  --ghost-strong: #d9d5cb; /* `ghost` where it sits on `bg-elevated`. */
   --deck-a: #0284c7; /* sky-600 — Deck A blue. */
   --deck-b: #e11d48; /* rose-600 — Deck B. */
   --warn: #fbbf24;
@@ -21,7 +24,7 @@
   --band-bg: #f0fdfa; /* Teal contrast band surface (`.band-teal`). */
   --band-border: #0d94882e;
   --band-border-hover: #0d948857;
-  --wave-bg: #e6e3dc; /* Waveform lane inside the stems demo — the app's `waveformBackground`. */
+  --wave-bg: #efeee9; /* Waveform lane inside the stems demo — the app's `waveformBackground`. */
 }
 
 [data-theme="dark"] {
@@ -29,12 +32,15 @@
   --bg-elevated: #121216;
   --bg-card: #18181c;
   --border: #27272a;
-  --border-hover: #a1a1aa59;
+  --border-hover: #6a6a70; /* Solid, so it looks the same on the page and on a card. */
   --text: #f4f4f5;
   --text-muted: #a1a1aa;
   --accent: #2dd4bf;
   --accent-hover: #5eead4;
   --accent-dim: #2dd4bf1f;
+  --accent-tint: #042f2e;
+  --ghost: #1b1b20;
+  --ghost-strong: #222228;
   --deck-a: #38bdf8; /* sky-400 — Deck A blue. */
   --deck-b: #fb7185; /* rose-400 — Deck B. */
   --warn: #fbbf24;
@@ -42,5 +48,5 @@
   --band-bg: #042f2e; /* Teal contrast band surface (`.band-teal`). */
   --band-border: #2dd4bf2e;
   --band-border-hover: #2dd4bf57;
-  --wave-bg: #050508; /* Waveform lane inside the stems demo — the app's `waveformBackground`. */
+  --wave-bg: #09090b; /* Waveform lane inside the stems demo — the app's `waveformBackground`. */
 }

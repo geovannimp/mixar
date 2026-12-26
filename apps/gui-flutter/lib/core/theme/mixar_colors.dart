@@ -28,6 +28,7 @@ class MixarColors {
     required this.destructive,
     required this.destructiveForeground,
     required this.card,
+    required this.fieldRaised,
     required this.waveformBackground,
     required this.border,
     required this.selection,
@@ -57,16 +58,17 @@ class MixarColors {
     mutedForeground: MixarBone.s600,
     accent: MixarTeal.s700,
     primaryHover: MixarTeal.s800,
-    destructive: Color(0xFFE7000B),
+    destructive: Color(0xFFDC2626),
     destructiveForeground: MixarBone.s50,
     card: MixarBone.s50,
-    waveformBackground: MixarBone.s200,
+    fieldRaised: MixarBone.s50,
+    waveformBackground: MixarBone.s100,
     border: MixarBone.s300,
     selection: MixarTeal.s100,
     selectionForeground: MixarZinc.s950,
-    primaryTint: MixarTeal.s50,
+    primaryTint: MixarTeal.s100,
     primaryDim: MixarTeal.s500,
-    accentTint: MixarTeal.s50,
+    accentTint: MixarTeal.s100,
     cueTint: MixarAmber.s100,
     cueOn: MixarAmber.s700,
   );
@@ -77,7 +79,7 @@ class MixarColors {
     background: MixarZinc.s950,
     foreground: MixarZinc.s100,
     primary: MixarTeal.s400,
-    primaryForeground: MixarZinc.s950,
+    primaryForeground: MixarTeal.s950,
     secondary: Color(0xFF121216),
     secondaryForeground: MixarZinc.s50,
     muted: Color(0xFF121216),
@@ -87,7 +89,8 @@ class MixarColors {
     destructive: Color(0xFFFF6467),
     destructiveForeground: MixarZinc.s950,
     card: Color(0xFF18181C),
-    waveformBackground: Color(0xFF050508),
+    fieldRaised: Color(0xFF232328),
+    waveformBackground: MixarZinc.s950,
     border: MixarZinc.s800,
     selection: MixarTeal.s950,
     selectionForeground: MixarZinc.s100,
@@ -119,13 +122,20 @@ class MixarColors {
   /// `primary` on warm bone (lightening a dark fill washes the white label
   /// out).
   final Color primaryHover;
+
+  /// Delete and errors (red-600).
   final Color destructive;
   final Color destructiveForeground;
   final Color card;
 
-  /// Waveform lane fill the spectral bars are drawn over. Baked into recorded
-  /// strip pictures, so it travels with the strip cache key and re-records when
-  /// the theme flips.
+  /// Fill of the search field in the title bar. In dark it is one step lighter
+  /// than the bar; in light the outline carries it.
+  final Color fieldRaised;
+
+  /// Waveform lane fill the spectral bars are drawn over: the page colour, so a
+  /// lane reads as a cut through the deck. Baked into recorded strip pictures,
+  /// so it travels with the strip cache key and re-records when the theme
+  /// flips.
   final Color waveformBackground;
   final Color border;
 
@@ -133,6 +143,9 @@ class MixarColors {
   /// so selected chrome stays quiet.
   final Color selection;
   final Color selectionForeground;
+
+  /// Fill behind anything that is on or picked. Same step as `selection`;
+  /// teal-50 was too close to the card to read as on.
   final Color primaryTint;
   final Color primaryDim;
   final Color accentTint;
@@ -154,7 +167,7 @@ class MixarColors {
       background: background,
       foreground: foreground,
       primary: dark ? scale.s400 : scale.s700,
-      primaryForeground: primaryForeground,
+      primaryForeground: dark ? scale.s950 : primaryForeground,
       secondary: secondary,
       secondaryForeground: secondaryForeground,
       muted: muted,
@@ -164,13 +177,14 @@ class MixarColors {
       destructive: destructive,
       destructiveForeground: destructiveForeground,
       card: card,
+      fieldRaised: fieldRaised,
       waveformBackground: waveformBackground,
       border: border,
       selection: dark ? scale.s950 : scale.s100,
       selectionForeground: selectionForeground,
-      primaryTint: dark ? scale.s950 : scale.s50,
+      primaryTint: dark ? scale.s950 : scale.s100,
       primaryDim: dark ? scale.s600 : scale.s500,
-      accentTint: dark ? scale.s950 : scale.s50,
+      accentTint: dark ? scale.s950 : scale.s100,
       cueTint: cueTint,
       cueOn: cueOn,
       hoverLighten: hoverLighten,

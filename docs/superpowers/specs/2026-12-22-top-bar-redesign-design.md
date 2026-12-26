@@ -8,17 +8,17 @@ The 28 px FX bar at the bottom of the booth is too small to press on a phone, an
 
 ## Design file
 
-`docs/design/mixar-redesign.pen`, page "1 · Top bar" (`sWbsv`). Open the file with the `pencil` MCP tools. Every frame in that file is approved. Frames 0.1 to 0.3 are on the page "Whole app" (`RjfRj`). Each frame has a number, which is the start of its name, and an id.
+`docs/design/design.pen`, page "App · Top bar" (`PI6Az`). Open the file with the `pencil` MCP tools. Every frame on that page is approved. Frames 0.1 to 0.3 are on the page "App · Whole app" (`D1oH8B`). Each frame has a number, which is the start of its name, and an id.
 
 | Frame | Id |
 |---|---|
-| Default layout, desktop (the main screen) | 0.1 `nh8rK` |
-| Phone | 1.1 `P69h1k` |
-| Phone, Beat FX open | 1.2 `ckEYy` |
-| Phone, levels open | 1.3 `BKAnq` |
-| Button states | 1.4 `vxsP9` |
-| 4 decks, desktop | 0.2 `pvOZU` |
-| 4 decks, 1024 wide | 0.3 `GSBiD` |
+| Default layout, desktop (the main screen) | 0.1 `D5gjc` |
+| Phone | 1.1 `s1FdG` |
+| Phone, Beat FX open | 1.2 `F0N9qs` |
+| Phone, levels open | 1.3 `h3Ybp` |
+| Button states | 1.4 `N1I6V` |
+| 4 decks, desktop | 0.2 `lsK7B` |
+| 4 decks, 1024 wide | 0.3 `nyWkV` |
 
 Waveforms in these frames are rough sketches: do not change how waveforms are drawn. Where a frame and this document disagree, this document wins.
 
@@ -86,13 +86,13 @@ Sizes are logical pixels.
 - Levels, Beat FX and Library appear only on the booth. Other pages keep the back button in the Levels position.
 - Empty parts of the bar still move the window. Pressing or dragging a button must not.
 
-**When space is short (call).** Buttons must never touch the centred pages menu. Remove in this order until they fit: the level percentage, the beat length, the "Library" text (its icon and semantic label stay), the meter inside Levels. At 932 wide (frame 1.1 `P69h1k`) nothing is removed. A 1024 desktop window with the Library button and window controls does need this.
+**When space is short (call).** Buttons must never touch the centred pages menu. Remove in this order until they fit: the level percentage, the beat length, the "Library" text (its icon and semantic label stay), the meter inside Levels. At 932 wide (frame 1.1 `s1FdG`) nothing is removed. A 1024 desktop window with the Library button and window controls does need this.
 
 ### Levels button
 
 - Outlined pill (1 px `border`), 12 side padding, 8 gap: `volume2` icon 16, then the stereo master meter, 47 × 13.
 - The meter reuses `LevelMeter` in its horizontal stereo mode and today's meter colours, and updates without rebuilding the button.
-- Too loud: only the last meter segments turn red, as in 1.4 `vxsP9`. The button does not change.
+- Too loud: only the last meter segments turn red, as in 1.4 `N1I6V`. The button does not change.
 - Panel open: `primaryTint` fill, no outline, `primary` icon.
 - Tooltip and semantic label: "Master levels", as today.
 
@@ -109,7 +109,7 @@ The ring watches only the level, so dragging it does not rebuild the bar.
 
 ### Beat FX panel
 
-360 wide, 12 radius, `card` fill, 1 px `border`, 16 side padding. It opens 6 below the bar and stays inside the window. Same panel on desktop and phone (1.2 `ckEYy`), always anchored to the button, whatever the "Select style" setting **(call)**.
+360 wide, 12 radius, `card` fill, 1 px `border`, 16 side padding. It opens 6 below the bar and stays inside the window. Same panel on desktop and phone (1.2 `F0N9qs`), always anchored to the button, whatever the "Select style" setting **(call)**.
 
 | Row | Content |
 |---|---|
@@ -125,7 +125,7 @@ The ring watches only the level, so dragging it does not rebuild the bar.
 
 ### Levels panel
 
-360 wide, same style as the Beat FX panel, opens under the Levels button (1.3 `BKAnq`). It replaces the `MasterStrip` dialog and keeps everything in it:
+360 wide, same style as the Beat FX panel, opens under the Levels button (1.3 `h3Ybp`). It replaces the `MasterStrip` dialog and keeps everything in it:
 
 - **Master:** title with the master cue button at its right; volume slider with percentage; the stereo meter under the slider.
 - 1 px divider.
@@ -168,7 +168,7 @@ The ring watches only the level, so dragging it does not rebuild the bar.
 - New tests: press height equals the bar height; Levels is present with `showFxBar` false; opening one panel closes the other; Esc returns focus; the "Enable in settings" link.
 - Update `mixer_layout_solver_test.dart`, `mixer_layout_plan_test.dart`, `mixer_layout_visibility_test.dart`, `library_drawer_pages_test.dart`, `ui_layout_preset_test.dart`, `settings_layout_panel_test.dart` and `widget_test.dart` where they rely on the bar.
 - Run `mise exec -- flutter analyze --no-fatal-infos`, `mise exec -- flutter test` and `mise exec -- dart format lib test integration_test` in `apps/gui-flutter`.
-- Run the app and compare it with 0.1 `nh8rK` (desktop) and with 1.1 `P69h1k`, 1.2 `ckEYy` and 1.3 `BKAnq` (932 × 430).
+- Run the app and compare it with 0.1 `D5gjc` (desktop) and with 1.1 `s1FdG`, 1.2 `F0N9qs` and 1.3 `h3Ybp` (932 × 430).
 - Update the user docs that describe the FX bar or the master meter: `mixer/beat-fx.mdx`, `mixer/overview.mdx`, `mixer/cueing.mdx`, `settings/interface.mdx` and `getting-started/troubleshooting.mdx`, all in `apps/website/src/content/docs/users/`. Update `DESIGN.md` → App chrome.
 
 ## Left to the builder

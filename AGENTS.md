@@ -31,6 +31,7 @@
 
 - Before architecture, module, or crate-boundary work: read `docs/tech-spec.md` and `DEVELOPER.md`.
 - Before deck UI, data-model, or phased feature work: read `docs/deck-spec.md`.
+- Before any UI or design work, app or website: read `DESIGN.md` and use `docs/design/design.pen`, the only design file. Open it with the `pencil` MCP tools.
 - Subsystem references (MIDI mappings, set history, stems, …): `apps/website/src/content/docs/developers/`. User-facing product docs: `apps/website/src/content/docs/users/`.
 - Follow those docs instead of inventing parallel designs. Point at them; do not restate their contents here.
 - For other day-to-day details (audio backends, host transports, library DB, tooling), use `README.md` / `DEVELOPER.md` / `docs/*` — not this file.

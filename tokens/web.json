@@ -43,6 +43,21 @@
           "$description": "Hover wash. Web-only role: the app expresses the same idea with solid `primaryTint`/`selection` steps, so the two stay separate tokens.",
           "$value": "#0f766e1a"
         },
+        "accent-tint": {
+          "$type": "color",
+          "$description": "Solid fill behind picked rows, pills and number marks. The app's `primaryTint`.",
+          "$value": "{semantic.color.light.primaryTint}"
+        },
+        "ghost": {
+          "$type": "color",
+          "$description": "Very large quiet numbers and words behind content. Decoration only: too faint for text.",
+          "$value": "#e3e0d8"
+        },
+        "ghost-strong": {
+          "$type": "color",
+          "$description": "`ghost` where it sits on `bg-elevated`.",
+          "$value": "#d9d5cb"
+        },
         "deck-a": {
           "$type": "color",
           "$description": "sky-600 — Deck A blue.",
@@ -100,7 +115,8 @@
         },
         "border-hover": {
           "$type": "color",
-          "$value": "#a1a1aa59"
+          "$description": "Solid, so it looks the same on the page and on a card.",
+          "$value": "#6a6a70"
         },
         "text": {
           "$type": "color",
@@ -121,6 +137,18 @@
         "accent-dim": {
           "$type": "color",
           "$value": "#2dd4bf1f"
+        },
+        "accent-tint": {
+          "$type": "color",
+          "$value": "{semantic.color.dark.primaryTint}"
+        },
+        "ghost": {
+          "$type": "color",
+          "$value": "#1b1b20"
+        },
+        "ghost-strong": {
+          "$type": "color",
+          "$value": "#222228"
         },
         "deck-a": {
           "$type": "color",
