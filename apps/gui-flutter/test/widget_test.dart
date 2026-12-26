@@ -42,10 +42,12 @@ import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
@@ -869,7 +871,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Display mode'), findsOneWidget);
     expect(find.text('RGB'), findsOneWidget);
-    expect(find.text('Save changes'), findsNothing);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsNothing);
   }, semanticsEnabled: false);
 
   testWidgets('settings opens on the UI section', (tester) async {
@@ -909,7 +911,7 @@ void main() {
     await tester.tap(find.text('Waveform'));
     await tester.pumpAndSettle();
     expect(find.text('Display mode'), findsOneWidget);
-    expect(find.text('Save changes'), findsNothing);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsNothing);
 
     await tester.tap(find.text('Audio'));
     await tester.pumpAndSettle();
@@ -917,14 +919,19 @@ void main() {
     expect(find.text('Sample rate'), findsOneWidget);
     await tester.tap(find.byType(MixarSwitch).first);
     await tester.pumpAndSettle();
-    expect(find.text('Save changes'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
 
     await tester.tap(find.text('Controllers'));
     await tester.pumpAndSettle();
     // The switch left Audio dirty, so the sidebar asks before moving on; the
     // discard path is the cheap way through.
     expect(find.text('Unsaved settings'), findsOneWidget);
-    await tester.tap(find.text('Discard'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MixarDialog),
+        matching: find.text('Discard'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Update all'), findsOneWidget);
   }, semanticsEnabled: false);
@@ -1205,7 +1212,7 @@ void main() {
         .widget<SettingsUiPanel>(find.byType(SettingsUiPanel))
         .onChanged(copyAppSettings(defaultAppSettings(), showTooltips: false));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppButton, 'Save changes'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
 
     // The pages menu is the way out now, so it runs the page's guard.
     await openMenu(tester);
@@ -1228,7 +1235,12 @@ void main() {
     await openMenu(tester);
     await tester.tap(pageRow('Booth'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, 'Discard'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MixarDialog),
+        matching: find.widgetWithText(AppButton, 'Discard'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsNothing);
     expect(find.byType(MixerStrip), findsOneWidget);

@@ -17,7 +17,6 @@ const double kSettingsSearchMaxWidth = 220;
 /// and focus live in `settingsSearchProvider` via the shell header.
 class SettingsSearchField extends StatelessWidget {
   const new({
-    required this.width,
     required this.height,
     required this.controller,
     required this.focusNode,
@@ -26,10 +25,14 @@ class SettingsSearchField extends StatelessWidget {
     required this.onChanged,
     required this.onClear,
     required this.onEscape,
+    this.width,
+    this.showShortcutHint,
     super.key,
   });
 
-  final double width;
+  /// Fixed width for the title bar; null fills the available width (narrow
+  /// list page).
+  final double? width;
   final double height;
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -39,6 +42,9 @@ class SettingsSearchField extends StatelessWidget {
   final VoidCallback onClear;
   final VoidCallback onEscape;
 
+  /// Desktop keyboard hint; defaults to [isDesktopWindow].
+  final bool? showShortcutHint;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -47,7 +53,7 @@ class SettingsSearchField extends StatelessWidget {
     final hasText = query.isNotEmpty;
     final active = hasText || focused;
     final shortcut = isMacOSHost ? '⌘F' : 'Ctrl F';
-    final showHint = isDesktopWindow;
+    final showHint = showShortcutHint ?? isDesktopWindow;
     final trailing = hasText
         ? AppButton.icon(
             variant: .ghost,
@@ -78,7 +84,7 @@ class SettingsSearchField extends StatelessWidget {
           ),
         ),
         child: SizedBox(
-          width: width,
+          width: width ?? double.infinity,
           height: height,
           child: MixarInput(
             controller: controller,

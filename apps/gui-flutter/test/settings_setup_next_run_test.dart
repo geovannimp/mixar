@@ -17,6 +17,8 @@ import 'package:gui_flutter/screens/application.dart';
 import 'package:gui_flutter/screens/onboarding_page.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_row.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
 
 import 'support/fake_settings_transport.dart';
 
@@ -100,12 +102,17 @@ void main() {
       await tester.tap(setupSwitch);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text(l10n.settingsSaveChanges));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(kSettingsUnsavedChangesBarKey),
+          matching: find.widgetWithText(AppButton, l10n.settingsSave),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(settings.stored.onboardingCompleted, isFalse);
       expect(
-        find.text(l10n.settingsSaveChanges),
+        find.byKey(kSettingsUnsavedChangesBarKey),
         findsNothing,
         reason: 'the save landed, so the draft is clean again',
       );

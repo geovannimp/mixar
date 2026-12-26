@@ -70,11 +70,40 @@
   "settingsLoading": "Loading settings…",
   "settingsSave": "Save",
   "@settingsSave": {
-    "description": "Dialog action that saves and continues"
+    "description": "Dialog action that saves and continues, and the unsaved changes bar's primary action"
   },
-  "settingsSaveChanges": "Save changes",
-  "@settingsSaveChanges": {
-    "description": "Header button that saves the edited settings"
+  "settingsSaveAndRestart": "Save and restart",
+  "@settingsSaveAndRestart": {
+    "description": "Unsaved changes bar primary action when saving restarts the audio engine"
+  },
+  "settingsSavingRestartsEngine": "Saving restarts the audio engine.",
+  "@settingsSavingRestartsEngine": {
+    "description": "Second line in the unsaved changes bar when saving will restart the audio engine"
+  },
+  "settingsUnsavedChangesCount": "{count, plural, =1{1 unsaved change} other{{count} unsaved changes}}",
+  "@settingsUnsavedChangesCount": {
+    "description": "Count of changed settings shown at the left of the unsaved changes bar",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackToSettingsLabel": "Settings",
+  "@settingsBackToSettingsLabel": {
+    "description": "Narrow Settings section page back button label; returns to the Settings list"
+  },
+  "settingsBackToSettingsSemantics": "Back to Settings",
+  "@settingsBackToSettingsSemantics": {
+    "description": "Screen-reader label for the narrow Settings section back button"
+  },
+  "settingsBackToBoothLabel": "Booth",
+  "@settingsBackToBoothLabel": {
+    "description": "Back button label to leave Settings for the booth"
+  },
+  "settingsBackToBoothSemantics": "Back to Booth",
+  "@settingsBackToBoothSemantics": {
+    "description": "Screen-reader label for the back button to the booth"
   },
   "settingsSaving": "Saving…",
   "settingsSavedToast": "Settings saved",

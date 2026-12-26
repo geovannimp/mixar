@@ -135,6 +135,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                     _settingsDeepLink?.section ?? SettingsSection.ui,
                 scrollToPreviewBus:
                     _settingsDeepLink?.scrollToPreviewBus ?? false,
+                openInitialSectionOnNarrow: _settingsDeepLink != null,
+                onBackToBooth: () => _selectPage(ShellTab.mixer),
               ),
             },
           ),

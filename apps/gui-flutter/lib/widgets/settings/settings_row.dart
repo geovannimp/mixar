@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/settings_catalog.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
@@ -221,7 +223,17 @@ class SettingsRow extends StatelessWidget implements SettingsSearchEntryGroup {
           : preferred == null
           ? controlWidget
           : ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: preferred),
+              constraints: BoxConstraints(
+                maxWidth: math.min(
+                  preferred,
+                  math.max(
+                    0,
+                    constraints.maxWidth -
+                        12 -
+                        math.min(120, constraints.maxWidth * 0.25),
+                  ),
+                ),
+              ),
               child: controlWidget,
             );
       if (trailingWidget == null) {

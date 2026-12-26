@@ -722,4 +722,85 @@ void main() {
     );
     expect(normalized.cueThresholdDb, kMinCueThresholdDb);
   });
+
+  test('changed count matches dirty and counts one per changed setting', () {
+    final baseline = defaultAppSettings();
+    expect(appSettingsChangedCount(baseline, baseline), 0);
+    expect(appSettingsChangedCount(copyAppSettings(baseline), baseline), 0);
+
+    expect(
+      appSettingsChangedCount(
+        copyAppSettings(baseline, theme: ThemeSetting.light),
+        baseline,
+      ),
+      1,
+    );
+    expect(
+      appSettingsChangedCount(
+        copyAppSettings(
+          baseline,
+          theme: ThemeSetting.light,
+          accentPalette: AccentPaletteSetting.blue,
+        ),
+        baseline,
+      ),
+      2,
+    );
+    expect(
+      appSettingsChangedCount(
+        copyAppSettings(baseline, bufferSize: 1024),
+        baseline,
+      ),
+      1,
+    );
+  });
+
+  test('restart predicate excludes view-only settings and keeps the rest', () {
+    final baseline = defaultAppSettings();
+    final viewOnly = [
+      copyAppSettings(baseline, theme: ThemeSetting.light),
+      copyAppSettings(baseline, accentPalette: AccentPaletteSetting.blue),
+      copyAppSettings(baseline, analyticsEnabled: true),
+      copyAppSettings(baseline, onboardingCompleted: true),
+      copyAppSettings(
+        baseline,
+        waveformPosition: WaveformPositionSetting.middleHorizontal,
+      ),
+      copyAppSettings(baseline, showMixer: false),
+      copyAppSettings(baseline, showFxBar: false),
+      copyAppSettings(baseline, showCrossfader: false),
+      copyAppSettings(baseline, libraryDrawerEnabled: true),
+      copyAppSettings(
+        baseline,
+        libraryDrawerSide: LibraryDrawerSideSetting.left,
+      ),
+      copyAppSettings(baseline, mixerMeters: MixerMetersSetting.none),
+      copyAppSettings(baseline, trackEndWarning: false),
+      copyAppSettings(baseline, autoCue: false),
+      copyAppSettings(baseline, cueThresholdDb: -48),
+      copyAppSettings(baseline, stemsScnetOverlap: '50'),
+    ];
+    for (final draft in viewOnly) {
+      expect(
+        appSettingsSaveRestartsEngine(draft, baseline),
+        isFalse,
+        reason: 'view-only edit must not warn about a restart',
+      );
+    }
+
+    expect(
+      appSettingsSaveRestartsEngine(
+        copyAppSettings(baseline, bufferSize: 1024),
+        baseline,
+      ),
+      isTrue,
+    );
+    expect(
+      appSettingsSaveRestartsEngine(
+        copyAppSettings(baseline, showTooltips: false),
+        baseline,
+      ),
+      isTrue,
+    );
+  });
 }

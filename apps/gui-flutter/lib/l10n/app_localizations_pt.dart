@@ -74,7 +74,34 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsSave => 'Salvar';
 
   @override
-  String get settingsSaveChanges => 'Salvar alterações';
+  String get settingsSaveAndRestart => 'Salvar e reiniciar';
+
+  @override
+  String get settingsSavingRestartsEngine =>
+      'Salvar reinicia o mecanismo de áudio.';
+
+  @override
+  String settingsUnsavedChangesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alterações não salvas',
+      one: '1 alteração não salva',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsBackToSettingsLabel => 'Configurações';
+
+  @override
+  String get settingsBackToSettingsSemantics => 'Voltar para Configurações';
+
+  @override
+  String get settingsBackToBoothLabel => 'Booth';
+
+  @override
+  String get settingsBackToBoothSemantics => 'Voltar para o Booth';
 
   @override
   String get settingsSaving => 'Salvando…';

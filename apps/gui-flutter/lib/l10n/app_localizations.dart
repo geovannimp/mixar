@@ -180,17 +180,53 @@ abstract class AppLocalizations {
   /// **'Loading settings…'**
   String get settingsLoading;
 
-  /// Dialog action that saves and continues
+  /// Dialog action that saves and continues, and the unsaved changes bar's primary action
   ///
   /// In en, this message translates to:
   /// **'Save'**
   String get settingsSave;
 
-  /// Header button that saves the edited settings
+  /// Unsaved changes bar primary action when saving restarts the audio engine
   ///
   /// In en, this message translates to:
-  /// **'Save changes'**
-  String get settingsSaveChanges;
+  /// **'Save and restart'**
+  String get settingsSaveAndRestart;
+
+  /// Second line in the unsaved changes bar when saving will restart the audio engine
+  ///
+  /// In en, this message translates to:
+  /// **'Saving restarts the audio engine.'**
+  String get settingsSavingRestartsEngine;
+
+  /// Count of changed settings shown at the left of the unsaved changes bar
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unsaved change} other{{count} unsaved changes}}'**
+  String settingsUnsavedChangesCount(int count);
+
+  /// Narrow Settings section page back button label; returns to the Settings list
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsBackToSettingsLabel;
+
+  /// Screen-reader label for the narrow Settings section back button
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Settings'**
+  String get settingsBackToSettingsSemantics;
+
+  /// Back button label to leave Settings for the booth
+  ///
+  /// In en, this message translates to:
+  /// **'Booth'**
+  String get settingsBackToBoothLabel;
+
+  /// Screen-reader label for the back button to the booth
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Booth'**
+  String get settingsBackToBoothSemantics;
 
   /// No description provided for @settingsSaving.
   ///

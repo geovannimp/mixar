@@ -63,6 +63,26 @@ void main() {
     },
   );
 
+  test('settings unsaved bar and back labels localize', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final pt = lookupAppLocalizations(const Locale('pt', 'BR'));
+    expect(en.settingsUnsavedChangesCount(1), '1 unsaved change');
+    expect(en.settingsUnsavedChangesCount(3), '3 unsaved changes');
+    expect(en.settingsSaveAndRestart, 'Save and restart');
+    expect(
+      en.settingsSavingRestartsEngine,
+      'Saving restarts the audio engine.',
+    );
+    expect(en.settingsBackToBoothLabel, 'Booth');
+    expect(en.settingsBackToBoothSemantics, 'Back to Booth');
+    expect(pt.settingsUnsavedChangesCount(1), '1 alteração não salva');
+    expect(pt.settingsUnsavedChangesCount(3), '3 alterações não salvas');
+    expect(pt.settingsSaveAndRestart, 'Salvar e reiniciar');
+    expect(pt.settingsBackToSettingsLabel, 'Configurações');
+    expect(pt.settingsBackToSettingsSemantics, 'Voltar para Configurações');
+    expect(pt.settingsBackToBoothSemantics, 'Voltar para o Booth');
+  });
+
   testWidgets('SettingsSidebar chrome follows pt_BR locale', (tester) async {
     final theme = MixarThemeData.dark();
     await tester.pumpWidget(

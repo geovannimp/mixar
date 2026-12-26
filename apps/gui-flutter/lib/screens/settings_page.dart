@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,7 +21,9 @@ import 'package:gui_flutter/widgets/settings/settings_integrations_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_layout_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_library_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_narrow_menu.dart';
 import 'package:gui_flutter/widgets/settings/settings_privacy_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_heading.dart';
 import 'package:gui_flutter/widgets/settings/settings_session_panel.dart';
@@ -27,8 +31,8 @@ import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar_toggle_button.dart';
 import 'package:gui_flutter/widgets/settings/settings_storage_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/settings/settings_waveform_panel.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
@@ -44,6 +48,8 @@ class SettingsPage extends ConsumerStatefulWidget {
   const new({
     this.initialSection = SettingsSection.ui,
     this.scrollToPreviewBus = false,
+    this.openInitialSectionOnNarrow = false,
+    this.onBackToBooth,
     super.key,
   }) : assert(
          !scrollToPreviewBus || initialSection == SettingsSection.audio,
@@ -59,6 +65,12 @@ class SettingsPage extends ConsumerStatefulWidget {
   /// [State.didUpdateWidget].
   final bool scrollToPreviewBus;
 
+  /// Under 640 the page starts on the list unless a deep link opens a section.
+  final bool openInitialSectionOnNarrow;
+
+  /// Shell callback for the narrow list page's Booth back action.
+  final Future<void> Function()? onBackToBooth;
+
   @override
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
@@ -66,6 +78,7 @@ class SettingsPage extends ConsumerStatefulWidget {
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   late SettingsSection _section = widget.initialSection;
   late var _highlightPreviewBus = widget.scrollToPreviewBus;
+  late var _narrowSectionOpen = widget.openInitialSectionOnNarrow;
   final _previewBusCardKey = GlobalKey();
   AppSettings? _draft;
   AppSettings? _baseline;
@@ -76,6 +89,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   final _collapseButtonFocus = FocusNode(debugLabel: 'Settings collapse menu');
   final _expandButtonFocus = FocusNode(debugLabel: 'Settings expand menu');
+  final _narrowSearchController = TextEditingController();
+  final _narrowSearchFocus = FocusNode(debugLabel: 'Settings narrow search');
 
   /// Content pane scroll: a section change must open on the new section's own
   /// top instead of inheriting the offset of the section the user left.
@@ -83,10 +98,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   /// Captured on mount: `ref` is unsafe to touch from [dispose].
   SettingsLeaveGuard? _leaveGuard;
+  SettingsNarrowNavigation? _narrowNavigation;
   SettingsSearchController? _searchController;
+
+  late final Future<void> Function() _narrowBackHandler = _narrowBack;
 
   /// A sidebar pick is being confirmed or saved; further picks wait for it.
   var _selecting = false;
+
+  /// Last narrow-section state reported to the shell title bar.
+  var _reportedNarrowSectionOpen = false;
+
+  /// Width of the current page layout, used by sidebar/list picks to know
+  /// whether they open the narrow section page.
+  var _lastPageWidth = double.infinity;
 
   bool _isDirty(AppSettings draft, AppSettings baseline) =>
       appSettingsDirty(draft, baseline);
@@ -149,10 +174,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // while it builds; the first frame is the earliest slot for it.
     final leaveGuard = ref.read(settingsLeaveGuardProvider.notifier);
     _leaveGuard = leaveGuard;
+    final narrowNavigation = ref.read(settingsNarrowNavProvider.notifier);
+    _narrowNavigation = narrowNavigation;
     _searchController = ref.read(settingsSearchProvider.notifier);
+    _narrowSearchController.text = ref.read(settingsSearchProvider).query;
+    _narrowSearchFocus.addListener(_onNarrowSearchFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         leaveGuard.set(_confirmLeave);
+        narrowNavigation.setBackHandler(_narrowBackHandler);
       }
     });
     if (widget.scrollToPreviewBus) {
@@ -169,6 +199,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (leaveGuard != null) {
       Future.microtask(() => leaveGuard.clearIf(guard));
     }
+    final narrowNavigation = _narrowNavigation;
+    final backHandler = _narrowBackHandler;
+    if (narrowNavigation != null) {
+      Future.microtask(() {
+        try {
+          narrowNavigation.clearBackHandlerIf(backHandler);
+        } on Object {
+          // The provider container went away with the page.
+        }
+      });
+    }
     final searchController = _searchController;
     if (searchController != null) {
       Future.microtask(() {
@@ -181,8 +222,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     _collapseButtonFocus.dispose();
     _expandButtonFocus.dispose();
+    _narrowSearchFocus.removeListener(_onNarrowSearchFocusChanged);
+    _narrowSearchFocus.dispose();
+    _narrowSearchController.dispose();
     _contentScroll.dispose();
     super.dispose();
+  }
+
+  void _onNarrowSearchFocusChanged() {
+    if (!mounted) {
+      return;
+    }
+    final focused = _narrowSearchFocus.hasFocus;
+    if (ref.read(settingsSearchProvider).focused != focused) {
+      ref.read(settingsSearchProvider.notifier).setFocused(focused);
+    }
+  }
+
+  void _handleNarrowSearchEscape() {
+    if (_narrowSearchController.text.isNotEmpty) {
+      _narrowSearchController.clear();
+      ref.read(settingsSearchProvider.notifier).clearQuery();
+      return;
+    }
+    _narrowSearchFocus.unfocus();
   }
 
   /// Opens the current section at its own top.
@@ -228,14 +291,60 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  Widget _saveAction(BuildContext context, AppSettings draft) {
-    final l10n = AppLocalizations.of(context)!;
-    return AppButton(
-      size: .sm,
-      mainAxisSize: .min,
-      onPress: _busy ? null : () => _save(draft),
-      child: Text(_busy ? l10n.settingsSaving : l10n.settingsSaveChanges),
-    );
+  void _discardDraft() {
+    if (_busy) {
+      return;
+    }
+    final baseline = _baseline;
+    if (baseline == null) {
+      return;
+    }
+    setState(() => _draft = baseline);
+  }
+
+  void _reportNarrowSectionOpen(bool open) {
+    if (_reportedNarrowSectionOpen == open) {
+      return;
+    }
+    _reportedNarrowSectionOpen = open;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      ref.read(settingsNarrowNavProvider.notifier).setSectionOpen(open);
+    });
+  }
+
+  /// Narrow title-bar back / system back: section asks its unsaved guard and
+  /// returns to the list; the list leaves for the booth.
+  Future<void> _narrowBack() async {
+    if (_narrowSectionOpen) {
+      await _leaveSectionToList();
+      return;
+    }
+    await widget.onBackToBooth?.call();
+  }
+
+  Future<void> _leaveSectionToList() async {
+    if (_selecting) {
+      return;
+    }
+    _selecting = true;
+    try {
+      if (!await _confirmSectionExit()) {
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _narrowSectionOpen = false;
+        _highlightPreviewBus = false;
+      });
+      _resetContentScroll();
+    } finally {
+      _selecting = false;
+    }
   }
 
   @override
@@ -253,6 +362,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
     });
     ref.listen(settingsSearchProvider, (previous, next) {
+      if (_narrowSearchController.text != next.query) {
+        _narrowSearchController.value = TextEditingValue(
+          text: next.query,
+          selection: TextSelection.collapsed(offset: next.query.length),
+        );
+      }
       if ((previous?.query ?? '') != next.query) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
@@ -286,7 +401,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _draft ??= settings;
           final draft = _draft!;
           final baseline = _baseline!;
-          final dirty = _isDirty(draft, baseline);
+          final changedCount = appSettingsChangedCount(draft, baseline);
+          final dirty = changedCount > 0;
+          final restartsEngine =
+              dirty && appSettingsSaveRestartsEngine(draft, baseline);
           final availableEntryIds = availableSettingsEntryIds(draft);
           final trimmedQuery = searchState.query.trim();
           final results = trimmedQuery.isEmpty
@@ -325,11 +443,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             required double paneWidth,
             required Widget child,
           }) {
-            final side = paneWidth < 640 ? 16.0 : 24.0;
+            final side = paneWidth < kSettingsNarrowBreakpoint ? 16.0 : 24.0;
+            final bottom = 24.0 + (dirty ? kSettingsUnsavedBarContentInset : 0);
             return SingleChildScrollView(
               key: kSettingsContentScrollKey,
               controller: _contentScroll,
-              padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+              padding: EdgeInsets.fromLTRB(side, 0, side, bottom),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 760),
@@ -339,12 +458,174 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             );
           }
 
+          Widget buildSectionOrResults({required double paneWidth}) {
+            if (results == null) {
+              return contentColumn(
+                paneWidth: paneWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: kSettingsHeadingTopInset),
+                    SettingsSectionHeading(
+                      title: _section.label(l10n),
+                      description: _section.description(l10n),
+                    ),
+                    const SizedBox(height: 24),
+                    buildPanel(_section),
+                  ],
+                ),
+              );
+            }
+            if (results.isEmpty) {
+              return contentColumn(
+                paneWidth: paneWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: kSettingsHeadingTopInset),
+                    SettingsSectionHeading(title: l10n.settingsSearchNoResults),
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.settingsSearchNoResultsFor(results.query),
+                      style: theme.typography.body.sm.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return contentColumn(
+              paneWidth: paneWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: kSettingsHeadingTopInset),
+                  SettingsSectionHeading(
+                    title: l10n.settingsSearchResultsCount(results.count),
+                    description: l10n.settingsSearchResultsSummary(
+                      results.sections.length,
+                      results.query,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  for (var i = 0; i < results.sections.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 24),
+                    SettingsSectionHeading(
+                      title: results.sections[i].section.label(l10n),
+                      fontSize: 18,
+                    ),
+                    const SizedBox(height: 12),
+                    buildPanel(
+                      results.sections[i].section,
+                      filter: SettingsSearchFilter(
+                        visibleEntryIds: results.sections[i].visibleEntryIds,
+                      ),
+                      query: results.query,
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }
+
+          Widget buildUnsavedBar() => SettingsUnsavedChangesBar(
+            visible: dirty,
+            count: changedCount,
+            restartsEngine: restartsEngine,
+            busy: _busy,
+            onDiscard: _discardDraft,
+            onSave: () => _save(draft),
+          );
+
+          Widget narrowListPage({required double pageWidth}) {
+            final searching = results != null;
+            final Widget body;
+            if (searching) {
+              body = buildSectionOrResults(paneWidth: pageWidth);
+            } else {
+              final bottom =
+                  24.0 + (dirty ? kSettingsUnsavedBarContentInset : 0);
+              body = SingleChildScrollView(
+                key: kSettingsContentScrollKey,
+                controller: _contentScroll,
+                padding: EdgeInsets.only(bottom: bottom),
+                child: SettingsNarrowMenu(onSelect: _selectSection),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: SettingsSearchField(
+                    height: 44,
+                    controller: _narrowSearchController,
+                    focusNode: _narrowSearchFocus,
+                    query: searchState.query,
+                    focused: searchState.focused,
+                    onChanged: (value) => ref
+                        .read(settingsSearchProvider.notifier)
+                        .setQuery(value),
+                    onClear: () {
+                      _narrowSearchController.clear();
+                      ref.read(settingsSearchProvider.notifier).clearQuery();
+                      _narrowSearchFocus.requestFocus();
+                    },
+                    onEscape: _handleNarrowSearchEscape,
+                    showShortcutHint: false,
+                  ),
+                ),
+                Expanded(child: body),
+              ],
+            );
+          }
+
           return LayoutBuilder(
             builder: (pageContext, pageConstraints) {
+              final pageWidth = pageConstraints.maxWidth;
+              _lastPageWidth = pageWidth;
+              final narrow = pageWidth < kSettingsNarrowBreakpoint;
+              if (narrow) {
+                _reportNarrowSectionOpen(_narrowSectionOpen);
+                final pageContent = _narrowSectionOpen
+                    ? buildSectionOrResults(paneWidth: pageWidth)
+                    : narrowListPage(pageWidth: pageWidth);
+                return PopScope(
+                  // Narrow has its own back stack: section -> list -> booth.
+                  canPop: false,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop) {
+                      unawaited(_narrowBack());
+                    }
+                  },
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: pageContent),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: kSettingsUnsavedBarBottomInset,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 760),
+                            child: buildUnsavedBar(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              _reportNarrowSectionOpen(false);
               final collapsed =
                   menuPreference ??
                   settingsSidebarCollapsedBySize(
-                    pageConstraints.maxWidth,
+                    pageWidth,
                     pageConstraints.maxHeight,
                   );
               final reduceMotion =
@@ -370,84 +651,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 });
               }
 
-              final Widget content;
-              if (results == null) {
-                content = contentColumn(
-                  paneWidth: pageConstraints.maxWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(height: kSettingsHeadingTopInset),
-                      SettingsSectionHeading(
-                        title: _section.label(l10n),
-                        description: _section.description(l10n),
-                        action: dirty ? _saveAction(context, draft) : null,
-                      ),
-                      const SizedBox(height: 24),
-                      buildPanel(_section),
-                    ],
-                  ),
-                );
-              } else if (results.isEmpty) {
-                content = contentColumn(
-                  paneWidth: pageConstraints.maxWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(height: kSettingsHeadingTopInset),
-                      SettingsSectionHeading(
-                        title: l10n.settingsSearchNoResults,
-                        action: dirty ? _saveAction(context, draft) : null,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        l10n.settingsSearchNoResultsFor(results.query),
-                        style: theme.typography.body.sm.copyWith(
-                          color: theme.colors.mutedForeground,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              } else {
-                content = contentColumn(
-                  paneWidth: pageConstraints.maxWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(height: kSettingsHeadingTopInset),
-                      SettingsSectionHeading(
-                        title: l10n.settingsSearchResultsCount(results.count),
-                        description: l10n.settingsSearchResultsSummary(
-                          results.sections.length,
-                          results.query,
-                        ),
-                        action: dirty ? _saveAction(context, draft) : null,
-                      ),
-                      const SizedBox(height: 24),
-                      for (var i = 0; i < results.sections.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 24),
-                        SettingsSectionHeading(
-                          title: results.sections[i].section.label(l10n),
-                          fontSize: 18,
-                        ),
-                        const SizedBox(height: 12),
-                        buildPanel(
-                          results.sections[i].section,
-                          filter: SettingsSearchFilter(
-                            visibleEntryIds:
-                                results.sections[i].visibleEntryIds,
-                          ),
-                          query: results.query,
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              }
+              final content = buildSectionOrResults(paneWidth: pageWidth);
 
               return Stack(
                 children: [
@@ -463,7 +667,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         onToggle: toggleMenu,
                         expandFocusNode: _expandButtonFocus,
                       ),
-                      Expanded(child: content),
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            content,
+                            Positioned(
+                              left: 24,
+                              right: 24,
+                              bottom: kSettingsUnsavedBarBottomInset,
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 760,
+                                  ),
+                                  child: buildUnsavedBar(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                   AnimatedPositioned(
@@ -583,6 +807,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (_selecting) {
       return;
     }
+    final narrow = _lastPageWidth < kSettingsNarrowBreakpoint;
+    final openingFromNarrowList = narrow && !_narrowSectionOpen;
     final searching = ref.read(settingsSearchProvider).query.trim().isNotEmpty;
     if (searching) {
       final changing = section != _section;
@@ -593,6 +819,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _highlightPreviewBus = false;
         }
         _section = section;
+        if (narrow) {
+          _narrowSectionOpen = true;
+        }
       });
       _resetContentScroll();
       return;
@@ -600,7 +829,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final changing = section != _section;
     _selecting = true;
     try {
-      if (changing && !await _confirmSectionExit()) {
+      if (!openingFromNarrowList && changing && !await _confirmSectionExit()) {
         return;
       }
       if (!mounted) {
@@ -612,8 +841,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _highlightPreviewBus = false;
         }
         _section = section;
+        if (narrow) {
+          _narrowSectionOpen = true;
+        }
       });
-      if (changing) {
+      if (changing || openingFromNarrowList) {
         _resetContentScroll();
       }
     } finally {

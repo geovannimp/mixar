@@ -10,6 +10,7 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_heading.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -110,7 +111,7 @@ void main() {
     expect(find.byType(SliverPersistentHeader), findsNothing);
   });
 
-  testWidgets('the Save button rides the scrolling section title row', (
+  testWidgets('the unsaved changes bar floats while the heading scrolls', (
     tester,
   ) async {
     await pumpSettings(tester);
@@ -122,20 +123,31 @@ void main() {
         );
     await tester.pumpAndSettle();
 
-    final save = find.widgetWithText(AppButton, l10n.settingsSaveChanges);
-    expect(save, findsOneWidget);
-    final title = find.descendant(
-      of: find.byType(SettingsSectionHeading),
-      matching: find.text(l10n.settingsSectionUi),
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSectionHeading).first,
+        matching: find.byType(AppButton),
+      ),
+      findsNothing,
+      reason: 'Save moved from the heading to the floating bar',
     );
-    final saveRect = tester.getRect(save);
-    final heading = tester.getRect(find.byType(SettingsSectionHeading).first);
-    expect(saveRect.top, greaterThanOrEqualTo(heading.top));
-    expect(saveRect.top, lessThan(tester.getRect(title).bottom + 8));
-    expect(saveRect.right, lessThanOrEqualTo(heading.right));
-
+    final bar = tester.getRect(find.byKey(kSettingsUnsavedChangesBarKey));
+    expect(bar.height, moreOrLessEquals(60));
     final pane = tester.getRect(find.byKey(kSettingsContentScrollKey));
+    expect(bar.bottom, moreOrLessEquals(pane.bottom - 20));
+
     await scrollToEnd(tester);
-    expect(tester.getRect(save).bottom, lessThanOrEqualTo(pane.top));
+    expect(
+      tester.getRect(find.byKey(kSettingsUnsavedChangesBarKey)),
+      bar,
+      reason: 'the bar floats independently of the scroll',
+    );
+    final lastPanel = tester.getRect(find.byType(SettingsPanel).last);
+    expect(
+      lastPanel.bottom,
+      lessThanOrEqualTo(bar.top),
+      reason: 'the extra bottom space keeps the last panel clear of the bar',
+    );
   });
 }

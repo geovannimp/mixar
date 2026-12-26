@@ -489,85 +489,153 @@ AppSettings copyAppSettings(
 
 /// Value equality for dirty checks. Generated `AppSettings.==` uses collection
 /// identity for lists / `Float32List`.
-bool appSettingsDirty(AppSettings draft, AppSettings baseline) {
+///
+/// Counts the settings that differ from the saved baseline; dirty is more than
+/// zero. One count per compared setting (a bus route counts once even when
+/// several of its fields differ).
+int appSettingsChangedCount(AppSettings draft, AppSettings baseline) {
   if (identical(draft, baseline)) {
-    return false;
+    return 0;
   }
-  return draft.numDecks != baseline.numDecks ||
-      draft.bufferSize != baseline.bufferSize ||
-      draft.resamplerQuality != baseline.resamplerQuality ||
-      draft.masterBus != baseline.masterBus ||
-      draft.previewEnabled != baseline.previewEnabled ||
-      draft.previewBus != baseline.previewBus ||
-      draft.analysisDuration != baseline.analysisDuration ||
-      draft.volumeNormalizerEnabled != baseline.volumeNormalizerEnabled ||
-      draft.targetLufs != baseline.targetLufs ||
-      draft.samplerPlayMode != baseline.samplerPlayMode ||
-      draft.samplerStripRoute != baseline.samplerStripRoute ||
-      draft.defaultTopJogMode != baseline.defaultTopJogMode ||
-      draft.defaultOuterJogMode != baseline.defaultOuterJogMode ||
-      draft.defaultTempoRange != baseline.defaultTempoRange ||
-      draft.defaultTempoCurve != baseline.defaultTempoCurve ||
-      draft.defaultFxLevelCurve != baseline.defaultFxLevelCurve ||
-      draft.defaultCrossfaderCurve != baseline.defaultCrossfaderCurve ||
-      draft.crossfaderBehavior != baseline.crossfaderBehavior ||
-      !_sameCurveLibrary(draft.curveLibrary, baseline.curveLibrary) ||
-      draft.defaultKeyLock != baseline.defaultKeyLock ||
-      draft.vinylBrakePause != baseline.vinylBrakePause ||
-      !_sameDuration(draft.vinylBrakeStopSecs, baseline.vinylBrakeStopSecs) ||
-      draft.trackEndWarning != baseline.trackEndWarning ||
-      draft.trackEndWarningSecs != baseline.trackEndWarningSecs ||
-      draft.autoCue != baseline.autoCue ||
-      draft.cueThresholdDb != baseline.cueThresholdDb ||
-      draft.faderStartEnabled != baseline.faderStartEnabled ||
-      draft.faderStartThresholdPct != baseline.faderStartThresholdPct ||
-      draft.faderStartOnNonZero != baseline.faderStartOnNonZero ||
-      draft.faderStartOnZero != baseline.faderStartOnZero ||
-      draft.waveformDisplayMode != baseline.waveformDisplayMode ||
-      draft.waveformGainEqShaping != baseline.waveformGainEqShaping ||
-      draft.keyDisplayMode != baseline.keyDisplayMode ||
-      draft.keyColorMode != baseline.keyColorMode ||
-      draft.historyEnabled != baseline.historyEnabled ||
-      draft.historySessionIdleMinutes != baseline.historySessionIdleMinutes ||
-      draft.historyMinPlaySeconds != baseline.historyMinPlaySeconds ||
-      draft.historyMinDeckVolume != baseline.historyMinDeckVolume ||
-      draft.showTooltips != baseline.showTooltips ||
-      draft.mixerMeters != baseline.mixerMeters ||
-      draft.selectStyle != baseline.selectStyle ||
-      draft.dimPlayedTracks != baseline.dimPlayedTracks ||
-      draft.stemsFormat != baseline.stemsFormat ||
-      draft.stemsModel != baseline.stemsModel ||
-      draft.stemsScnetOverlap != baseline.stemsScnetOverlap ||
-      draft.realtimeStems != baseline.realtimeStems ||
-      draft.uiLanguage != baseline.uiLanguage ||
-      draft.theme != baseline.theme ||
-      draft.accentPalette != baseline.accentPalette ||
-      draft.libraryDrawerEnabled != baseline.libraryDrawerEnabled ||
-      draft.libraryDrawerSide != baseline.libraryDrawerSide ||
-      draft.waveformPosition != baseline.waveformPosition ||
-      draft.showWaveform != baseline.showWaveform ||
-      draft.showMixer != baseline.showMixer ||
-      draft.showFxBar != baseline.showFxBar ||
-      draft.showCrossfader != baseline.showCrossfader ||
-      draft.analyticsEnabled != baseline.analyticsEnabled ||
-      draft.onboardingCompleted != baseline.onboardingCompleted ||
-      draft.libraryRowDensity != baseline.libraryRowDensity ||
-      !_sameList(draft.libraryRowFields, baseline.libraryRowFields) ||
-      draft.tagWriteBack != baseline.tagWriteBack ||
-      !_sameList(
-        draft.deckDefaultSamplerBankId,
-        baseline.deckDefaultSamplerBankId,
-      ) ||
-      !_sameList(draft.tempoRangeSteps, baseline.tempoRangeSteps) ||
-      !_sameList(
-        draft.trustedControllerDeviceIds,
-        baseline.trustedControllerDeviceIds,
-      ) ||
-      !_sameList(
-        draft.alwaysSwitchAudioDeviceIds,
-        baseline.alwaysSwitchAudioDeviceIds,
-      ) ||
-      draft.controllerAudioOverride != baseline.controllerAudioOverride;
+  var count = 0;
+  void check(bool changed) {
+    if (changed) {
+      count++;
+    }
+  }
+
+  check(draft.numDecks != baseline.numDecks);
+  check(draft.bufferSize != baseline.bufferSize);
+  check(draft.resamplerQuality != baseline.resamplerQuality);
+  check(draft.masterBus != baseline.masterBus);
+  check(draft.previewEnabled != baseline.previewEnabled);
+  check(draft.previewBus != baseline.previewBus);
+  check(draft.analysisDuration != baseline.analysisDuration);
+  check(draft.volumeNormalizerEnabled != baseline.volumeNormalizerEnabled);
+  check(draft.targetLufs != baseline.targetLufs);
+  check(draft.samplerPlayMode != baseline.samplerPlayMode);
+  check(draft.samplerStripRoute != baseline.samplerStripRoute);
+  check(draft.defaultTopJogMode != baseline.defaultTopJogMode);
+  check(draft.defaultOuterJogMode != baseline.defaultOuterJogMode);
+  check(draft.defaultTempoRange != baseline.defaultTempoRange);
+  check(draft.defaultTempoCurve != baseline.defaultTempoCurve);
+  check(draft.defaultFxLevelCurve != baseline.defaultFxLevelCurve);
+  check(draft.defaultCrossfaderCurve != baseline.defaultCrossfaderCurve);
+  check(draft.crossfaderBehavior != baseline.crossfaderBehavior);
+  check(!_sameCurveLibrary(draft.curveLibrary, baseline.curveLibrary));
+  check(draft.defaultKeyLock != baseline.defaultKeyLock);
+  check(draft.vinylBrakePause != baseline.vinylBrakePause);
+  check(!_sameDuration(draft.vinylBrakeStopSecs, baseline.vinylBrakeStopSecs));
+  check(draft.trackEndWarning != baseline.trackEndWarning);
+  check(draft.trackEndWarningSecs != baseline.trackEndWarningSecs);
+  check(draft.autoCue != baseline.autoCue);
+  check(draft.cueThresholdDb != baseline.cueThresholdDb);
+  check(draft.faderStartEnabled != baseline.faderStartEnabled);
+  check(draft.faderStartThresholdPct != baseline.faderStartThresholdPct);
+  check(draft.faderStartOnNonZero != baseline.faderStartOnNonZero);
+  check(draft.faderStartOnZero != baseline.faderStartOnZero);
+  check(draft.waveformDisplayMode != baseline.waveformDisplayMode);
+  check(draft.waveformGainEqShaping != baseline.waveformGainEqShaping);
+  check(draft.keyDisplayMode != baseline.keyDisplayMode);
+  check(draft.keyColorMode != baseline.keyColorMode);
+  check(draft.historyEnabled != baseline.historyEnabled);
+  check(draft.historySessionIdleMinutes != baseline.historySessionIdleMinutes);
+  check(draft.historyMinPlaySeconds != baseline.historyMinPlaySeconds);
+  check(draft.historyMinDeckVolume != baseline.historyMinDeckVolume);
+  check(draft.showTooltips != baseline.showTooltips);
+  check(draft.mixerMeters != baseline.mixerMeters);
+  check(draft.selectStyle != baseline.selectStyle);
+  check(draft.dimPlayedTracks != baseline.dimPlayedTracks);
+  check(draft.stemsFormat != baseline.stemsFormat);
+  check(draft.stemsModel != baseline.stemsModel);
+  check(draft.stemsScnetOverlap != baseline.stemsScnetOverlap);
+  check(draft.realtimeStems != baseline.realtimeStems);
+  check(draft.uiLanguage != baseline.uiLanguage);
+  check(draft.theme != baseline.theme);
+  check(draft.accentPalette != baseline.accentPalette);
+  check(draft.libraryDrawerEnabled != baseline.libraryDrawerEnabled);
+  check(draft.libraryDrawerSide != baseline.libraryDrawerSide);
+  check(draft.waveformPosition != baseline.waveformPosition);
+  check(draft.showWaveform != baseline.showWaveform);
+  check(draft.showMixer != baseline.showMixer);
+  check(draft.showFxBar != baseline.showFxBar);
+  check(draft.showCrossfader != baseline.showCrossfader);
+  check(draft.analyticsEnabled != baseline.analyticsEnabled);
+  check(draft.onboardingCompleted != baseline.onboardingCompleted);
+  check(draft.libraryRowDensity != baseline.libraryRowDensity);
+  check(!_sameList(draft.libraryRowFields, baseline.libraryRowFields));
+  check(draft.tagWriteBack != baseline.tagWriteBack);
+  check(
+    !_sameList(
+      draft.deckDefaultSamplerBankId,
+      baseline.deckDefaultSamplerBankId,
+    ),
+  );
+  check(!_sameList(draft.tempoRangeSteps, baseline.tempoRangeSteps));
+  check(
+    !_sameList(
+      draft.trustedControllerDeviceIds,
+      baseline.trustedControllerDeviceIds,
+    ),
+  );
+  check(
+    !_sameList(
+      draft.alwaysSwitchAudioDeviceIds,
+      baseline.alwaysSwitchAudioDeviceIds,
+    ),
+  );
+  check(draft.controllerAudioOverride != baseline.controllerAudioOverride);
+  return count;
+}
+
+/// Value equality for dirty checks. Generated `AppSettings.==` uses collection
+/// identity for lists / `Float32List`.
+bool appSettingsDirty(AppSettings draft, AppSettings baseline) =>
+    appSettingsChangedCount(draft, baseline) > 0;
+
+/// Whether saving [draft] over [previous] restarts the audio engine.
+///
+/// Shared by the actual save and the unsaved-changes bar so the warning shows
+/// exactly when [saveAppSettings] takes the restart path.
+bool appSettingsSaveRestartsEngine(AppSettings draft, AppSettings previous) {
+  final normalized = normalizeAppSettings(draft);
+  // A save that only changes how the list paints — the theme, the consent
+  // toggle, the visible row fields, which panels are on screen, where the
+  // waveform sits, the controller audio preference, or whether first-run setup
+  // is done — must not restart the engine: audio would glitch for a cosmetic
+  // edit. Everything else goes through the apply path in saveAppSettings.
+  final viewOnly = !appSettingsDirty(
+    copyAppSettings(
+      normalized,
+      analyticsEnabled: previous.analyticsEnabled,
+      onboardingCompleted: previous.onboardingCompleted,
+      libraryRowFields: previous.libraryRowFields,
+      theme: previous.theme,
+      accentPalette: previous.accentPalette,
+      waveformPosition: previous.waveformPosition,
+      showWaveform: previous.showWaveform,
+      // Track end warning: a display-only cue, so changing it never glitches
+      // audio.
+      trackEndWarning: previous.trackEndWarning,
+      trackEndWarningSecs: previous.trackEndWarningSecs,
+      // Auto cue and the cue threshold: load-time and analysis-time values, so
+      // neither needs an engine restart.
+      autoCue: previous.autoCue,
+      cueThresholdDb: previous.cueThresholdDb,
+      showMixer: previous.showMixer,
+      showFxBar: previous.showFxBar,
+      showCrossfader: previous.showCrossfader,
+      libraryDrawerEnabled: previous.libraryDrawerEnabled,
+      libraryDrawerSide: previous.libraryDrawerSide,
+      mixerMeters: previous.mixerMeters,
+      alwaysSwitchAudioDeviceIds: previous.alwaysSwitchAudioDeviceIds,
+      // SCNet overlap is a library/cache-only preference: it only changes
+      // which caches are generated, never deck audio in the running engine.
+      stemsScnetOverlap: previous.stemsScnetOverlap,
+    ),
+    previous,
+  );
+  return !viewOnly;
 }
 
 /// Stop secs crosses the Rust f32 boundary, so the host baseline and a stepper

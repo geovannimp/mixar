@@ -17,6 +17,7 @@ import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_heading.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_switch.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -365,7 +366,13 @@ void main() {
     expect(inContent(find.text(l10n.settingsShowTooltips)), findsOneWidget);
     // The topic row is context only; the option is the single match.
     expect(inContent(find.text(l10n.settingsUiLanguageLabel)), findsOneWidget);
-    expect(find.widgetWithText(AppButton, 'Save changes'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(kSettingsUnsavedChangesBarKey),
+        matching: find.byType(AppButton),
+      ),
+      findsNothing,
+    );
 
     final tooltipsRow = find.ancestor(
       of: inContent(find.text(l10n.settingsShowTooltips)),
@@ -381,7 +388,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.widget<SettingsHeaderSwitch>(toggle).value, isFalse);
-    expect(find.widgetWithText(AppButton, 'Save changes'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
 
     await clearQuery(tester, container);
     expect(inContent(find.text(l10n.settingsSectionUi)), findsOneWidget);
@@ -401,7 +408,7 @@ void main() {
       isFalse,
       reason: 'the result edit stayed in the shared draft',
     );
-    expect(find.widgetWithText(AppButton, 'Save changes'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
   });
 
   testWidgets('a section match shows the whole section', (tester) async {
@@ -600,7 +607,7 @@ void main() {
       inContent(find.text(l10n.settingsAudioResamplerQuality)),
       findsOneWidget,
     );
-    expect(find.widgetWithText(AppButton, 'Save changes'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
   });
 
   testWidgets('choosing a section in the menu opens it and clears the search', (

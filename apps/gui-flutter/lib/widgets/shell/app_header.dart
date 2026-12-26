@@ -9,6 +9,7 @@ import 'package:gui_flutter/core/models/shell_tab.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/fx_params.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/drawer_providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
@@ -313,10 +314,12 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final l10n = AppLocalizations.of(context)!;
     final desktop = isDesktopWindow;
     final barHeight = kAppHeaderHeight;
     final panel = ref.watch(headerPanelProvider);
     final searchState = ref.watch(settingsSearchProvider);
+    final narrowSettingsSection = ref.watch(settingsNarrowNavProvider);
     final drawerAvailable =
         ref.watch(
           appSettingsProvider.select(
@@ -493,8 +496,28 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                           height: barHeight,
                           child: AppBackButton(
                             visible: widget.tab != ShellTab.mixer,
-                            onPress: () =>
-                                unawaited(widget.onTabChanged(ShellTab.mixer)),
+                            label:
+                                widget.tab == ShellTab.settings &&
+                                    narrowSettingsSection
+                                ? l10n.settingsBackToSettingsLabel
+                                : l10n.settingsBackToBoothLabel,
+                            semanticsLabel:
+                                widget.tab == ShellTab.settings &&
+                                    narrowSettingsSection
+                                ? l10n.settingsBackToSettingsSemantics
+                                : l10n.settingsBackToBoothSemantics,
+                            onPress: () {
+                              if (widget.tab == ShellTab.settings &&
+                                  narrowSettingsSection) {
+                                unawaited(
+                                  ref
+                                      .read(settingsNarrowNavProvider.notifier)
+                                      .back(),
+                                );
+                              } else {
+                                unawaited(widget.onTabChanged(ShellTab.mixer));
+                              }
+                            },
                           ),
                         ),
                       ),
