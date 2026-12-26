@@ -1318,6 +1318,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsStorageTrackMetadata => 'Track metadata';
 
   @override
+  String get settingsStorageSyncStemsTerm => 'Sync stems';
+
+  @override
+  String get settingsStorageClearCacheTerm => 'Clear cache';
+
+  @override
   String get settingsStorageSyncStemTitle => 'Sync stem cache?';
 
   @override

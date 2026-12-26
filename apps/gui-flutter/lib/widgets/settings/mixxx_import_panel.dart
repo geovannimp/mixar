@@ -212,7 +212,12 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
         ),
         SettingsRow.raw(
           titleOverride: status,
-          paddingOverride: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          paddingOverride: const EdgeInsets.fromLTRB(
+            kSettingsRowSideInset,
+            12,
+            kSettingsRowSideInset,
+            14,
+          ),
           minHeightOverride: 0,
           titleStyleOverride: theme.typography.body.sm.copyWith(
             color: theme.colors.mutedForeground,

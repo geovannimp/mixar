@@ -53,20 +53,24 @@ class SettingsHeaderSwitch extends StatelessWidget with SettingsRowControl {
     return SizedBox(
       width: 42,
       height: settingsControlHeight(),
-      child: Center(
-        child: MixarSwitch(
-          value: value,
-          onChanged: onChanged,
-          enabled: enabled,
-          semanticsLabel: semanticsLabel,
-          width: 42,
-          height: 24,
-          margin: 3,
-          thumbColor: value
-              ? theme.colors.primaryTint
-              : theme.colors.foreground,
-          uncheckedTrackColor: theme.colors.border,
-          checkedTrackColor: theme.colors.primary,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => onChanged(!value) : null,
+        child: Center(
+          child: MixarSwitch(
+            value: value,
+            onChanged: onChanged,
+            enabled: enabled,
+            semanticsLabel: semanticsLabel,
+            width: 42,
+            height: 24,
+            margin: 3,
+            thumbColor: value
+                ? theme.colors.primaryTint
+                : theme.colors.foreground,
+            uncheckedTrackColor: theme.colors.border,
+            checkedTrackColor: theme.colors.primary,
+          ),
         ),
       ),
     );

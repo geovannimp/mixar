@@ -43,6 +43,7 @@ class SettingsUiPanel extends StatelessWidget {
               entry: settingsEntry(SettingsIds.uiShowTooltips),
               control: SettingsHeaderSwitch(
                 value: draft.showTooltips,
+                semanticsLabel: l10n.settingsShowTooltips,
                 onChanged: (enabled) =>
                     onChanged(copyAppSettings(draft, showTooltips: enabled)),
               ),

@@ -13,11 +13,13 @@ import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_audio_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_session_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
+import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -210,6 +212,51 @@ void main() {
     await tester.tap(dialogButton(l10n.settingsDiscard));
     await tester.pumpAndSettle();
     expect(left, isTrue);
+  });
+
+  testWidgets('Discard restores the visible Session timeout text', (
+    tester,
+  ) async {
+    final baseline = defaultAppSettings();
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpSettingsPage(
+      tester,
+      overrides: [appSettingsProvider.overrideWith((ref) async => baseline)],
+      initialSection: SettingsSection.session,
+    );
+
+    final idleInput = find.byType(MixarInput).first;
+    await tester.enterText(idleInput, '45');
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SettingsSessionPanel>(find.byType(SettingsSessionPanel))
+          .draft
+          .historySessionIdleMinutes,
+      45,
+    );
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(kSettingsUnsavedChangesBarKey),
+        matching: find.widgetWithText(AppButton, l10n.settingsDiscard),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsNothing);
+    expect(
+      tester.widget<MixarInput>(idleInput).controller!.text,
+      '${baseline.historySessionIdleMinutes}',
+    );
+    expect(
+      tester
+          .widget<SettingsSessionPanel>(find.byType(SettingsSessionPanel))
+          .draft
+          .historySessionIdleMinutes,
+      baseline.historySessionIdleMinutes,
+    );
   });
 
   testWidgets('adopts audio outputs saved outside the page', (tester) async {

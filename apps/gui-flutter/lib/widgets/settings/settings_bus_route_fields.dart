@@ -243,7 +243,12 @@ class SettingsBusRouteFields extends StatelessWidget
         ...settingsPanelChildren(context, visibleRows),
         if (devicesLoading && filter == null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            padding: const EdgeInsets.fromLTRB(
+              kSettingsRowSideInset,
+              10,
+              kSettingsRowSideInset,
+              12,
+            ),
             child: Text(
               l10n.settingsAudioLoadingDevices,
               style: theme.typography.body.sm.copyWith(

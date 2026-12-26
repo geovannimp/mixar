@@ -60,6 +60,11 @@ class SettingsUnsavedChangesBar extends StatefulWidget {
 class _SettingsUnsavedChangesBarState extends State<SettingsUnsavedChangesBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _slide = AnimationController(vsync: this);
+  late final CurvedAnimation _curve = CurvedAnimation(
+    parent: _slide,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
   late bool _mountedChild = widget.visible;
 
   @override
@@ -107,6 +112,7 @@ class _SettingsUnsavedChangesBarState extends State<SettingsUnsavedChangesBar>
 
   @override
   void dispose() {
+    _curve.dispose();
     _slide.dispose();
     super.dispose();
   }
@@ -116,11 +122,6 @@ class _SettingsUnsavedChangesBarState extends State<SettingsUnsavedChangesBar>
     if (!_mountedChild) {
       return const SizedBox.shrink();
     }
-    final animation = CurvedAnimation(
-      parent: _slide,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
     return IgnorePointer(
       ignoring: !widget.visible,
       child: ExcludeFocus(
@@ -131,7 +132,7 @@ class _SettingsUnsavedChangesBarState extends State<SettingsUnsavedChangesBar>
             position: Tween<Offset>(
               begin: const Offset(0, 1),
               end: Offset.zero,
-            ).animate(animation),
+            ).animate(_curve),
             child: Semantics(
               key: kSettingsUnsavedChangesBarKey,
               container: true,

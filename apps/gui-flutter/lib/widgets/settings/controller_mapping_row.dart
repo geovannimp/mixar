@@ -198,7 +198,10 @@ class ControllerMappingRow extends StatelessWidget {
         return ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 68),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            padding: const EdgeInsets.symmetric(
+              horizontal: kSettingsRowSideInset,
+              vertical: 16,
+            ),
             child: content,
           ),
         );

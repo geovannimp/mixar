@@ -175,10 +175,10 @@ class SettingsRow extends StatelessWidget implements SettingsSearchEntryGroup {
           child: contentLeft,
         );
       }
-      final control = controlWidget;
+      final controlChild = controlWidget;
       SettingsRowControl? rowControl;
-      if (control is SettingsRowControl) {
-        rowControl = control! as SettingsRowControl;
+      if (controlChild is SettingsRowControl) {
+        rowControl = controlChild as SettingsRowControl;
       }
       final preferred = rowControl?.preferredWidthFor(context);
       final staysTrailing = rowControl?.staysTrailing ?? false;

@@ -147,6 +147,66 @@ void main() {
     expect(searchSettings('zzzz', l10n).isEmpty, isTrue);
   });
 
+  test('storage cache operations remain searchable in en and pt', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final pt = lookupAppLocalizations(const Locale('pt', 'BR'));
+
+    for (final query in const ['clear', 'clear cache', 'sync', 'sync stems']) {
+      final result = searchSettings(query, en);
+      final storage = result.sections
+          .where((section) => section.section == SettingsSection.storage)
+          .toList();
+      expect(storage, isNotEmpty, reason: 'en "$query"');
+    }
+    for (final query in const [
+      'limpar',
+      'limpar cache',
+      'sincronizar',
+      'sincronizar stems',
+    ]) {
+      final result = searchSettings(query, pt);
+      final storage = result.sections
+          .where((section) => section.section == SettingsSection.storage)
+          .toList();
+      expect(storage, isNotEmpty, reason: 'pt "$query"');
+    }
+
+    final clearEn = searchSettings(
+      'clear cache',
+      en,
+    ).sections.single.matchedEntryIds;
+    expect(
+      clearEn,
+      containsAll([
+        SettingsIds.storageStemCache,
+        SettingsIds.storageStemModel,
+        SettingsIds.storageWaveform,
+      ]),
+    );
+    final syncEn = searchSettings(
+      'sync stems',
+      en,
+    ).sections.single.matchedEntryIds;
+    expect(syncEn, contains(SettingsIds.storageStemCache));
+    final clearPt = searchSettings(
+      'limpar cache',
+      pt,
+    ).sections.single.matchedEntryIds;
+    expect(
+      clearPt,
+      containsAll([
+        SettingsIds.storageStemCache,
+        SettingsIds.storageStemModel,
+        SettingsIds.storageWaveform,
+      ]),
+    );
+    final syncPt = searchSettings(
+      'sincronizar stems',
+      pt,
+    ).sections.single.matchedEntryIds;
+    expect(syncPt, contains(SettingsIds.storageStemCache));
+  });
+
   test('availability excludes catalog rows the panels will not build', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
     final defaults = defaultAppSettings();

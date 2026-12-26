@@ -206,6 +206,7 @@ class SettingsDeckPanel extends ConsumerWidget {
               isTopic: false,
               control: SettingsHeaderSwitch(
                 value: draft.defaultKeyLock,
+                semanticsLabel: l10n.settingsDeckDefaultKeyLock,
                 onChanged: (v) =>
                     onChanged(copyAppSettings(draft, defaultKeyLock: v)),
               ),

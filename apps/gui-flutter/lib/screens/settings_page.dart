@@ -18,6 +18,7 @@ import 'package:gui_flutter/widgets/settings/settings_audio_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_controllers_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_curves_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_deck_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_insets.dart';
 import 'package:gui_flutter/widgets/settings/settings_integrations_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_layout_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_library_panel.dart';
@@ -477,7 +478,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             required double paneWidth,
             required Widget child,
           }) {
-            final side = paneWidth < kSettingsNarrowBreakpoint ? 16.0 : 24.0;
+            final side = settingsSideInsetFor(paneWidth);
             final bottom = barContentBottom;
             return SingleChildScrollView(
               key: kSettingsContentScrollKey,
@@ -485,7 +486,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               padding: EdgeInsets.fromLTRB(side, 0, side, bottom),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
+                  constraints: kSettingsContentColumnConstraints,
                   child: child,
                 ),
               ),
@@ -639,12 +640,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     children: [
                       Positioned.fill(child: pageContent),
                       Positioned(
-                        left: 16,
-                        right: 16,
+                        left: kSettingsNarrowSideInset,
+                        right: kSettingsNarrowSideInset,
                         bottom: kSettingsUnsavedBarBottomInset,
                         child: Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 760),
+                            constraints: kSettingsContentColumnConstraints,
                             child: buildUnsavedBar(),
                           ),
                         ),
@@ -706,14 +707,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           children: [
                             content,
                             Positioned(
-                              left: 24,
-                              right: 24,
+                              left: kSettingsSideInset,
+                              right: kSettingsSideInset,
                               bottom: kSettingsUnsavedBarBottomInset,
                               child: Center(
                                 child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 760,
-                                  ),
+                                  constraints:
+                                      kSettingsContentColumnConstraints,
                                   child: buildUnsavedBar(),
                                 ),
                               ),

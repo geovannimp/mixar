@@ -2394,6 +2394,18 @@ abstract class AppLocalizations {
   /// **'Track metadata'**
   String get settingsStorageTrackMetadata;
 
+  /// Search term for syncing the stem cache
+  ///
+  /// In en, this message translates to:
+  /// **'Sync stems'**
+  String get settingsStorageSyncStemsTerm;
+
+  /// Search term for clearing a storage cache
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get settingsStorageClearCacheTerm;
+
   /// No description provided for @settingsStorageSyncStemTitle.
   ///
   /// In en, this message translates to:

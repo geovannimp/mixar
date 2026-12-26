@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/widgets/settings/settings_insets.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel_children.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
@@ -52,12 +53,12 @@ class SettingsSectionBody extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final side = constraints.maxWidth < 640 ? 16.0 : 24.0;
+        final side = settingsSideInsetFor(constraints.maxWidth);
         return Padding(
           padding: EdgeInsets.fromLTRB(side, 16, side, 24),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
+              constraints: kSettingsContentColumnConstraints,
               child: _column(visibleCards),
             ),
           ),

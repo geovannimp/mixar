@@ -115,7 +115,7 @@ class _SettingsControllersPanelState
               return [
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
+                    horizontal: kSettingsRowSideInset,
                     vertical: 14,
                   ),
                   child: Text(
@@ -160,7 +160,10 @@ class _SettingsControllersPanelState
           },
           loading: () => [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
               child: Text(
                 l10n.commonLoading,
                 style: theme.typography.body.sm.copyWith(
@@ -171,7 +174,10 @@ class _SettingsControllersPanelState
           ],
           error: (e, _) => [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
               child: Text(
                 '$e',
                 style: theme.typography.body.sm.copyWith(
@@ -192,7 +198,7 @@ class _SettingsControllersPanelState
               return [
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
+                    horizontal: kSettingsRowSideInset,
                     vertical: 14,
                   ),
                   child: Text(
@@ -211,7 +217,10 @@ class _SettingsControllersPanelState
           },
           loading: () => [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
               child: Text(
                 l10n.commonLoading,
                 style: theme.typography.body.sm.copyWith(
@@ -222,7 +231,10 @@ class _SettingsControllersPanelState
           ],
           error: (e, _) => [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
               child: Text(
                 '$e',
                 style: theme.typography.body.sm.copyWith(

@@ -137,7 +137,12 @@ class _CurveImportExportCardState extends State<CurveImportExportCard> {
         SettingsRow(entry: settingsEntry(SettingsIds.integrationsCurves)),
         if (groups.isEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            padding: const EdgeInsets.fromLTRB(
+              kSettingsRowSideInset,
+              12,
+              kSettingsRowSideInset,
+              12,
+            ),
             child: Text(
               l10n.curvesEmpty,
               style: theme.typography.body.sm.copyWith(
@@ -158,7 +163,12 @@ class _CurveImportExportCardState extends State<CurveImportExportCard> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          padding: const EdgeInsets.fromLTRB(
+            kSettingsRowSideInset,
+            12,
+            kSettingsRowSideInset,
+            12,
+          ),
           child: Wrap(
             spacing: 12,
             runSpacing: 8,

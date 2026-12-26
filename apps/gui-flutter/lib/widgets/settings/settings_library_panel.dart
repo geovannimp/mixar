@@ -161,6 +161,7 @@ class SettingsLibraryPanel extends StatelessWidget {
               isTopic: false,
               control: SettingsHeaderSwitch(
                 value: draft.dimPlayedTracks,
+                semanticsLabel: l10n.settingsLibraryDimPlayedTracks,
                 onChanged: (enabled) =>
                     onChanged(copyAppSettings(draft, dimPlayedTracks: enabled)),
               ),
@@ -204,7 +205,12 @@ class SettingsLibraryPanel extends StatelessWidget {
             SettingsRow(entry: settingsEntry(SettingsIds.libraryVisibleFields)),
             LayoutBuilder(
               builder: (context, constraints) => Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                padding: const EdgeInsets.fromLTRB(
+                  kSettingsRowSideInset,
+                  12,
+                  kSettingsRowSideInset,
+                  12,
+                ),
                 child: SettingsCheckboxGrid(
                   columns: constraints.maxWidth < kSettingsRowWrapBreakpoint
                       ? 2

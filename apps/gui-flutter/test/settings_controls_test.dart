@@ -119,6 +119,30 @@ void main() {
     handle.dispose();
   }, semanticsEnabled: false);
 
+  testWidgets('switch edge taps hit the full wrapper and toggle once', (
+    tester,
+  ) async {
+    debugOverrideDesktopWindow = false;
+    addTearDown(() => debugOverrideDesktopWindow = null);
+    final emitted = <bool>[];
+    await pumpControl(
+      tester,
+      SettingsHeaderSwitch(value: false, onChanged: emitted.add),
+    );
+    final wrapper = tester.getRect(find.byType(SettingsHeaderSwitch));
+    final visual = tester.getRect(find.byType(ShadSwitch));
+    expect(wrapper.height, 44);
+    expect(visual.top, greaterThan(wrapper.top));
+    expect(visual.bottom, lessThan(wrapper.bottom));
+
+    await tester.tapAt(Offset(wrapper.center.dx, wrapper.top + 2));
+    await tester.pump();
+    expect(emitted, [true]);
+    await tester.tapAt(Offset(wrapper.center.dx, wrapper.bottom - 2));
+    await tester.pump();
+    expect(emitted, [true, true]);
+  }, semanticsEnabled: false);
+
   testWidgets('switch uses a 44-high hit area on touch', (tester) async {
     debugOverrideDesktopWindow = false;
     addTearDown(() => debugOverrideDesktopWindow = null);
@@ -482,6 +506,31 @@ void main() {
       inRow: false,
     );
     expect(tester.getSize(find.byType(AppButton)).height, 44);
+  }, semanticsEnabled: false);
+
+  testWidgets('checkbox full-height wrapper toggles once outside visual', (
+    tester,
+  ) async {
+    debugOverrideDesktopWindow = false;
+    addTearDown(() => debugOverrideDesktopWindow = null);
+    final emitted = <bool>[];
+    await pumpControl(
+      tester,
+      SettingsCheckbox(label: 'Album', value: false, onChanged: emitted.add),
+      inRow: false,
+    );
+    final wrapper = tester.getRect(find.byType(SettingsCheckbox));
+    final visual = tester.getRect(find.byType(ShadCheckbox));
+    expect(wrapper.height, 44);
+    expect(visual.top, greaterThan(wrapper.top));
+
+    await tester.tapAt(Offset(wrapper.left + 2, wrapper.top + 2));
+    await tester.pump();
+    expect(emitted, [true]);
+
+    await tester.tapAt(visual.center);
+    await tester.pump();
+    expect(emitted, [true, true]);
   }, semanticsEnabled: false);
 
   test('settings button sizing follows desktop and touch', () {

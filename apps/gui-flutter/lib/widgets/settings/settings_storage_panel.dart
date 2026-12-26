@@ -299,7 +299,12 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(
+                kSettingsRowSideInset,
+                12,
+                kSettingsRowSideInset,
+                8,
+              ),
               child: _StorageUsageBar(
                 segments: [
                   (stems, _kStemCacheColor),

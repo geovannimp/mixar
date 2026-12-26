@@ -25,18 +25,22 @@ class SettingsCheckbox extends StatelessWidget {
     final theme = context.theme;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: settingsControlHeight()),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        heightFactor: 1,
-        child: MixarCheckbox(
-          value: value,
-          enabled: enabled,
-          onChanged: onChanged,
-          label: Text(
-            label,
-            style: theme.typography.body.sm.copyWith(
-              color: theme.colors.foreground,
-              fontWeight: FontWeight.w600,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => onChanged(!value) : null,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          heightFactor: 1,
+          child: MixarCheckbox(
+            value: value,
+            enabled: enabled,
+            onChanged: onChanged,
+            label: Text(
+              label,
+              style: theme.typography.body.sm.copyWith(
+                color: theme.colors.foreground,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),

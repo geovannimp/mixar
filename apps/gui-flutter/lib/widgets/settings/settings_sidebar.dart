@@ -14,7 +14,6 @@ const double kSettingsSidebarWidth = 232;
 const double kSettingsSidebarCollapsedWidth = 56;
 const double kSettingsSidebarCollapseThresholdWidth = 900;
 const double kSettingsSidebarCollapseThresholdHeight = 480;
-const double kSettingsNarrowBreakpoint = 640;
 const double kSettingsNarrowMenuRowHeight = 48;
 const Duration kSettingsSidebarAnimationDuration = Duration(milliseconds: 200);
 

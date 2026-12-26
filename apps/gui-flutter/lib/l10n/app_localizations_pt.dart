@@ -1336,6 +1336,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsStorageTrackMetadata => 'Metadados das faixas';
 
   @override
+  String get settingsStorageSyncStemsTerm => 'Sincronizar stems';
+
+  @override
+  String get settingsStorageClearCacheTerm => 'Limpar cache';
+
+  @override
   String get settingsStorageSyncStemTitle => 'Sincronizar cache de stems?';
 
   @override

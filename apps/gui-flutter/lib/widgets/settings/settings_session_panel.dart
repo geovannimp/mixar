@@ -83,7 +83,7 @@ class SettingsSessionPanel extends StatelessWidget {
   }
 }
 
-class _InputControl extends StatelessWidget with SettingsRowControl {
+class _InputControl extends StatefulWidget with SettingsRowControl {
   const new({
     required this.initialValue,
     required this.suffix,
@@ -98,6 +98,38 @@ class _InputControl extends StatelessWidget with SettingsRowControl {
   double get preferredWidth => 180;
 
   @override
+  State<_InputControl> createState() => _InputControlState();
+}
+
+class _InputControlState extends State<_InputControl> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void didUpdateWidget(_InputControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.initialValue;
+    if (next == _controller.text) {
+      return;
+    }
+    final selection = _controller.selection;
+    final offset = selection.isValid
+        ? selection.baseOffset.clamp(0, next.length).toInt()
+        : next.length;
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: offset),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     return SizedBox(
@@ -105,13 +137,13 @@ class _InputControl extends StatelessWidget with SettingsRowControl {
       height: settingsControlHeight(),
       child: Center(
         child: MixarInput(
-          initialValue: initialValue,
+          controller: _controller,
           trailing: Padding(
             padding: const EdgeInsets.only(right: 12),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 72),
               child: Text(
-                suffix,
+                widget.suffix,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.typography.body.sm.copyWith(
@@ -120,7 +152,7 @@ class _InputControl extends StatelessWidget with SettingsRowControl {
               ),
             ),
           ),
-          onChanged: onChanged,
+          onChanged: widget.onChanged,
         ),
       ),
     );

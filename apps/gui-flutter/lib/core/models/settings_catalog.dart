@@ -782,18 +782,32 @@ final List<SettingsCatalogEntry> settingsCatalog = [
     section: SettingsSection.storage,
     panel: 'storage.overview',
     name: (l) => l.settingsStorageStemCache,
+    terms: [
+      (l) => l.settingsStorageSyncStemTitle,
+      (l) => l.settingsStorageClearStemTitle,
+      (l) => l.settingsStorageSyncStemsTerm,
+      (l) => l.settingsStorageClearCacheTerm,
+    ],
   ),
   SettingsCatalogEntry(
     id: SettingsIds.storageStemModel,
     section: SettingsSection.storage,
     panel: 'storage.overview',
     name: (l) => l.settingsStorageStemModel,
+    terms: [
+      (l) => l.settingsStorageClearModelTitle,
+      (l) => l.settingsStorageClearCacheTerm,
+    ],
   ),
   SettingsCatalogEntry(
     id: SettingsIds.storageWaveform,
     section: SettingsSection.storage,
     panel: 'storage.overview',
     name: (l) => l.settingsStorageWaveform,
+    terms: [
+      (l) => l.settingsStorageClearWaveformTitle,
+      (l) => l.settingsStorageClearCacheTerm,
+    ],
   ),
   SettingsCatalogEntry(
     id: SettingsIds.storageTrackMetadata,

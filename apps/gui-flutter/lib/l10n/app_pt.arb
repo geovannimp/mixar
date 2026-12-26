@@ -444,6 +444,8 @@
   "settingsStorageStemModel": "Modelo de stems",
   "settingsStorageWaveform": "Forma de onda",
   "settingsStorageTrackMetadata": "Metadados das faixas",
+  "settingsStorageSyncStemsTerm": "Sincronizar stems",
+  "settingsStorageClearCacheTerm": "Limpar cache",
   "settingsStorageSyncStemTitle": "Sincronizar cache de stems?",
   "settingsStorageSyncStemBody": "Remove arquivos de stem que não estão no banco da biblioteca e apaga linhas do banco cujos arquivos faltam. Arquivos de cache referenciados e o áudio original são mantidos.",
   "settingsStorageSyncFailed": "Falha na sincronização",

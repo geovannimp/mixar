@@ -17,8 +17,8 @@ import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
 import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
 import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
+import 'package:gui_flutter/widgets/settings/settings_insets.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_field.dart';
-import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
 import 'package:gui_flutter/widgets/shell/app_pages_menu.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
@@ -405,7 +405,8 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
               final width = constraints.maxWidth;
               final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
               final showSearch =
-                  widget.tab == ShellTab.settings && width >= 640;
+                  widget.tab == ShellTab.settings &&
+                  width >= kSettingsNarrowBreakpoint;
               _searchFieldAvailable = showSearch;
               final searchHeight = barHeight <= 40 ? 32.0 : 36.0;
               final fitKey = (

@@ -634,6 +634,14 @@
   "settingsStorageStemModel": "Stem model",
   "settingsStorageWaveform": "Waveform",
   "settingsStorageTrackMetadata": "Track metadata",
+  "settingsStorageSyncStemsTerm": "Sync stems",
+  "@settingsStorageSyncStemsTerm": {
+    "description": "Search term for syncing the stem cache"
+  },
+  "settingsStorageClearCacheTerm": "Clear cache",
+  "@settingsStorageClearCacheTerm": {
+    "description": "Search term for clearing a storage cache"
+  },
   "settingsStorageSyncStemTitle": "Sync stem cache?",
   "settingsStorageSyncStemBody": "Removes stem files that are not listed in the library database, and drops DB rows whose files are missing. Referenced cache files and original audio are kept.",
   "settingsStorageSyncFailed": "Sync failed",

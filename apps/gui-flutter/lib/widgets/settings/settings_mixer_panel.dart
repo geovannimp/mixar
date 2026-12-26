@@ -123,6 +123,7 @@ class SettingsMixerPanel extends StatelessWidget {
               isTopic: false,
               control: SettingsHeaderSwitch(
                 value: draft.crossfaderBehavior.hamster,
+                semanticsLabel: l10n.settingsMixerCrossfaderInvert,
                 onChanged: (value) => onChanged(
                   copyAppSettings(
                     draft,
@@ -251,7 +252,12 @@ class SettingsMixerPanel extends StatelessWidget {
             ),
             if (status != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  kSettingsRowSideInset,
+                  12,
+                  kSettingsRowSideInset,
+                  16,
+                ),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: _CapabilityBadge(status: status),

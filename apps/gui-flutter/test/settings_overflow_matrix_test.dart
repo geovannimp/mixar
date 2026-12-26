@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/settings_catalog.dart';
@@ -459,4 +460,38 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(SettingsUiPanel), findsOneWidget);
   });
+
+  testWidgets('row switches announce their setting names to screen readers', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final cases = [
+      (SettingsSection.ui, l10n.settingsShowTooltips),
+      (SettingsSection.mixer, l10n.settingsMixerCrossfaderInvert),
+      (SettingsSection.library, l10n.settingsLibraryDimPlayedTracks),
+      (SettingsSection.deck, l10n.settingsDeckDefaultKeyLock),
+    ];
+    for (final (section, label) in cases) {
+      await _pumpSection(
+        tester,
+        section: section,
+        size: const Size(1280, 900),
+        textScale: 1,
+        locale: const Locale('en'),
+        rich: true,
+      );
+      // MixarSwitch carries the semantics label; ShadSwitch is its inner
+      // control, so match only the labelled MixarSwitch.
+      final labelled = find.byWidgetPredicate(
+        (widget) => widget is MixarSwitch && widget.semanticsLabel == label,
+      );
+      expect(labelled, findsOneWidget, reason: '$section $label');
+      final semantics = tester.getSemantics(labelled);
+      expect(semantics.label, contains(label));
+      expect(semantics.hasFlag(SemanticsFlag.hasToggledState), isTrue);
+    }
+    handle.dispose();
+  }, semanticsEnabled: false);
 }
