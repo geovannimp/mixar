@@ -890,30 +890,12 @@ extension SettingsSectionLabel on SettingsSection {
     SettingsSection.privacy => l10n.settingsPrivacyDescription,
   };
 
-  /// Every searchable term owned by the section's catalog entries.
-  ///
-  /// Section-level matches (label, description, enum name) win outright; these
-  /// card/row terms are only consulted when no section matches by its own
-  /// metadata, so prose such as "restarts the audio engine" cannot make Layout
-  /// and Mixer match an `audio` query.
-  List<String> searchTerms(AppLocalizations l10n) => [
-    for (final entry in settingsSectionEntries(this)) ...[
-      entry.nameOf(l10n),
-      if (entry.descriptionOf(l10n).isNotEmpty) entry.descriptionOf(l10n),
-      ...entry.termsOf(l10n),
-    ],
-  ];
-
   /// Whether the section's own label, description, or enum name matches.
   bool matchesSectionSearch(String foldedQuery, AppLocalizations l10n) =>
       settingsSearchMatches(
         '${label(l10n)} ${description(l10n)} $name',
         foldedQuery,
       );
-
-  /// Whether any catalog row name, description, or term matches.
-  bool matchesCardSearch(String foldedQuery, AppLocalizations l10n) =>
-      settingsSearchMatches(searchTerms(l10n).join(' '), foldedQuery);
 }
 
 /// Sections shown in Settings. The curve editor is intentionally absent until
@@ -970,41 +952,10 @@ enum SettingsSectionGroup {
   };
 }
 
-/// Sections shown in Settings that match [query]; every section when the
-/// trimmed query is empty.
-///
-/// Section-level matches (label, description, enum name) win outright. Catalog
-/// terms are only consulted when no section matches by its own metadata, so a
-/// card subtitle mentioning "audio engine" does not make Layout and Mixer
-/// match an `audio` query.
-List<SettingsSection> matchingSettingsSections(
-  String query,
-  AppLocalizations l10n,
-) {
-  final needle = foldSettingsSearchText(query.trim());
-  if (needle.isEmpty) {
-    return kSettingsSections;
-  }
-  final bySection = _filterSections(
-    (section) => section.matchesSectionSearch(needle, l10n),
-  );
-  if (bySection.isNotEmpty) {
-    return bySection;
-  }
-  final byCard = _filterSections(
-    (section) => section.matchesCardSearch(needle, l10n),
-  );
-  if (byCard.isNotEmpty) {
-    return byCard;
-  }
-  return _fuzzyMatchingSections(needle, l10n);
-}
-
 /// [kSettingsSections] narrowed to those satisfying [test].
 ///
-/// Shared by every match tier in [matchingSettingsSections] so a new fallback
-/// stays a one-line addition instead of another copy of the filter-and-return
-/// shape.
+/// Shared by every match tier in [searchSettings] so a new fallback stays a
+/// one-line addition instead of another copy of the filter-and-return shape.
 List<SettingsSection> _filterSections(
   bool Function(SettingsSection section) test,
 ) => [
@@ -1048,14 +999,23 @@ class SettingsSearchResults {
 /// Resolves [query] against the settings catalog in preference order:
 /// section metadata, row names, row descriptions/terms, then fuzzy sections.
 ///
-/// Every match carries the catalog rows to render and the rows to count, so
-/// the results page, menu counts and header count agree by construction.
-SettingsSearchResults searchSettings(String query, AppLocalizations l10n) {
+/// [availableEntryIds] excludes catalog rows whose panel condition is currently
+/// false (for example extra sampler banks with two decks), so counts and menu
+/// numbers match the rows that will actually render. Every match carries the
+/// catalog rows to render and the rows to count, so the results page, menu
+/// counts and header count agree by construction.
+SettingsSearchResults searchSettings(
+  String query,
+  AppLocalizations l10n, {
+  Set<String>? availableEntryIds,
+}) {
   final trimmed = query.trim();
   final needle = foldSettingsSearchText(trimmed);
   if (needle.isEmpty) {
     return const SettingsSearchResults(query: '', sections: []);
   }
+  bool available(String id) =>
+      availableEntryIds == null || availableEntryIds.contains(id);
 
   final bySection = _filterSections(
     (section) => section.matchesSectionSearch(needle, l10n),
@@ -1063,36 +1023,50 @@ SettingsSearchResults searchSettings(String query, AppLocalizations l10n) {
   if (bySection.isNotEmpty) {
     return SettingsSearchResults(
       query: trimmed,
-      sections: [for (final section in bySection) _wholeSection(section)],
+      sections: _wholeSections(bySection, available),
     );
   }
 
   final nameMatches = [
     for (final entry in settingsCatalog)
-      if (settingsSearchMatches(entry.nameOf(l10n), needle)) entry,
+      if (available(entry.id) &&
+          settingsSearchMatches(entry.nameOf(l10n), needle))
+        entry,
   ];
   if (nameMatches.isNotEmpty) {
     return SettingsSearchResults(
       query: trimmed,
-      sections: _sectionsForEntries(nameMatches),
+      sections: _sectionsForEntries(nameMatches, available),
     );
   }
 
   final detailMatches = [
     for (final entry in settingsCatalog)
-      if (_entryDetailMatches(entry, needle, l10n)) entry,
+      if (available(entry.id) && _entryDetailMatches(entry, needle, l10n))
+        entry,
   ];
   if (detailMatches.isNotEmpty) {
     return SettingsSearchResults(
       query: trimmed,
-      sections: _sectionsForEntries(detailMatches),
+      sections: _sectionsForEntries(detailMatches, available),
     );
   }
 
-  final fuzzy = _fuzzyMatchingSections(needle, l10n);
+  // An exact name of a row the current draft does not build is a known miss,
+  // not a trigger for typo-fuzzy matching a near-identical sibling row.
+  final unavailableExactName = settingsCatalog.any(
+    (entry) =>
+        !available(entry.id) &&
+        foldSettingsSearchText(entry.nameOf(l10n)) == needle,
+  );
+  if (unavailableExactName) {
+    return SettingsSearchResults(query: trimmed, sections: const []);
+  }
+
+  final fuzzy = _fuzzyMatchingSections(needle, l10n, available);
   return SettingsSearchResults(
     query: trimmed,
-    sections: [for (final section in fuzzy) _wholeSection(section)],
+    sections: _wholeSections(fuzzy, available),
   );
 }
 
@@ -1111,8 +1085,31 @@ bool _entryDetailMatches(
       .any((term) => term.isNotEmpty && settingsSearchMatches(term, needle));
 }
 
-SettingsSearchSectionResult _wholeSection(SettingsSection section) {
-  final ids = {for (final entry in settingsSectionEntries(section)) entry.id};
+List<SettingsSearchSectionResult> _wholeSections(
+  Iterable<SettingsSection> sections,
+  bool Function(String entryId) available,
+) {
+  final results = <SettingsSearchSectionResult>[];
+  for (final section in sections) {
+    final result = _wholeSection(section, available);
+    if (result != null) {
+      results.add(result);
+    }
+  }
+  return results;
+}
+
+SettingsSearchSectionResult? _wholeSection(
+  SettingsSection section,
+  bool Function(String entryId) available,
+) {
+  final ids = {
+    for (final entry in settingsSectionEntries(section))
+      if (available(entry.id)) entry.id,
+  };
+  if (ids.isEmpty) {
+    return null;
+  }
   return SettingsSearchSectionResult(
     section: section,
     visibleEntryIds: Set.unmodifiable(ids),
@@ -1122,10 +1119,11 @@ SettingsSearchSectionResult _wholeSection(SettingsSection section) {
 
 /// Builds per-section visibility sets from matched catalog entries.
 ///
-/// A matching topic opens its whole panel and counts its options. A matching
-/// option brings its topic row as context and counts only the match.
+/// A matching topic opens its whole panel and counts its available options. A
+/// matching option brings its topic row as context and counts only the match.
 List<SettingsSearchSectionResult> _sectionsForEntries(
   List<SettingsCatalogEntry> matched,
+  bool Function(String entryId) available,
 ) {
   final results = <SettingsSearchSectionResult>[];
   for (final section in kSettingsSections) {
@@ -1146,24 +1144,37 @@ List<SettingsSearchSectionResult> _sectionsForEntries(
       final panelEntries = settingsPanelEntries(panel);
       if (panelEntries.isEmpty) {
         for (final entry in entries) {
-          visible.add(entry.id);
-          counted.add(entry.id);
+          if (available(entry.id)) {
+            visible.add(entry.id);
+            counted.add(entry.id);
+          }
         }
         continue;
       }
       final topic = panelEntries.first;
+      final availablePanelEntries = [
+        for (final entry in panelEntries)
+          if (available(entry.id)) entry,
+      ];
       if (entries.any((entry) => entry.id == topic.id)) {
-        for (final entry in panelEntries) {
+        for (final entry in availablePanelEntries) {
           visible.add(entry.id);
           counted.add(entry.id);
         }
       } else {
-        visible.add(topic.id);
+        if (available(topic.id)) {
+          visible.add(topic.id);
+        }
         for (final entry in entries) {
-          visible.add(entry.id);
-          counted.add(entry.id);
+          if (available(entry.id)) {
+            visible.add(entry.id);
+            counted.add(entry.id);
+          }
         }
       }
+    }
+    if (counted.isEmpty) {
+      continue;
     }
     results.add(
       SettingsSearchSectionResult(
@@ -1177,18 +1188,24 @@ List<SettingsSearchSectionResult> _sectionsForEntries(
 }
 
 /// Typo-tolerant fallback: Jaro-Winkler scores the query against section
-/// labels and catalog terms, returning the best matches above
-/// [settingsSearchFuzzyThreshold] in descending score order.
+/// labels and the terms of currently available catalog rows, returning the
+/// best matches above [settingsSearchFuzzyThreshold] in descending score order.
 List<SettingsSection> _fuzzyMatchingSections(
   String needle,
   AppLocalizations l10n,
+  bool Function(String entryId) available,
 ) {
   final scored = <(SettingsSection, double)>[];
   for (final section in kSettingsSections) {
     final score = settingsSearchFuzzyScore(needle, [
       section.label(l10n),
       section.name,
-      ...section.searchTerms(l10n),
+      for (final entry in settingsSectionEntries(section))
+        if (available(entry.id)) ...[
+          entry.nameOf(l10n),
+          if (entry.descriptionOf(l10n).isNotEmpty) entry.descriptionOf(l10n),
+          ...entry.termsOf(l10n),
+        ],
     ]);
     if (score >= settingsSearchFuzzyThreshold) {
       scored.add((section, score));

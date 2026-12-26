@@ -1,18 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
+import 'package:gui_flutter/core/utils/settings_availability.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
+import 'package:gui_flutter/src/rust/api/controller.dart';
+import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
-import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_heading.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
@@ -22,6 +24,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
 
+class _AttachedIds extends AttachedMappingIds {
+  new(this.ids);
+
+  final Set<String> ids;
+
+  @override
+  Set<String> build() => ids;
+}
+
 void main() {
   Future<ProviderContainer> pumpSettings(
     WidgetTester tester, {
@@ -29,16 +40,19 @@ void main() {
     TextScaler textScaler = TextScaler.noScaling,
     Locale locale = const Locale('en'),
     Size size = const Size(1280, 900),
+    AppSettings? settings,
+    List<Override> extraOverrides = const [],
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final draft =
+        settings ?? copyAppSettings(defaultAppSettings(), numDecks: 2);
     final container = ProviderContainer(
       overrides: [
-        appSettingsProvider.overrideWith(
-          (ref) async => copyAppSettings(defaultAppSettings(), numDecks: 2),
-        ),
+        appSettingsProvider.overrideWith((ref) async => draft),
         mixxxDatabasePathProvider.overrideWith((ref) async => null),
         rekordboxDatabasePathProvider.overrideWith((ref) async => null),
+        ...extraOverrides,
       ],
     );
     addTearDown(container.dispose);
@@ -130,6 +144,95 @@ void main() {
     expect(fuzzyMatch.count, 3);
 
     expect(searchSettings('zzzz', l10n).isEmpty, isTrue);
+  });
+
+  test('availability excludes catalog rows the panels will not build', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final defaults = defaultAppSettings();
+    final twoDecks = availableSettingsEntryIds(defaults);
+    expect(twoDecks, contains(SettingsIds.deckSamplerBankA));
+    expect(twoDecks, contains(SettingsIds.deckSamplerBankB));
+    expect(twoDecks, isNot(contains(SettingsIds.deckSamplerBankC)));
+    expect(twoDecks, isNot(contains(SettingsIds.deckSamplerBankD)));
+    expect(twoDecks, isNot(contains(SettingsIds.libraryStemOverlap)));
+    expect(twoDecks, contains(SettingsIds.layoutCrossfader));
+
+    final deckSearch = searchSettings(
+      'deck',
+      l10n,
+      availableEntryIds: twoDecks,
+    );
+    expect(deckSearch.count, 19);
+
+    final hiddenBank = searchSettings(
+      'Deck C default sampler bank',
+      l10n,
+      availableEntryIds: twoDecks,
+    );
+    expect(hiddenBank.isEmpty, isTrue);
+
+    final fourDecks = availableSettingsEntryIds(
+      copyAppSettings(
+        defaults,
+        numDecks: 4,
+        deckDefaultSamplerBankId: const [null, null, null, null],
+      ),
+    );
+    expect(
+      fourDecks,
+      containsAll([SettingsIds.deckSamplerBankC, SettingsIds.deckSamplerBankD]),
+    );
+    final fourBank = searchSettings(
+      'Deck C default sampler bank',
+      l10n,
+      availableEntryIds: fourDecks,
+    );
+    expect(fourBank.count, 1);
+    expect(fourBank.sections.single.matchedEntryIds, {
+      SettingsIds.deckSamplerBankC,
+    });
+
+    final hiddenOverlap = searchSettings(
+      'SCNet overlap',
+      l10n,
+      availableEntryIds: twoDecks,
+    );
+    expect(hiddenOverlap.isEmpty, isTrue);
+    final scnet = availableSettingsEntryIds(
+      copyAppSettings(defaults, stemsModel: 'scnet_int8_v1'),
+    );
+    expect(scnet, contains(SettingsIds.libraryStemOverlap));
+    final overlap = searchSettings(
+      'SCNet overlap',
+      l10n,
+      availableEntryIds: scnet,
+    );
+    expect(overlap.count, 1);
+    expect(overlap.sections.single.matchedEntryIds, {
+      SettingsIds.libraryStemOverlap,
+    });
+
+    final mixerOff = availableSettingsEntryIds(
+      copyAppSettings(defaults, showMixer: false, showWaveform: false),
+    );
+    expect(mixerOff, isNot(contains(SettingsIds.layoutCrossfader)));
+    final crossfader = searchSettings(
+      'crossfader',
+      l10n,
+      availableEntryIds: mixerOff,
+    );
+    expect(crossfader.count, 3);
+    expect(crossfader.sections.single.section, SettingsSection.mixer);
+
+    final centeredWaveform = availableSettingsEntryIds(
+      copyAppSettings(
+        defaults,
+        showMixer: false,
+        showWaveform: true,
+        waveformPosition: WaveformPositionSetting.middleHorizontal,
+      ),
+    );
+    expect(centeredWaveform, contains(SettingsIds.layoutCrossfader));
   });
 
   testWidgets('results show rows from several sections with agreeing counts', (
@@ -545,34 +648,261 @@ void main() {
     );
   });
 
-  testWidgets('cards outside the catalog filter keep their old search test', (
+  testWidgets('two-deck results count exactly the rendered Deck rows', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      mixarTestMaterialApp(
-        theme: MixarThemeData.dark(),
-        home: const Scaffold(
-          body: SettingsSearchScope(
-            query: 'fader',
-            child: SettingsSectionBody(
-              cards: [
-                SettingsSectionCard(title: 'Fader curve', child: Text('curve')),
-                SettingsSectionCard(
-                  title: 'Channel meters',
-                  searchTerms: ['fader taper'],
-                  child: Text('meters'),
-                ),
-                SettingsSectionCard(title: 'Output', child: Text('out')),
-              ],
-            ),
-          ),
-        ),
+    final container = await pumpSettings(tester);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    await setQuery(tester, container, 'deck');
+
+    expect(inContent(find.text('19 results')), findsOneWidget);
+    expect(inContent(find.text('From 1 section, for “deck”')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(kSettingsContentScrollKey),
+        matching: find.byType(SettingsRow),
       ),
+      findsNWidgets(19),
+    );
+    expect(
+      inContent(find.text(l10n.settingsDeckDefaultSamplerBankC)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text('19'),
+      ),
+      findsOneWidget,
     );
 
-    expect(find.text('Fader curve'), findsOneWidget);
-    expect(find.text('Channel meters'), findsOneWidget);
-    expect(find.text('Output'), findsNothing);
+    await setQuery(tester, container, 'Deck C default sampler bank');
+    expect(inContent(find.text(l10n.settingsSearchNoResults)), findsOneWidget);
+    expect(
+      inContent(
+        find.text(
+          l10n.settingsSearchNoResultsFor('Deck C default sampler bank'),
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(kSettingsContentScrollKey),
+        matching: find.byType(SettingsRow),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('four decks expose the extra sampler-bank rows and count them', (
+    tester,
+  ) async {
+    final container = await pumpSettings(
+      tester,
+      settings: copyAppSettings(
+        defaultAppSettings(),
+        numDecks: 4,
+        deckDefaultSamplerBankId: const [null, null, null, null],
+      ),
+    );
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    await setQuery(tester, container, 'Deck C default sampler bank');
+
+    expect(inContent(find.text('1 result')), findsOneWidget);
+    expect(
+      inContent(find.text('From 1 section, for “Deck C default sampler bank”')),
+      findsOneWidget,
+    );
+    expect(
+      inContent(find.text(l10n.settingsDeckDefaultSamplerBankC)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('SCNet overlap appears only for the SCNet stem model', (
+    tester,
+  ) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    var container = await pumpSettings(tester);
+
+    await setQuery(tester, container, 'SCNet overlap');
+    expect(inContent(find.text(l10n.settingsSearchNoResults)), findsOneWidget);
+    expect(inContent(find.text(l10n.settingsLibraryStemOverlap)), findsNothing);
+
+    container = await pumpSettings(
+      tester,
+      settings: copyAppSettings(
+        defaultAppSettings(),
+        stemsModel: 'scnet_int8_v1',
+      ),
+    );
+    await setQuery(tester, container, 'SCNet overlap');
+    expect(inContent(find.text('1 result')), findsOneWidget);
+    expect(
+      inContent(find.text(l10n.settingsLibraryStemOverlap)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text(l10n.settingsSectionLibrary),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Layout crossfader results disappear when the row is not built', (
+    tester,
+  ) async {
+    final container = await pumpSettings(
+      tester,
+      settings: copyAppSettings(
+        defaultAppSettings(),
+        showMixer: false,
+        showWaveform: false,
+      ),
+    );
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    await setQuery(tester, container, 'crossfader');
+
+    expect(inContent(find.text('3 results')), findsOneWidget);
+    expect(
+      inContent(find.text('From 1 section, for “crossfader”')),
+      findsOneWidget,
+    );
+    final headings = tester
+        .widgetList<SettingsSectionHeading>(
+          inContent(find.byType(SettingsSectionHeading)),
+        )
+        .map((heading) => heading.title)
+        .toList();
+    expect(headings, ['3 results', l10n.settingsSectionMixer]);
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text(l10n.settingsSectionLayout),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text(l10n.settingsSectionMixer),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('results hide runtime controller rows and count catalog rows', (
+    tester,
+  ) async {
+    const mapping = ControllerMappingInfo(
+      id: 'mapped-controller',
+      deviceId: 'device-1',
+      vendorName: 'Vendor',
+      productName: 'Runtime Mapping',
+      updateAvailable: false,
+      midiNameContains: ['Runtime'],
+      attached: false,
+    );
+    const device = ControllerDeviceInfo(
+      portName: 'Runtime Port',
+      direction: ControllerDeviceDirection.input,
+    );
+    final container = await pumpSettings(
+      tester,
+      extraOverrides: [
+        controllerTransportProvider.overrideWith((ref) async => null),
+        controllerMappingsProvider.overrideWith((ref) async => const [mapping]),
+        controllerDevicesProvider.overrideWith((ref) async => const [device]),
+        attachedMappingIdsProvider.overrideWith(() => _AttachedIds({})),
+      ],
+    );
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    await setQuery(tester, container, 'MIDI');
+
+    expect(inContent(find.text('2 results')), findsOneWidget);
+    expect(
+      inContent(find.text(l10n.settingsControllersMappingsTitle)),
+      findsOneWidget,
+    );
+    expect(
+      inContent(find.text(l10n.settingsControllersMidiPortsTitle)),
+      findsOneWidget,
+    );
+    expect(inContent(find.text('Runtime Mapping')), findsNothing);
+    expect(inContent(find.text('Runtime Port')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(kSettingsContentScrollKey),
+        matching: find.byType(SettingsRow),
+      ),
+      findsNWidgets(2),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('results hide raw integration rows and count catalog rows', (
+    tester,
+  ) async {
+    final container = await pumpSettings(tester);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    await setQuery(tester, container, 'Integrations');
+
+    expect(inContent(find.text('3 results')), findsOneWidget);
+    expect(inContent(find.text(l10n.mixxxImportTitle)), findsOneWidget);
+    expect(inContent(find.text(l10n.rekordboxImportTitle)), findsOneWidget);
+    expect(inContent(find.text(l10n.curvesImportExportTitle)), findsOneWidget);
+    expect(inContent(find.text(l10n.mixxxImportNotFound)), findsNothing);
+    expect(inContent(find.text(l10n.rekordboxImportNotFound)), findsNothing);
+    expect(inContent(find.text(l10n.curvesExportCurveLabel)), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(kSettingsContentScrollKey),
+        matching: find.byType(SettingsRow),
+      ),
+      findsNWidgets(3),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSidebar),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
   });
 
   group('settingsSearchFuzzyScore', () {

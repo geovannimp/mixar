@@ -94,9 +94,10 @@ class SettingsRow extends StatelessWidget implements SettingsSearchEntryGroup {
     final l10n = AppLocalizations.of(context)!;
     final filter = SettingsSearchScope.filterOf(context);
     final catalogEntry = entry;
+    // Raw rows are non-catalog instances (mapping/port/status rows); search
+    // results count only catalog rows, so they stay on the section pages.
     if (filter != null &&
-        catalogEntry != null &&
-        !filter.shows(catalogEntry.id)) {
+        (catalogEntry == null || !filter.shows(catalogEntry.id))) {
       return const SizedBox.shrink();
     }
     final effectiveHighlight =

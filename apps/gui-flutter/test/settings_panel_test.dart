@@ -5,7 +5,6 @@ import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
-import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
@@ -404,32 +403,17 @@ void main() {
   testWidgets('catalog search matches panel entries, not unrelated panels', (
     tester,
   ) async {
-    final themePanel = SettingsPanel(
-      entries: settingsPanelEntries('ui.theme'),
-      children: [
-        SettingsRow(entry: settingsEntry(SettingsIds.uiTheme)),
-        SettingsRow(entry: settingsEntry(SettingsIds.uiAccent), isTopic: false),
-      ],
-    );
-    final chromePanel = SettingsPanel(
-      entries: settingsPanelEntries('ui.chrome'),
-      children: [SettingsRow(entry: settingsEntry(SettingsIds.uiLanguage))],
-    );
-    await pumpRow(tester, Column(children: [themePanel, chromePanel]));
-    final context = tester.element(find.byType(SettingsPanel).first);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final results = searchSettings('accent color', l10n);
+    expect(results.sections.single.section, SettingsSection.ui);
     expect(
-      themePanel.matchesSettingsSearch(
-        context,
-        foldSettingsSearchText('theme'),
-      ),
-      isTrue,
+      results.sections.single.visibleEntryIds,
+      containsAll([SettingsIds.uiTheme, SettingsIds.uiAccent]),
     );
     expect(
-      chromePanel.matchesSettingsSearch(
-        context,
-        foldSettingsSearchText('theme'),
-      ),
-      isFalse,
+      results.sections.single.visibleEntryIds,
+      isNot(contains(SettingsIds.uiLanguage)),
     );
+    expect(results.sections.single.matchedEntryIds, {SettingsIds.uiAccent});
   }, semanticsEnabled: false);
 }

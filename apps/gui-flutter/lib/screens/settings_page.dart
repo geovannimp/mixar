@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/utils/settings_availability.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_leave_guard.dart';
@@ -286,10 +287,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           final draft = _draft!;
           final baseline = _baseline!;
           final dirty = _isDirty(draft, baseline);
+          final availableEntryIds = availableSettingsEntryIds(draft);
           final trimmedQuery = searchState.query.trim();
           final results = trimmedQuery.isEmpty
               ? null
-              : searchSettings(searchState.query, l10n);
+              : searchSettings(
+                  searchState.query,
+                  l10n,
+                  availableEntryIds: availableEntryIds,
+                );
 
           Widget buildPanel(
             SettingsSection section, {
@@ -451,6 +457,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       SettingsSidebar(
                         active: _section,
                         query: searchState.query,
+                        availableEntryIds: availableEntryIds,
                         onSelect: _selectSection,
                         collapsed: collapsed,
                         onToggle: toggleMenu,

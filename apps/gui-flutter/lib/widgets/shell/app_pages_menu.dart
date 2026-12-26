@@ -76,7 +76,6 @@ class _AppPagesMenuState extends State<AppPagesMenu> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final label = shellPageLabel(widget.current);
     return PopScope(
       // While the menu is up, Back closes the menu instead of leaving the app.
       canPop: !_open,
@@ -100,45 +99,48 @@ class _AppPagesMenuState extends State<AppPagesMenu> {
           controller: controller,
           onSelect: widget.onSelect,
         ),
-        childBuilder: (context, controller) => AppButton(
-          variant: .ghost,
-          size: .sm,
-          mainAxisSize: MainAxisSize.min,
-          // Titlebar chrome stays square; the pill is for page-level buttons.
-          borderRadius: theme.style.borderRadius.md,
-          semanticsLabel: 'Pages, $label',
-          onPress: () {
-            if (!controller.isShowing) {
-              widget.onBeforeOpen?.call();
-            }
-            controller.toggle();
-          },
-          child: Row(
+        childBuilder: (context, controller) {
+          final label = shellPageLabel(widget.current);
+          return AppButton(
+            variant: .ghost,
+            size: .sm,
             mainAxisSize: MainAxisSize.min,
-            children: [
-              ColorFiltered(
-                colorFilter: ColorFilter.mode(
-                  theme.colors.foreground,
-                  BlendMode.srcIn,
+            // Titlebar chrome stays square; the pill is for page-level buttons.
+            borderRadius: theme.style.borderRadius.md,
+            semanticsLabel: 'Pages, $label',
+            onPress: () {
+              if (!controller.isShowing) {
+                widget.onBeforeOpen?.call();
+              }
+              controller.toggle();
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ColorFiltered(
+                  colorFilter: ColorFilter.mode(
+                    theme.colors.foreground,
+                    BlendMode.srcIn,
+                  ),
+                  child: Image.asset(
+                    kMixarLogoAsset,
+                    height: 12,
+                    semanticLabel: widget.appTitle,
+                  ),
                 ),
-                child: Image.asset(
-                  kMixarLogoAsset,
-                  height: 12,
-                  semanticLabel: widget.appTitle,
+                const SizedBox(width: 8),
+                Text(label),
+                const SizedBox(width: 4),
+                // The control opens a menu: the chevron says so before a press.
+                Icon(
+                  LucideIcons.chevronDown,
+                  size: 14,
+                  color: theme.colors.mutedForeground,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(label),
-              const SizedBox(width: 4),
-              // The control opens a menu: the chevron says so before a press.
-              Icon(
-                LucideIcons.chevronDown,
-                size: 14,
-                color: theme.colors.mutedForeground,
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

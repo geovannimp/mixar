@@ -9,6 +9,7 @@ import 'package:gui_flutter/src/rust/api/controller.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/controller_mapping_row.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
@@ -79,6 +80,10 @@ class _SettingsControllersPanelState
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
+    // Runtime controller instances are not catalog rows: search results show
+    // and count only the catalog topic rows; opening the section shows the
+    // live mappings and ports.
+    final searchingResults = SettingsSearchScope.filterOf(context) != null;
     final mappings = ref.watch(controllerMappingsProvider);
     final devices = ref.watch(controllerDevicesProvider);
     final attachedIds = ref.watch(attachedMappingIdsProvider);
@@ -103,127 +108,130 @@ class _SettingsControllersPanelState
                 }),
         ),
       ),
-      ...mappings.when(
-        data: (rows) {
-          if (rows.isEmpty) {
-            return [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                child: Text(
-                  l10n.settingsControllersNoMappings,
-                  style: theme.typography.body.sm.copyWith(
-                    color: theme.colors.mutedForeground,
+      if (!searchingResults)
+        ...mappings.when(
+          data: (rows) {
+            if (rows.isEmpty) {
+              return [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  child: Text(
+                    l10n.settingsControllersNoMappings,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
                   ),
                 ),
-              ),
+              ];
+            }
+            return [
+              for (final row in rows)
+                ControllerMappingRow(
+                  mapping: row,
+                  attached: attachedIds.contains(row.id),
+                  trusted: widget.draft.trustedControllerDeviceIds.contains(
+                    row.deviceId,
+                  ),
+                  alwaysSwitchAudio: widget.draft.alwaysSwitchAudioDeviceIds
+                      .contains(row.deviceId),
+                  attachBusy: _busy || transport == null,
+                  trustBusy: _busy,
+                  audioBusy: _busy,
+                  onToggleAttach: (enabled) => _run(
+                    () => enabled
+                        ? transport!.enableMapping(mappingId: row.id)
+                        : transport!.disableMapping(mappingId: row.id),
+                  ),
+                  onToggleTrust: (trusted) =>
+                      _setTrusted(row.deviceId, trusted),
+                  onToggleAudio: (alwaysSwitch) =>
+                      _setAlwaysSwitchAudio(row.deviceId, alwaysSwitch),
+                  onUpdate: () => _run(() async {
+                    await transport!.updateMapping(mappingId: row.id);
+                    if (mounted) {
+                      ref.invalidate(controllerMappingsProvider);
+                    }
+                  }),
+                ),
             ];
-          }
-          return [
-            for (final row in rows)
-              ControllerMappingRow(
-                mapping: row,
-                attached: attachedIds.contains(row.id),
-                trusted: widget.draft.trustedControllerDeviceIds.contains(
-                  row.deviceId,
+          },
+          loading: () => [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(
+                l10n.commonLoading,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
                 ),
-                alwaysSwitchAudio: widget.draft.alwaysSwitchAudioDeviceIds
-                    .contains(row.deviceId),
-                attachBusy: _busy || transport == null,
-                trustBusy: _busy,
-                audioBusy: _busy,
-                onToggleAttach: (enabled) => _run(
-                  () => enabled
-                      ? transport!.enableMapping(mappingId: row.id)
-                      : transport!.disableMapping(mappingId: row.id),
-                ),
-                onToggleTrust: (trusted) => _setTrusted(row.deviceId, trusted),
-                onToggleAudio: (alwaysSwitch) =>
-                    _setAlwaysSwitchAudio(row.deviceId, alwaysSwitch),
-                onUpdate: () => _run(() async {
-                  await transport!.updateMapping(mappingId: row.id);
-                  if (mounted) {
-                    ref.invalidate(controllerMappingsProvider);
-                  }
-                }),
-              ),
-          ];
-        },
-        loading: () => [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Text(
-              l10n.commonLoading,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
               ),
             ),
-          ),
-        ],
-        error: (e, _) => [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Text(
-              '$e',
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.destructive,
+          ],
+          error: (e, _) => [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(
+                '$e',
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.destructive,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
     ];
 
     final portChildren = <Widget>[
       SettingsRow(entry: settingsEntry(SettingsIds.controllersMidiPorts)),
-      ...devices.when(
-        data: (rows) {
-          if (rows.isEmpty) {
-            return [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                child: Text(
-                  l10n.settingsControllersNoMidiPorts,
-                  style: theme.typography.body.sm.copyWith(
-                    color: theme.colors.mutedForeground,
+      if (!searchingResults)
+        ...devices.when(
+          data: (rows) {
+            if (rows.isEmpty) {
+              return [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  child: Text(
+                    l10n.settingsControllersNoMidiPorts,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
                   ),
                 ),
-              ),
+              ];
+            }
+            return [
+              for (final device in rows)
+                _MidiPortRow(device: device, mappings: mappingList),
             ];
-          }
-          return [
-            for (final device in rows)
-              _MidiPortRow(device: device, mappings: mappingList),
-          ];
-        },
-        loading: () => [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Text(
-              l10n.commonLoading,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
+          },
+          loading: () => [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(
+                l10n.commonLoading,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                ),
               ),
             ),
-          ),
-        ],
-        error: (e, _) => [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Text(
-              '$e',
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.destructive,
+          ],
+          error: (e, _) => [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(
+                '$e',
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.destructive,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
     ];
 
     return SettingsSectionBody(

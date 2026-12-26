@@ -6,8 +6,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 ///
 /// Animates only a border overlay; [child] is built once and not rebuilt
 /// on each animation tick.
-class SettingsGlowFlash extends StatefulWidget
-    implements SettingsSearchableCard, SettingsCatalogCard {
+class SettingsGlowFlash extends StatefulWidget implements SettingsCatalogCard {
   const new({required this.child, this.active = false, super.key});
 
   final Widget child;
@@ -19,16 +18,6 @@ class SettingsGlowFlash extends StatefulWidget
     return child is SettingsCatalogCard
         ? (child as SettingsCatalogCard).searchEntryIds
         : const [];
-  }
-
-  @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
-    final child = this.child;
-    return child is SettingsSearchableCard &&
-        (child as SettingsSearchableCard).matchesSettingsSearch(
-          context,
-          foldedQuery,
-        );
   }
 
   @override

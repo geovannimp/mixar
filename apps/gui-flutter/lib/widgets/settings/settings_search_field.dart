@@ -47,7 +47,7 @@ class SettingsSearchField extends StatelessWidget {
     final hasText = query.isNotEmpty;
     final active = hasText || focused;
     final shortcut = isMacOSHost ? '⌘F' : 'Ctrl F';
-    final showHint = isDesktopWindow && width >= kSettingsSearchMinWidth;
+    final showHint = isDesktopWindow;
     final trailing = hasText
         ? AppButton.icon(
             variant: .ghost,

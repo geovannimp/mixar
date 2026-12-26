@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
-import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
@@ -27,7 +26,7 @@ final mixxxDatabasePathProvider = FutureProvider<String?>((ref) async {
 ///
 /// The database is auto-detected; the action stays disabled until one is found.
 class MixxxImportPanel extends ConsumerStatefulWidget
-    implements SettingsSearchableCard, SettingsCatalogCard {
+    implements SettingsCatalogCard {
   const new({this.decorated = true, super.key});
 
   /// Band chrome; setup steps turn it off.
@@ -35,15 +34,6 @@ class MixxxImportPanel extends ConsumerStatefulWidget
 
   @override
   List<String> get searchEntryIds => const [SettingsIds.integrationsMixxx];
-
-  @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
-    final l10n = AppLocalizations.of(context)!;
-    return settingsSearchMatches(
-      settingsEntry(SettingsIds.integrationsMixxx).searchText(l10n),
-      foldedQuery,
-    );
-  }
 
   @override
   ConsumerState<MixxxImportPanel> createState() => _MixxxImportPanelState();

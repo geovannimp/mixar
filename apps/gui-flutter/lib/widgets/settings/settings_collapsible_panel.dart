@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/settings_catalog.dart';
-import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/widgets/settings/settings_collapsible_body.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel_children.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
@@ -8,7 +7,7 @@ import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 class SettingsCollapsiblePanel extends StatefulWidget
-    implements SettingsSearchableCard, SettingsCatalogCard {
+    implements SettingsCatalogCard {
   const new({
     required this.topic,
     required this.options,
@@ -31,12 +30,6 @@ class SettingsCollapsiblePanel extends StatefulWidget
 
   @override
   List<String> get searchEntryIds => [for (final entry in entries) entry.id];
-
-  @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
-    final l10n = AppLocalizations.of(context)!;
-    return entries.any((entry) => entry.matches(foldedQuery, l10n));
-  }
 
   @override
   State<SettingsCollapsiblePanel> createState() =>

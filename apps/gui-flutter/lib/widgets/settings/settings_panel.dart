@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/settings_catalog.dart';
-import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel_children.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
@@ -14,8 +13,7 @@ export 'package:gui_flutter/widgets/settings/settings_row.dart';
 export 'package:gui_flutter/widgets/settings/settings_row_control.dart';
 export 'package:gui_flutter/widgets/settings/settings_text_control.dart';
 
-class SettingsPanel extends StatelessWidget
-    implements SettingsSearchableCard, SettingsCatalogCard {
+class SettingsPanel extends StatelessWidget implements SettingsCatalogCard {
   const new({
     required this.children,
     this.entries = const [],
@@ -33,12 +31,6 @@ class SettingsPanel extends StatelessWidget
 
   @override
   List<String> get searchEntryIds => [for (final entry in entries) entry.id];
-
-  @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
-    final l10n = AppLocalizations.of(context)!;
-    return entries.any((entry) => entry.matches(foldedQuery, l10n));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,23 +63,21 @@ class SettingsPanel extends StatelessWidget
     );
   }
 
-  /// Keeps the topic's own non-row children only when the whole panel matched;
-  /// an option match keeps the context topic and matching rows alone.
+  /// Keeps catalog rows in the filter, plus non-row controls belonging to a
+  /// matched topic (a checkbox grid, usage bar) and hides raw/non-catalog rows.
   List<Widget> _visibleChildren(SettingsSearchFilter? filter) {
     if (filter == null) {
       return children;
     }
     final topicMatched =
         entries.isNotEmpty && entries.every((entry) => filter.shows(entry.id));
-    if (topicMatched) {
-      return children;
-    }
     return [
       for (final child in children)
-        if (child is SettingsSearchEntryGroup &&
-            (child as SettingsSearchEntryGroup).searchEntryIds.any(
-              filter.shows,
-            ))
+        if (child is SettingsSearchEntryGroup
+            ? (child as SettingsSearchEntryGroup).searchEntryIds.any(
+                filter.shows,
+              )
+            : topicMatched)
           child,
     ];
   }

@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/curve_editor.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
-import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
@@ -19,7 +18,7 @@ import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 /// The full curve editor stays out of the application for now; this card only
 /// moves an imported curve in and out and lets it become the default.
 class CurveImportExportCard extends StatefulWidget
-    implements SettingsSearchableCard, SettingsCatalogCard {
+    implements SettingsCatalogCard {
   const new({
     required this.draft,
     required this.onChanged,
@@ -35,15 +34,6 @@ class CurveImportExportCard extends StatefulWidget
 
   @override
   List<String> get searchEntryIds => const [SettingsIds.integrationsCurves];
-
-  @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
-    final l10n = AppLocalizations.of(context)!;
-    return settingsSearchMatches(
-      settingsEntry(SettingsIds.integrationsCurves).searchText(l10n),
-      foldedQuery,
-    );
-  }
 
   @override
   State<CurveImportExportCard> createState() => _CurveImportExportCardState();

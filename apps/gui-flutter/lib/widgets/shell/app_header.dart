@@ -94,6 +94,7 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   var _forceHideLibrary = false;
   var _searchWidth = kSettingsSearchMaxWidth;
   var _searchFieldAvailable = false;
+  var _pagesShiftLeft = 0.0;
   _FitKey? _lastFitKey;
   late final HeaderWindowDragHooks _windowDragHooks;
 
@@ -458,22 +459,25 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                       // opens the pages menu; macOS keeps its traffic lights
                       // in the far corner and draws them over this strip.
                       Align(
-                        child: SizedBox(
-                          key: _pagesKey,
-                          height: barHeight,
-                          child: AppPagesMenu(
-                            appTitle: widget.appTitle,
-                            current: widget.tab,
-                            onSelect: widget.onTabChanged,
-                            // A top-docked library drawer paints above the
-                            // shell's anchored menus; close it first so the
-                            // pages it would cover can be picked.
-                            onBeforeOpen: () {
-                              _suppressAndClosePanel();
-                              ref
-                                  .read(libraryDrawerOpenProvider.notifier)
-                                  .set(false);
-                            },
+                        child: Transform.translate(
+                          offset: Offset(showSearch ? -_pagesShiftLeft : 0, 0),
+                          child: SizedBox(
+                            key: _pagesKey,
+                            height: barHeight,
+                            child: AppPagesMenu(
+                              appTitle: widget.appTitle,
+                              current: widget.tab,
+                              onSelect: widget.onTabChanged,
+                              // A top-docked library drawer paints above the
+                              // shell's anchored menus; close it first so the
+                              // pages it would cover can be picked.
+                              onBeforeOpen: () {
+                                _suppressAndClosePanel();
+                                ref
+                                    .read(libraryDrawerOpenProvider.notifier)
+                                    .set(false);
+                              },
+                            ),
                           ),
                         ),
                       ),
@@ -625,17 +629,32 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
       final controlsWidth = controlsBox?.size.width ?? 0.0;
       final gapToControls = controlsVisible ? 12.0 : 0.0;
       final searchRight = width - trailingInset - controlsWidth - gapToControls;
-      final pagesRight = (width + pagesBox.size.width) / 2;
-      final available = searchRight - pagesRight;
-      final target = available >= kSettingsSearchMaxWidth
-          ? kSettingsSearchMaxWidth
-          : available >= kSettingsSearchMinWidth
-          ? available
-          : available > 0
-          ? available
-          : 0.0;
-      if ((target - _searchWidth).abs() > 0.5) {
-        setState(() => _searchWidth = target);
+      final fullPagesWidth = pagesBox.size.width;
+      final centeredPagesRight = width / 2 + fullPagesWidth / 2;
+      final centeredAvailable = searchRight - centeredPagesRight;
+      final double target;
+      final double shift;
+      if (centeredAvailable >= kSettingsSearchMinWidth) {
+        target = centeredAvailable
+            .clamp(kSettingsSearchMinWidth, kSettingsSearchMaxWidth)
+            .toDouble();
+        shift = 0;
+      } else {
+        // Shrink the field to 140 first; if even that leaves the centred pages
+        // menu colliding with window controls + field, shift the unchanged
+        // menu left just enough inside the title-area gap instead of dropping
+        // the desktop hint or cutting into the field.
+        target = kSettingsSearchMinWidth;
+        final searchLeftAtMin = searchRight - kSettingsSearchMinWidth;
+        shift = math.max(0.0, centeredPagesRight - searchLeftAtMin);
+      }
+      final shiftChanged = (_pagesShiftLeft - shift).abs() > 0.5;
+      final searchChanged = (target - _searchWidth).abs() > 0.5;
+      if (shiftChanged || searchChanged) {
+        setState(() {
+          _pagesShiftLeft = shift;
+          _searchWidth = target;
+        });
       }
     });
   }

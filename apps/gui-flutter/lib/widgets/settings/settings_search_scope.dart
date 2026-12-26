@@ -31,25 +31,8 @@ class SettingsSearchScope extends InheritedWidget {
   /// True when an outer results column already supplies the 760px frame.
   final bool embedded;
 
-  static String queryOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<SettingsSearchScope>()
-          ?.query ??
-      '';
-
   static SettingsSearchFilter? filterOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingsSearchScope>()?.filter;
-
-  static bool embeddedOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<SettingsSearchScope>()
-          ?.embedded ??
-      false;
-
-  static bool showsEntryOf(BuildContext context, String entryId) {
-    final filter = filterOf(context);
-    return filter == null || filter.shows(entryId);
-  }
 
   /// Query used to highlight row-name matches in results mode.
   static String? highlightQueryOf(BuildContext context) {

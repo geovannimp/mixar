@@ -986,6 +986,7 @@ void main() {
   testWidgets(
     'settings search field sits right and never overlaps the pages menu',
     (tester) async {
+      await loadMixarFonts();
       for (final width in [640.0, 932.0, 1280.0]) {
         for (final desktop in [false, true]) {
           await pumpAppHeader(
@@ -1007,6 +1008,11 @@ void main() {
             reason: '$width desktop=$desktop',
           );
           expect(search.width, lessThanOrEqualTo(220));
+          expect(
+            search.width,
+            greaterThanOrEqualTo(140),
+            reason: '$width desktop=$desktop',
+          );
           if (desktop) {
             final controls = tester.getRect(
               find.byType(WindowTitleBarControls),
@@ -1017,6 +1023,11 @@ void main() {
               reason: '$width desktop',
             );
             expect(search.height, 32);
+            expect(
+              find.text('Ctrl F'),
+              findsOneWidget,
+              reason: 'desktop hint stays visible while empty at $width',
+            );
           } else {
             expect(search.right, moreOrLessEquals(width - 8));
             expect(search.height, 36);
@@ -1146,6 +1157,7 @@ void main() {
   testWidgets(
     'settings search field fits pt_BR at text scale 1.3 without overflow',
     (tester) async {
+      await loadMixarFonts();
       for (final desktop in [false, true]) {
         await pumpAppHeader(
           tester,
@@ -1159,7 +1171,9 @@ void main() {
         final search = tester.getRect(find.byType(SettingsSearchField));
         final pages = tester.getRect(pagesMenuButton());
         expect(search.left, greaterThanOrEqualTo(pages.right));
+        expect(search.width, greaterThanOrEqualTo(140));
         expect(find.text('Pesquisar configurações'), findsOneWidget);
+        expect(find.text('Ctrl F'), desktop ? findsOneWidget : findsNothing);
       }
     },
   );

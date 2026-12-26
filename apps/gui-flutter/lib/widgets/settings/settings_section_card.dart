@@ -1,8 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/widgets/settings/settings_collapsible_body.dart';
 import 'package:gui_flutter/widgets/settings/settings_insets.dart';
-import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_header.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -29,8 +27,7 @@ const _cardBlockPadding = EdgeInsets.symmetric(
 /// Full-bleed band: no side chrome, only a top and bottom hairline, so cards
 /// stack as a striped list rather than separate boxes. It already owns its
 /// edges — do not wrap it in `MCard`, which would double the hairlines.
-class SettingsSectionCard extends StatelessWidget
-    implements SettingsSearchableCard {
+class SettingsSectionCard extends StatelessWidget {
   const new({
     required this.title,
     this.subtitle = '',
@@ -40,7 +37,6 @@ class SettingsSectionCard extends StatelessWidget
     this.subtitleBuilder,
     this.titleBadge,
     this.decorated = true,
-    this.searchTerms = const [],
   });
 
   /// Paint the band chrome (card fill + top/bottom hairlines).
@@ -59,16 +55,6 @@ class SettingsSectionCard extends StatelessWidget
   final Widget? titleBadge;
   final Widget? trailing;
   final Widget? child;
-
-  /// Field labels the card owns that are not in [title] or [subtitle].
-  final List<String> searchTerms;
-
-  @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) =>
-      settingsSearchMatches(
-        '$title $subtitle ${searchTerms.join(' ')}',
-        foldedQuery,
-      );
 
   Widget _collapsibleBody(
     BuildContext context, {

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
-import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
@@ -29,7 +28,7 @@ final rekordboxDatabasePathProvider = FutureProvider<String?>((ref) async {
 /// The database is auto-detected; the action stays disabled until one is found.
 /// The database stays read-only: the host unlocks a private copy of it.
 class RekordboxImportPanel extends ConsumerStatefulWidget
-    implements SettingsSearchableCard, SettingsCatalogCard {
+    implements SettingsCatalogCard {
   const new({this.decorated = true, super.key});
 
   /// Band chrome; setup steps turn it off.
@@ -37,15 +36,6 @@ class RekordboxImportPanel extends ConsumerStatefulWidget
 
   @override
   List<String> get searchEntryIds => const [SettingsIds.integrationsRekordbox];
-
-  @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
-    final l10n = AppLocalizations.of(context)!;
-    return settingsSearchMatches(
-      settingsEntry(SettingsIds.integrationsRekordbox).searchText(l10n),
-      foldedQuery,
-    );
-  }
 
   @override
   ConsumerState<RekordboxImportPanel> createState() =>
