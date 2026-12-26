@@ -134,7 +134,7 @@ class _InputControl extends StatelessWidget with SettingsRowControl {
   }
 }
 
-class _MinDeckVolumeSlider extends StatelessWidget {
+class _MinDeckVolumeSlider extends StatelessWidget with SettingsRowControl {
   const new({required this.value, required this.onChanged});
 
   final double value;
@@ -144,9 +144,7 @@ class _MinDeckVolumeSlider extends StatelessWidget {
     return (volume.clamp(0.0, 1.0) * 100).round() / 100.0;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+  SettingsSlider _buildSlider(AppLocalizations l10n) {
     final snapped = _snap(value);
     final label = '${(snapped * 100).toStringAsFixed(0)}%';
     return SettingsSlider(
@@ -158,5 +156,15 @@ class _MinDeckVolumeSlider extends StatelessWidget {
       semanticFormatterCallback: (v) =>
           l10n.settingsSessionPercentSemantics((v * 100).round()),
     );
+  }
+
+  @override
+  double preferredWidthFor(BuildContext context) =>
+      _buildSlider(AppLocalizations.of(context)!).preferredWidthFor(context);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return _buildSlider(l10n);
   }
 }

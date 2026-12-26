@@ -75,24 +75,22 @@ class SettingsNumericStepper extends StatelessWidget with SettingsRowControl {
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (caption case final caption?)
+        if (caption case final caption?) ...[
           Flexible(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.typography.body.sm.copyWith(
-                  color: theme.colors.mutedForeground,
-                  height: 1,
-                ),
+            child: Text(
+              caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.typography.body.sm.copyWith(
+                color: theme.colors.mutedForeground,
+                height: 1,
               ),
             ),
           ),
-        Flexible(
-          flex: 3,
+          const SizedBox(width: 6),
+        ],
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 52),
           child: Text(
             label,
             maxLines: 1,

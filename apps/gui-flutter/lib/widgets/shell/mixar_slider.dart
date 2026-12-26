@@ -59,6 +59,7 @@ class MixarSlider extends StatefulWidget {
     this.readoutPill = true,
     this.readoutMinWidth = _readoutMinWidth,
     this.readoutGap = _readoutGap,
+    this.railWidth,
   });
 
   final double value;
@@ -96,6 +97,10 @@ class MixarSlider extends StatefulWidget {
 
   /// Gap between the rail and the readout.
   final double readoutGap;
+
+  /// Fixed rail width, keeping the rail stable when the readout is localized
+  /// or the slider expands to a wrapped full-width row.
+  final double? railWidth;
 
   @override
   State<MixarSlider> createState() => _MixarSliderState();
@@ -352,18 +357,40 @@ class _MixarSliderState extends State<MixarSlider> {
       ),
     );
     final readout = widget.readout;
+    final fixedRailWidth = widget.railWidth;
     if (readout == null) {
-      return rail;
+      if (fixedRailWidth == null) {
+        return rail;
+      }
+      return SizedBox(width: fixedRailWidth, child: rail);
+    }
+    final readoutWidget = _MixarSliderReadout(
+      text: readout,
+      pill: widget.readoutPill,
+      minWidth: widget.readoutMinWidth,
+    );
+    if (fixedRailWidth != null) {
+      return Row(
+        children: [
+          SizedBox(width: fixedRailWidth, child: rail),
+          SizedBox(width: widget.readoutGap),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: widget.readoutMinWidth),
+                child: readoutWidget,
+              ),
+            ),
+          ),
+        ],
+      );
     }
     return Row(
       spacing: widget.readoutGap,
       children: [
         Expanded(child: rail),
-        _MixarSliderReadout(
-          text: readout,
-          pill: widget.readoutPill,
-          minWidth: widget.readoutMinWidth,
-        ),
+        readoutWidget,
       ],
     );
   }
@@ -446,6 +473,7 @@ class _MixarSliderReadout extends StatelessWidget {
           : Text(
               text,
               maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
               style: theme.typography.body.sm.copyWith(
                 fontWeight: FontWeight.w600,

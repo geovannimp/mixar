@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
+import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/core/utils/settings_search.dart';
@@ -11,6 +13,7 @@ import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/settings/settings_slider.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -158,8 +161,9 @@ void main() {
       await pumpRow(tester, sliderRow(), width: 560);
       final titleAt560 = tester.getRect(find.text('Buffer size'));
       final sliderAt560 = tester.getRect(find.byType(SettingsSlider));
+      final rowAt560 = tester.getRect(find.byType(SettingsRow));
       expect(sliderAt560.left, greaterThan(titleAt560.right));
-      expect((sliderAt560.center.dy - titleAt560.center.dy).abs(), lessThan(2));
+      expect((sliderAt560.center.dy - rowAt560.center.dy).abs(), lessThan(2));
       expect(sliderAt560.width, 300);
 
       await pumpRow(tester, sliderRow(), width: 559);
@@ -189,6 +193,89 @@ void main() {
         greaterThan(tester.getRect(find.text('Language')).bottom),
       );
       expect(selectRect.width, 439 - 2 * kSettingsRowSideInset);
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets(
+    'button control reports its actual width and does not wrap early',
+    (tester) async {
+      await pumpRow(
+        tester,
+        SettingsRow.raw(
+          titleOverride: 'Import from Mixxx',
+          control: SettingsButtonControl(
+            label: 'Import',
+            size: MixarSize.sm,
+            onPress: () {},
+          ),
+        ),
+        width: 390,
+      );
+      final row = tester.getRect(find.byType(SettingsRow));
+      final button = find.byType(AppButton);
+      final buttonRect = tester.getRect(button);
+      final control = tester.widget<SettingsButtonControl>(
+        find.byType(SettingsButtonControl),
+      );
+      final context = tester.element(find.byType(SettingsRow));
+      expect(
+        control.preferredWidthFor(context),
+        closeTo(buttonRect.width, 1.5),
+      );
+      // The actual label is narrower than half the 390 row, so it stays beside
+      // the text instead of taking a full-width line.
+      expect(
+        buttonRect.left,
+        greaterThan(tester.getRect(find.text('Import from Mixxx')).right),
+      );
+      expect(buttonRect.width, lessThan(row.width / 2));
+      expect(
+        buttonRect.right,
+        lessThanOrEqualTo(row.right - kSettingsRowSideInset + 0.5),
+      );
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets(
+    'wrapped control group fills the row and keeps its buttons right-aligned',
+    (tester) async {
+      await pumpRow(
+        tester,
+        SettingsRow.raw(
+          titleOverride: 'Stems cache',
+          control: SettingsControlGroup(
+            mainAxisAlignment: MainAxisAlignment.end,
+            spacing: 8,
+            preferredWidth: 280,
+            children: [
+              SettingsButtonControl(
+                label: 'Sync',
+                size: MixarSize.sm,
+                variant: MixarButtonVariant.outline,
+                onPress: () {},
+              ),
+              SettingsButtonControl(
+                label: 'Clear',
+                size: MixarSize.sm,
+                variant: MixarButtonVariant.destructive,
+                onPress: () {},
+              ),
+            ],
+          ),
+        ),
+        width: 390,
+      );
+      final row = tester.getRect(find.byType(SettingsRow));
+      final group = tester.getRect(find.byType(SettingsControlGroup));
+      expect(group.width, 390 - 2 * kSettingsRowSideInset);
+      expect(group.left, row.left + kSettingsRowSideInset);
+      final clear = tester.getRect(
+        find.widgetWithText(SettingsButtonControl, 'Clear'),
+      );
+      expect(clear.right, lessThanOrEqualTo(group.right + 0.5));
+      expect(clear.left, greaterThan(group.center.dx));
     },
     semanticsEnabled: false,
   );

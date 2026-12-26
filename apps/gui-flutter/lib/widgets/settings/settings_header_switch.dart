@@ -7,7 +7,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 ///
 /// The visual track stays 42×24; the widget reserves the settings control
 /// height (36 desktop, 44 touch) so touch targets reach 44 high and rows stay
-/// vertically aligned.
+/// vertically aligned. [compact] keeps the setup wizard's 23-high switch.
 class SettingsHeaderSwitch extends StatelessWidget with SettingsRowControl {
   const new({
     required this.value,
@@ -15,7 +15,7 @@ class SettingsHeaderSwitch extends StatelessWidget with SettingsRowControl {
     super.key,
     this.semanticsLabel,
     this.enabled = true,
-    this.legacy = false,
+    this.compact = false,
   });
 
   final bool value;
@@ -25,8 +25,8 @@ class SettingsHeaderSwitch extends StatelessWidget with SettingsRowControl {
   /// Keep the visual switch but refuse interaction (a gated capability).
   final bool enabled;
 
-  /// Preserve the setup wizard's old switch sizing.
-  final bool legacy;
+  /// Keep the setup wizard's compact 23-high switch sizing.
+  final bool compact;
 
   @override
   bool get staysTrailing => true;
@@ -36,7 +36,7 @@ class SettingsHeaderSwitch extends StatelessWidget with SettingsRowControl {
 
   @override
   Widget build(BuildContext context) {
-    if (legacy) {
+    if (compact) {
       return SizedBox(
         height: 23,
         child: FittedBox(

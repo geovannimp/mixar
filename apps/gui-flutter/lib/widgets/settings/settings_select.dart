@@ -1,7 +1,17 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+
+/// Visual treatment of a [SettingsSelect].
+enum SettingsSelectAppearance {
+  /// Settings row pill: secondary/secondary fill, 1px border, 36/44 high.
+  settings,
+
+  /// Plain filled select used by the setup wizard, preserving its old look.
+  plain,
+}
 
 class SettingsSelect<T> extends StatelessWidget with SettingsRowControl {
   const new({
@@ -15,7 +25,7 @@ class SettingsSelect<T> extends StatelessWidget with SettingsRowControl {
     this.dialogTitle,
     this.width = 220,
     this.leadingBuilder,
-    this.legacy = false,
+    this.appearance = SettingsSelectAppearance.settings,
   });
 
   final T value;
@@ -33,27 +43,15 @@ class SettingsSelect<T> extends StatelessWidget with SettingsRowControl {
 
   /// Title for the mobile dialog picker (usually the field label).
   final String? dialogTitle;
-
-  /// Preserve the setup wizard's old select styling.
-  final bool legacy;
+  final SettingsSelectAppearance appearance;
 
   @override
   double get preferredWidth => width;
 
   @override
   Widget build(BuildContext context) {
-    if (legacy) {
-      return MixarSelect<T>(
-        value: value,
-        options: options,
-        labelBuilder: labelBuilder,
-        subtitleBuilder: subtitleBuilder,
-        onChanged: onChanged,
-        enabled: enabled,
-        dialogTitle: dialogTitle,
-      );
-    }
     final theme = context.theme;
+    final plain = appearance == SettingsSelectAppearance.plain;
     return MixarSelect<T>(
       value: value,
       options: options,
@@ -63,10 +61,10 @@ class SettingsSelect<T> extends StatelessWidget with SettingsRowControl {
       onChanged: onChanged,
       enabled: enabled,
       dialogTitle: dialogTitle,
-      size: settingsButtonSize(),
-      height: settingsControlHeight(),
-      borderRadius: theme.style.borderRadius.pill,
-      borderColor: theme.colors.border,
+      size: plain ? MixarSize.md : settingsButtonSize(),
+      height: plain ? null : settingsControlHeight(),
+      borderRadius: plain ? null : theme.style.borderRadius.pill,
+      borderColor: plain ? null : theme.colors.border,
     );
   }
 }

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
@@ -354,6 +356,8 @@ void main() {
     required List<ControllerDeviceInfo> devices,
     double width = 808,
     Set<String> attachedIds = const {'ddj-400'},
+    MixarThemeData? theme,
+    Locale locale = const Locale('en'),
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -372,7 +376,8 @@ void main() {
           ),
         ],
         child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
+          theme: theme ?? MixarThemeData.dark(),
+          locale: locale,
           home: Scaffold(
             body: SingleChildScrollView(
               child: SizedBox(
@@ -557,29 +562,112 @@ void main() {
     );
   }, semanticsEnabled: false);
 
-  testWidgets('Controller mapping toggles drop below the name under 560', (
+  testWidgets(
+    'Controller mapping toggles drop below the name under the outer 560 breakpoint',
+    (tester) async {
+      final mapping = _mapping(
+        id: 'ddj-400',
+        deviceId: 'pioneer.ddj-400',
+        vendor: 'Pioneer',
+        product: 'DDJ-400',
+        version: '1.2.0',
+      );
+      // SettingsSectionBody adds 16px side margins under 640, so a 592 window
+      // gives the row its 560 outer width.
+      await pumpControllers(
+        tester,
+        width: 592,
+        mappings: [mapping],
+        devices: const [],
+      );
+      final row = find.byType(ControllerMappingRow);
+      expect(tester.getRect(row).height, 68);
+      final name = tester.getRect(find.text('Pioneer DDJ-400'));
+      final attach = tester.getRect(
+        find.descendant(of: row, matching: find.text('Attach')),
+      );
+      expect(attach.top, lessThan(name.bottom));
+
+      await pumpControllers(
+        tester,
+        width: 591,
+        mappings: [mapping],
+        devices: const [],
+      );
+      final narrowRow = find.byType(ControllerMappingRow);
+      expect(tester.getRect(narrowRow).height, greaterThan(68));
+      final narrowName = tester.getRect(find.text('Pioneer DDJ-400'));
+      final narrowAttach = tester.getRect(
+        find.descendant(of: narrowRow, matching: find.text('Attach')),
+      );
+      expect(narrowAttach.top, greaterThan(narrowName.bottom));
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets('long MIDI mapping names stay inside the row at 390 and 560', (
     tester,
   ) async {
-    await pumpControllers(
-      tester,
-      width: 520,
-      mappings: [
-        _mapping(
-          id: 'ddj-400',
-          deviceId: 'pioneer.ddj-400',
-          vendor: 'Pioneer',
-          product: 'DDJ-400',
-          version: '1.2.0',
-        ),
-      ],
-      devices: const [],
+    const mappingId =
+        'pioneer-ddj-400-rekordbox-mapping-with-an-extremely-long-id';
+    const portName =
+        'Pioneer DJ DDJ-400 Rekordbox Audio MIDI Interface With A Very Long Port Name 14:0';
+    const productName =
+        'DDJ-400 Rekordbox Audio MIDI Controller With An Extremely Long Product Name';
+    final mapping = _mapping(
+      id: mappingId,
+      deviceId: 'pioneer.ddj-400.rekordbox.audio.midi.long.device.id',
+      vendor: 'Pioneer DJ',
+      product: productName,
+      version: '1.2.3',
     );
-    final row = find.byType(ControllerMappingRow);
-    expect(tester.getRect(row).height, greaterThan(68));
-    final name = tester.getRect(find.text('Pioneer DDJ-400'));
-    final attach = tester.getRect(
-      find.descendant(of: row, matching: find.text('Attach')),
-    );
-    expect(attach.top, greaterThan(name.bottom));
+    const devices = [
+      ControllerDeviceInfo(
+        portName: portName,
+        direction: ControllerDeviceDirection.input,
+        matchedMappingId: mappingId,
+      ),
+    ];
+    for (final width in const [390.0, 560.0]) {
+      await pumpControllers(
+        tester,
+        width: width,
+        mappings: [mapping],
+        devices: devices,
+        attachedIds: const {},
+        locale: const Locale('pt', 'BR'),
+      );
+      expect(tester.takeException(), isNull, reason: 'width $width');
+      final row = find.ancestor(
+        of: find.text(portName),
+        matching: find.byType(SettingsRow),
+      );
+      expect(row, findsOneWidget, reason: 'width $width');
+      final label = find.descendant(
+        of: row,
+        matching: find.text('Pioneer DJ $productName'),
+      );
+      expect(label, findsOneWidget, reason: 'width $width');
+      final rowRect = tester.getRect(row);
+      final labelRect = tester.getRect(label);
+      expect(
+        labelRect.right,
+        lessThanOrEqualTo(rowRect.right - 16 + 0.5),
+        reason: 'width $width',
+      );
+      if (width < 560) {
+        final port = tester.getRect(find.text(portName));
+        expect(
+          labelRect.top,
+          greaterThan(port.bottom),
+          reason: 'label wraps below the port name at $width',
+        );
+      }
+      expect(
+        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+        isTrue,
+        reason: 'long resolved label ellipsizes at $width',
+      );
+    }
   }, semanticsEnabled: false);
 }

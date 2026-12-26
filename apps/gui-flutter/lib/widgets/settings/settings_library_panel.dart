@@ -202,26 +202,31 @@ class SettingsLibraryPanel extends StatelessWidget {
           entries: settingsPanelEntries('library.visibleFields'),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.libraryVisibleFields)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: SettingsCheckboxGrid(
-                options: [
-                  for (final field in LibraryRowFieldSetting.values)
-                    SettingsCheckboxGridOption(
-                      label: _rowFieldLabel(l10n, field),
-                      value: draft.libraryRowFields.contains(field),
-                      onChanged: (shown) => onChanged(
-                        copyAppSettings(
-                          draft,
-                          libraryRowFields: toggleLibraryRowField(
-                            draft.libraryRowFields,
-                            field,
-                            shown: shown,
+            LayoutBuilder(
+              builder: (context, constraints) => Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: SettingsCheckboxGrid(
+                  columns: constraints.maxWidth < kSettingsRowWrapBreakpoint
+                      ? 2
+                      : 3,
+                  options: [
+                    for (final field in LibraryRowFieldSetting.values)
+                      SettingsCheckboxGridOption(
+                        label: _rowFieldLabel(l10n, field),
+                        value: draft.libraryRowFields.contains(field),
+                        onChanged: (shown) => onChanged(
+                          copyAppSettings(
+                            draft,
+                            libraryRowFields: toggleLibraryRowField(
+                              draft.libraryRowFields,
+                              field,
+                              shown: shown,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

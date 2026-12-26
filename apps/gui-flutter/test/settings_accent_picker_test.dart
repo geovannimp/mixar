@@ -8,8 +8,10 @@ import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_accent_picker.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
+import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:hint_kit/hint_kit.dart' show HintTrigger;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
@@ -40,20 +42,24 @@ void main() {
     );
   }
 
-  Future<void> pumpPicker(WidgetTester tester, {double? width}) async {
+  Future<void> pumpPicker(
+    WidgetTester tester, {
+    double? width,
+    MixarThemeData? theme,
+    AccentPaletteSetting value = AccentPaletteSetting.teal,
+    Locale locale = const Locale('en'),
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
+          theme: theme ?? MixarThemeData.dark(),
+          locale: locale,
           home: Scaffold(
             body: Align(
               alignment: Alignment.topLeft,
               child: SizedBox(
                 width: width,
-                child: SettingsAccentPicker(
-                  value: AccentPaletteSetting.teal,
-                  onChanged: (_) {},
-                ),
+                child: SettingsAccentPicker(value: value, onChanged: (_) {}),
               ),
             ),
           ),
@@ -213,6 +219,71 @@ void main() {
         const Size(44, 44),
         reason: labels[i],
       );
+    }
+  }, semanticsEnabled: false);
+
+  testWidgets('accent targets show their label on keyboard focus', (
+    tester,
+  ) async {
+    await pumpPicker(tester);
+    expect(find.text('Teal'), findsNothing);
+    final tooltips = tester.widgetList<AppTooltip>(
+      find.descendant(
+        of: find.byType(SettingsAccentPicker),
+        matching: find.byType(AppTooltip),
+      ),
+    );
+    expect(tooltips, hasLength(5));
+    expect(
+      tooltips.every((tooltip) => tooltip.triggers.contains(HintTrigger.focus)),
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(find.text('Teal'), findsOneWidget);
+  }, semanticsEnabled: false);
+
+  testWidgets('every accent palette renders in light and dark themes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      for (final palette in AccentPaletteSetting.values) {
+        final theme = MixarThemeData.of(
+          accentPaletteFromSettings(palette),
+          brightness,
+        );
+        await pumpPicker(tester, theme: theme, value: palette);
+        final selectedIndex = AccentPaletteSetting.values.indexOf(palette);
+        for (var i = 0; i < AccentPaletteSetting.values.length; i++) {
+          final box = tester.widget<DecoratedBox>(
+            find
+                .descendant(
+                  of: find
+                      .descendant(
+                        of: targets().at(i),
+                        matching: find.byType(SizedBox),
+                      )
+                      .last,
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
+          );
+          expect(
+            (box.decoration as BoxDecoration).color,
+            accentPaletteFromSettings(AccentPaletteSetting.values[i])
+                .scale
+                .s500,
+            reason: '${palette.name} $brightness option $i',
+          );
+        }
+        final selected =
+            outerBox(tester, selectedIndex).decoration as BoxDecoration;
+        expect(
+          (selected.border! as Border).top.color,
+          theme.colors.foreground,
+          reason: '${palette.name} $brightness selected ring',
+        );
+      }
     }
   }, semanticsEnabled: false);
 

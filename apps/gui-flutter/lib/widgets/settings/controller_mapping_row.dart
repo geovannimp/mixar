@@ -170,14 +170,11 @@ class ControllerMappingRow extends StatelessWidget {
 
     final controls = [if (updateButton != null) updateButton, toggles, more];
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 68),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < _kStackBreakpoint) {
-              return Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < _kStackBreakpoint;
+        final content = narrow
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 10,
                 children: [
@@ -189,19 +186,23 @@ class ControllerMappingRow extends StatelessWidget {
                     children: controls,
                   ),
                 ],
+              )
+            : Row(
+                spacing: 8,
+                children: [
+                  Expanded(child: leading),
+                  const SizedBox(width: 4),
+                  ...controls,
+                ],
               );
-            }
-            return Row(
-              spacing: 8,
-              children: [
-                Expanded(child: leading),
-                const SizedBox(width: 4),
-                ...controls,
-              ],
-            );
-          },
-        ),
-      ),
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            child: content,
+          ),
+        );
+      },
     );
   }
 }

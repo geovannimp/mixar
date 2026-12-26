@@ -1,6 +1,7 @@
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/mixar_accent.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
@@ -20,6 +21,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'support/load_font.dart';
 import 'support/mixar_material_app.dart';
 
 void main() {
@@ -29,14 +31,18 @@ void main() {
     double width = 760,
     double textScale = 1,
     bool inRow = true,
+    MixarThemeData? theme,
+    Locale locale = const Locale('en'),
   }) async {
+    final controlTheme = theme ?? MixarThemeData.dark();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           appSettingsProvider.overrideWith((_) async => defaultAppSettings()),
         ],
         child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
+          theme: controlTheme,
+          locale: locale,
           home: Scaffold(
             body: MediaQuery(
               data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
@@ -215,6 +221,139 @@ void main() {
     await tester.tapAt(Offset(box.left + box.width * 0.75, box.center.dy));
     await tester.pump(const Duration(milliseconds: 50));
     expect(emitted, isNotEmpty);
+  }, semanticsEnabled: false);
+
+  testWidgets('slider keeps a 240 rail with localized readout at 1.3 scale', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    final l10n = lookupAppLocalizations(const Locale('pt', 'BR'));
+    final readout = l10n.settingsDeckEndWarningSecondsLabel('05');
+    await pumpControl(
+      tester,
+      SettingsSlider(
+        value: 5,
+        min: 0,
+        max: 60,
+        readout: readout,
+        onChanged: (_) {},
+      ),
+      width: 760,
+      textScale: 1.3,
+      locale: const Locale('pt', 'BR'),
+    );
+    expect(find.text(readout), findsOneWidget);
+    final rail = tester.getRect(find.byType(ShadSlider));
+    final slider = tester.getRect(find.byType(SettingsSlider));
+    final label = tester.getRect(find.text(readout));
+    expect(rail.width, closeTo(240, 0.01));
+    expect(slider.width, greaterThan(300));
+    expect(label.left, greaterThan(rail.right));
+    expect(label.right, lessThanOrEqualTo(slider.right + 0.5));
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text(readout))
+          .didExceedMaxLines,
+      isFalse,
+    );
+
+    // On a phone-width row the slider wraps full width, still with a 240 rail
+    // and a fully readable localized value.
+    await pumpControl(
+      tester,
+      SettingsSlider(
+        value: 5,
+        min: 0,
+        max: 60,
+        readout: readout,
+        onChanged: (_) {},
+      ),
+      width: 390,
+      locale: const Locale('pt', 'BR'),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(ShadSlider)).width, closeTo(240, 0.01));
+    final wrapped = tester.getRect(find.byType(SettingsSlider));
+    final wrappedLabel = tester.getRect(find.text(readout));
+    expect(wrapped.width, 390 - 2 * kSettingsRowSideInset);
+    expect(wrappedLabel.right, lessThanOrEqualTo(wrapped.right + 0.5));
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text(readout))
+          .didExceedMaxLines,
+      isFalse,
+    );
+    await drainFontRelayout(tester);
+  }, semanticsEnabled: false);
+
+  testWidgets('stepper keeps the Portuguese caption untruncated', (
+    tester,
+  ) async {
+    await loadMixarFonts();
+    final l10n = lookupAppLocalizations(const Locale('pt', 'BR'));
+    await pumpControl(
+      tester,
+      SettingsNumericStepper(
+        value: 5,
+        min: 1,
+        max: 10,
+        step: 1,
+        caption: l10n.settingsAudioChannelLeft,
+        fieldLabel: l10n.settingsAudioLeftChannel,
+        format: (value) => value.toStringAsFixed(0),
+        onChanged: (_) {},
+      ),
+      locale: const Locale('pt', 'BR'),
+    );
+    expect(find.text(l10n.settingsAudioChannelLeft), findsOneWidget);
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.text(l10n.settingsAudioChannelLeft),
+          )
+          .didExceedMaxLines,
+      isFalse,
+    );
+    expect(find.text('5'), findsOneWidget);
+    await drainFontRelayout(tester);
+  }, semanticsEnabled: false);
+
+  testWidgets('controls follow the light theme and all five accent palettes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      for (final palette in MixarAccentPalette.values) {
+        final theme = MixarThemeData.of(palette, brightness);
+        await pumpControl(
+          tester,
+          SettingsHeaderSwitch(value: true, onChanged: (_) {}),
+          theme: theme,
+        );
+        final sw = tester.widget<ShadSwitch>(find.byType(ShadSwitch));
+        expect(sw.checkedTrackColor, theme.colors.primary, reason: '$palette');
+        expect(sw.thumbColor, theme.colors.primaryTint, reason: '$palette');
+
+        await pumpControl(
+          tester,
+          SettingsSelect<UiLanguageSetting>(
+            value: UiLanguageSetting.system,
+            options: UiLanguageSetting.values,
+            labelBuilder: (_) => 'System default',
+            onChanged: (_) {},
+          ),
+          theme: theme,
+        );
+        final select = tester.widget<MixarSelect<UiLanguageSetting>>(
+          find.byType(MixarSelect<UiLanguageSetting>),
+        );
+        expect(select.borderColor, theme.colors.border, reason: '$palette');
+        expect(
+          select.borderRadius,
+          theme.style.borderRadius.pill,
+          reason: '$palette',
+        );
+      }
+    }
   }, semanticsEnabled: false);
 
   testWidgets('stepper is a pill with minus, value, plus and semantics', (

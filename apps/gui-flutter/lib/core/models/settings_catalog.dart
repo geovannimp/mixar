@@ -193,7 +193,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
     section: SettingsSection.ui,
     panel: 'ui.theme',
     name: (l) => l.settingsUiThemeTitle,
-    terms: [(l) => l.settingsUiThemeDescription],
+    description: (l) => l.settingsUiThemeDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.uiAccent,
@@ -539,7 +539,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
     section: SettingsSection.audio,
     panel: 'audio.engine',
     name: (l) => l.settingsAudioBufferSize,
-    terms: [(l) => l.settingsAudioBufferSizeHint],
+    description: (l) => l.settingsAudioBufferSizeHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioMasterBus,
@@ -559,7 +559,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
     section: SettingsSection.audio,
     panel: 'audio.master',
     name: (l) => l.settingsAudioSampleRate,
-    terms: [(l) => l.settingsAudioSampleRateHint],
+    description: (l) => l.settingsAudioSampleRateHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioChannelMode,
@@ -596,7 +596,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
     section: SettingsSection.audio,
     panel: 'audio.preview',
     name: (l) => l.settingsAudioSampleRate,
-    terms: [(l) => l.settingsAudioSampleRateHint],
+    description: (l) => l.settingsAudioSampleRateHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioPreviewChannelMode,

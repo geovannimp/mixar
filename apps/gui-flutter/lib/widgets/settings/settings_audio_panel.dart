@@ -82,18 +82,7 @@ class SettingsAudioPanel extends ConsumerWidget {
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.audioMasterBus),
-              control: masterBadge == null
-                  ? null
-                  : SettingsControlGroup(
-                      preferredWidth: 250,
-                      fillsWidth: false,
-                      children: [
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 240),
-                          child: masterBadge,
-                        ),
-                      ],
-                    ),
+              control: masterBadge,
             ),
             SettingsBusRouteFields(
               route: masterRoute,
@@ -113,22 +102,12 @@ class SettingsAudioPanel extends ConsumerWidget {
             entries: settingsPanelEntries('audio.preview'),
             topic: SettingsRow(
               entry: settingsEntry(SettingsIds.audioPreviewBus),
-              control: SettingsControlGroup(
-                staysTrailing: true,
-                spacing: 12,
-                children: [
-                  if (previewBadge != null)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 230),
-                      child: previewBadge,
-                    ),
-                  SettingsHeaderSwitch(
-                    value: draft.previewEnabled,
-                    semanticsLabel: l10n.settingsAudioPreviewBus,
-                    onChanged: (v) =>
-                        onChanged(copyAppSettings(draft, previewEnabled: v)),
-                  ),
-                ],
+              control: previewBadge,
+              trailing: SettingsHeaderSwitch(
+                value: draft.previewEnabled,
+                semanticsLabel: l10n.settingsAudioPreviewBus,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, previewEnabled: v)),
               ),
             ),
             options: draft.previewEnabled
@@ -171,10 +150,24 @@ Widget? _controllerOverrideBadge(
   );
 }
 
-class _ControllerOverrideBadge extends StatelessWidget {
+class _ControllerOverrideBadge extends StatelessWidget with SettingsRowControl {
   const new({required this.text});
 
   final String text;
+
+  static const double maxWidth = 240;
+
+  @override
+  double preferredWidthFor(BuildContext context) {
+    final theme = context.theme;
+    final style = theme.typography.body.sm.copyWith(
+      color: theme.colors.accent,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+    );
+    final measured = settingsTextWidth(context, text, style) + 20;
+    return measured < maxWidth ? measured : maxWidth;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,8 +184,10 @@ class _ControllerOverrideBadge extends StatelessWidget {
           text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.typography.body.xs.copyWith(
+          textAlign: TextAlign.center,
+          style: theme.typography.body.sm.copyWith(
             color: theme.colors.accent,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -201,7 +196,7 @@ class _ControllerOverrideBadge extends StatelessWidget {
   }
 }
 
-class _BufferSizeSlider extends StatelessWidget {
+class _BufferSizeSlider extends StatelessWidget with SettingsRowControl {
   const new({required this.value, required this.onChanged});
 
   static const _min = 64;
@@ -227,11 +222,8 @@ class _BufferSizeSlider extends StatelessWidget {
     return _min + index * _step;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+  SettingsSlider _buildSlider(AppLocalizations l10n) {
     final snapped = _snap(value);
-
     return SettingsSlider(
       value: _toNorm(snapped),
       defaultValue: _toNorm(kDefaultBufferSize),
@@ -241,5 +233,15 @@ class _BufferSizeSlider extends StatelessWidget {
       semanticFormatterCallback: (norm) =>
           l10n.settingsAudioBufferSizeSemantics(_fromNorm(norm)),
     );
+  }
+
+  @override
+  double preferredWidthFor(BuildContext context) =>
+      _buildSlider(AppLocalizations.of(context)!).preferredWidthFor(context);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return _buildSlider(l10n);
   }
 }

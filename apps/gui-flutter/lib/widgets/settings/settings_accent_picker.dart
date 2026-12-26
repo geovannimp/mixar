@@ -5,26 +5,34 @@ import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_labels.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
-import 'package:gui_flutter/widgets/settings/settings_segmented_choice_legacy.dart';
+import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:hint_kit/hint_kit.dart' show HintTrigger;
 
-/// Accent palette chooser: 26-colour circles in 36 targets, the selected one
-/// ringed in a 2px foreground stroke.
+/// Presentation of [SettingsAccentPicker].
+enum SettingsAccentPickerLayout {
+  /// 26-colour circles in 36/44 targets, selected ring in the foreground tone.
+  circles,
+
+  /// Outlined labelled pill used by the setup wizard.
+  labelled,
+}
+
+/// Accent palette chooser. Settings uses 26-colour circles in 36 targets; the
+/// first-run wizard keeps its labelled segmented pill via [layout].
 class SettingsAccentPicker extends StatelessWidget with SettingsRowControl {
   const new({
     required this.value,
     required this.onChanged,
-    this.legacy = false,
+    this.layout = SettingsAccentPickerLayout.circles,
     super.key,
   });
 
   final AccentPaletteSetting value;
   final ValueChanged<AccentPaletteSetting> onChanged;
-
-  /// The first-run setup keeps the older labelled segmented pill.
-  final bool legacy;
+  final SettingsAccentPickerLayout layout;
 
   static const _options = <AccentPaletteSetting>[
     AccentPaletteSetting.teal,
@@ -41,15 +49,16 @@ class SettingsAccentPicker extends StatelessWidget with SettingsRowControl {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (legacy) {
+    if (layout == SettingsAccentPickerLayout.labelled) {
       final brightness = context.theme.colors.brightness;
       Color ink(AccentPaletteSetting palette) =>
           textColorStep(accentPaletteFromSettings(palette).scale, brightness);
-      return LegacySettingsSegmentedChoice<AccentPaletteSetting>(
+      return SettingsSegmentedChoice<AccentPaletteSetting>(
+        appearance: SettingsSegmentedChoiceAppearance.outlined,
         value: value,
         options: [
           for (final palette in _options)
-            LegacySettingsSegmentedOption<AccentPaletteSetting>(
+            SettingsSegmentedOption<AccentPaletteSetting>(
               value: palette,
               label: accentPaletteLabel(l10n, palette),
               labelColor: ink(palette),
@@ -104,6 +113,7 @@ class _AccentTarget extends StatelessWidget {
       child: AppTooltip(
         tip: label,
         excludeFromSemantics: true,
+        triggers: const {HintTrigger.hover, HintTrigger.focus},
         child: MTappable(
           onPress: onPress,
           selected: selected,

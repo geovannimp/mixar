@@ -10,8 +10,6 @@ import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
@@ -168,22 +166,42 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
     final onPress = !_busy && dbPath != null ? () => _run(dbPath) : null;
 
     if (!widget.decorated) {
-      return SettingsSectionCard(
-        decorated: false,
-        title: l10n.mixxxImportTitle,
-        subtitle: l10n.mixxxImportDescription,
-        trailing: AppButton(
-          size: MixarSize.sm,
-          onPress: onPress,
-          child: Text(
-            _importing ? l10n.mixxxImporting : l10n.mixxxImportButton,
-          ),
-        ),
-        child: Text(
-          status,
-          style: theme.typography.body.xs.copyWith(
-            color: theme.colors.mutedForeground,
-          ),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: SettingsPanel(
+          decorated: false,
+          showDividers: false,
+          entries: settingsPanelEntries('integrations.mixxx'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.integrationsMixxx),
+              trailing: SettingsButtonControl(
+                label: _importing
+                    ? l10n.mixxxImporting
+                    : l10n.mixxxImportButton,
+                size: MixarSize.sm,
+                onPress: onPress,
+              ),
+              paddingOverride: EdgeInsets.zero,
+              minHeightOverride: 0,
+              textSpacingOverride: 4,
+              crossAxisAlignmentOverride: CrossAxisAlignment.start,
+              titleStyleOverride: theme.typography.body.md.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              descriptionStyleOverride: theme.typography.body.sm.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+            SettingsRow.raw(
+              titleOverride: status,
+              paddingOverride: const EdgeInsets.only(top: 16),
+              minHeightOverride: 0,
+              titleStyleOverride: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -193,30 +211,18 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
       children: [
         SettingsRow(
           entry: settingsEntry(SettingsIds.integrationsMixxx),
-          control: SettingsControlGroup(
-            preferredWidth: 320,
-            children: [
-              AppButton(
-                size: settingsButtonSize(),
-                mainAxisSize: MainAxisSize.min,
-                shrinkContent: true,
-                onPress: onPress,
-                child: Text(
-                  _importing ? l10n.mixxxImporting : l10n.mixxxImportButton,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          control: SettingsButtonControl(
+            label: _importing ? l10n.mixxxImporting : l10n.mixxxImportButton,
+            size: settingsButtonSize(),
+            onPress: onPress,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-          child: Text(
-            status,
-            style: theme.typography.body.sm.copyWith(
-              color: theme.colors.mutedForeground,
-            ),
+        SettingsRow.raw(
+          titleOverride: status,
+          paddingOverride: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          minHeightOverride: 0,
+          titleStyleOverride: theme.typography.body.sm.copyWith(
+            color: theme.colors.mutedForeground,
           ),
         ),
       ],

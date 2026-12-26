@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
+import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
@@ -9,7 +10,6 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/controller_mapping_row.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 
@@ -89,11 +89,10 @@ class _SettingsControllersPanelState
     final mappingChildren = <Widget>[
       SettingsRow(
         entry: settingsEntry(SettingsIds.controllersMappings),
-        control: AppButton(
-          variant: .outline,
+        control: SettingsButtonControl(
+          label: l10n.settingsControllersUpdateAll,
+          variant: MixarButtonVariant.outline,
           size: settingsButtonSize(),
-          mainAxisSize: .min,
-          shrinkContent: true,
           onPress: transport == null || _busy
               ? null
               : () => _run(() async {
@@ -102,7 +101,6 @@ class _SettingsControllersPanelState
                     ref.invalidate(controllerMappingsProvider);
                   }
                 }),
-          child: Text(l10n.settingsControllersUpdateAll),
         ),
       ),
       ...mappings.when(
@@ -270,24 +268,19 @@ class _MidiPortRow extends StatelessWidget {
           .firstWhere((name) => name.isNotEmpty, orElse: () => mappingId);
       label = mappedName;
     }
+    final style = theme.typography.body.sm.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      color: mappingId == null
+          ? theme.colors.mutedForeground
+          : theme.colors.primary,
+      height: 1.25,
+    );
     return SettingsRow.raw(
       titleOverride: device.portName,
       isTopic: false,
       leading: _DirectionBadge(direction: device.direction),
-      control: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.right,
-        style: theme.typography.body.sm.copyWith(
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-          color: mappingId == null
-              ? theme.colors.mutedForeground
-              : theme.colors.primary,
-          height: 1.25,
-        ),
-      ),
+      control: SettingsTextControl(text: label, style: style, maxWidth: 300),
     );
   }
 }

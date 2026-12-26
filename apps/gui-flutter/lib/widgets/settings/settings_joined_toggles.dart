@@ -32,31 +32,39 @@ class SettingsJoinedToggles extends StatelessWidget {
     final theme = context.theme;
     final height = settingsControlHeight();
     final radius = theme.style.borderRadius.pill;
-    return SizedBox(
-      height: height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colors.secondary,
-          border: Border.all(
-            color: theme.colors.border,
-            width: theme.style.borderWidth,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final flexible = constraints.hasBoundedWidth;
+        return SizedBox(
+          height: height,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colors.secondary,
+              border: Border.all(
+                color: theme.colors.border,
+                width: theme.style.borderWidth,
+              ),
+              borderRadius: radius,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < options.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 0),
+                    if (flexible)
+                      Flexible(child: _ToggleCell(option: options[i]))
+                    else
+                      _ToggleCell(option: options[i]),
+                  ],
+                ],
+              ),
+            ),
           ),
-          borderRadius: radius,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < options.length; i++) ...[
-                if (i > 0) const SizedBox(width: 0),
-                _ToggleCell(option: options[i]),
-              ],
-            ],
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -96,6 +104,7 @@ class _ToggleCell extends StatelessWidget {
                 child: Text(
                   option.label,
                   maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.typography.body.sm.copyWith(
                     color: option.value
                         ? theme.colors.primary

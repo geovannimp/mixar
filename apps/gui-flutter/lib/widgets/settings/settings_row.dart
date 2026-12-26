@@ -9,12 +9,19 @@ class SettingsRow extends StatelessWidget {
   const new({
     required SettingsCatalogEntry this.entry,
     this.control,
+    this.trailing,
     this.isTopic = true,
     this.leading,
     this.descriptionOverride,
     this.descriptionBuilder,
     this.highlightQuery,
     this.semanticsLabel,
+    this.paddingOverride,
+    this.minHeightOverride,
+    this.titleStyleOverride,
+    this.descriptionStyleOverride,
+    this.textSpacingOverride,
+    this.crossAxisAlignmentOverride,
     super.key,
   }) : titleOverride = null,
        _rawDescription = null;
@@ -24,11 +31,18 @@ class SettingsRow extends StatelessWidget {
     required String this.titleOverride,
     String description = '',
     this.control,
+    this.trailing,
     this.isTopic = true,
     this.leading,
     this.descriptionBuilder,
     this.highlightQuery,
     this.semanticsLabel,
+    this.paddingOverride,
+    this.minHeightOverride,
+    this.titleStyleOverride,
+    this.descriptionStyleOverride,
+    this.textSpacingOverride,
+    this.crossAxisAlignmentOverride,
     super.key,
   }) : entry = null,
        descriptionOverride = null,
@@ -44,11 +58,27 @@ class SettingsRow extends StatelessWidget {
   /// Rich description; overrides [descriptionOverride] and the catalog text.
   final Widget Function(TextStyle style)? descriptionBuilder;
 
+  /// Control at the right of the row. It wraps below the text under 560 when it
+  /// is wider than half the row; switches set `staysTrailing`.
   final Widget? control;
+
+  /// Optional fixed trailing control (e.g. a switch beside a movable badge).
+  ///
+  /// It always stays on the right; [control] moves below the text under 560.
+  final Widget? trailing;
+
   final Widget? leading;
   final bool isTopic;
   final String? highlightQuery;
   final String? semanticsLabel;
+
+  /// Style/sizing overrides used by onboarding rows.
+  final EdgeInsetsGeometry? paddingOverride;
+  final double? minHeightOverride;
+  final TextStyle? titleStyleOverride;
+  final TextStyle? descriptionStyleOverride;
+  final double? textSpacingOverride;
+  final CrossAxisAlignment? crossAxisAlignmentOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -60,23 +90,28 @@ class SettingsRow extends StatelessWidget {
         _rawDescription ??
         entry?.descriptionOf(l10n) ??
         '';
-    final titleStyle = theme.typography.body.sm.copyWith(
-      color: theme.colors.foreground,
-      fontSize: isTopic ? 15 : 14,
-      fontWeight: isTopic ? FontWeight.w600 : FontWeight.w500,
-      height: 1.25,
-    );
-    final descriptionStyle = theme.typography.body.xs.copyWith(
-      color: theme.colors.mutedForeground,
-      fontSize: 13,
-      height: 1.25,
-    );
+    final titleStyle =
+        titleStyleOverride ??
+        theme.typography.body.sm.copyWith(
+          color: theme.colors.foreground,
+          fontSize: isTopic ? 15 : 14,
+          fontWeight: isTopic ? FontWeight.w600 : FontWeight.w500,
+          height: 1.25,
+        );
+    final descriptionStyle =
+        descriptionStyleOverride ??
+        theme.typography.body.xs.copyWith(
+          color: theme.colors.mutedForeground,
+          fontSize: 13,
+          height: 1.25,
+        );
     final hasDescription = description.isNotEmpty || descriptionBuilder != null;
-    final minHeight = isTopic ? (hasDescription ? 64.0 : 56.0) : 52.0;
+    final minHeight =
+        minHeightOverride ?? (isTopic ? (hasDescription ? 64.0 : 56.0) : 52.0);
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
-      spacing: 2,
+      spacing: textSpacingOverride ?? 2,
       children: [
         SettingsHighlightedText(
           text: title,
@@ -100,51 +135,98 @@ class SettingsRow extends StatelessWidget {
             ],
           );
 
-    Widget rowBody(BuildContext context, BoxConstraints constraints) {
-      final controlWidget = control;
-      if (controlWidget == null) {
+    Widget fullWidthControl(Widget controlWidget, bool fillsWidth) {
+      if (fillsWidth) {
+        return SizedBox(width: double.infinity, child: controlWidget);
+      }
+      return Align(alignment: Alignment.centerLeft, child: controlWidget);
+    }
+
+    Widget rowBody(
+      BuildContext context,
+      BoxConstraints constraints,
+      Widget? controlWidget,
+      Widget? trailingWidget,
+    ) {
+      if (controlWidget == null && trailingWidget == null) {
         return Align(
           alignment: Alignment.centerLeft,
           heightFactor: 1,
           child: contentLeft,
         );
       }
-      final rowControl = controlWidget is SettingsRowControl
-          ? controlWidget as SettingsRowControl
-          : null;
-      final preferred = rowControl?.preferredWidth;
+      final control = controlWidget;
+      SettingsRowControl? rowControl;
+      if (control is SettingsRowControl) {
+        rowControl = control! as SettingsRowControl;
+      }
+      final preferred = rowControl?.preferredWidthFor(context);
       final staysTrailing = rowControl?.staysTrailing ?? false;
       final fillsWidth = rowControl?.fillsWidth ?? true;
-      final wrap =
-          constraints.maxWidth < kSettingsRowWrapBreakpoint &&
+      final crossAxisAlignment =
+          crossAxisAlignmentOverride ?? CrossAxisAlignment.center;
+      final narrow = constraints.maxWidth < kSettingsRowWrapBreakpoint;
+      final wrapControl =
+          controlWidget != null &&
           !staysTrailing &&
           preferred != null &&
+          narrow &&
           preferred > constraints.maxWidth / 2;
-      if (wrap) {
+      final wrappedBecauseOfTrailing =
+          controlWidget != null && trailingWidget != null && narrow;
+
+      if (controlWidget != null && (wrapControl || wrappedBecauseOfTrailing)) {
+        final tail = trailingWidget;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            contentLeft,
-            const SizedBox(height: 10),
-            if (fillsWidth)
-              SizedBox(width: double.infinity, child: controlWidget)
+            if (tail == null)
+              contentLeft
             else
-              Align(alignment: Alignment.centerLeft, child: controlWidget),
+              Row(
+                crossAxisAlignment: crossAxisAlignment,
+                children: [
+                  Expanded(child: contentLeft),
+                  const SizedBox(width: 12),
+                  tail,
+                ],
+              ),
+            const SizedBox(height: 10),
+            fullWidthControl(controlWidget, fillsWidth),
           ],
         );
       }
-      final inlineControl = preferred == null
+
+      final inlineControl = controlWidget == null
+          ? null
+          : preferred == null
           ? controlWidget
           : ConstrainedBox(
               constraints: BoxConstraints(maxWidth: preferred),
               child: controlWidget,
             );
+      if (trailingWidget == null) {
+        final inline = inlineControl!;
+        return Row(
+          crossAxisAlignment: crossAxisAlignment,
+          children: [
+            Expanded(child: contentLeft),
+            const SizedBox(width: 12),
+            inline,
+          ],
+        );
+      }
       return Row(
+        crossAxisAlignment: crossAxisAlignment,
         children: [
           Expanded(child: contentLeft),
+          if (inlineControl != null) ...[
+            const SizedBox(width: 12),
+            inlineControl,
+          ],
           const SizedBox(width: 12),
-          inlineControl,
+          trailingWidget,
         ],
       );
     }
@@ -156,16 +238,16 @@ class SettingsRow extends StatelessWidget {
         builder: (context, constraints) => ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: kSettingsRowSideInset,
-              vertical: 10,
-            ),
-            child: rowBody(context, constraints),
+            padding:
+                paddingOverride ??
+                const EdgeInsets.symmetric(
+                  horizontal: kSettingsRowSideInset,
+                  vertical: 10,
+                ),
+            child: rowBody(context, constraints, control, trailing),
           ),
         ),
       ),
     );
   }
 }
-
-/// Text that highlights the matching part of a row name while searching.

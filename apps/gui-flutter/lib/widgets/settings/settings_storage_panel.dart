@@ -199,14 +199,12 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
       VoidCallback? onSync,
       VoidCallback? onClear,
     }) {
+      final sizeStyle = theme.typography.body.sm.copyWith(
+        color: theme.colors.mutedForeground,
+        fontWeight: FontWeight.w600,
+      );
       final buttons = <Widget>[
-        Text(
-          sizeLabel,
-          style: theme.typography.body.sm.copyWith(
-            color: theme.colors.mutedForeground,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        Text(sizeLabel, style: sizeStyle),
         if (onSync != null)
           AppButton(
             variant: MixarButtonVariant.outline,
@@ -245,10 +243,30 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
           child: const SizedBox(width: 10, height: 10),
         ),
         control: SettingsControlGroup(
-          preferredWidth: 280,
           mainAxisAlignment: MainAxisAlignment.end,
-          fillsWidth: false,
           spacing: 8,
+          preferredWidthBuilder: (context) {
+            var total = settingsTextWidth(context, sizeLabel, sizeStyle);
+            if (onSync != null) {
+              total +=
+                  8 +
+                  settingsButtonWidth(
+                    context,
+                    label: l10n.commonSync,
+                    size: settingsButtonSize(),
+                  );
+            }
+            if (onClear != null) {
+              total +=
+                  8 +
+                  settingsButtonWidth(
+                    context,
+                    label: l10n.commonClear,
+                    size: settingsButtonSize(),
+                  );
+            }
+            return total;
+          },
           children: buttons,
         ),
       );
@@ -269,14 +287,15 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.storageOverview),
-              control: Text(
-                ready
+              control: SettingsTextControl(
+                text: ready
                     ? l10n.settingsStorageUsed(formatStorageBytes(total))
                     : '…',
                 style: theme.typography.body.sm.copyWith(
                   color: theme.colors.mutedForeground,
                   fontWeight: FontWeight.w600,
                 ),
+                maxWidth: 200,
               ),
             ),
             Padding(

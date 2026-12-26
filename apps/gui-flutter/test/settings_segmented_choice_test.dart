@@ -2,11 +2,13 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/mixar_accent.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:hint_kit/hint_kit.dart' show HintTrigger;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
@@ -20,11 +22,14 @@ void main() {
     double width = 900,
     bool iconOnly = false,
     double textScale = 1,
+    MixarThemeData? theme,
+    Locale locale = const Locale('en'),
   }) async {
     await tester.pumpWidget(
       ProviderScope(
         child: mixarTestMaterialApp(
-          theme: MixarThemeData.dark(),
+          theme: theme ?? MixarThemeData.dark(),
+          locale: locale,
           home: Scaffold(
             body: MediaQuery(
               data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
@@ -199,12 +204,18 @@ void main() {
         expect(find.text(label), findsNothing);
         expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
       }
-      expect(
+      final tooltips = tester.widgetList<AppTooltip>(
         find.descendant(
           of: find.byType(SettingsSegmentedChoice<String>),
           matching: find.byType(AppTooltip),
         ),
-        findsNWidgets(4),
+      );
+      expect(tooltips, hasLength(4));
+      expect(
+        tooltips.every(
+          (tooltip) => tooltip.triggers.contains(HintTrigger.focus),
+        ),
+        isTrue,
       );
       await tester.tap(find.bySemanticsLabel('Bottom'));
       await tester.pump();
@@ -212,6 +223,45 @@ void main() {
       handle.dispose();
     },
   );
+
+  testWidgets('icon-only choice shows its label on keyboard focus', (
+    tester,
+  ) async {
+    await pumpChoice(tester, const [
+      'Top',
+      'Middle horizontal',
+    ], iconOnly: true);
+    expect(find.text('Top'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(find.text('Top'), findsOneWidget);
+  }, semanticsEnabled: false);
+
+  testWidgets('joined choices follow light theme and all five palettes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      for (final palette in MixarAccentPalette.values) {
+        final theme = MixarThemeData.of(palette, brightness);
+        await pumpChoice(tester, const ['One', 'Two'], theme: theme);
+        expect(
+          cellDecoration(tester, cellFor('One')).color,
+          theme.colors.primaryTint,
+          reason: '$palette $brightness',
+        );
+        expect(
+          tester.widget<Text>(find.text('One')).style?.color,
+          theme.colors.primary,
+          reason: '$palette $brightness',
+        );
+        expect(
+          tester.widget<Text>(find.text('Two')).style?.color,
+          theme.colors.mutedForeground,
+          reason: '$palette $brightness',
+        );
+      }
+    }
+  }, semanticsEnabled: false);
 
   testWidgets('touch hosts grow the joined pill to 44 high', (tester) async {
     debugOverrideDesktopWindow = false;

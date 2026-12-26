@@ -5,23 +5,29 @@ import 'package:gui_flutter/widgets/settings/settings_panel_children.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
+export 'package:gui_flutter/widgets/settings/settings_button_control.dart';
 export 'package:gui_flutter/widgets/settings/settings_collapsible_panel.dart';
 export 'package:gui_flutter/widgets/settings/settings_highlighted_text.dart';
 export 'package:gui_flutter/widgets/settings/settings_panel_children.dart';
 export 'package:gui_flutter/widgets/settings/settings_row.dart';
 export 'package:gui_flutter/widgets/settings/settings_row_control.dart';
+export 'package:gui_flutter/widgets/settings/settings_text_control.dart';
 
 class SettingsPanel extends StatelessWidget implements SettingsSearchableCard {
   const new({
     required this.children,
     this.entries = const [],
     this.decorated = true,
+    this.showDividers = true,
     super.key,
   });
 
   final List<Widget> children;
   final List<SettingsCatalogEntry> entries;
   final bool decorated;
+
+  /// Setup wizard panels hide the hairline separators as well as card chrome.
+  final bool showDividers;
 
   @override
   bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
@@ -35,7 +41,9 @@ class SettingsPanel extends StatelessWidget implements SettingsSearchableCard {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      children: settingsPanelChildren(context, children),
+      children: showDividers
+          ? settingsPanelChildren(context, children)
+          : children,
     );
     if (!decorated) {
       return content;

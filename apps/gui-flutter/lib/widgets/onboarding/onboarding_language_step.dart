@@ -33,7 +33,7 @@ class OnboardingLanguageStep extends StatelessWidget {
       description: l10n.onboardingLanguageBody,
       child: SettingsSelect<UiLanguageSetting>(
         key: kOnboardingLanguageSelectKey,
-        legacy: true,
+        appearance: SettingsSelectAppearance.plain,
         value: draft.uiLanguage,
         options: UiLanguageSetting.values,
         dialogTitle: l10n.onboardingLanguageTitle,

@@ -360,7 +360,7 @@ class SettingsDeckPanel extends ConsumerWidget {
 
 /// Warning window in seconds, snapped to the slider's 5 s grid. The row's
 /// switch, not the value, decides whether the blink happens.
-class _EndWarningSlider extends StatelessWidget {
+class _EndWarningSlider extends StatelessWidget with SettingsRowControl {
   const new({required this.value, required this.onChanged});
 
   final int value;
@@ -370,14 +370,18 @@ class _EndWarningSlider extends StatelessWidget {
       ((seconds / kTrackEndWarningSecsStep).round() * kTrackEndWarningSecsStep)
           .clamp(kMinTrackEndWarningSecs, kMaxTrackEndWarningSecs);
 
+  static AppLocalizations _l10nOf(BuildContext context) =>
+      AppLocalizations.of(context)!;
+
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+  double preferredWidthFor(BuildContext context) =>
+      _buildSlider(_l10nOf(context)).preferredWidthFor(context);
+
+  SettingsSlider _buildSlider(AppLocalizations l10n) {
     final seconds = value.clamp(
       kMinTrackEndWarningSecs,
       kMaxTrackEndWarningSecs,
     );
-
     return SettingsSlider(
       value: seconds.toDouble(),
       defaultValue: kDefaultTrackEndWarningSecs.toDouble(),
@@ -394,4 +398,7 @@ class _EndWarningSlider extends StatelessWidget {
       onChanged: (v) => onChanged(_snap(v)),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => _buildSlider(_l10nOf(context));
 }
