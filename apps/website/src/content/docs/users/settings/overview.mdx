@@ -17,7 +17,7 @@ Saved settings live in `settings.json` inside Mixar's app-support folder. See [I
 
 **Save** and **Discard** float in a pill-shaped bar at the bottom of the content while the draft has unsaved edits. The bar shows how many settings changed, for example **1 unsaved change** or **3 unsaved changes**; **Save** reads **Saving…** while it writes and both actions are disabled. When saving will restart the audio engine, the bar adds "Saving restarts the audio engine." in amber and the primary action reads **Save and restart**. The content gets extra room at its end while the bar is shown, so the bar never covers the last setting. On narrow phone-width windows the bar stacks its text above two equal buttons.
 
-An unsaved draft asks **Unsaved settings** before it is left behind: picking another section, or going back from a close section on a narrow window, asks "Save changes before leaving this section?", and closing the page asks "Save changes before closing?". Both prompts offer **Discard** and **Save**; pressing outside the panel below the title bar, pressing the dialog's close button, or pressing Esc dismisses the prompt without saving or discarding, so nothing is left and the draft stays where it was. **Discard** throws the draft away, so the next section never inherits an edit made in the previous one. **Save** saves, and only switches or closes if the save applied.
+An unsaved draft asks **Unsaved settings** before it is left behind: picking another section, or leaving a section by going back to the list on a narrow window, asks "Save changes before leaving this section?", and closing the page asks "Save changes before closing?". Both prompts offer **Discard** and **Save**; pressing outside the panel below the title bar, pressing the dialog's close button, or pressing Esc dismisses the prompt without saving or discarding, so nothing is left and the draft stays where it was. **Discard** throws the draft away, so the next section never inherits an edit made in the previous one. **Save** saves, and only switches or closes if the save applied.
 
 A normal save restarts the engine when it is running. It then reloads the tracks that were on the decks that still exist.
 
@@ -34,11 +34,11 @@ If the settings were written but the engine refused them, the toast reads "Setti
 
 ## Changing the deck layout
 
-Changing **Layout → Deck layout** asks **Change deck layout?** with **Restart and apply**. The dialog warns that changing the deck count restarts the audio engine and reloads tracks. It also warns that tracks on decks removed by switching to 2 decks are not restored. It is the only control under **Layout** that is not cosmetic.
+Changing **Layout → Deck layout** asks **Change deck layout?** with **Restart and apply**. The dialog warns that changing the deck count restarts the audio engine and reloads tracks. It also warns that tracks on decks removed by switching to 2 decks are not restored. It is the only control under **Layout** that changes the engine's deck configuration and reloads tracks, because the engine is built for the deck count it starts with; **Menu style** also restarts the engine, but only changes how selects and ⋯ menus open.
 
 ## Actions that skip Save
 
-**Storage** buttons and the **Controllers** mapping actions run the moment you confirm them. They never wait for **Save**.
+**Storage** buttons and the **Controllers** mapping actions run the moment you confirm them. They never wait for **Save**. **Import from Mixxx** and **Import from Rekordbox** under **Integrations** also run after their confirmation; importing a VirtualDJ curve changes the draft and does need **Save**.
 
 Everything you flip in **Controllers** (including **Trust**) is part of the draft and needs **Save** to stick.
 
@@ -53,7 +53,7 @@ Everything you flip in **Controllers** (including **Trust**) is part of the draf
 | **Waveform** | [Interface](/docs/users/settings/interface): waveform display mode, EQ and gain shaping | Yes |
 | **Deck** | [Mixer and deck](/docs/users/settings/mixer-and-deck): jog, tempo, brake, sampler defaults | Yes |
 | **Library** | [Library](/docs/users/settings/library): analysis, file tags, keys, list appearance, visible fields, stems | Yes, except **Visible fields** |
-| **Integrations** | [Integrations](/docs/users/settings/integrations): import a Mixxx or Rekordbox library | No **Save**; each import asks for confirmation |
+| **Integrations** | [Integrations](/docs/users/settings/integrations): import a Mixxx or Rekordbox library; import/export VirtualDJ curves | No **Save** for Mixxx/Rekordbox imports (each asks for confirmation); curve import changes the draft and waits for **Save** |
 | **Storage** | [Storage](/docs/users/settings/storage): cache sizes, sync and clear | No **Save**; each action asks for confirmation |
 | **Session** | [Session](/docs/users/settings/session): performance history | Yes |
 | **Controllers** | [Controllers](/docs/users/settings/controllers): mappings and MIDI ports | Yes; **Attach**, **Update**, and **Restore shipped version** act at once |

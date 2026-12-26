@@ -40,6 +40,8 @@ const _phone = Size(390, 844);
 Future<FakeSettingsTransport> _pumpNarrowShell(
   WidgetTester tester, {
   AppSettings? settings,
+  Locale locale = const Locale('en'),
+  double textScale = 1,
 }) async {
   debugOverrideDesktopWindow = false;
   addTearDown(() => debugOverrideDesktopWindow = null);
@@ -63,13 +65,27 @@ Future<FakeSettingsTransport> _pumpNarrowShell(
       ],
       child: mixarTestMaterialApp(
         theme: MixarThemeData.dark(),
-        home: const AppShell(appTitle: 'Mixar'),
+        locale: locale,
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: const AppShell(appTitle: 'Mixar'),
+          ),
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
   return transport;
 }
+
+Finder _pagesButton() => find.descendant(
+  of: find.byType(AppHeader),
+  matching: find.byWidgetPredicate(
+    (w) => w is AppButton && (w.semanticsLabel?.startsWith('Pages') ?? false),
+  ),
+);
 
 Finder _headerBack(String semanticsLabel) => find.descendant(
   of: find.byType(AppHeader),
@@ -122,6 +138,24 @@ Future<void> _tapDialogButton(WidgetTester tester, String label) async {
     ),
   );
   await tester.pumpAndSettle();
+}
+
+void _expectBackClear(WidgetTester tester, String backSemanticsLabel) {
+  final back = _headerBack(backSemanticsLabel);
+  expect(back, findsOneWidget);
+  final backRect = tester.getRect(back);
+  final pagesRect = tester.getRect(_pagesButton());
+  expect(backRect.width, greaterThan(0));
+  expect(backRect.height, greaterThan(0));
+  expect(pagesRect.width, greaterThan(0));
+  expect(pagesRect.height, greaterThan(0));
+  expect(backRect.left, greaterThanOrEqualTo(0));
+  expect(pagesRect.right, lessThanOrEqualTo(_phone.width));
+  expect(
+    backRect.right,
+    lessThanOrEqualTo(pagesRect.left),
+    reason: 'back $backRect must clear the centred pages menu $pagesRect',
+  );
 }
 
 void main() {
@@ -334,5 +368,56 @@ void main() {
       tester.widget<SettingsUiPanel>(find.byType(SettingsUiPanel)).draft.theme,
       defaultAppSettings().theme,
     );
+  });
+
+  testWidgets('narrow settings back stays clear of pages menu in all locales', (
+    tester,
+  ) async {
+    const cases = [
+      (Locale('en'), 1.0),
+      (Locale('en'), 1.3),
+      (Locale('pt', 'BR'), 1.0),
+      (Locale('pt', 'BR'), 1.3),
+    ];
+    for (final (locale, textScale) in cases) {
+      final localizations = lookupAppLocalizations(locale);
+      await _pumpNarrowShell(tester, locale: locale, textScale: textScale);
+      await _openSettingsFromMenu(tester);
+      await _resizeToPhone(tester);
+
+      // List page: Booth back clears the pages menu; pages menus opens and
+      // closes, and every section's localized Settings back stays clear too.
+      _expectBackClear(tester, localizations.settingsBackToBoothSemantics);
+      await tester.tap(_pagesButton());
+      await tester.pumpAndSettle();
+      expect(find.byType(MixarMenuPanel), findsOneWidget);
+      await tester.tapAt(const Offset(10, 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(MixarMenuPanel), findsNothing);
+
+      for (var i = 0; i < kSettingsSections.length; i++) {
+        final row = find.byType(SettingsMenuRow).at(i);
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsNarrowMenu), findsNothing);
+        _expectBackClear(tester, localizations.settingsBackToSettingsSemantics);
+        if (i == 0) {
+          await tester.tap(_pagesButton());
+          await tester.pumpAndSettle();
+          expect(find.byType(MixarMenuPanel), findsOneWidget);
+          await tester.tapAt(const Offset(10, 400));
+          await tester.pumpAndSettle();
+          expect(find.byType(MixarMenuPanel), findsNothing);
+        }
+        await tester.tap(
+          _headerBack(localizations.settingsBackToSettingsSemantics),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsNarrowMenu), findsOneWidget);
+        _expectBackClear(tester, localizations.settingsBackToBoothSemantics);
+      }
+    }
   });
 }

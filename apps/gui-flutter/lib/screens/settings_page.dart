@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -80,8 +81,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   late var _highlightPreviewBus = widget.scrollToPreviewBus;
   late var _narrowSectionOpen = widget.openInitialSectionOnNarrow;
   final _previewBusCardKey = GlobalKey();
+  final _unsavedBarKey = GlobalKey();
   AppSettings? _draft;
   AppSettings? _baseline;
+  var _unsavedBarHeight = 0.0;
   var _busy = false;
   var _didSchedulePreviewScroll = false;
 
@@ -302,6 +305,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     setState(() => _draft = baseline);
   }
 
+  /// Measures the floating bar after layout so the content reserve follows its
+  /// real height (the stacked 1.3-scale bar is taller than the default 100).
+  void _scheduleUnsavedBarMeasure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final render = _unsavedBarKey.currentContext?.findRenderObject();
+      if (render is! RenderBox || !render.hasSize) {
+        return;
+      }
+      final height = render.size.height;
+      if (height > 0 && (height - _unsavedBarHeight).abs() > 0.5) {
+        setState(() => _unsavedBarHeight = height);
+      }
+    });
+  }
+
   void _reportNarrowSectionOpen(bool open) {
     if (_reportedNarrowSectionOpen == open) {
       return;
@@ -405,6 +426,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           final dirty = changedCount > 0;
           final restartsEngine =
               dirty && appSettingsSaveRestartsEngine(draft, baseline);
+          if (!dirty) {
+            _unsavedBarHeight = 0;
+          } else {
+            _scheduleUnsavedBarMeasure();
+          }
+          final barContentBottom = !dirty
+              ? 24.0
+              : math.max(
+                  24.0 + kSettingsUnsavedBarContentInset,
+                  _unsavedBarHeight +
+                      kSettingsUnsavedBarBottomInset +
+                      kSettingsUnsavedBarContentGap,
+                );
           final availableEntryIds = availableSettingsEntryIds(draft);
           final trimmedQuery = searchState.query.trim();
           final results = trimmedQuery.isEmpty
@@ -444,7 +478,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             required Widget child,
           }) {
             final side = paneWidth < kSettingsNarrowBreakpoint ? 16.0 : 24.0;
-            final bottom = 24.0 + (dirty ? kSettingsUnsavedBarContentInset : 0);
+            final bottom = barContentBottom;
             return SingleChildScrollView(
               key: kSettingsContentScrollKey,
               controller: _contentScroll,
@@ -533,6 +567,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           }
 
           Widget buildUnsavedBar() => SettingsUnsavedChangesBar(
+            key: _unsavedBarKey,
             visible: dirty,
             count: changedCount,
             restartsEngine: restartsEngine,
@@ -547,12 +582,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             if (searching) {
               body = buildSectionOrResults(paneWidth: pageWidth);
             } else {
-              final bottom =
-                  24.0 + (dirty ? kSettingsUnsavedBarContentInset : 0);
               body = SingleChildScrollView(
                 key: kSettingsContentScrollKey,
                 controller: _contentScroll,
-                padding: EdgeInsets.only(bottom: bottom),
+                padding: EdgeInsets.only(bottom: barContentBottom),
                 child: SettingsNarrowMenu(onSelect: _selectSection),
               );
             }

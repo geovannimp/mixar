@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_palette.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/widgets/settings/settings_row_control.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -11,8 +12,12 @@ const kSettingsUnsavedChangesBarKey = ValueKey('settings-unsaved-changes-bar');
 const double kSettingsUnsavedBarBottomInset = 20;
 
 /// Extra bottom space the content gets while the bar is shown, so the bar
-/// never covers the last setting.
+/// never covers the last setting. The page raises this if the bar measures
+/// taller (for example a stacked bar with the restart note at 1.3 text scale).
 const double kSettingsUnsavedBarContentInset = 100;
+
+/// Gap kept between the last content and the floating bar.
+const double kSettingsUnsavedBarContentGap = 8;
 
 /// Width below which the bar stacks its buttons under the text.
 const double kSettingsUnsavedBarStackBreakpoint = 560;
@@ -177,6 +182,8 @@ class _UnsavedChangesBarBody extends StatelessWidget {
         : restartsEngine
         ? l10n.settingsSaveAndRestart
         : l10n.settingsSave;
+    final buttonSize = settingsButtonSize();
+    final verticalPadding = isTouchSettingsHost ? 8.0 : 10.0;
 
     final textBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,14 +223,14 @@ class _UnsavedChangesBarBody extends StatelessWidget {
                 constraints.maxWidth < kSettingsUnsavedBarStackBreakpoint;
             final discard = AppButton(
               variant: .outline,
-              size: .sm,
+              size: buttonSize,
               mainAxisSize: stacked ? .max : .min,
               onPress: busy ? null : onDiscard,
               shrinkContent: true,
               child: Text(discardLabel),
             );
             final save = AppButton(
-              size: .sm,
+              size: buttonSize,
               mainAxisSize: stacked ? .max : .min,
               onPress: busy ? null : onSave,
               shrinkContent: true,
@@ -231,9 +238,9 @@ class _UnsavedChangesBarBody extends StatelessWidget {
             );
             if (stacked) {
               return Padding(
-                padding: const EdgeInsets.symmetric(
+                padding: EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 10,
+                  vertical: verticalPadding,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -253,7 +260,10 @@ class _UnsavedChangesBarBody extends StatelessWidget {
               );
             }
             return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              padding: EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: verticalPadding,
+              ),
               child: Row(
                 children: [
                   Expanded(child: textBlock),

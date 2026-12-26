@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_palette.dart';
+import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
+import 'package:gui_flutter/widgets/settings/settings_audio_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
@@ -41,8 +44,12 @@ Future<void> _pumpBarPage(
   double textScale = 1,
   bool openSectionOnNarrow = false,
   bool disableAnimations = false,
+  bool desktop = true,
+  SettingsSection section = SettingsSection.ui,
   List<Override> extraOverrides = const [],
 }) async {
+  debugOverrideDesktopWindow = desktop;
+  addTearDown(() => debugOverrideDesktopWindow = null);
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
@@ -63,7 +70,10 @@ Future<void> _pumpBarPage(
             disableAnimations: disableAnimations,
           ),
           child: Scaffold(
-            body: SettingsPage(openInitialSectionOnNarrow: openSectionOnNarrow),
+            body: SettingsPage(
+              initialSection: section,
+              openInitialSectionOnNarrow: openSectionOnNarrow,
+            ),
           ),
         ),
       ),
@@ -108,6 +118,8 @@ void main() {
     expect(find.text(l10n.settingsSavingRestartsEngine), findsNothing);
     expect(_barButton(l10n.settingsSave), findsOneWidget);
     expect(_barButton(l10n.settingsDiscard), findsOneWidget);
+    expect(tester.getSize(_barButton(l10n.settingsSave)).height, 36);
+    expect(tester.getSize(_barButton(l10n.settingsDiscard)).height, 36);
     expect(
       appSettingsSaveRestartsEngine(
         copyAppSettings(baseline, theme: ThemeSetting.light),
@@ -232,6 +244,7 @@ void main() {
       settings: settings,
       size: const Size(390, 844),
       openSectionOnNarrow: true,
+      desktop: false,
     );
     tester
         .widget<SettingsUiPanel>(find.byType(SettingsUiPanel))
@@ -252,20 +265,114 @@ void main() {
     expect(discardRect.top, greaterThan(countRect.bottom));
     expect(saveRect.top, moreOrLessEquals(discardRect.top));
     expect(discardRect.width, moreOrLessEquals(saveRect.width));
+    expect(discardRect.height, 44);
+    expect(saveRect.height, 44);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('touch bar uses 44-high buttons and stays 60 high in one row', (
+    tester,
+  ) async {
+    final baseline = defaultAppSettings();
+    final settings = FakeSettingsTransport(baseline);
+    await _pumpBarPage(
+      tester,
+      settings: settings,
+      size: const Size(932, 700),
+      desktop: false,
+    );
+    tester
+        .widget<SettingsUiPanel>(find.byType(SettingsUiPanel))
+        .onChanged(copyAppSettings(baseline, theme: ThemeSetting.light));
+    await tester.pumpAndSettle();
+
+    expect(tester.getRect(_bar()).height, moreOrLessEquals(60));
+    expect(tester.getSize(_barButton(l10n.settingsSave)).height, 44);
+    expect(tester.getSize(_barButton(l10n.settingsDiscard)).height, 44);
+  });
+
+  testWidgets(
+    'stacked restart bar clears the last panel at 390 x1.3 in en and pt',
+    (tester) async {
+      for (final locale in const [Locale('en'), Locale('pt', 'BR')]) {
+        final baseline = copyAppSettings(
+          defaultAppSettings(),
+          previewEnabled: true,
+        );
+        final settings = FakeSettingsTransport(baseline);
+        await _pumpBarPage(
+          tester,
+          settings: settings,
+          size: const Size(390, 844),
+          locale: locale,
+          textScale: 1.3,
+          openSectionOnNarrow: true,
+          desktop: false,
+          section: SettingsSection.audio,
+        );
+        final audioPanel = tester.widget<SettingsAudioPanel>(
+          find.byType(SettingsAudioPanel),
+        );
+        audioPanel.onChanged(
+          copyAppSettings(
+            audioPanel.draft,
+            theme: ThemeSetting.light,
+            showTooltips: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final barRect = tester.getRect(_bar());
+        expect(
+          barRect.height,
+          greaterThan(kSettingsUnsavedBarContentInset),
+          reason: 'the stacked restart bar is taller than the default inset',
+        );
+        expect(
+          find.text(
+            lookupAppLocalizations(locale).settingsSavingRestartsEngine,
+          ),
+          findsOneWidget,
+        );
+
+        final scrollable = find
+            .descendant(
+              of: find.byKey(kSettingsContentScrollKey),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final position = tester.state<ScrollableState>(scrollable).position;
+        expect(position.maxScrollExtent, greaterThan(0));
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+
+        final lastPanel = tester.getRect(find.byType(SettingsPanel).last);
+        expect(
+          lastPanel.bottom,
+          lessThanOrEqualTo(barRect.top - kSettingsUnsavedBarContentGap + 0.5),
+          reason: '${locale.languageCode} bar must keep a gap above it',
+        );
+        expect(
+          barRect.top - lastPanel.bottom,
+          greaterThanOrEqualTo(kSettingsUnsavedBarContentGap - 0.5),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 
   testWidgets(
     'bar fits long copy at 1.3 text scale in English and Portuguese',
     (tester) async {
       for (final entry in [
-        (const Locale('en'), const Size(390, 844)),
-        (const Locale('pt', 'BR'), const Size(390, 844)),
-        (const Locale('en'), const Size(932, 700)),
-        (const Locale('pt', 'BR'), const Size(932, 700)),
+        (const Locale('en'), const Size(390, 844), false),
+        (const Locale('pt', 'BR'), const Size(390, 844), false),
+        (const Locale('en'), const Size(932, 700), true),
+        (const Locale('pt', 'BR'), const Size(932, 700), true),
       ]) {
         final locale = entry.$1;
         final size = entry.$2;
+        final desktop = entry.$3;
         final baseline = defaultAppSettings();
         final settings = FakeSettingsTransport(baseline);
         await _pumpBarPage(
@@ -275,6 +382,7 @@ void main() {
           locale: locale,
           textScale: 1.3,
           openSectionOnNarrow: true,
+          desktop: desktop,
         );
         tester
             .widget<SettingsUiPanel>(find.byType(SettingsUiPanel))

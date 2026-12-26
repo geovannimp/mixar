@@ -120,6 +120,7 @@ class _AppBackButtonState extends State<AppBackButton>
         variant: .ghost,
         size: .sm,
         mainAxisSize: .min,
+        shrinkContent: true,
         // Titlebar chrome stays square; the pill is for page-level buttons.
         borderRadius: context.theme.style.borderRadius.md,
         semanticsLabel: widget.semanticsLabel,
@@ -129,7 +130,13 @@ class _AppBackButtonState extends State<AppBackButton>
           children: [
             const Icon(LucideIcons.arrowLeft),
             const SizedBox(width: 6),
-            Text(widget.label),
+            Flexible(
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
       ),

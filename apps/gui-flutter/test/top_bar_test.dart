@@ -1190,9 +1190,6 @@ void main() {
 
   test('title bar search fill token is lighter than the dark bar', () {
     expect(MixarThemeData.dark().colors.fieldRaised, const Color(0xFF232328));
-    expect(
-      MixarThemeData.light().colors.fieldRaised,
-      const Color(0xFFFAF9F6),
-    );
+    expect(MixarThemeData.light().colors.fieldRaised, const Color(0xFFFAF9F6));
   });
 }

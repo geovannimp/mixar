@@ -18,6 +18,7 @@ import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
 import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
 import 'package:gui_flutter/widgets/mixer/mixer_command.dart';
 import 'package:gui_flutter/widgets/settings/settings_search_field.dart';
+import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
 import 'package:gui_flutter/widgets/shell/app_pages_menu.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
@@ -96,6 +97,7 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
   var _searchWidth = kSettingsSearchMaxWidth;
   var _searchFieldAvailable = false;
   var _pagesShiftLeft = 0.0;
+  double? _settingsBackMaxWidth;
   _FitKey? _lastFitKey;
   late final HeaderWindowDragHooks _windowDragHooks;
 
@@ -418,6 +420,14 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                 fxDivision: fxDivisionLabel,
               );
 
+              final narrowSettingsHeader =
+                  widget.tab == ShellTab.settings &&
+                  width < kSettingsNarrowBreakpoint;
+              if (narrowSettingsHeader) {
+                _scheduleSettingsBackFitCheck(width: width);
+              } else if (_settingsBackMaxWidth != null) {
+                _scheduleClearSettingsBackMaxWidth();
+              }
               if (booth) {
                 _scheduleFitCheck(
                   fitKey: fitKey,
@@ -494,30 +504,41 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
                         child: SizedBox(
                           key: _backKey,
                           height: barHeight,
-                          child: AppBackButton(
-                            visible: widget.tab != ShellTab.mixer,
-                            label:
-                                widget.tab == ShellTab.settings &&
-                                    narrowSettingsSection
-                                ? l10n.settingsBackToSettingsLabel
-                                : l10n.settingsBackToBoothLabel,
-                            semanticsLabel:
-                                widget.tab == ShellTab.settings &&
-                                    narrowSettingsSection
-                                ? l10n.settingsBackToSettingsSemantics
-                                : l10n.settingsBackToBoothSemantics,
-                            onPress: () {
-                              if (widget.tab == ShellTab.settings &&
-                                  narrowSettingsSection) {
-                                unawaited(
-                                  ref
-                                      .read(settingsNarrowNavProvider.notifier)
-                                      .back(),
-                                );
-                              } else {
-                                unawaited(widget.onTabChanged(ShellTab.mixer));
-                              }
-                            },
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: narrowSettingsHeader
+                                  ? (_settingsBackMaxWidth ?? double.infinity)
+                                  : double.infinity,
+                            ),
+                            child: AppBackButton(
+                              visible: widget.tab != ShellTab.mixer,
+                              label:
+                                  widget.tab == ShellTab.settings &&
+                                      narrowSettingsSection
+                                  ? l10n.settingsBackToSettingsLabel
+                                  : l10n.settingsBackToBoothLabel,
+                              semanticsLabel:
+                                  widget.tab == ShellTab.settings &&
+                                      narrowSettingsSection
+                                  ? l10n.settingsBackToSettingsSemantics
+                                  : l10n.settingsBackToBoothSemantics,
+                              onPress: () {
+                                if (widget.tab == ShellTab.settings &&
+                                    narrowSettingsSection) {
+                                  unawaited(
+                                    ref
+                                        .read(
+                                          settingsNarrowNavProvider.notifier,
+                                        )
+                                        .back(),
+                                  );
+                                } else {
+                                  unawaited(
+                                    widget.onTabChanged(ShellTab.mixer),
+                                  );
+                                }
+                              },
+                            ),
                           ),
                         ),
                       ),
@@ -627,6 +648,37 @@ class _AppHeaderState extends ConsumerState<AppHeader> {
         ),
       ),
     );
+  }
+
+  void _scheduleSettingsBackFitCheck({required double width}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.tab != ShellTab.settings) {
+        return;
+      }
+      final pagesBox =
+          _pagesKey.currentContext?.findRenderObject() as RenderBox?;
+      if (pagesBox == null || !pagesBox.hasSize) {
+        return;
+      }
+      final pagesLeft = (width - pagesBox.size.width) / 2;
+      final backInset = usesMacOSTitleBarLayout
+          ? kMacOSWindowControlsInset
+          : 0.0;
+      final available = math.max(0.0, pagesLeft - backInset - 8.0);
+      final current = _settingsBackMaxWidth;
+      if (current == null || (current - available).abs() > 0.5) {
+        setState(() => _settingsBackMaxWidth = available);
+      }
+    });
+  }
+
+  void _scheduleClearSettingsBackMaxWidth() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _settingsBackMaxWidth == null) {
+        return;
+      }
+      setState(() => _settingsBackMaxWidth = null);
+    });
   }
 
   void _scheduleSettingsSearchFitCheck({
