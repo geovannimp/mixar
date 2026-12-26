@@ -92,7 +92,7 @@ void main() {
         home: Scaffold(
           body: SettingsSidebar(
             active: SettingsSection.ui,
-            query: '',
+            searchResults: null,
             onSelect: (_) {},
             collapsed: false,
             onToggle: () {},

@@ -27,7 +27,7 @@ class SettingsUiPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('ui.chrome'),
+          entries: settingsPanelEntries(SettingsPanelIds.uiChrome),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.uiLanguage),
@@ -51,7 +51,7 @@ class SettingsUiPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('ui.theme'),
+          entries: settingsPanelEntries(SettingsPanelIds.uiTheme),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.uiTheme),
@@ -72,7 +72,7 @@ class SettingsUiPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('ui.onboarding'),
+          entries: settingsPanelEntries(SettingsPanelIds.uiOnboarding),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.uiOnboarding),

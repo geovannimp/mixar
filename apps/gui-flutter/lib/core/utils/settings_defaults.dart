@@ -8,9 +8,11 @@ import 'package:gui_flutter/core/utils/waveform_spectral_color.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 
-/// Built-in offline separation models (must match analyzer-stems).
-const kStemModels = ['htdemucs_mixxx_v1', 'scnet_int8_v1'];
 const kDefaultStemModel = 'htdemucs_mixxx_v1';
+const kScnetStemModel = 'scnet_int8_v1';
+
+/// Built-in offline separation models (must match analyzer-stems).
+const kStemModels = [kDefaultStemModel, kScnetStemModel];
 
 /// SCNet overlap choices offered in the UI; 75% is the quality default.
 const kStemsScnetOverlaps = ['75', '50'];

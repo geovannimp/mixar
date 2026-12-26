@@ -91,6 +91,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   var _previewScrollAttempts = 0;
 
+  /// Memoized catalog search for the current query, locale and panel
+  /// availability, so rebuilds and count rendering do not rerun matching.
+  String? _searchCacheQuery;
+  Locale? _searchCacheLocale;
+  Set<String>? _searchCacheAvailableEntryIds;
+  SettingsSearchResults? _searchCacheResults;
+
   final _collapseButtonFocus = FocusNode(debugLabel: 'Settings collapse menu');
   final _expandButtonFocus = FocusNode(debugLabel: 'Settings expand menu');
   final _narrowSearchController = TextEditingController();
@@ -250,6 +257,56 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
     _narrowSearchFocus.unfocus();
+  }
+
+  /// Memoized [searchSettings] for [query] against [availableEntryIds] and
+  /// [locale]; null when the trimmed query is empty.
+  SettingsSearchResults? _searchResultsFor({
+    required String query,
+    required Set<String> availableEntryIds,
+    required AppLocalizations l10n,
+    required Locale locale,
+  }) {
+    if (query.trim().isEmpty) {
+      return null;
+    }
+    final cachedResults = _searchCacheResults;
+    final cachedEntryIds = _searchCacheAvailableEntryIds;
+    if (cachedResults != null &&
+        _searchCacheQuery == query &&
+        _searchCacheLocale == locale &&
+        cachedEntryIds != null &&
+        setEquals(cachedEntryIds, availableEntryIds)) {
+      return cachedResults;
+    }
+    final results = searchSettings(
+      query,
+      l10n,
+      availableEntryIds: availableEntryIds,
+    );
+    _searchCacheQuery = query;
+    _searchCacheLocale = locale;
+    _searchCacheAvailableEntryIds = Set.unmodifiable(availableEntryIds);
+    _searchCacheResults = results;
+    return results;
+  }
+
+  /// Applies a sidebar/narrow-list pick and opens the narrow section page.
+  void _applySectionSelection(
+    SettingsSection section, {
+    required bool changing,
+    required bool narrow,
+  }) {
+    setState(() {
+      if (changing) {
+        // One-shot deep-link glow.
+        _highlightPreviewBus = false;
+      }
+      _section = section;
+      if (narrow) {
+        _narrowSectionOpen = true;
+      }
+    });
   }
 
   /// Opens the current section at its own top.
@@ -441,14 +498,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       kSettingsUnsavedBarContentGap,
                 );
           final availableEntryIds = availableSettingsEntryIds(draft);
-          final trimmedQuery = searchState.query.trim();
-          final results = trimmedQuery.isEmpty
-              ? null
-              : searchSettings(
-                  searchState.query,
-                  l10n,
-                  availableEntryIds: availableEntryIds,
-                );
+          final results = _searchResultsFor(
+            query: searchState.query,
+            availableEntryIds: availableEntryIds,
+            l10n: l10n,
+            locale: Localizations.localeOf(context),
+          );
 
           Widget buildPanel(
             SettingsSection section, {
@@ -694,8 +749,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     children: [
                       SettingsSidebar(
                         active: _section,
-                        query: searchState.query,
-                        availableEntryIds: availableEntryIds,
+                        searchResults: results,
                         onSelect: _selectSection,
                         collapsed: collapsed,
                         onToggle: toggleMenu,
@@ -846,16 +900,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (searching) {
       final changing = section != _section;
       ref.read(settingsSearchProvider.notifier).clear();
-      setState(() {
-        if (changing) {
-          // One-shot deep-link glow.
-          _highlightPreviewBus = false;
-        }
-        _section = section;
-        if (narrow) {
-          _narrowSectionOpen = true;
-        }
-      });
+      _applySectionSelection(section, changing: changing, narrow: narrow);
       _resetContentScroll();
       return;
     }
@@ -868,16 +913,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (!mounted) {
         return;
       }
-      setState(() {
-        if (changing) {
-          // One-shot deep-link glow.
-          _highlightPreviewBus = false;
-        }
-        _section = section;
-        if (narrow) {
-          _narrowSectionOpen = true;
-        }
-      });
+      _applySectionSelection(section, changing: changing, narrow: narrow);
       if (changing || openingFromNarrowList) {
         _resetContentScroll();
       }

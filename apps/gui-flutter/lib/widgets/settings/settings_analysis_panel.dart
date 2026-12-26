@@ -44,7 +44,7 @@ class SettingsAnalysisPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('analysis.quality'),
+          entries: settingsPanelEntries(SettingsPanelIds.analysisQuality),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.analysisQuality),
@@ -61,7 +61,7 @@ class SettingsAnalysisPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('analysis.cue'),
+          entries: settingsPanelEntries(SettingsPanelIds.analysisCue),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.analysisCue)),
             SettingsRow(

@@ -90,7 +90,7 @@ class SettingsMixerPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('mixer.crossfader'),
+          entries: settingsPanelEntries(SettingsPanelIds.mixerCrossfader),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.mixerCrossfader),
             control: SettingsHeaderSwitch(
@@ -139,7 +139,7 @@ class SettingsMixerPanel extends StatelessWidget {
           expanded: crossfaderEnabled,
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('mixer.meters'),
+          entries: settingsPanelEntries(SettingsPanelIds.mixerMeters),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.mixerMeters),
@@ -162,7 +162,7 @@ class SettingsMixerPanel extends StatelessWidget {
           ],
         ),
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('mixer.normalizer'),
+          entries: settingsPanelEntries(SettingsPanelIds.mixerNormalizer),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.mixerNormalizer),
             control: SettingsHeaderSwitch(
@@ -191,7 +191,7 @@ class SettingsMixerPanel extends StatelessWidget {
           expanded: draft.volumeNormalizerEnabled,
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('mixer.samplerRouting'),
+          entries: settingsPanelEntries(SettingsPanelIds.mixerSamplerRouting),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.mixerSamplerRouting),
@@ -209,7 +209,7 @@ class SettingsMixerPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('mixer.realtimeStems'),
+          entries: settingsPanelEntries(SettingsPanelIds.mixerRealtimeStems),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.mixerRealtimeStems),

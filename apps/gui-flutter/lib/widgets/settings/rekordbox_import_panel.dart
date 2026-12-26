@@ -172,7 +172,7 @@ class _RekordboxImportPanelState extends ConsumerState<RekordboxImportPanel> {
         child: SettingsPanel(
           decorated: false,
           showDividers: false,
-          entries: settingsPanelEntries('integrations.rekordbox'),
+          entries: settingsPanelEntries(SettingsPanelIds.integrationsRekordbox),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.integrationsRekordbox),
@@ -208,7 +208,7 @@ class _RekordboxImportPanelState extends ConsumerState<RekordboxImportPanel> {
     }
 
     return SettingsPanel(
-      entries: settingsPanelEntries('integrations.rekordbox'),
+      entries: settingsPanelEntries(SettingsPanelIds.integrationsRekordbox),
       children: [
         SettingsRow(
           entry: settingsEntry(SettingsIds.integrationsRekordbox),

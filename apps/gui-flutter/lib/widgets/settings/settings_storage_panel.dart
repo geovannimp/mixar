@@ -245,13 +245,13 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
         control: SettingsControlGroup(
           mainAxisAlignment: MainAxisAlignment.end,
           spacing: 8,
-          preferredWidthBuilder: (context) {
-            var total = settingsTextWidth(context, sizeLabel, sizeStyle);
+          preferredWidthBuilder: (builderContext) {
+            var total = settingsTextWidth(builderContext, sizeLabel, sizeStyle);
             if (onSync != null) {
               total +=
                   8 +
                   settingsButtonWidth(
-                    context,
+                    builderContext,
                     label: l10n.commonSync,
                     size: settingsButtonSize(),
                   );
@@ -260,7 +260,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
               total +=
                   8 +
                   settingsButtonWidth(
-                    context,
+                    builderContext,
                     label: l10n.commonClear,
                     size: settingsButtonSize(),
                   );
@@ -283,7 +283,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
             ),
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('storage.overview'),
+          entries: settingsPanelEntries(SettingsPanelIds.storageOverview),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.storageOverview),

@@ -132,7 +132,7 @@ class _CurveImportExportCardState extends State<CurveImportExportCard> {
     final groups = _library.groups;
     final selected = _selectedGroup;
     return SettingsPanel(
-      entries: settingsPanelEntries('integrations.curves'),
+      entries: settingsPanelEntries(SettingsPanelIds.integrationsCurves),
       children: [
         SettingsRow(entry: settingsEntry(SettingsIds.integrationsCurves)),
         if (groups.isEmpty)
