@@ -203,7 +203,7 @@ Every colour in this document is authored once, in `tokens/` (DTCG JSON), and ge
 
 | Authored | Generated | Read by |
 | --- | --- | --- |
-| `tokens/primitives.json` — ten ladders, every step | `apps/gui-flutter/lib/core/theme/mixar_palette.dart` | app widgets, `MixarAccentScale` (Teal / Blue / Violet / Orange / Pink picker) |
+| `tokens/primitives.json` — ten ladders, every step | `apps/gui-flutter/lib/core/theme/mixar_palette.dart` | app widgets, `MixarAccentPalette` (Teal / Blue / Violet / Orange / Pink picker) |
 | `tokens/semantic.json` — light + dark roles | `apps/gui-flutter/lib/core/theme/mixar_colors.dart` | `context.theme.colors` |
 | `tokens/web.json` — website aliases and web-only roles | `apps/website/src/styles/tokens.css` | `global.css`, imported at the top |
 
@@ -241,7 +241,7 @@ Titles are weight 700, line height 0.96, letter spacing -0.04em. Titles shrink b
 
 ### App
 
-Seven sizes, and no others: 10, 12, 14, 16, 18, 20, 22 (`text-xs2` to `text-xl2`). **14 is the normal size**; 12 is for small labels and 10 only for the tightest ones. The setup headline (44) is the one exception. Use `theme.typography` (`MixarFonts`, `lib/shell/app_typography.dart`), not typed sizes.
+Seven sizes, and no others: 10, 12, 14, 16, 18, 20, 22 (`text-xs2` to `text-xl2`). **14 is the normal size**; 12 is for small labels and 10 only for the tightest ones. The setup headline (44) is the one exception. Use `theme.typography` (`MixarFonts`, `lib/core/theme/app_typography.dart`), not typed sizes.
 
 ### Named Rules
 
