@@ -1,19 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/curve_editor.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/deck_accent.dart';
 import 'package:gui_flutter/core/theme/mixar_colors.dart';
-import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_checkbox.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_numeric_stepper.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_preview_block.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
@@ -87,171 +85,228 @@ class SettingsMixerPanel extends StatelessWidget {
             theme: theme,
           );
 
+    final curveOptions = _curveOptions(draft);
+    final crossfaderEnabled = !draft.crossfaderBehavior.disabled;
     return SettingsSectionBody(
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsMixerCrossfaderTitle,
-          subtitle: l10n.settingsMixerCrossfaderDescription,
-          trailing: SettingsHeaderSwitch(
-            value: !draft.crossfaderBehavior.disabled,
-            semanticsLabel: l10n.settingsMixerCrossfaderTitle,
-            onChanged: (value) => onChanged(
-              copyAppSettings(
-                draft,
-                crossfaderBehavior: CrossfaderBehaviorSetting(
-                  disabled: !value,
-                  hamster: draft.crossfaderBehavior.hamster,
+        SettingsCollapsiblePanel(
+          entries: settingsPanelEntries('mixer.crossfader'),
+          topic: SettingsRow(
+            entry: settingsEntry(SettingsIds.mixerCrossfader),
+            control: SettingsHeaderSwitch(
+              value: crossfaderEnabled,
+              semanticsLabel: l10n.settingsMixerCrossfaderTitle,
+              onChanged: (value) => onChanged(
+                copyAppSettings(
+                  draft,
+                  crossfaderBehavior: CrossfaderBehaviorSetting(
+                    disabled: !value,
+                    hamster: draft.crossfaderBehavior.hamster,
+                  ),
                 ),
               ),
             ),
           ),
-          child: draft.crossfaderBehavior.disabled
-              ? null
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [
-                    SettingsField(
-                      label: l10n.settingsMixerCrossfaderCurve,
-                      child: SettingsSegmentedChoice<String>(
-                        value: draft.defaultCrossfaderCurve,
-                        options: [
-                          for (final id in _curveOptions(draft))
-                            SettingsSegmentedOption<String>(
-                              value: id,
-                              label: _curveLabel(draft, id, l10n),
-                              leading: _CurveGlyph(
-                                channels: _previewChannels(draft, id),
-                                colors: [
-                                  deckInk(
-                                    DeckAccent.a,
-                                    theme.colors.brightness,
-                                  ),
-                                  deckInk(
-                                    DeckAccent.b,
-                                    theme.colors.brightness,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                        onChanged: (selectedId) => onChanged(
-                          copyAppSettings(
-                            draft,
-                            defaultCrossfaderCurve: selectedId,
-                          ),
-                        ),
-                      ),
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerCrossfaderCurve),
+              isTopic: false,
+              control: _curveControl(
+                context: context,
+                l10n: l10n,
+                theme: theme,
+                options: curveOptions,
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerCrossfaderInvert),
+              isTopic: false,
+              control: SettingsHeaderSwitch(
+                value: draft.crossfaderBehavior.hamster,
+                semanticsLabel: l10n.settingsMixerCrossfaderInvert,
+                onChanged: (value) => onChanged(
+                  copyAppSettings(
+                    draft,
+                    crossfaderBehavior: CrossfaderBehaviorSetting(
+                      disabled: draft.crossfaderBehavior.disabled,
+                      hamster: value,
                     ),
-                    SettingsCheckbox(
-                      label: l10n.settingsMixerCrossfaderInvert,
-                      value: draft.crossfaderBehavior.hamster,
-                      onChanged: (value) => onChanged(
-                        copyAppSettings(
-                          draft,
-                          crossfaderBehavior: CrossfaderBehaviorSetting(
-                            disabled: draft.crossfaderBehavior.disabled,
-                            hamster: value,
-                          ),
-                        ),
-                      ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          expanded: crossfaderEnabled,
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('mixer.meters'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerMeters),
+              control: SettingsSegmentedChoice<MixerMetersSetting>(
+                value: draft.mixerMeters,
+                width: 360,
+                options: [
+                  for (final mode in MixerMetersSetting.values)
+                    SettingsSegmentedOption<MixerMetersSetting>(
+                      value: mode,
+                      label: _metersLabel(l10n, mode),
+                      description: _metersSubtitle(l10n, mode),
+                      leading: _MixerMetersGlyph(mode: mode),
+                    ),
+                ],
+                onChanged: (mode) =>
+                    onChanged(copyAppSettings(draft, mixerMeters: mode)),
+              ),
+            ),
+          ],
+        ),
+        SettingsCollapsiblePanel(
+          entries: settingsPanelEntries('mixer.normalizer'),
+          topic: SettingsRow(
+            entry: settingsEntry(SettingsIds.mixerNormalizer),
+            control: SettingsHeaderSwitch(
+              value: draft.volumeNormalizerEnabled,
+              semanticsLabel: l10n.settingsMixerVolumeNormalizer,
+              onChanged: (v) =>
+                  onChanged(copyAppSettings(draft, volumeNormalizerEnabled: v)),
+            ),
+          ),
+          options: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerTargetLufs),
+              isTopic: false,
+              control: SettingsNumericStepper(
+                value: draft.targetLufs,
+                min: kMinTargetLufs,
+                max: kMaxTargetLufs,
+                step: 0.5,
+                format: (v) => v.toStringAsFixed(1),
+                fieldLabel: l10n.settingsMixerTargetLufs,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, targetLufs: v)),
+              ),
+            ),
+          ],
+          expanded: draft.volumeNormalizerEnabled,
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('mixer.samplerRouting'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerSamplerRouting),
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsMixerSamplerRoutingTitle,
+                value: draft.samplerStripRoute,
+                options: SamplerStripRouteSettingFrb.values,
+                labelBuilder: (m) => m == SamplerStripRouteSettingFrb.before
+                    ? l10n.settingsMixerSamplerStripBefore
+                    : l10n.settingsMixerSamplerStripAfter,
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, samplerStripRoute: m)),
+              ),
+            ),
+          ],
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('mixer.realtimeStems'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.mixerRealtimeStems),
+              descriptionBuilder: (style) => Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: l10n.settingsMixerRealtimeStemsDescription),
+                    TextSpan(
+                      text:
+                          '\n${l10n.settingsMixerRealtimeStemsNotRecommended}',
+                      style: style.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    TextSpan(
+                      text: ' ${l10n.settingsMixerRealtimeStemsWarning}',
                     ),
                   ],
                 ),
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsLayoutMixerMeters,
-          child: SettingsSegmentedChoice<MixerMetersSetting>(
-            value: draft.mixerMeters,
-            // Off, mono, and stereo all live here so the value is always
-            // reachable and the selected segment always exists.
-            options: [
-              for (final mode in MixerMetersSetting.values)
-                SettingsSegmentedOption<MixerMetersSetting>(
-                  value: mode,
-                  label: _metersLabel(l10n, mode),
-                  description: _metersSubtitle(l10n, mode),
-                  leading: _MixerMetersGlyph(mode: mode),
-                ),
-            ],
-            onChanged: (mode) =>
-                onChanged(copyAppSettings(draft, mixerMeters: mode)),
-          ),
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsMixerNormalizerTitle,
-          subtitle: l10n.settingsMixerNormalizerDescription,
-          trailing: SettingsHeaderSwitch(
-            value: draft.volumeNormalizerEnabled,
-            semanticsLabel: l10n.settingsMixerVolumeNormalizer,
-            onChanged: (v) =>
-                onChanged(copyAppSettings(draft, volumeNormalizerEnabled: v)),
-          ),
-          child: draft.volumeNormalizerEnabled
-              ? SettingsField(
-                  label: l10n.settingsMixerTargetLufs,
-                  child: SettingsNumericStepper(
-                    value: draft.targetLufs,
-                    min: kMinTargetLufs,
-                    max: kMaxTargetLufs,
-                    step: 0.5,
-                    format: (v) => v.toStringAsFixed(1),
-                    onChanged: (v) =>
-                        onChanged(copyAppSettings(draft, targetLufs: v)),
-                  ),
-                )
-              : null,
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsMixerSamplerRoutingTitle,
-          subtitle: l10n.settingsMixerSamplerRoutingDescription,
-          child: SettingsField(
-            label: l10n.settingsMixerSamplerStripRoute,
-            child: SettingsSelect(
-              dialogTitle: l10n.settingsMixerSamplerStripRoute,
-              value: draft.samplerStripRoute,
-              options: SamplerStripRouteSettingFrb.values,
-              labelBuilder: (m) => m == SamplerStripRouteSettingFrb.before
-                  ? l10n.settingsMixerSamplerStripBefore
-                  : l10n.settingsMixerSamplerStripAfter,
-              onChanged: (m) =>
-                  onChanged(copyAppSettings(draft, samplerStripRoute: m)),
+                style: style,
+              ),
+              control: !gated || passed || enabled
+                  ? SettingsHeaderSwitch(
+                      value: draft.realtimeStems,
+                      semanticsLabel: l10n.settingsMixerRealtimeStemsTitle,
+                      onChanged: (next) => onChanged(
+                        copyAppSettings(draft, realtimeStems: next),
+                      ),
+                    )
+                  : SettingsControlGroup(
+                      preferredWidth: 220,
+                      children: [
+                        _BenchmarkAction(
+                          l10n: l10n,
+                          capability: capability,
+                          running: benchmarkRunning,
+                          fraction: benchmarkFraction,
+                          onRun: onRunBenchmark,
+                        ),
+                      ],
+                    ),
             ),
-          ),
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsMixerRealtimeStemsTitle,
-          subtitle: l10n.settingsMixerRealtimeStemsDescription,
-          subtitleBuilder: (style) => Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: l10n.settingsMixerRealtimeStemsDescription),
-                TextSpan(
-                  text: '\n${l10n.settingsMixerRealtimeStemsNotRecommended}',
-                  style: style.copyWith(fontWeight: FontWeight.w700),
+            if (status != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  kSettingsRowSideInset,
+                  12,
+                  kSettingsRowSideInset,
+                  16,
                 ),
-                TextSpan(text: ' ${l10n.settingsMixerRealtimeStemsWarning}'),
-              ],
-            ),
-            style: style,
-          ),
-          trailing: !gated || passed || enabled
-              ? SettingsHeaderSwitch(
-                  value: draft.realtimeStems,
-                  semanticsLabel: l10n.settingsMixerRealtimeStemsTitle,
-                  onChanged: (next) =>
-                      onChanged(copyAppSettings(draft, realtimeStems: next)),
-                )
-              : _BenchmarkAction(
-                  l10n: l10n,
-                  capability: capability,
-                  running: benchmarkRunning,
-                  fraction: benchmarkFraction,
-                  onRun: onRunBenchmark,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _CapabilityBadge(status: status),
                 ),
-          child: status == null ? null : _CapabilityBadge(status: status),
+              ),
+          ],
         ),
       ],
+    );
+  }
+
+  Widget _curveControl({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required MixarThemeData theme,
+    required List<String> options,
+  }) {
+    final glyph = (String id) => _CurveGlyph(
+      channels: _previewChannels(draft, id),
+      colors: [
+        deckInk(DeckAccent.a, theme.colors.brightness),
+        deckInk(DeckAccent.b, theme.colors.brightness),
+      ],
+    );
+    if (options.length <= 4) {
+      return SettingsSegmentedChoice<String>(
+        value: draft.defaultCrossfaderCurve,
+        width: 360,
+        options: [
+          for (final id in options)
+            SettingsSegmentedOption<String>(
+              value: id,
+              label: _curveLabel(draft, id, l10n),
+              leading: glyph(id),
+            ),
+        ],
+        onChanged: (selectedId) => onChanged(
+          copyAppSettings(draft, defaultCrossfaderCurve: selectedId),
+        ),
+      );
+    }
+    return SettingsSelect<String>(
+      dialogTitle: l10n.settingsMixerCrossfaderCurve,
+      value: draft.defaultCrossfaderCurve,
+      options: options,
+      labelBuilder: (id) => _curveLabel(draft, id, l10n),
+      leadingBuilder: glyph,
+      onChanged: (selectedId) =>
+          onChanged(copyAppSettings(draft, defaultCrossfaderCurve: selectedId)),
     );
   }
 
@@ -414,10 +469,11 @@ class _BenchmarkAction extends StatelessWidget {
               ? l10n.settingsMixerRealtimeStemsRunBenchmark
               : l10n.settingsMixerRealtimeStemsRerunBenchmark);
     return AppButton(
-      size: MixarSize.sm,
+      size: settingsButtonSize(),
       mainAxisSize: MainAxisSize.min,
+      shrinkContent: true,
       onPress: running ? null : onRun,
-      child: Text(label),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 }

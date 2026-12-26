@@ -14,17 +14,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'Move the playhead forward to set the downbeat.';
 
   @override
-  String get settingsTitle => 'SETTINGS';
+  String get settingsSearchPlaceholder => 'Search settings';
 
   @override
-  String get settingsSubtitle =>
-      'Saving restarts the engine automatically if it\'s running.';
+  String get settingsSearchClear => 'Clear search';
 
   @override
-  String get settingsSearchHint => 'Search';
+  String settingsSearchResultsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '1 result',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get settingsSearchClose => 'Close search';
+  String settingsSearchResultsSummary(int count, String query) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'From $count sections, for “$query”',
+      one: 'From 1 section, for “$query”',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get settingsSearchNoResults => 'No matching settings';
@@ -59,7 +74,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSave => 'Save';
 
   @override
-  String get settingsSaveChanges => 'Save changes';
+  String get settingsSaveAndRestart => 'Save and restart';
+
+  @override
+  String get settingsSavingRestartsEngine =>
+      'Saving restarts the audio engine.';
+
+  @override
+  String settingsUnsavedChangesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unsaved changes',
+      one: '1 unsaved change',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsBackToSettingsLabel => 'Settings';
+
+  @override
+  String get settingsBackToSettingsSemantics => 'Back to Settings';
+
+  @override
+  String get settingsBackToBoothLabel => 'Booth';
+
+  @override
+  String get settingsBackToBoothSemantics => 'Back to Booth';
 
   @override
   String get settingsSaving => 'Saving…';
@@ -176,7 +218,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLayoutPresetDescription =>
-      'Start from a device, then show or hide individual panels.';
+      'Sets the options below. You can still change each one.';
 
   @override
   String get settingsLayoutPreset => 'Preset';
@@ -185,22 +227,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLayoutPresetDesktop => 'Desktop';
 
   @override
-  String get settingsLayoutPresetDesktopSubtitle =>
-      'Waveform, mixer strip, Beat FX, and the docked library.';
-
-  @override
   String get settingsLayoutPresetTablet => 'Tablet';
 
   @override
-  String get settingsLayoutPresetTabletSubtitle =>
-      'Waveform, mixer strip, Beat FX, and the library in a drawer.';
-
-  @override
   String get settingsLayoutPresetMobile => 'Mobile';
-
-  @override
-  String get settingsLayoutPresetMobileSubtitle =>
-      'Decks with the waveform between them and the library in a drawer. No mixer strip.';
 
   @override
   String get settingsLayoutPresetCustom => 'Custom';
@@ -210,11 +240,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'No preset matches the visible panels below.';
 
   @override
-  String get settingsLayoutMixerTitle => 'Mixer strip';
+  String get settingsLayoutMixerTitle => 'Mixer';
 
   @override
   String get settingsLayoutMixerDescription =>
-      'Channels, faders, EQ, crossfader, and meters between the decks. Turning it off widens the decks into a single row, or hands the column to the centered waveform.';
+      'Channels, faders and EQ between the decks.';
 
   @override
   String get settingsLayoutMixerEnable => 'Show mixer strip';
@@ -257,11 +287,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLayoutFxBarEnable => 'Show Beat FX';
 
   @override
-  String get settingsLayoutDeckCount => 'Deck layout';
+  String get settingsLayoutDeckCount => 'Decks';
 
   @override
   String get settingsLayoutDeckCountDescription =>
-      'How many decks the mixer shows. Changing it restarts the audio engine and reloads tracks.';
+      'Changing this restarts the audio engine.';
 
   @override
   String get settingsLayoutDeckCountDecks => 'Decks';
@@ -273,11 +303,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLayoutDeckCountFour => '4 decks';
 
   @override
-  String get settingsLayoutWaveformTitle => 'Waveform position';
+  String get settingsLayoutWaveformTitle => 'Waveforms';
 
   @override
-  String get settingsLayoutWaveformDescription =>
-      'Top keeps the waveform above the decks; bottom puts it between the decks and the library. The middle positions replace the center mixer with the lanes. Turn the switch off to hide the waveform.';
+  String get settingsLayoutWaveformDescription => 'Turn off to hide them.';
 
   @override
   String get settingsLayoutWaveformPosition => 'Position';
@@ -298,17 +327,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLayoutWaveformBottom => 'Bottom';
 
   @override
-  String get settingsLayoutLibraryDrawerTitle => 'Library drawer';
+  String get settingsLayoutLibraryDrawerTitle => 'Library';
 
   @override
   String get settingsLayoutLibraryDrawerDescription =>
-      'Where the library opens. Drawer mode hides the docked library and opens it over the mixer.';
+      'Docked under the decks, or in a drawer on top.';
 
   @override
   String get settingsLayoutLibraryDrawerEnable => 'Library as a drawer';
 
   @override
-  String get settingsLayoutLibraryDrawerPosition => 'Position';
+  String get settingsLayoutLibraryDrawerPosition => 'Drawer position';
 
   @override
   String get settingsLayoutLibraryDrawerLeft => 'Left';
@@ -353,7 +382,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUiAccentDescription =>
-      'Color used by buttons, highlights, and deck chrome.';
+      'Buttons, highlights and selected items.';
 
   @override
   String get settingsUiAccentTeal => 'Teal';
@@ -390,7 +419,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUiOnboardingDescription =>
-      'Run the welcome steps again the next time Mixar opens.';
+      'Show the welcome steps the next time Mixar opens.';
 
   @override
   String get settingsUiOnboardingNextRun => 'Show onboarding next run';
@@ -607,7 +636,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingFloatAnalyze => 'Analyze';
 
   @override
-  String get settingsUiSelectStyle => 'Select style';
+  String get settingsUiSelectStyle => 'Menu style';
 
   @override
   String get settingsUiSelectStyleAuto => 'Auto';
@@ -691,14 +720,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAudioMasterBusDescription =>
-      'Primary output device and channel routing.';
+      'Main output device and channels.';
 
   @override
   String get settingsAudioPreviewBusTitle => 'Preview bus';
 
   @override
-  String get settingsAudioPreviewBusDescription =>
-      'Headphones / cue output when preview is enabled.';
+  String get settingsAudioPreviewBusDescription => 'Headphones and cue output.';
 
   @override
   String get settingsAudioPreviewBus => 'Enable preview bus';
@@ -1074,9 +1102,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Read another DJ application\'s library and curve settings.';
 
   @override
-  String get settingsLibraryAnalysisTitle => 'Analysis';
-
-  @override
   String get settingsLibraryAnalysisDescription =>
       'How thoroughly offline analysis scans each track.';
 
@@ -1273,10 +1298,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsStorageOverviewTitle => 'Mixar storage';
 
   @override
-  String get settingsStorageOverviewDescription =>
-      'Disk use for caches and library metadata under app support.';
-
-  @override
   String get settingsStorageMixarStorage => 'Mixar storage';
 
   @override
@@ -1295,6 +1316,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsStorageTrackMetadata => 'Track metadata';
+
+  @override
+  String get settingsStorageSyncStemsTerm => 'Sync stems';
+
+  @override
+  String get settingsStorageClearCacheTerm => 'Clear cache';
 
   @override
   String get settingsStorageSyncStemTitle => 'Sync stem cache?';
@@ -1348,10 +1375,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsControllersMappingsDescription =>
-      'Stored in app data. Seed copies shipped maps when missing; Update overwrites from the app bundle.';
+      'Trusted devices attach when you connect them.';
 
   @override
-  String get settingsControllersUpdateAll => 'Update All';
+  String get settingsControllersUpdateAll => 'Update all';
 
   @override
   String get settingsControllersNoMappings => 'No mappings in app data yet.';
@@ -1361,18 +1388,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsControllersMidiPortsDescription =>
-      'Detected MIDI inputs and outputs, and the mapping each one matches.';
+      'Connected inputs and outputs, and the mapping each one uses.';
 
   @override
   String get settingsControllersNoMidiPorts => 'No MIDI ports detected.';
 
   @override
   String get settingsControllersNoMapping => 'No mapping';
-
-  @override
-  String settingsControllersMappingArrow(String mapping) {
-    return '→ $mapping';
-  }
 
   @override
   String get settingsControllersDirectionIn => 'IN';
@@ -2145,4 +2167,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String curvesDeleteConfirmBody(String name) {
     return '“$name” will be removed from your library.';
   }
+
+  @override
+  String get settingsShowTooltipsDescription =>
+      'Short help when you hover over a control.';
+
+  @override
+  String get settingsLayoutLibraryDocked => 'Docked';
+
+  @override
+  String get settingsLayoutLibraryInDrawer => 'In a drawer';
+
+  @override
+  String get settingsAudioChannels => 'Channels';
+
+  @override
+  String get settingsControllersRestoreShipped => 'Restore shipped version';
+
+  @override
+  String settingsControllersVersion(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String settingsControllersVersionStatus(String version, String status) {
+    return 'Version $version · $status';
+  }
+
+  @override
+  String settingsControllersMappingId(String id) {
+    return 'Mapping ID: $id';
+  }
+
+  @override
+  String settingsControllersDeviceId(String id) {
+    return 'Device ID: $id';
+  }
+
+  @override
+  String get settingsControllersMoreActions => 'More actions';
+
+  @override
+  String get settingsAudioChannelLeft => 'Left';
+
+  @override
+  String get settingsAudioChannelRight => 'Right';
 }

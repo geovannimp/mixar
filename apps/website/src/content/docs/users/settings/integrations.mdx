@@ -1,15 +1,15 @@
 ---
 title: "Integrations"
-description: "What the Mixxx and Rekordbox cards detect, import, and keep, and why this page has no Save button."
+description: "What the Mixxx and Rekordbox panels detect, import, and keep, and how curve import/export changes the draft."
 section: "Settings"
 order: 606
 ---
 
-**Settings → Integrations** ("Read another DJ application into your library.") holds one card per supported source. Nothing here is a saved preference. Each card detects its own database, reports what it found, and runs the import once you confirm, which is why the page never shows **Save**.
+**Settings → Integrations** ("Read another DJ application into your library.") holds one panel per supported source. **Import from Mixxx** and **Import from Rekordbox** are one-shot actions: each panel detects its own database, reports what it found, and runs the import once you confirm, so those imports need no **Save**. The **Import & export** panel is different: importing a VirtualDJ curve changes the draft's curve library and default crossfader curve, so the unsaved changes bar appears and the change waits for **Save**.
 
 ## Supported sources
 
-| Card | Source |
+| Panel | Source |
 | --- | --- |
 | **Import from Mixxx** | A Mixxx `mixxxdb.sqlite`: tracks, playlists, crates, watched folders |
 | **Import from Rekordbox** | A Rekordbox 6/7 `master.db`: tracks, playlists, hot cues, loops, memory loops |
@@ -18,6 +18,6 @@ Both copy lists and track references, never audio files. Both are idempotent: ru
 
 ## Rekordbox database access
 
-The Rekordbox card opens the database read-only and unlocks a private copy of `master.db` and its `-wal`, so Rekordbox can keep running while the import finishes. If the card reports that the database could not be decrypted, the install's SQLCipher passphrase differs from the one Mixar ships.
+The Rekordbox panel opens the database read-only and unlocks a private copy of `master.db` and its `-wal`, so Rekordbox can keep running while the import finishes. If the panel reports that the database could not be decrypted, the install's SQLCipher passphrase differs from the one Mixar ships.
 
 The error names the `REKORDBOX_DATABASE_KEY` environment variable that overrides it. See [Importing music](/docs/users/library/import#result).

@@ -5,17 +5,22 @@ import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/shell_tab.dart';
 import 'package:gui_flutter/core/utils/fx_params.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/drawer_providers.dart';
 import 'package:gui_flutter/providers/mixer/engine_providers.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/header_panel_provider.dart';
 import 'package:gui_flutter/widgets/mixer/beat_fx_panel.dart';
 import 'package:gui_flutter/widgets/mixer/levels_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_field.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_beat_fx_group.dart';
 import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
 import 'package:gui_flutter/widgets/shell/header_library_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
+import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
 
 import 'support/fx_events.dart';
@@ -962,5 +967,229 @@ void main() {
     expect(find.byType(HeaderBeatFxGroup), findsNothing);
     expect(find.byType(HeaderLibraryButton), findsNothing);
     expect(harness.container.read(engineRunningProvider), isTrue);
+  });
+
+  testWidgets(
+    'settings search field exists only on Settings at 640 and wider',
+    (tester) async {
+      await pumpAppHeader(tester, width: 639, tab: ShellTab.settings);
+      expect(find.byType(SettingsSearchField), findsNothing);
+
+      await pumpAppHeader(tester, width: 640, tab: ShellTab.settings);
+      expect(find.byType(SettingsSearchField), findsOneWidget);
+
+      await pumpAppHeader(tester, width: 1280);
+      expect(find.byType(SettingsSearchField), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'settings search field sits right and never overlaps the pages menu',
+    (tester) async {
+      await loadMixarFonts();
+      for (final width in [640.0, 932.0, 1280.0]) {
+        for (final desktop in [false, true]) {
+          await pumpAppHeader(
+            tester,
+            width: width,
+            desktop: desktop,
+            tab: ShellTab.settings,
+          );
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '$width desktop=$desktop',
+          );
+          final search = tester.getRect(find.byType(SettingsSearchField));
+          final pages = tester.getRect(pagesMenuButton());
+          expect(
+            search.left,
+            greaterThanOrEqualTo(pages.right),
+            reason: '$width desktop=$desktop',
+          );
+          expect(search.width, lessThanOrEqualTo(220));
+          expect(
+            search.width,
+            greaterThanOrEqualTo(140),
+            reason: '$width desktop=$desktop',
+          );
+          if (desktop) {
+            final controls = tester.getRect(
+              find.byType(WindowTitleBarControls),
+            );
+            expect(
+              search.right,
+              moreOrLessEquals(controls.left - 12),
+              reason: '$width desktop',
+            );
+            expect(search.height, 32);
+            expect(
+              find.text('Ctrl F'),
+              findsOneWidget,
+              reason: 'desktop hint stays visible while empty at $width',
+            );
+          } else {
+            expect(search.right, moreOrLessEquals(width - 8));
+            expect(search.height, 36);
+          }
+          if (width >= 932) {
+            expect(search.width, 220, reason: '$width desktop=$desktop');
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets('Ctrl and Cmd F focus the settings search field', (tester) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      desktop: true,
+      tab: ShellTab.settings,
+    );
+    final field = tester.widget<SettingsSearchField>(
+      find.byType(SettingsSearchField),
+    );
+    expect(field.focusNode.hasFocus, isFalse);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(field.focusNode.hasFocus, isTrue);
+    expect(harness.container.read(settingsSearchProvider).focused, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(field.focusNode.hasFocus, isFalse);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    expect(field.focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets(
+    'search text gets primary outline and a clear button; Esc clears then leaves',
+    (tester) async {
+      final harness = await pumpAppHeader(
+        tester,
+        width: 932,
+        desktop: true,
+        tab: ShellTab.settings,
+      );
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      final field = tester.widget<SettingsSearchField>(
+        find.byType(SettingsSearchField),
+      );
+      field.focusNode.requestFocus();
+      await tester.pump();
+
+      expect(find.text('Ctrl F'), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.settingsSearchClear), findsNothing);
+
+      await tester.enterText(find.byType(MixarInput), 'theme');
+      await tester.pumpAndSettle();
+      expect(harness.container.read(settingsSearchProvider).query, 'theme');
+      expect(find.text('Ctrl F'), findsNothing);
+      expect(find.bySemanticsLabel(l10n.settingsSearchClear), findsOneWidget);
+
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find
+                        .descendant(
+                          of: find.byType(SettingsSearchField),
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as BoxDecoration;
+      expect(decoration.color, MixarThemeData.dark().colors.fieldRaised);
+      expect(
+        (decoration.border! as Border).top.color,
+        MixarThemeData.dark().colors.primary,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(harness.container.read(settingsSearchProvider).query, isEmpty);
+      expect(field.focusNode.hasFocus, isTrue);
+      expect(find.text('Ctrl F'), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.settingsSearchClear), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(field.focusNode.hasFocus, isFalse);
+      expect(harness.container.read(settingsSearchProvider).focused, isFalse);
+    },
+  );
+
+  testWidgets('the clear button clears the query and keeps focus', (
+    tester,
+  ) async {
+    final harness = await pumpAppHeader(
+      tester,
+      width: 932,
+      tab: ShellTab.settings,
+    );
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final field = tester.widget<SettingsSearchField>(
+      find.byType(SettingsSearchField),
+    );
+    field.focusNode.requestFocus();
+    await tester.pump();
+    await tester.enterText(find.byType(MixarInput), 'buffer');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel(l10n.settingsSearchClear));
+    await tester.pumpAndSettle();
+
+    expect(harness.container.read(settingsSearchProvider).query, isEmpty);
+    expect(field.controller.text, isEmpty);
+    expect(field.focusNode.hasFocus, isTrue);
+    expect(find.bySemanticsLabel(l10n.settingsSearchClear), findsNothing);
+    expect(find.text('Ctrl F'), findsNothing, reason: 'touch bar has no hint');
+  });
+
+  testWidgets(
+    'settings search field fits pt_BR at text scale 1.3 without overflow',
+    (tester) async {
+      await loadMixarFonts();
+      for (final desktop in [false, true]) {
+        await pumpAppHeader(
+          tester,
+          width: 640,
+          desktop: desktop,
+          textScale: 1.3,
+          tab: ShellTab.settings,
+          locale: const Locale('pt', 'BR'),
+        );
+        expect(tester.takeException(), isNull, reason: 'desktop=$desktop');
+        final search = tester.getRect(find.byType(SettingsSearchField));
+        final pages = tester.getRect(pagesMenuButton());
+        expect(search.left, greaterThanOrEqualTo(pages.right));
+        expect(search.width, greaterThanOrEqualTo(140));
+        expect(find.text('Pesquisar configurações'), findsOneWidget);
+        expect(find.text('Ctrl F'), desktop ? findsOneWidget : findsNothing);
+      }
+    },
+  );
+
+  testWidgets('settings search placeholder follows pt_BR', (tester) async {
+    await pumpAppHeader(
+      tester,
+      width: 932,
+      tab: ShellTab.settings,
+      locale: const Locale('pt', 'BR'),
+    );
+    expect(find.text('Pesquisar configurações'), findsOneWidget);
+  });
+
+  test('title bar search fill token is lighter than the dark bar', () {
+    expect(MixarThemeData.dark().colors.fieldRaised, const Color(0xFF232328));
+    expect(MixarThemeData.light().colors.fieldRaised, const Color(0xFFFAF9F6));
   });
 }

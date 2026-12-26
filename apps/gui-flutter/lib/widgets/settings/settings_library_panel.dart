@@ -1,14 +1,14 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/key_format.dart';
 import 'package:gui_flutter/core/utils/library_row_fields.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_checkbox.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
+import 'package:gui_flutter/widgets/settings/settings_checkbox_grid.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -100,173 +100,185 @@ class SettingsLibraryPanel extends StatelessWidget {
 
     return SettingsSectionBody(
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsLibraryTagWriteBackTitle,
-          subtitle: l10n.settingsLibraryTagWriteBackDescription,
-          trailing: SettingsHeaderSwitch(
-            value: draft.tagWriteBack,
-            semanticsLabel: l10n.settingsLibraryTagWriteBack,
-            onChanged: (enabled) =>
-                onChanged(copyAppSettings(draft, tagWriteBack: enabled)),
-          ),
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsLibraryMusicalKeyTitle,
-          subtitle: l10n.settingsLibraryMusicalKeyDescription,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 16,
-            children: [
-              SettingsField(
-                label: l10n.settingsLibraryKeyDisplayMode,
-                child: SettingsSegmentedChoice<KeyDisplayModeSetting>(
-                  value: draft.keyDisplayMode,
-                  options: [
-                    for (final mode in _keyDisplayModes)
-                      SettingsSegmentedOption<KeyDisplayModeSetting>(
-                        value: mode,
-                        label: _keyDisplayLabel(l10n, mode),
-                        description: _keyDisplaySubtitle(l10n, mode),
-                        leading: _KeyDisplayPreview(mode: mode),
-                      ),
-                  ],
-                  onChanged: (m) =>
-                      onChanged(copyAppSettings(draft, keyDisplayMode: m)),
-                ),
+        SettingsPanel(
+          entries: settingsPanelEntries('library.tags'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.libraryFileTags),
+              control: SettingsHeaderSwitch(
+                value: draft.tagWriteBack,
+                semanticsLabel: l10n.settingsLibraryTagWriteBack,
+                onChanged: (enabled) =>
+                    onChanged(copyAppSettings(draft, tagWriteBack: enabled)),
               ),
-              SettingsField(
-                label: l10n.settingsLibraryKeyColorMode,
-                child: SettingsSelect(
-                  dialogTitle: l10n.settingsLibraryKeyColorMode,
-                  value: draft.keyColorMode,
-                  options: _keyColorModes,
-                  labelBuilder: (mode) => _keyColorLabel(l10n, mode),
-                  subtitleBuilder: (mode) => _keyColorSubtitle(l10n, mode),
-                  onChanged: (m) =>
-                      onChanged(copyAppSettings(draft, keyColorMode: m)),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-        SettingsSectionCard(
-          title: l10n.settingsLibraryListTitle,
-          subtitle: l10n.settingsLibraryListDescription,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 16,
-            children: [
-              SettingsCheckbox(
-                label: l10n.settingsLibraryDimPlayedTracks,
+        SettingsPanel(
+          entries: settingsPanelEntries('library.key'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.libraryKey)),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.libraryKeyDisplay),
+              isTopic: false,
+              control: SettingsSegmentedChoice<KeyDisplayModeSetting>(
+                value: draft.keyDisplayMode,
+                width: 300,
+                options: [
+                  for (final mode in _keyDisplayModes)
+                    SettingsSegmentedOption<KeyDisplayModeSetting>(
+                      value: mode,
+                      label: _keyDisplayLabel(l10n, mode),
+                      description: _keyDisplaySubtitle(l10n, mode),
+                      leading: _KeyDisplayPreview(mode: mode),
+                    ),
+                ],
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, keyDisplayMode: m)),
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.libraryKeyColor),
+              isTopic: false,
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsLibraryKeyColorMode,
+                value: draft.keyColorMode,
+                options: _keyColorModes,
+                labelBuilder: (mode) => _keyColorLabel(l10n, mode),
+                subtitleBuilder: (mode) => _keyColorSubtitle(l10n, mode),
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, keyColorMode: m)),
+              ),
+            ),
+          ],
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('library.list'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.libraryList)),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.libraryDimPlayed),
+              isTopic: false,
+              control: SettingsHeaderSwitch(
                 value: draft.dimPlayedTracks,
+                semanticsLabel: l10n.settingsLibraryDimPlayedTracks,
                 onChanged: (enabled) =>
                     onChanged(copyAppSettings(draft, dimPlayedTracks: enabled)),
               ),
-              SettingsField(
-                label: l10n.settingsLibraryTrackRowLayout,
-                child: SettingsSelect<LibraryRowDensitySetting>(
-                  dialogTitle: l10n.settingsLibraryTrackRowLayout,
-                  value: draft.libraryRowDensity,
-                  options: const [
-                    LibraryRowDensitySetting.comfortable,
-                    LibraryRowDensitySetting.compact,
-                    LibraryRowDensitySetting.cards,
-                  ],
-                  labelBuilder: (mode) => switch (mode) {
-                    LibraryRowDensitySetting.compact =>
-                      l10n.settingsLibraryRowCompact,
-                    LibraryRowDensitySetting.comfortable =>
-                      l10n.settingsLibraryRowComfortable,
-                    LibraryRowDensitySetting.cards =>
-                      l10n.settingsLibraryRowCards,
-                  },
-                  subtitleBuilder: (mode) => switch (mode) {
-                    LibraryRowDensitySetting.compact =>
-                      l10n.settingsLibraryRowCompactSubtitle,
-                    LibraryRowDensitySetting.comfortable =>
-                      l10n.settingsLibraryRowComfortableSubtitle,
-                    LibraryRowDensitySetting.cards =>
-                      l10n.settingsLibraryRowCardsSubtitle,
-                  },
-                  onChanged: (mode) => onChanged(
-                    copyAppSettings(draft, libraryRowDensity: mode),
-                  ),
-                ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.libraryTrackLayout),
+              isTopic: false,
+              control: SettingsSelect<LibraryRowDensitySetting>(
+                dialogTitle: l10n.settingsLibraryTrackRowLayout,
+                value: draft.libraryRowDensity,
+                options: const [
+                  LibraryRowDensitySetting.comfortable,
+                  LibraryRowDensitySetting.compact,
+                  LibraryRowDensitySetting.cards,
+                ],
+                labelBuilder: (mode) => switch (mode) {
+                  LibraryRowDensitySetting.compact =>
+                    l10n.settingsLibraryRowCompact,
+                  LibraryRowDensitySetting.comfortable =>
+                    l10n.settingsLibraryRowComfortable,
+                  LibraryRowDensitySetting.cards =>
+                    l10n.settingsLibraryRowCards,
+                },
+                subtitleBuilder: (mode) => switch (mode) {
+                  LibraryRowDensitySetting.compact =>
+                    l10n.settingsLibraryRowCompactSubtitle,
+                  LibraryRowDensitySetting.comfortable =>
+                    l10n.settingsLibraryRowComfortableSubtitle,
+                  LibraryRowDensitySetting.cards =>
+                    l10n.settingsLibraryRowCardsSubtitle,
+                },
+                onChanged: (mode) =>
+                    onChanged(copyAppSettings(draft, libraryRowDensity: mode)),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        // Chips under each list title, in the order they were turned on. Its
-        // own card so twelve toggles do not bury the analysis and key controls.
-        SettingsSectionCard(
-          title: l10n.settingsLibraryVisibleFields,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [
-              for (final field in LibraryRowFieldSetting.values)
-                SettingsCheckbox(
-                  label: _rowFieldLabel(l10n, field),
-                  value: draft.libraryRowFields.contains(field),
-                  onChanged: (shown) => onChanged(
-                    copyAppSettings(
-                      draft,
-                      libraryRowFields: toggleLibraryRowField(
-                        draft.libraryRowFields,
-                        field,
-                        shown: shown,
+        SettingsPanel(
+          entries: settingsPanelEntries('library.visibleFields'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.libraryVisibleFields)),
+            LayoutBuilder(
+              builder: (context, constraints) => Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  kSettingsRowSideInset,
+                  12,
+                  kSettingsRowSideInset,
+                  12,
+                ),
+                child: SettingsCheckboxGrid(
+                  columns: constraints.maxWidth < kSettingsRowWrapBreakpoint
+                      ? 2
+                      : 3,
+                  options: [
+                    for (final field in LibraryRowFieldSetting.values)
+                      SettingsCheckboxGridOption(
+                        label: _rowFieldLabel(l10n, field),
+                        value: draft.libraryRowFields.contains(field),
+                        onChanged: (shown) => onChanged(
+                          copyAppSettings(
+                            draft,
+                            libraryRowFields: toggleLibraryRowField(
+                              draft.libraryRowFields,
+                              field,
+                              shown: shown,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
-        SettingsSectionCard(
-          title: l10n.settingsLibraryStemsTitle,
-          subtitle: l10n.settingsLibraryStemsDescription,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 16,
-            children: [
-              SettingsField(
-                label: l10n.settingsLibraryStemModel,
-                child: SettingsSelect<String>(
-                  dialogTitle: l10n.settingsLibraryStemModel,
-                  value: _normalizedStemsModel(draft.stemsModel),
-                  options: kStemModels,
-                  labelBuilder: _stemsModelLabel,
+        SettingsPanel(
+          entries: settingsPanelEntries('library.stems'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.libraryStems)),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.libraryStemModel),
+              isTopic: false,
+              control: SettingsSelect<String>(
+                dialogTitle: l10n.settingsLibraryStemModel,
+                value: _normalizedStemsModel(draft.stemsModel),
+                options: kStemModels,
+                labelBuilder: _stemsModelLabel,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, stemsModel: v)),
+              ),
+            ),
+            if (_normalizedStemsModel(draft.stemsModel) == 'scnet_int8_v1')
+              SettingsRow(
+                entry: settingsEntry(SettingsIds.libraryStemOverlap),
+                isTopic: false,
+                control: SettingsSelect<String>(
+                  dialogTitle: l10n.settingsLibraryStemOverlap,
+                  value: _normalizedStemsScnetOverlap(draft.stemsScnetOverlap),
+                  options: kStemsScnetOverlaps,
+                  labelBuilder: (v) => _stemsScnetOverlapLabel(l10n, v),
                   onChanged: (v) =>
-                      onChanged(copyAppSettings(draft, stemsModel: v)),
+                      onChanged(copyAppSettings(draft, stemsScnetOverlap: v)),
                 ),
               ),
-              if (_normalizedStemsModel(draft.stemsModel) == 'scnet_int8_v1')
-                SettingsField(
-                  label: l10n.settingsLibraryStemOverlap,
-                  child: SettingsSelect<String>(
-                    dialogTitle: l10n.settingsLibraryStemOverlap,
-                    value: _normalizedStemsScnetOverlap(
-                      draft.stemsScnetOverlap,
-                    ),
-                    options: kStemsScnetOverlaps,
-                    labelBuilder: (v) => _stemsScnetOverlapLabel(l10n, v),
-                    onChanged: (v) =>
-                        onChanged(copyAppSettings(draft, stemsScnetOverlap: v)),
-                  ),
-                ),
-              SettingsField(
-                label: l10n.settingsLibraryStemFormat,
-                child: SettingsSelect<String>(
-                  dialogTitle: l10n.settingsLibraryStemFormat,
-                  value: _normalizedStemsFormat(draft.stemsFormat),
-                  options: _stemsFormats,
-                  labelBuilder: (format) => _stemsFormatLabel(l10n, format),
-                  onChanged: (v) =>
-                      onChanged(copyAppSettings(draft, stemsFormat: v)),
-                ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.libraryStemFormat),
+              isTopic: false,
+              control: SettingsSelect<String>(
+                dialogTitle: l10n.settingsLibraryStemFormat,
+                value: _normalizedStemsFormat(draft.stemsFormat),
+                options: _stemsFormats,
+                labelBuilder: (format) => _stemsFormatLabel(l10n, format),
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, stemsFormat: v)),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );

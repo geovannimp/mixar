@@ -11,13 +11,13 @@ The deck count and the on-screen panels live under [**Layout**](/docs/users/sett
 
 ## Mixer → Crossfader
 
-Card subtitle: "The curve the crossfader follows, plus the two performance flags."
+Panel description: "The curve the crossfader follows, plus the two performance flags."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | **Default curve** | radio + preview | **Constant power** / **Linear** / **Fast cut**, plus any imported custom group or curve set | Constant power | Gain law both sides follow as the fader moves. Each choice shows its A/B shape. Constant power keeps the sum of both channels even through the middle; linear is the plain `1 - x` / `x` crossfade; fast cut stays at full gain near the ends and swaps over quickly. |
-| **Invert (swap A and B)** | checkbox | on / off | off | Swaps the A and B gains without mirroring the fader position. |
-| **Disable the crossfader** | checkbox | on / off | off | Bypasses the curve and leaves both sides at full gain; deck **THRU** assignments still bypass the fader. |
+| **Invert (swap A and B)** | switch | on / off | off | Swaps the A and B gains without mirroring the fader position. |
+| **Disable the crossfader** | switch | on / off | off | Bypasses the curve and leaves both sides at full gain; deck **THRU** assignments still bypass the fader. |
 
 Changing any of these restarts the audio engine, because they seed the mixer it builds. A controller can change the active curve live without a restart (see [crossfader curves](/docs/developers/mixer/overview#crossfader-curves)).
 
@@ -27,18 +27,18 @@ The full custom curve editor is not exposed in the app yet. VirtualDJ curve impo
 
 ## Mixer → Volume normalizer
 
-Card subtitle: "Match analyzed tracks to a target loudness."
+Panel description: "Match analyzed tracks to a target loudness."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Volume normalizer** | header switch | on / off | on | Enables the loudness match for analyzed tracks. With it off, **Target LUFS** is hidden. |
+| **Volume normalizer** | switch | on / off | on | Enables the loudness match for analyzed tracks. With it off, **Target LUFS** is hidden. |
 | **Target LUFS** | stepper | −24.0 to −9.0 in 0.5 steps | −18.0 | Perceived loudness the normalizer aims at. |
 
 The gain it applies shows in the deck's **Gain** popover as **Auto gain**. Tracks without a loudness measurement are left alone, so analyze a track before you rely on it. See [Analysis](/docs/users/library/analysis).
 
 ## Mixer → Sampler routing
 
-Card subtitle: "Where sampler hits enter the signal path, relative to the channel strip."
+Panel description: "Where sampler hits enter the signal path, relative to the channel strip."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
@@ -48,17 +48,17 @@ Card subtitle: "Where sampler hits enter the signal path, relative to the channe
 
 ## Mixer → Realtime Stems
 
-Card description: "Separates tracks without cached stems while they play. Tracks with offline stems always take priority." Under it the card adds **Not recommended.** and "Quality is lower and it uses a CPU core."
+Panel description: "Separates tracks without cached stems while they play. Tracks with offline stems always take priority." Under it the panel adds **Not recommended.** and "Quality is lower and it uses a CPU core."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Realtime Stems** | header switch | on / off | off | Separates tracks that have no stem cache while they play. |
+| **Realtime Stems** | switch | on / off | off | Separates tracks that have no stem cache while they play. |
 
 Offline stems always win, so turning this on never changes a track that already has a stem cache. What separation costs and where the files go: [Generate stems](/docs/users/stems/generate).
 
 ## Deck → Jog wheel
 
-Card subtitle: "Defaults for top (touch) and outer (freewheel) platter policy."
+Panel description: "Defaults for top (touch) and outer (freewheel) platter policy."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
@@ -67,27 +67,27 @@ Card subtitle: "Defaults for top (touch) and outer (freewheel) platter policy."
 
 ## Deck → Vinyl brake pause
 
-Card subtitle: "Pause spins the deck down like a turntable instead of cutting instantly."
+Panel description: "Pause spins the deck down like a turntable instead of cutting instantly."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Brake on pause** | header switch | on / off | off | Off means pause cuts. |
+| **Brake on pause** | switch | on / off | off | Off means pause cuts. |
 | **Stop time** | stepper | 0.05–3.0 s in 0.05 steps | 0.50 s | Hidden while the brake is off. Hint: "How long the platter takes to stop after pause." |
 
 ## Deck → Tempo and Key
 
-Card subtitle: "Default pitch-fader range and key lock for new decks."
+Panel description: "Default pitch-fader range and key lock for new decks."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | **Default tempo range** | select | ±6%, ±10%, ±16%, ±25% | ±6% | Pitch-fader range a freshly loaded deck starts with. |
-| **Default key lock** | checkbox (**Key lock**) | on / off | off | Key lock state a freshly loaded deck starts with. |
+| **Default key lock** | switch (**Key lock**) | on / off | off | Key lock state a freshly loaded deck starts with. |
 
 The key lock hint is "Tempo-only pitch when on (time-stretch). Off = vinyl tempo." Both values are the ones a freshly loaded deck starts with. The tempo range key on the deck still cycles through the ladder.
 
 ## Deck → Sampler
 
-Card subtitle: "Default play mode for inherit banks and default bank per deck."
+Panel description: "Default play mode for inherit banks and default bank per deck."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |

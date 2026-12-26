@@ -102,31 +102,31 @@ abstract class AppLocalizations {
   /// **'Move the playhead forward to set the downbeat.'**
   String get deckGridDownbeatBeforeStart;
 
-  /// Settings page header title
+  /// Placeholder of the Settings title-bar search field
   ///
   /// In en, this message translates to:
-  /// **'SETTINGS'**
-  String get settingsTitle;
+  /// **'Search settings'**
+  String get settingsSearchPlaceholder;
 
-  /// No description provided for @settingsSubtitle.
+  /// Screen-reader label for clearing the Settings title-bar search field
   ///
   /// In en, this message translates to:
-  /// **'Saving restarts the engine automatically if it\'s running.'**
-  String get settingsSubtitle;
+  /// **'Clear search'**
+  String get settingsSearchClear;
 
-  /// Placeholder of the Settings header search field
+  /// Title above the Settings search results
   ///
   /// In en, this message translates to:
-  /// **'Search'**
-  String get settingsSearchHint;
+  /// **'{count, plural, =1{1 result} other{{count} results}}'**
+  String settingsSearchResultsCount(int count);
 
-  /// Closes the Settings header search field
+  /// Summary under the Settings search results title
   ///
   /// In en, this message translates to:
-  /// **'Close search'**
-  String get settingsSearchClose;
+  /// **'{count, plural, =1{From 1 section, for “{query}”} other{From {count} sections, for “{query}”}}'**
+  String settingsSearchResultsSummary(int count, String query);
 
-  /// Shown when the Settings sidebar search matches no section
+  /// Shown when the Settings search matches no setting
   ///
   /// In en, this message translates to:
   /// **'No matching settings'**
@@ -180,17 +180,53 @@ abstract class AppLocalizations {
   /// **'Loading settings…'**
   String get settingsLoading;
 
-  /// Dialog action that saves and continues
+  /// Dialog action that saves and continues, and the unsaved changes bar's primary action
   ///
   /// In en, this message translates to:
   /// **'Save'**
   String get settingsSave;
 
-  /// Header button that saves the edited settings
+  /// Unsaved changes bar primary action when saving restarts the audio engine
   ///
   /// In en, this message translates to:
-  /// **'Save changes'**
-  String get settingsSaveChanges;
+  /// **'Save and restart'**
+  String get settingsSaveAndRestart;
+
+  /// Second line in the unsaved changes bar when saving will restart the audio engine
+  ///
+  /// In en, this message translates to:
+  /// **'Saving restarts the audio engine.'**
+  String get settingsSavingRestartsEngine;
+
+  /// Count of changed settings shown at the left of the unsaved changes bar
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unsaved change} other{{count} unsaved changes}}'**
+  String settingsUnsavedChangesCount(int count);
+
+  /// Narrow Settings section page back button label; returns to the Settings list
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsBackToSettingsLabel;
+
+  /// Screen-reader label for the narrow Settings section back button
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Settings'**
+  String get settingsBackToSettingsSemantics;
+
+  /// Back button label to leave Settings for the booth
+  ///
+  /// In en, this message translates to:
+  /// **'Booth'**
+  String get settingsBackToBoothLabel;
+
+  /// Screen-reader label for the back button to the booth
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Booth'**
+  String get settingsBackToBoothSemantics;
 
   /// No description provided for @settingsSaving.
   ///
@@ -411,7 +447,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutPresetDescription.
   ///
   /// In en, this message translates to:
-  /// **'Start from a device, then show or hide individual panels.'**
+  /// **'Sets the options below. You can still change each one.'**
   String get settingsLayoutPresetDescription;
 
   /// No description provided for @settingsLayoutPreset.
@@ -426,35 +462,17 @@ abstract class AppLocalizations {
   /// **'Desktop'**
   String get settingsLayoutPresetDesktop;
 
-  /// No description provided for @settingsLayoutPresetDesktopSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Waveform, mixer strip, Beat FX, and the docked library.'**
-  String get settingsLayoutPresetDesktopSubtitle;
-
   /// No description provided for @settingsLayoutPresetTablet.
   ///
   /// In en, this message translates to:
   /// **'Tablet'**
   String get settingsLayoutPresetTablet;
 
-  /// No description provided for @settingsLayoutPresetTabletSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Waveform, mixer strip, Beat FX, and the library in a drawer.'**
-  String get settingsLayoutPresetTabletSubtitle;
-
   /// No description provided for @settingsLayoutPresetMobile.
   ///
   /// In en, this message translates to:
   /// **'Mobile'**
   String get settingsLayoutPresetMobile;
-
-  /// No description provided for @settingsLayoutPresetMobileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Decks with the waveform between them and the library in a drawer. No mixer strip.'**
-  String get settingsLayoutPresetMobileSubtitle;
 
   /// No description provided for @settingsLayoutPresetCustom.
   ///
@@ -471,13 +489,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutMixerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Mixer strip'**
+  /// **'Mixer'**
   String get settingsLayoutMixerTitle;
 
   /// No description provided for @settingsLayoutMixerDescription.
   ///
   /// In en, this message translates to:
-  /// **'Channels, faders, EQ, crossfader, and meters between the decks. Turning it off widens the decks into a single row, or hands the column to the centered waveform.'**
+  /// **'Channels, faders and EQ between the decks.'**
   String get settingsLayoutMixerDescription;
 
   /// No description provided for @settingsLayoutMixerEnable.
@@ -555,13 +573,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutDeckCount.
   ///
   /// In en, this message translates to:
-  /// **'Deck layout'**
+  /// **'Decks'**
   String get settingsLayoutDeckCount;
 
   /// No description provided for @settingsLayoutDeckCountDescription.
   ///
   /// In en, this message translates to:
-  /// **'How many decks the mixer shows. Changing it restarts the audio engine and reloads tracks.'**
+  /// **'Changing this restarts the audio engine.'**
   String get settingsLayoutDeckCountDescription;
 
   /// No description provided for @settingsLayoutDeckCountDecks.
@@ -585,13 +603,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutWaveformTitle.
   ///
   /// In en, this message translates to:
-  /// **'Waveform position'**
+  /// **'Waveforms'**
   String get settingsLayoutWaveformTitle;
 
   /// No description provided for @settingsLayoutWaveformDescription.
   ///
   /// In en, this message translates to:
-  /// **'Top keeps the waveform above the decks; bottom puts it between the decks and the library. The middle positions replace the center mixer with the lanes. Turn the switch off to hide the waveform.'**
+  /// **'Turn off to hide them.'**
   String get settingsLayoutWaveformDescription;
 
   /// No description provided for @settingsLayoutWaveformPosition.
@@ -633,13 +651,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutLibraryDrawerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Library drawer'**
+  /// **'Library'**
   String get settingsLayoutLibraryDrawerTitle;
 
   /// No description provided for @settingsLayoutLibraryDrawerDescription.
   ///
   /// In en, this message translates to:
-  /// **'Where the library opens. Drawer mode hides the docked library and opens it over the mixer.'**
+  /// **'Docked under the decks, or in a drawer on top.'**
   String get settingsLayoutLibraryDrawerDescription;
 
   /// No description provided for @settingsLayoutLibraryDrawerEnable.
@@ -651,7 +669,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLayoutLibraryDrawerPosition.
   ///
   /// In en, this message translates to:
-  /// **'Position'**
+  /// **'Drawer position'**
   String get settingsLayoutLibraryDrawerPosition;
 
   /// No description provided for @settingsLayoutLibraryDrawerLeft.
@@ -735,7 +753,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUiAccentDescription.
   ///
   /// In en, this message translates to:
-  /// **'Color used by buttons, highlights, and deck chrome.'**
+  /// **'Buttons, highlights and selected items.'**
   String get settingsUiAccentDescription;
 
   /// No description provided for @settingsUiAccentTeal.
@@ -807,7 +825,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUiOnboardingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Run the welcome steps again the next time Mixar opens.'**
+  /// **'Show the welcome steps the next time Mixar opens.'**
   String get settingsUiOnboardingDescription;
 
   /// No description provided for @settingsUiOnboardingNextRun.
@@ -1185,7 +1203,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUiSelectStyle.
   ///
   /// In en, this message translates to:
-  /// **'Select style'**
+  /// **'Menu style'**
   String get settingsUiSelectStyle;
 
   /// No description provided for @settingsUiSelectStyleAuto.
@@ -1329,7 +1347,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAudioMasterBusDescription.
   ///
   /// In en, this message translates to:
-  /// **'Primary output device and channel routing.'**
+  /// **'Main output device and channels.'**
   String get settingsAudioMasterBusDescription;
 
   /// No description provided for @settingsAudioPreviewBusTitle.
@@ -1341,7 +1359,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAudioPreviewBusDescription.
   ///
   /// In en, this message translates to:
-  /// **'Headphones / cue output when preview is enabled.'**
+  /// **'Headphones and cue output.'**
   String get settingsAudioPreviewBusDescription;
 
   /// No description provided for @settingsAudioPreviewBus.
@@ -1992,12 +2010,6 @@ abstract class AppLocalizations {
   /// **'Read another DJ application\'s library and curve settings.'**
   String get settingsIntegrationsDescription;
 
-  /// No description provided for @settingsLibraryAnalysisTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Analysis'**
-  String get settingsLibraryAnalysisTitle;
-
   /// No description provided for @settingsLibraryAnalysisDescription.
   ///
   /// In en, this message translates to:
@@ -2346,12 +2358,6 @@ abstract class AppLocalizations {
   /// **'Mixar storage'**
   String get settingsStorageOverviewTitle;
 
-  /// No description provided for @settingsStorageOverviewDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Disk use for caches and library metadata under app support.'**
-  String get settingsStorageOverviewDescription;
-
   /// No description provided for @settingsStorageMixarStorage.
   ///
   /// In en, this message translates to:
@@ -2387,6 +2393,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Track metadata'**
   String get settingsStorageTrackMetadata;
+
+  /// Search term for syncing the stem cache
+  ///
+  /// In en, this message translates to:
+  /// **'Sync stems'**
+  String get settingsStorageSyncStemsTerm;
+
+  /// Search term for clearing a storage cache
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get settingsStorageClearCacheTerm;
 
   /// No description provided for @settingsStorageSyncStemTitle.
   ///
@@ -2481,13 +2499,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsControllersMappingsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Stored in app data. Seed copies shipped maps when missing; Update overwrites from the app bundle.'**
+  /// **'Trusted devices attach when you connect them.'**
   String get settingsControllersMappingsDescription;
 
   /// No description provided for @settingsControllersUpdateAll.
   ///
   /// In en, this message translates to:
-  /// **'Update All'**
+  /// **'Update all'**
   String get settingsControllersUpdateAll;
 
   /// No description provided for @settingsControllersNoMappings.
@@ -2505,7 +2523,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsControllersMidiPortsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Detected MIDI inputs and outputs, and the mapping each one matches.'**
+  /// **'Connected inputs and outputs, and the mapping each one uses.'**
   String get settingsControllersMidiPortsDescription;
 
   /// No description provided for @settingsControllersNoMidiPorts.
@@ -2519,12 +2537,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No mapping'**
   String get settingsControllersNoMapping;
-
-  /// No description provided for @settingsControllersMappingArrow.
-  ///
-  /// In en, this message translates to:
-  /// **'→ {mapping}'**
-  String settingsControllersMappingArrow(String mapping);
 
   /// No description provided for @settingsControllersDirectionIn.
   ///
@@ -3609,6 +3621,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'“{name}” will be removed from your library.'**
   String curvesDeleteConfirmBody(String name);
+
+  /// No description provided for @settingsShowTooltipsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Short help when you hover over a control.'**
+  String get settingsShowTooltipsDescription;
+
+  /// No description provided for @settingsLayoutLibraryDocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Docked'**
+  String get settingsLayoutLibraryDocked;
+
+  /// No description provided for @settingsLayoutLibraryInDrawer.
+  ///
+  /// In en, this message translates to:
+  /// **'In a drawer'**
+  String get settingsLayoutLibraryInDrawer;
+
+  /// No description provided for @settingsAudioChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Channels'**
+  String get settingsAudioChannels;
+
+  /// No description provided for @settingsControllersRestoreShipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore shipped version'**
+  String get settingsControllersRestoreShipped;
+
+  /// No description provided for @settingsControllersVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String settingsControllersVersion(String version);
+
+  /// No description provided for @settingsControllersVersionStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} · {status}'**
+  String settingsControllersVersionStatus(String version, String status);
+
+  /// No description provided for @settingsControllersMappingId.
+  ///
+  /// In en, this message translates to:
+  /// **'Mapping ID: {id}'**
+  String settingsControllersMappingId(String id);
+
+  /// No description provided for @settingsControllersDeviceId.
+  ///
+  /// In en, this message translates to:
+  /// **'Device ID: {id}'**
+  String settingsControllersDeviceId(String id);
+
+  /// No description provided for @settingsControllersMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get settingsControllersMoreActions;
+
+  /// No description provided for @settingsAudioChannelLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get settingsAudioChannelLeft;
+
+  /// No description provided for @settingsAudioChannelRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get settingsAudioChannelRight;
 }
 
 class _AppLocalizationsDelegate

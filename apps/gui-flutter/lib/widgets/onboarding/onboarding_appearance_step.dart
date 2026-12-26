@@ -4,6 +4,7 @@ import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/settings/settings_accent_picker.dart';
+import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/settings/settings_theme_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -36,6 +37,7 @@ class OnboardingAppearanceStep extends StatelessWidget {
             children: [
               OnboardingGroupLabel(label: l10n.settingsUiTheme),
               SettingsThemePicker(
+                appearance: SettingsSegmentedChoiceAppearance.outlined,
                 value: draft.theme,
                 onChanged: (theme) =>
                     onChanged(copyAppSettings(draft, theme: theme)),
@@ -48,6 +50,7 @@ class OnboardingAppearanceStep extends StatelessWidget {
             children: [
               OnboardingGroupLabel(label: l10n.settingsUiAccentColor),
               SettingsAccentPicker(
+                layout: SettingsAccentPickerLayout.labelled,
                 value: draft.accentPalette,
                 onChanged: (accent) =>
                     onChanged(copyAppSettings(draft, accentPalette: accent)),

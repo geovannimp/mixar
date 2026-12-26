@@ -13,9 +13,13 @@ import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_audio_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_session_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
+import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,42 +86,34 @@ void main() {
 
     // Both prompts offer Discard and Save only; dismissing the card is how
     // the user stays put.
-    expect(find.widgetWithText(AppButton, l10n.settingsCancel), findsNothing);
-    expect(
-      find.widgetWithText(AppButton, l10n.settingsDiscard),
-      findsOneWidget,
+    Finder dialogButton(String label) => find.descendant(
+      of: find.byType(MixarDialog),
+      matching: find.widgetWithText(AppButton, label),
     );
-    expect(find.widgetWithText(AppButton, l10n.settingsSave), findsOneWidget);
+    expect(dialogButton(l10n.settingsCancel), findsNothing);
+    expect(dialogButton(l10n.settingsDiscard), findsOneWidget);
+    expect(dialogButton(l10n.settingsSave), findsOneWidget);
     await dismissMixarDialogScrim(tester);
     expect(find.text(l10n.settingsUnsavedTitle), findsNothing);
     expect(find.byType(SettingsUiPanel), findsOneWidget);
-    expect(
-      find.widgetWithText(AppButton, l10n.settingsSaveChanges),
-      findsOneWidget,
-    );
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
 
     // Save stores the edit and opens the section that was asked for.
     await pick(SettingsSection.audio);
-    await tester.tap(find.widgetWithText(AppButton, l10n.settingsSave));
+    await tester.tap(dialogButton(l10n.settingsSave));
     await tester.pumpAndSettle();
     expect(settings.stored.theme, ThemeSetting.light);
     expect(find.byType(SettingsAudioPanel), findsOneWidget);
-    expect(
-      find.widgetWithText(AppButton, l10n.settingsSaveChanges),
-      findsNothing,
-    );
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsNothing);
 
     // Discard also leaves clean: the next section never inherits the edit.
     tester
         .widget<SettingsAudioPanel>(find.byType(SettingsAudioPanel))
         .onChanged(copyAppSettings(baseline, bufferSize: 1024));
     await tester.pumpAndSettle();
-    expect(
-      find.widgetWithText(AppButton, l10n.settingsSaveChanges),
-      findsOneWidget,
-    );
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
     await pick(SettingsSection.ui);
-    await tester.tap(find.widgetWithText(AppButton, l10n.settingsDiscard));
+    await tester.tap(dialogButton(l10n.settingsDiscard));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsUiPanel), findsOneWidget);
     expect(
@@ -162,10 +158,20 @@ void main() {
     await askToLeave();
     expect(find.text(l10n.settingsUnsavedTitle), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(AppButton, l10n.settingsSave).last);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MixarDialog),
+        matching: find.widgetWithText(AppButton, l10n.settingsSave),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text(l10n.settingsLayoutDeckCountRestartTitle), findsOneWidget);
-    await tester.tap(find.widgetWithText(AppButton, l10n.settingsCancel));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MixarDialog),
+        matching: find.widgetWithText(AppButton, l10n.settingsCancel),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(left, isFalse);
@@ -176,29 +182,25 @@ void main() {
           .numDecks,
       4,
     );
-    expect(
-      find.widgetWithText(AppButton, l10n.settingsSaveChanges),
-      findsOneWidget,
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
+    final barSave = find.descendant(
+      of: find.byKey(kSettingsUnsavedChangesBarKey),
+      matching: find.widgetWithText(AppButton, l10n.settingsSaveAndRestart),
     );
-    expect(
-      tester
-          .widget<AppButton>(
-            find.widgetWithText(AppButton, l10n.settingsSaveChanges),
-          )
-          .onPress,
-      isNotNull,
-    );
+    expect(barSave, findsOneWidget);
+    expect(tester.widget<AppButton>(barSave).onPress, isNotNull);
 
     await askToLeave();
     expect(find.text(l10n.settingsUnsavedTitle), findsOneWidget);
     // Same footer as the section prompt: no Cancel, dismissing is the way to
     // stay put.
-    expect(find.widgetWithText(AppButton, l10n.settingsCancel), findsNothing);
-    expect(
-      find.widgetWithText(AppButton, l10n.settingsDiscard),
-      findsOneWidget,
+    Finder dialogButton(String label) => find.descendant(
+      of: find.byType(MixarDialog),
+      matching: find.widgetWithText(AppButton, label),
     );
-    expect(find.widgetWithText(AppButton, l10n.settingsSave), findsOneWidget);
+    expect(dialogButton(l10n.settingsCancel), findsNothing);
+    expect(dialogButton(l10n.settingsDiscard), findsOneWidget);
+    expect(dialogButton(l10n.settingsSave), findsOneWidget);
     // Clear the earlier answer: the dismissal below must complete the pending
     // leave with false, not inherit it.
     left = null;
@@ -207,9 +209,54 @@ void main() {
 
     // Discarding is a real leave: the shell may navigate away.
     await askToLeave();
-    await tester.tap(find.widgetWithText(AppButton, l10n.settingsDiscard));
+    await tester.tap(dialogButton(l10n.settingsDiscard));
     await tester.pumpAndSettle();
     expect(left, isTrue);
+  });
+
+  testWidgets('Discard restores the visible Session timeout text', (
+    tester,
+  ) async {
+    final baseline = defaultAppSettings();
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await _pumpSettingsPage(
+      tester,
+      overrides: [appSettingsProvider.overrideWith((ref) async => baseline)],
+      initialSection: SettingsSection.session,
+    );
+
+    final idleInput = find.byType(MixarInput).first;
+    await tester.enterText(idleInput, '45');
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SettingsSessionPanel>(find.byType(SettingsSessionPanel))
+          .draft
+          .historySessionIdleMinutes,
+      45,
+    );
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(kSettingsUnsavedChangesBarKey),
+        matching: find.widgetWithText(AppButton, l10n.settingsDiscard),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsNothing);
+    expect(
+      tester.widget<MixarInput>(idleInput).controller!.text,
+      '${baseline.historySessionIdleMinutes}',
+    );
+    expect(
+      tester
+          .widget<SettingsSessionPanel>(find.byType(SettingsSessionPanel))
+          .draft
+          .historySessionIdleMinutes,
+      baseline.historySessionIdleMinutes,
+    );
   });
 
   testWidgets('adopts audio outputs saved outside the page', (tester) async {

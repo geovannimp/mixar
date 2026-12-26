@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
-import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -55,7 +55,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
         _usage = usage;
         _loading = false;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) {
         return;
       }
@@ -102,7 +102,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
         variant: MixarToastVariant.success,
       );
       await _refresh();
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) {
         return;
       }
@@ -162,7 +162,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
       }
       showMixarToast(context: context, title: Text(okTitle));
       await _refresh();
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) {
         return;
       }
@@ -192,6 +192,86 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
     final ready = !_loading && usage != null;
     final clearEnabled = ready && !_busy;
 
+    Widget cacheRow({
+      required SettingsCatalogEntry entry,
+      required Color color,
+      required String sizeLabel,
+      VoidCallback? onSync,
+      VoidCallback? onClear,
+    }) {
+      final sizeStyle = theme.typography.body.sm.copyWith(
+        color: theme.colors.mutedForeground,
+        fontWeight: FontWeight.w600,
+      );
+      final buttons = <Widget>[
+        Text(sizeLabel, style: sizeStyle),
+        if (onSync != null)
+          AppButton(
+            variant: MixarButtonVariant.outline,
+            size: settingsButtonSize(),
+            mainAxisSize: MainAxisSize.min,
+            shrinkContent: true,
+            onPress: onSync,
+            child: Text(
+              l10n.commonSync,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        if (onClear != null)
+          AppButton(
+            variant: MixarButtonVariant.destructive,
+            size: settingsButtonSize(),
+            mainAxisSize: MainAxisSize.min,
+            shrinkContent: true,
+            onPress: onClear,
+            child: Text(
+              l10n.commonClear,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ];
+      return SettingsRow(
+        entry: entry,
+        isTopic: false,
+        leading: DecoratedBox(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: const BorderRadius.all(Radius.circular(3)),
+          ),
+          child: const SizedBox(width: 10, height: 10),
+        ),
+        control: SettingsControlGroup(
+          mainAxisAlignment: MainAxisAlignment.end,
+          spacing: 8,
+          preferredWidthBuilder: (context) {
+            var total = settingsTextWidth(context, sizeLabel, sizeStyle);
+            if (onSync != null) {
+              total +=
+                  8 +
+                  settingsButtonWidth(
+                    context,
+                    label: l10n.commonSync,
+                    size: settingsButtonSize(),
+                  );
+            }
+            if (onClear != null) {
+              total +=
+                  8 +
+                  settingsButtonWidth(
+                    context,
+                    label: l10n.commonClear,
+                    size: settingsButtonSize(),
+                  );
+            }
+            return total;
+          },
+          children: buttons,
+        ),
+      );
+    }
+
     return SettingsSectionBody(
       before: _error == null
           ? null
@@ -202,20 +282,30 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
               ),
             ),
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsStorageOverviewTitle,
-          subtitle: l10n.settingsStorageOverviewDescription,
-          trailing: Text(
-            ready ? l10n.settingsStorageUsed(formatStorageBytes(total)) : '…',
-            style: theme.typography.body.sm.copyWith(
-              color: theme.colors.mutedForeground,
+        SettingsPanel(
+          entries: settingsPanelEntries('storage.overview'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.storageOverview),
+              control: SettingsTextControl(
+                text: ready
+                    ? l10n.settingsStorageUsed(formatStorageBytes(total))
+                    : '…',
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxWidth: 200,
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
-            children: [
-              _StorageUsageBar(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                kSettingsRowSideInset,
+                12,
+                kSettingsRowSideInset,
+                8,
+              ),
+              child: _StorageUsageBar(
                 segments: [
                   (stems, _kStemCacheColor),
                   (models, _kStemModelColor),
@@ -224,63 +314,53 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
                 ],
                 loading: !ready,
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  _StorageLegendRow(
-                    color: _kStemCacheColor,
-                    label: l10n.settingsStorageStemCache,
-                    sizeLabel: ready ? formatStorageBytes(stems) : '…',
-                    onSync: !clearEnabled ? null : _confirmSyncStems,
-                    onClear: !clearEnabled
-                        ? null
-                        : () => _confirmClear(
-                            title: l10n.settingsStorageClearStemTitle,
-                            body: l10n.settingsStorageClearStemBody,
-                            clear: (t) => t.clearStemCache(),
-                            okTitle: l10n.settingsStorageClearStemOk,
-                          ),
-                  ),
-                  _StorageLegendRow(
-                    color: _kStemModelColor,
-                    label: l10n.settingsStorageStemModel,
-                    sizeLabel: ready ? formatStorageBytes(models) : '…',
-                    onSync: null,
-                    onClear: !clearEnabled
-                        ? null
-                        : () => _confirmClear(
-                            title: l10n.settingsStorageClearModelTitle,
-                            body: l10n.settingsStorageClearModelBody,
-                            clear: (t) => t.clearModelCache(),
-                            okTitle: l10n.settingsStorageClearModelOk,
-                          ),
-                  ),
-                  _StorageLegendRow(
-                    color: _kWaveformColor,
-                    label: l10n.settingsStorageWaveform,
-                    sizeLabel: ready ? formatStorageBytes(waveforms) : '…',
-                    onSync: null,
-                    onClear: !clearEnabled
-                        ? null
-                        : () => _confirmClear(
-                            title: l10n.settingsStorageClearWaveformTitle,
-                            body: l10n.settingsStorageClearWaveformBody,
-                            clear: (t) => t.clearWaveformCache(),
-                            okTitle: l10n.settingsStorageClearWaveformOk,
-                          ),
-                  ),
-                  _StorageLegendRow(
-                    color: _kMetadataColor,
-                    label: l10n.settingsStorageTrackMetadata,
-                    sizeLabel: ready ? formatStorageBytes(metadata) : '…',
-                    onSync: null,
-                    onClear: null,
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+            cacheRow(
+              entry: settingsEntry(SettingsIds.storageStemCache),
+              color: _kStemCacheColor,
+              sizeLabel: ready ? formatStorageBytes(stems) : '…',
+              onSync: !clearEnabled ? null : _confirmSyncStems,
+              onClear: !clearEnabled
+                  ? null
+                  : () => _confirmClear(
+                      title: l10n.settingsStorageClearStemTitle,
+                      body: l10n.settingsStorageClearStemBody,
+                      clear: (t) => t.clearStemCache(),
+                      okTitle: l10n.settingsStorageClearStemOk,
+                    ),
+            ),
+            cacheRow(
+              entry: settingsEntry(SettingsIds.storageStemModel),
+              color: _kStemModelColor,
+              sizeLabel: ready ? formatStorageBytes(models) : '…',
+              onClear: !clearEnabled
+                  ? null
+                  : () => _confirmClear(
+                      title: l10n.settingsStorageClearModelTitle,
+                      body: l10n.settingsStorageClearModelBody,
+                      clear: (t) => t.clearModelCache(),
+                      okTitle: l10n.settingsStorageClearModelOk,
+                    ),
+            ),
+            cacheRow(
+              entry: settingsEntry(SettingsIds.storageWaveform),
+              color: _kWaveformColor,
+              sizeLabel: ready ? formatStorageBytes(waveforms) : '…',
+              onClear: !clearEnabled
+                  ? null
+                  : () => _confirmClear(
+                      title: l10n.settingsStorageClearWaveformTitle,
+                      body: l10n.settingsStorageClearWaveformBody,
+                      clear: (t) => t.clearWaveformCache(),
+                      okTitle: l10n.settingsStorageClearWaveformOk,
+                    ),
+            ),
+            cacheRow(
+              entry: settingsEntry(SettingsIds.storageTrackMetadata),
+              color: _kMetadataColor,
+              sizeLabel: ready ? formatStorageBytes(metadata) : '…',
+            ),
+          ],
         ),
       ],
     );
@@ -329,68 +409,6 @@ class _StorageUsageBar extends StatelessWidget {
   }
 
   static int _flex(double fraction) => (fraction * 1000).round().clamp(1, 1000);
-}
-
-class _StorageLegendRow extends StatelessWidget {
-  const new({
-    required this.color,
-    required this.label,
-    required this.sizeLabel,
-    required this.onSync,
-    required this.onClear,
-  });
-
-  final Color color;
-  final String label;
-  final String sizeLabel;
-  final VoidCallback? onSync;
-  final VoidCallback? onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final l10n = AppLocalizations.of(context)!;
-    return Row(
-      spacing: 12,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: const BorderRadius.all(Radius.circular(3)),
-          ),
-          child: const SizedBox(width: 10, height: 10),
-        ),
-        Expanded(
-          child: Text(
-            label,
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        Text(
-          sizeLabel,
-          style: theme.typography.body.sm.copyWith(
-            color: theme.colors.mutedForeground,
-          ),
-        ),
-        if (onSync != null)
-          AppButton(
-            variant: MixarButtonVariant.outline,
-            size: MixarSize.sm,
-            onPress: onSync,
-            child: Text(l10n.commonSync),
-          ),
-        if (onClear != null)
-          AppButton(
-            variant: MixarButtonVariant.destructive,
-            size: MixarSize.sm,
-            onPress: onClear,
-            child: Text(l10n.commonClear),
-          ),
-      ],
-    );
-  }
 }
 
 /// Share of [part] within [total], or 0 when total is zero.

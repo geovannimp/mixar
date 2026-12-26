@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/controller_audio.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
@@ -7,13 +8,12 @@ import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_bus_route_fields.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_glow_flash.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
-import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
+import 'package:gui_flutter/widgets/settings/settings_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 class SettingsAudioPanel extends ConsumerWidget {
@@ -39,85 +39,93 @@ class SettingsAudioPanel extends ConsumerWidget {
     final deviceList = devicesAsync.value ?? const <OutputDevice>[];
     final masterRoute = effectiveMasterBus(draft);
     final previewRoute = effectivePreviewBus(draft);
+    final masterBadge = _controllerOverrideBadge(context, draft, master: true);
+    final previewBadge = _controllerOverrideBadge(
+      context,
+      draft,
+      master: false,
+    );
 
     return SettingsSectionBody(
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsAudioEngineTitle,
-          subtitle: l10n.settingsAudioEngineDescription,
-          searchTerms: [
-            l10n.settingsAudioResamplerQuality,
-            l10n.settingsAudioBufferSize,
+        SettingsPanel(
+          entries: settingsPanelEntries('audio.engine'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.audioResampler),
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsAudioResamplerQuality,
+                value: draft.resamplerQuality,
+                options: _resamplerQualities,
+                labelBuilder: (v) => switch (v) {
+                  'low' => l10n.settingsAudioResamplerLow,
+                  'high' => l10n.settingsAudioResamplerHigh,
+                  _ => l10n.settingsAudioResamplerMedium,
+                },
+                onChanged: (q) =>
+                    onChanged(copyAppSettings(draft, resamplerQuality: q)),
+              ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.audioBufferSize),
+              isTopic: false,
+              control: _BufferSizeSlider(
+                value: draft.bufferSize,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, bufferSize: v)),
+              ),
+            ),
           ],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 16,
-            children: [
-              SettingsField(
-                label: l10n.settingsAudioResamplerQuality,
-                child: SettingsSelect(
-                  dialogTitle: l10n.settingsAudioResamplerQuality,
-                  value: draft.resamplerQuality,
-                  options: _resamplerQualities,
-                  labelBuilder: (v) => switch (v) {
-                    'low' => l10n.settingsAudioResamplerLow,
-                    'high' => l10n.settingsAudioResamplerHigh,
-                    _ => l10n.settingsAudioResamplerMedium,
-                  },
-                  onChanged: (q) =>
-                      onChanged(copyAppSettings(draft, resamplerQuality: q)),
-                ),
-              ),
-              SettingsField(
-                label: l10n.settingsAudioBufferSize,
-                hint: l10n.settingsAudioBufferSizeHint,
-                child: _BufferSizeSlider(
-                  value: draft.bufferSize,
-                  onChanged: (v) =>
-                      onChanged(copyAppSettings(draft, bufferSize: v)),
-                ),
-              ),
-            ],
-          ),
         ),
-        SettingsSectionCard(
-          title: l10n.settingsAudioMasterBus,
-          subtitle: l10n.settingsAudioMasterBusDescription,
-          titleBadge: _controllerOverrideBadge(context, draft, master: true),
-          child: SettingsBusRouteFields(
-            route: masterRoute,
-            devices: deviceList,
-            devicesLoading: devicesAsync.isLoading,
-            // Only a live preview bus shares the master's stream.
-            siblingBus: draft.previewEnabled ? previewRoute : null,
-            onChanged: (bus) =>
-                onChanged(editControllerAudioBus(draft, bus, master: true)),
-          ),
+        SettingsPanel(
+          entries: settingsPanelEntries('audio.master'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.audioMasterBus),
+              control: masterBadge,
+            ),
+            SettingsBusRouteFields(
+              route: masterRoute,
+              devices: deviceList,
+              devicesLoading: devicesAsync.isLoading,
+              // Only a live preview bus shares the master's stream.
+              siblingBus: draft.previewEnabled ? previewRoute : null,
+              onChanged: (bus) =>
+                  onChanged(editControllerAudioBus(draft, bus, master: true)),
+            ),
+          ],
         ),
         SettingsGlowFlash(
           key: previewBusCardKey,
           active: highlightPreviewBus,
-          child: SettingsSectionCard(
-            title: l10n.settingsAudioPreviewBusTitle,
-            subtitle: l10n.settingsAudioPreviewBusDescription,
-            titleBadge: _controllerOverrideBadge(context, draft, master: false),
-            trailing: SettingsHeaderSwitch(
-              value: draft.previewEnabled,
-              semanticsLabel: l10n.settingsAudioPreviewBus,
-              onChanged: (v) =>
-                  onChanged(copyAppSettings(draft, previewEnabled: v)),
+          child: SettingsCollapsiblePanel(
+            entries: settingsPanelEntries('audio.preview'),
+            topic: SettingsRow(
+              entry: settingsEntry(SettingsIds.audioPreviewBus),
+              control: previewBadge,
+              trailing: SettingsHeaderSwitch(
+                value: draft.previewEnabled,
+                semanticsLabel: l10n.settingsAudioPreviewBus,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, previewEnabled: v)),
+              ),
             ),
-            child: draft.previewEnabled
-                ? SettingsBusRouteFields(
-                    route: previewRoute,
-                    devices: deviceList,
-                    devicesLoading: devicesAsync.isLoading,
-                    siblingBus: masterRoute,
-                    onChanged: (bus) => onChanged(
-                      editControllerAudioBus(draft, bus, master: false),
-                    ),
-                  )
-                : null,
+            options: [
+              SettingsBusRouteFields(
+                route: previewRoute,
+                devices: deviceList,
+                devicesLoading: devicesAsync.isLoading,
+                siblingBus: masterRoute,
+                deviceEntryId: SettingsIds.audioPreviewDevice,
+                sampleRateEntryId: SettingsIds.audioPreviewSampleRate,
+                channelModeEntryId: SettingsIds.audioPreviewChannelMode,
+                channelsEntryId: SettingsIds.audioPreviewChannels,
+                onChanged: (bus) => onChanged(
+                  editControllerAudioBus(draft, bus, master: false),
+                ),
+              ),
+            ],
+            expanded: draft.previewEnabled,
           ),
         ),
       ],
@@ -141,10 +149,24 @@ Widget? _controllerOverrideBadge(
   );
 }
 
-class _ControllerOverrideBadge extends StatelessWidget {
+class _ControllerOverrideBadge extends StatelessWidget with SettingsRowControl {
   const new({required this.text});
 
   final String text;
+
+  static const double maxWidth = 240;
+
+  @override
+  double preferredWidthFor(BuildContext context) {
+    final theme = context.theme;
+    final style = theme.typography.body.sm.copyWith(
+      color: theme.colors.accent,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+    );
+    final measured = settingsTextWidth(context, text, style) + 20;
+    return measured < maxWidth ? measured : maxWidth;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -156,13 +178,15 @@ class _ControllerOverrideBadge extends StatelessWidget {
         borderRadius: theme.style.borderRadius.pill,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(
           text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.typography.body.xs.copyWith(
+          textAlign: TextAlign.center,
+          style: theme.typography.body.sm.copyWith(
             color: theme.colors.accent,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -171,7 +195,7 @@ class _ControllerOverrideBadge extends StatelessWidget {
   }
 }
 
-class _BufferSizeSlider extends StatelessWidget {
+class _BufferSizeSlider extends StatelessWidget with SettingsRowControl {
   const new({required this.value, required this.onChanged});
 
   static const _min = 64;
@@ -197,12 +221,9 @@ class _BufferSizeSlider extends StatelessWidget {
     return _min + index * _step;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+  SettingsSlider _buildSlider(AppLocalizations l10n) {
     final snapped = _snap(value);
-
-    return MixarSlider(
+    return SettingsSlider(
       value: _toNorm(snapped),
       defaultValue: _toNorm(kDefaultBufferSize),
       divisions: _indexMax,
@@ -211,5 +232,15 @@ class _BufferSizeSlider extends StatelessWidget {
       semanticFormatterCallback: (norm) =>
           l10n.settingsAudioBufferSizeSemantics(_fromNorm(norm)),
     );
+  }
+
+  @override
+  double preferredWidthFor(BuildContext context) =>
+      _buildSlider(AppLocalizations.of(context)!).preferredWidthFor(context);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return _buildSlider(l10n);
   }
 }

@@ -1,14 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/app_typography.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_sticky_header.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_section_heading.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,15 +22,12 @@ void main() {
 
   /// Pumps the page in a window short enough that the section scrolls.
   Future<void> pumpSettings(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1100, 480));
+    await tester.binding.setSurfaceSize(const Size(1100, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           appSettingsProvider.overrideWith((ref) async => defaultAppSettings()),
-          // Parity with the sibling settings tests: the page does not read the
-          // device list itself, but a section that did would otherwise reach
-          // the uninitialized bridge.
           audioDevicesProvider.overrideWith(
             (ref) async => const <OutputDevice>[],
           ),
@@ -42,12 +41,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Scopes a finder to the pinned section header.
-  Finder inHeader(Finder matching) => find.descendant(
-    of: find.byType(SettingsSectionStickyHeaderBody),
-    matching: matching,
-  );
-
   Future<void> scrollToEnd(WidgetTester tester) async {
     final scrollable = find.descendant(
       of: find.byKey(kSettingsContentScrollKey),
@@ -57,72 +50,68 @@ void main() {
     expect(
       position.maxScrollExtent,
       greaterThan(0),
-      reason: 'the panel must be scrollable for the header to compact',
+      reason: 'the panel must be scrollable for the header to scroll',
     );
     position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
   }
 
-  double headerTitleSize(WidgetTester tester) => tester
-      .widget<Text>(inHeader(find.text(l10n.settingsSectionUi)))
-      .style!
-      .fontSize!;
-
-  double headerDescriptionOpacity(WidgetTester tester) => tester
-      .widget<Opacity>(
-        find
-            .ancestor(
-              of: inHeader(find.text(l10n.settingsUiDescription)),
-              matching: find.byType(Opacity),
-            )
-            .first,
-      )
-      .opacity;
-
-  testWidgets('the section header pins and compacts as it scrolls', (
+  testWidgets('section title and description scroll with the content', (
     tester,
   ) async {
     await pumpSettings(tester);
 
     final pane = tester.getRect(find.byKey(kSettingsContentScrollKey));
-    final sliver = tester.widget<SliverPersistentHeader>(
-      find.byType(SliverPersistentHeader),
+    final scroll = find.descendant(
+      of: find.byKey(kSettingsContentScrollKey),
+      matching: find.byType(Scrollable),
     );
-    // At rest the header holds a title row and the description; compact is the
-    // title row alone.
-    expect(sliver.delegate.minExtent, moreOrLessEquals(44));
-    expect(sliver.delegate.maxExtent, greaterThan(90));
+    expect(
+      tester
+          .widget<Scrollable>(scroll.first)
+          .controller
+          ?.position
+          .maxScrollExtent,
+      greaterThan(0),
+    );
+    expect(find.byType(SliverPersistentHeader), findsNothing);
 
-    const titleSize = 16.0;
-    expect(headerTitleSize(tester), titleSize);
-    expect(headerDescriptionOpacity(tester), 1);
-    final restTitleTop = tester
-        .getRect(inHeader(find.text(l10n.settingsSectionUi)))
-        .top;
-    expect(restTitleTop - pane.top, lessThan(40));
+    final title = find.descendant(
+      of: find.byType(SettingsSectionHeading),
+      matching: find.text(l10n.settingsSectionUi),
+    );
+    expect(title, findsOneWidget);
+    final titleStyle = tester.widget<Text>(title).style!;
+    final description = find.descendant(
+      of: find.byType(SettingsSectionHeading),
+      matching: find.text(l10n.settingsUiDescription),
+    );
+    expect(description, findsOneWidget);
+    final descriptionStyle = tester.widget<Text>(description).style!;
+    expect(titleStyle.fontSize, 24);
+    expect(titleStyle.fontWeight, FontWeight.w700);
+    expect(titleStyle.fontFamily, MixarFonts.spaceGrotesk);
+    expect(descriptionStyle.fontSize, 14);
+    expect(
+      tester.getRect(title).top - pane.top,
+      moreOrLessEquals(kSettingsHeadingTopInset),
+    );
+    final panel = find.byType(SettingsPanel).first;
+    expect(
+      tester.getRect(panel).top - tester.getRect(description).bottom,
+      moreOrLessEquals(24),
+    );
 
+    final restTitleTop = tester.getRect(title).top;
     await scrollToEnd(tester);
 
-    // The header is still on screen — pinned — but as a single row: the
-    // title shrank, the description faded out, and its row sits against the
-    // pane top.
-    expect(headerTitleSize(tester), lessThan(titleSize));
-    expect(headerDescriptionOpacity(tester), 0);
-    final compactTitleTop = tester
-        .getRect(inHeader(find.text(l10n.settingsSectionUi)))
-        .top;
-    expect(compactTitleTop, greaterThanOrEqualTo(pane.top));
-    expect(compactTitleTop, lessThan(restTitleTop));
-    // Still inside the compact row at the pane top, not scrolled away.
-    expect(compactTitleTop - pane.top, lessThan(20));
-    // The cards scrolled under the header instead of carrying it away.
-    expect(
-      tester.getRect(find.byType(SettingsSectionCard).first).top,
-      lessThan(pane.top + 44),
-    );
+    expect(tester.getRect(title).top, lessThan(restTitleTop));
+    expect(tester.getRect(title).bottom, lessThanOrEqualTo(pane.top));
+    expect(find.byType(SettingsSectionHeading), findsWidgets);
+    expect(find.byType(SliverPersistentHeader), findsNothing);
   });
 
-  testWidgets('the compact header keeps the Save button in view', (
+  testWidgets('the unsaved changes bar floats while the heading scrolls', (
     tester,
   ) async {
     await pumpSettings(tester);
@@ -134,16 +123,31 @@ void main() {
         );
     await tester.pumpAndSettle();
 
-    await scrollToEnd(tester);
-
-    final save = find.widgetWithText(AppButton, l10n.settingsSaveChanges);
-    expect(save, findsOneWidget);
-    final pane = tester.getRect(find.byKey(kSettingsContentScrollKey));
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
     expect(
-      tester.getRect(save).top - pane.top,
-      lessThan(44),
-      reason: 'the Save button rides in the compact row',
+      find.descendant(
+        of: find.byType(SettingsSectionHeading).first,
+        matching: find.byType(AppButton),
+      ),
+      findsNothing,
+      reason: 'Save moved from the heading to the floating bar',
     );
-    expect(tester.getRect(save).bottom, greaterThan(pane.top));
+    final bar = tester.getRect(find.byKey(kSettingsUnsavedChangesBarKey));
+    expect(bar.height, moreOrLessEquals(60));
+    final pane = tester.getRect(find.byKey(kSettingsContentScrollKey));
+    expect(bar.bottom, moreOrLessEquals(pane.bottom - 20));
+
+    await scrollToEnd(tester);
+    expect(
+      tester.getRect(find.byKey(kSettingsUnsavedChangesBarKey)),
+      bar,
+      reason: 'the bar floats independently of the scroll',
+    );
+    final lastPanel = tester.getRect(find.byType(SettingsPanel).last);
+    expect(
+      lastPanel.bottom,
+      lessThanOrEqualTo(bar.top),
+      reason: 'the extra bottom space keeps the last panel clear of the bar',
+    );
   });
 }

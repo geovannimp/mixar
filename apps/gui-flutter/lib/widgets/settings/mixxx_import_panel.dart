@@ -1,15 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
-import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
@@ -27,20 +26,14 @@ final mixxxDatabasePathProvider = FutureProvider<String?>((ref) async {
 ///
 /// The database is auto-detected; the action stays disabled until one is found.
 class MixxxImportPanel extends ConsumerStatefulWidget
-    implements SettingsSearchableCard {
+    implements SettingsCatalogCard {
   const new({this.decorated = true, super.key});
 
   /// Band chrome; setup steps turn it off.
   final bool decorated;
 
   @override
-  bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
-    final l10n = AppLocalizations.of(context)!;
-    return settingsSearchMatches(
-      '${l10n.mixxxImportTitle} ${l10n.mixxxImportDescription}',
-      foldedQuery,
-    );
-  }
+  List<String> get searchEntryIds => const [SettingsIds.integrationsMixxx];
 
   @override
   ConsumerState<MixxxImportPanel> createState() => _MixxxImportPanelState();
@@ -165,21 +158,72 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
         : l10n.mixxxImportNotFound;
     final onPress = !_busy && dbPath != null ? () => _run(dbPath) : null;
 
-    return SettingsSectionCard(
-      decorated: widget.decorated,
-      title: l10n.mixxxImportTitle,
-      subtitle: l10n.mixxxImportDescription,
-      trailing: AppButton(
-        size: MixarSize.sm,
-        onPress: onPress,
-        child: Text(_importing ? l10n.mixxxImporting : l10n.mixxxImportButton),
-      ),
-      child: Text(
-        status,
-        style: theme.typography.body.xs.copyWith(
-          color: theme.colors.mutedForeground,
+    if (!widget.decorated) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: SettingsPanel(
+          decorated: false,
+          showDividers: false,
+          entries: settingsPanelEntries('integrations.mixxx'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.integrationsMixxx),
+              trailing: SettingsButtonControl(
+                label: _importing
+                    ? l10n.mixxxImporting
+                    : l10n.mixxxImportButton,
+                size: MixarSize.sm,
+                onPress: onPress,
+              ),
+              paddingOverride: EdgeInsets.zero,
+              minHeightOverride: 0,
+              textSpacingOverride: 4,
+              crossAxisAlignmentOverride: CrossAxisAlignment.start,
+              titleStyleOverride: theme.typography.body.md.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              descriptionStyleOverride: theme.typography.body.sm.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+            SettingsRow.raw(
+              titleOverride: status,
+              paddingOverride: const EdgeInsets.only(top: 16),
+              minHeightOverride: 0,
+              titleStyleOverride: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+          ],
         ),
-      ),
+      );
+    }
+
+    return SettingsPanel(
+      entries: settingsPanelEntries('integrations.mixxx'),
+      children: [
+        SettingsRow(
+          entry: settingsEntry(SettingsIds.integrationsMixxx),
+          control: SettingsButtonControl(
+            label: _importing ? l10n.mixxxImporting : l10n.mixxxImportButton,
+            size: settingsButtonSize(),
+            onPress: onPress,
+          ),
+        ),
+        SettingsRow.raw(
+          titleOverride: status,
+          paddingOverride: const EdgeInsets.fromLTRB(
+            kSettingsRowSideInset,
+            12,
+            kSettingsRowSideInset,
+            14,
+          ),
+          minHeightOverride: 0,
+          titleStyleOverride: theme.typography.body.sm.copyWith(
+            color: theme.colors.mutedForeground,
+          ),
+        ),
+      ],
     );
   }
 }

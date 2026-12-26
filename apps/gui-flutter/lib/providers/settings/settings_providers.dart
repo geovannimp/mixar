@@ -53,6 +53,98 @@ class SettingsMenuCollapsed extends Notifier<bool?> {
 final settingsMenuCollapsedProvider =
     NotifierProvider<SettingsMenuCollapsed, bool?>(SettingsMenuCollapsed.new);
 
+/// Title-bar search text and focus, shared by the shell bar and Settings page.
+///
+/// The field and the results live in different widgets, so both read this one
+/// state. Leaving Settings clears it, dropping both text and focus.
+class SettingsSearchState {
+  const new({this.query = '', this.focused = false, this.focusRequest = 0});
+
+  final String query;
+  final bool focused;
+
+  /// Bumped when a keyboard shortcut asks the mounted field to take focus.
+  final int focusRequest;
+
+  SettingsSearchState copyWith({
+    String? query,
+    bool? focused,
+    int? focusRequest,
+  }) => SettingsSearchState(
+    query: query ?? this.query,
+    focused: focused ?? this.focused,
+    focusRequest: focusRequest ?? this.focusRequest,
+  );
+}
+
+class SettingsSearchController extends Notifier<SettingsSearchState> {
+  @override
+  SettingsSearchState build() => const SettingsSearchState();
+
+  void setQuery(String query) => state = state.copyWith(query: query);
+
+  void setFocused(bool focused) => state = state.copyWith(focused: focused);
+
+  void requestFocus() =>
+      state = state.copyWith(focusRequest: state.focusRequest + 1);
+
+  /// Clears the text while keeping the field focused (Esc or the clear button).
+  void clearQuery() => state = state.copyWith(query: '');
+
+  /// Clears text and focus when Settings closes or a result opens a section.
+  void clear() => state = SettingsSearchState(focusRequest: state.focusRequest);
+}
+
+final settingsSearchProvider =
+    NotifierProvider<SettingsSearchController, SettingsSearchState>(
+      SettingsSearchController.new,
+    );
+
+/// Narrow Settings (<640) navigation state shared with the shell title bar.
+///
+/// The page owns the list/section switch and its unsaved guard; the title bar's
+/// back button shows "Settings" and calls back into the page while a narrow
+/// section is open. False means the list page (or any width >=640).
+class SettingsNarrowNavigation extends Notifier<bool> {
+  Future<void> Function()? _onBack;
+
+  @override
+  bool build() => false;
+
+  void setSectionOpen(bool open) {
+    if (state != open) {
+      state = open;
+    }
+  }
+
+  void setBackHandler(Future<void> Function() handler) {
+    _onBack = handler;
+  }
+
+  Future<void> back() async {
+    final handler = _onBack;
+    if (handler != null) {
+      await handler();
+    }
+  }
+
+  /// Clears the registration if it is still [handler].
+  void clearBackHandlerIf(Future<void> Function() handler) {
+    if (!ref.mounted || _onBack != handler) {
+      return;
+    }
+    _onBack = null;
+    if (state) {
+      state = false;
+    }
+  }
+}
+
+final settingsNarrowNavProvider =
+    NotifierProvider<SettingsNarrowNavigation, bool>(
+      SettingsNarrowNavigation.new,
+    );
+
 final settingsTransportProvider = FutureProvider<SettingsTransport>((
   ref,
 ) async {
@@ -362,42 +454,7 @@ Future<SaveAppSettingsResult> saveAppSettings(
   final settings = await read(settingsTransportProvider.future);
   final previous = await read(appSettingsProvider.future);
   final normalized = normalizeAppSettings(draft);
-  // A save that only changes how the list paints — the theme, the consent
-  // toggle, the visible row fields, which panels are on screen, where the
-  // waveform sits, the controller audio preference, or whether first-run setup
-  // is done — must not restart the engine: audio would glitch for a
-  // cosmetic edit. Everything else goes through the apply path below.
-  final viewOnly = !appSettingsDirty(
-    copyAppSettings(
-      normalized,
-      analyticsEnabled: previous.analyticsEnabled,
-      onboardingCompleted: previous.onboardingCompleted,
-      libraryRowFields: previous.libraryRowFields,
-      theme: previous.theme,
-      accentPalette: previous.accentPalette,
-      waveformPosition: previous.waveformPosition,
-      showWaveform: previous.showWaveform,
-      // Track end warning: a display-only cue, so changing it never glitches
-      // audio.
-      trackEndWarning: previous.trackEndWarning,
-      trackEndWarningSecs: previous.trackEndWarningSecs,
-      // Auto cue and the cue threshold: load-time and analysis-time values, so
-      // neither needs an engine restart.
-      autoCue: previous.autoCue,
-      cueThresholdDb: previous.cueThresholdDb,
-      showMixer: previous.showMixer,
-      showFxBar: previous.showFxBar,
-      showCrossfader: previous.showCrossfader,
-      libraryDrawerEnabled: previous.libraryDrawerEnabled,
-      libraryDrawerSide: previous.libraryDrawerSide,
-      mixerMeters: previous.mixerMeters,
-      alwaysSwitchAudioDeviceIds: previous.alwaysSwitchAudioDeviceIds,
-      // SCNet overlap is a library/cache-only preference: it only changes
-      // which caches are generated, never deck audio in the running engine.
-      stemsScnetOverlap: previous.stemsScnetOverlap,
-    ),
-    previous,
-  );
+  final viewOnly = !appSettingsSaveRestartsEngine(normalized, previous);
   final trustedChanged = !const ListEquality<String>().equals(
     previous.trustedControllerDeviceIds,
     normalized.trustedControllerDeviceIds,

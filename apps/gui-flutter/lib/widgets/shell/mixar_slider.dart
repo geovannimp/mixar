@@ -56,6 +56,10 @@ class MixarSlider extends StatefulWidget {
     this.trackHeight,
     this.thumbRadius,
     this.readout,
+    this.readoutPill = true,
+    this.readoutMinWidth = _readoutMinWidth,
+    this.readoutGap = _readoutGap,
+    this.railWidth,
   });
 
   final double value;
@@ -84,6 +88,19 @@ class MixarSlider extends StatefulWidget {
   /// keep its length stable across the range: the pill does not chase the
   /// label, so a longer one would shorten the rail and move the thumb.
   final String? readout;
+
+  /// Whether the readout wears its bordered pill; settings rows use plain text.
+  final bool readoutPill;
+
+  /// Minimum width reserved for the readout.
+  final double readoutMinWidth;
+
+  /// Gap between the rail and the readout.
+  final double readoutGap;
+
+  /// Fixed rail width, keeping the rail stable when the readout is localized
+  /// or the slider expands to a wrapped full-width row.
+  final double? railWidth;
 
   @override
   State<MixarSlider> createState() => _MixarSliderState();
@@ -340,14 +357,40 @@ class _MixarSliderState extends State<MixarSlider> {
       ),
     );
     final readout = widget.readout;
+    final fixedRailWidth = widget.railWidth;
     if (readout == null) {
-      return rail;
+      if (fixedRailWidth == null) {
+        return rail;
+      }
+      return SizedBox(width: fixedRailWidth, child: rail);
+    }
+    final readoutWidget = _MixarSliderReadout(
+      text: readout,
+      pill: widget.readoutPill,
+      minWidth: widget.readoutMinWidth,
+    );
+    if (fixedRailWidth != null) {
+      return Row(
+        children: [
+          SizedBox(width: fixedRailWidth, child: rail),
+          SizedBox(width: widget.readoutGap),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: widget.readoutMinWidth),
+                child: readoutWidget,
+              ),
+            ),
+          ),
+        ],
+      );
     }
     return Row(
-      spacing: _readoutGap,
+      spacing: widget.readoutGap,
       children: [
         Expanded(child: rail),
-        _MixarSliderReadout(text: readout),
+        readoutWidget,
       ],
     );
   }
@@ -403,34 +446,51 @@ class _MixarSliderTrack extends StatelessWidget {
 
 /// The readout pill beside the rail: one line, tabular, room reserved.
 class _MixarSliderReadout extends StatelessWidget {
-  const new({required this.text});
+  const new({required this.text, required this.pill, required this.minWidth});
 
   final String text;
+  final bool pill;
+  final double minWidth;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final label = ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minWidth),
+      child: pill
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Text(
+                text,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                style: theme.typography.body.sm.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            )
+          : Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              style: theme.typography.body.sm.copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+    );
+    if (!pill) {
+      return label;
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colors.card,
         border: Border.all(color: theme.colors.border),
         borderRadius: theme.style.borderRadius.pill,
       ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: _readoutMinWidth),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Text(
-            text,
-            maxLines: 1,
-            textAlign: TextAlign.center,
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-      ),
+      child: label,
     );
   }
 }

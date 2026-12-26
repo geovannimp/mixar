@@ -15,10 +15,18 @@ const kAppBackExitDistance = 14.0;
 /// short exit — left into the corner and a fade — before its slot empties, so
 /// the page change never snaps the chrome out from under the press.
 class AppBackButton extends StatefulWidget {
-  const new({required this.visible, required this.onPress, super.key});
+  const new({
+    required this.visible,
+    required this.onPress,
+    this.label = 'Booth',
+    this.semanticsLabel = 'Back to Booth',
+    super.key,
+  });
 
   final bool visible;
   final VoidCallback onPress;
+  final String label;
+  final String semanticsLabel;
 
   @override
   State<AppBackButton> createState() => _AppBackButtonState();
@@ -112,16 +120,23 @@ class _AppBackButtonState extends State<AppBackButton>
         variant: .ghost,
         size: .sm,
         mainAxisSize: .min,
+        shrinkContent: true,
         // Titlebar chrome stays square; the pill is for page-level buttons.
         borderRadius: context.theme.style.borderRadius.md,
-        semanticsLabel: 'Back to Booth',
+        semanticsLabel: widget.semanticsLabel,
         onPress: _leaving ? null : widget.onPress,
-        child: const Row(
+        child: Row(
           mainAxisSize: .min,
           children: [
-            Icon(LucideIcons.arrowLeft),
-            SizedBox(width: 6),
-            Text('Booth'),
+            const Icon(LucideIcons.arrowLeft),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
       ),

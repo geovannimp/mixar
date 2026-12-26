@@ -47,10 +47,17 @@
   "settingsAnalyticsTitle": "Análises",
   "settingsAnalyticsSubtitle": "Compartilhe dados anônimos do aplicativo.",
   "settingsAnalyticsToggle": "Enviar dados anônimos de uso",
-  "settingsLayoutPresetDescription": "Comece com um dispositivo e depois mostre ou oculte cada painel.",
+  "settingsLayoutPresetDescription": "Define as opções abaixo. Você ainda pode alterar cada uma.",
   "settingsLayoutPresetMobile": "Celular",
-  "settingsLayoutPresetMobileSubtitle": "Decks com a forma de onda entre eles e a biblioteca em uma gaveta. Sem faixa do mixer.",
   "settingsLayoutFxBarDescription": "Exibido na barra superior. Os níveis sempre ficam lá.",
   "settingsLayoutMixerMetersNoneSubtitle": "Sem medidores nos decks; as colunas de canal dispensam a faixa do medidor.",
-  "settingsLayoutMixerMetersMonoSubtitle": "Uma escada por deck (máximo de esquerda/direita)."
+  "settingsLayoutMixerMetersMonoSubtitle": "Uma escada por deck (máximo de esquerda/direita).",
+  "settingsShowTooltipsDescription": "Ajuda curta ao passar o mouse sobre um controle.",
+  "settingsLayoutLibraryDocked": "Acoplada",
+  "settingsLayoutLibraryInDrawer": "Em uma gaveta",
+  "settingsLayoutLibraryDrawerDescription": "Acoplada abaixo dos decks ou em uma gaveta por cima.",
+  "settingsLayoutDeckCountDescription": "Alterar isso reinicia o mecanismo de áudio.",
+  "settingsUiOnboardingDescription": "Mostrar os passos de boas-vindas na próxima vez que o Mixar abrir.",
+  "settingsControllersMappingsDescription": "Dispositivos confiáveis se conectam quando você os conecta.",
+  "settingsControllersMidiPortsDescription": "Entradas e saídas conectadas e o mapeamento usado por cada uma."
 }

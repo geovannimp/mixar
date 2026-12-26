@@ -1,15 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
+import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/controller_mapping_row.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_scope.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
-import 'package:gui_flutter/widgets/shell/m_divider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 
@@ -79,132 +80,181 @@ class _SettingsControllersPanelState
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
+    // Runtime controller instances are not catalog rows: search results show
+    // and count only the catalog topic rows; opening the section shows the
+    // live mappings and ports.
+    final searchingResults = SettingsSearchScope.filterOf(context) != null;
     final mappings = ref.watch(controllerMappingsProvider);
     final devices = ref.watch(controllerDevicesProvider);
     final attachedIds = ref.watch(attachedMappingIdsProvider);
     final transport = ref.watch(controllerTransportProvider).value;
-    return SettingsSectionBody(
-      cards: [
-        SettingsSectionCard(
-          title: l10n.settingsControllersMappingsTitle,
-          subtitle: l10n.settingsControllersMappingsDescription,
-          searchTerms: [l10n.settingsControllersAudio],
-          trailing: AppButton(
-            variant: .outline,
-            size: .sm,
-            mainAxisSize: .min,
-            onPress: transport == null || _busy
-                ? null
-                : () => _run(() async {
-                    await transport.updateAllMappings();
+    final mappingList =
+        mappings.asData?.value ?? const <ControllerMappingInfo>[];
+
+    final mappingChildren = <Widget>[
+      SettingsRow(
+        entry: settingsEntry(SettingsIds.controllersMappings),
+        control: SettingsButtonControl(
+          label: l10n.settingsControllersUpdateAll,
+          variant: MixarButtonVariant.outline,
+          size: settingsButtonSize(),
+          onPress: transport == null || _busy
+              ? null
+              : () => _run(() async {
+                  await transport.updateAllMappings();
+                  if (mounted) {
+                    ref.invalidate(controllerMappingsProvider);
+                  }
+                }),
+        ),
+      ),
+      if (!searchingResults)
+        ...mappings.when(
+          data: (rows) {
+            if (rows.isEmpty) {
+              return [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: kSettingsRowSideInset,
+                    vertical: 14,
+                  ),
+                  child: Text(
+                    l10n.settingsControllersNoMappings,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                ),
+              ];
+            }
+            return [
+              for (final row in rows)
+                ControllerMappingRow(
+                  mapping: row,
+                  attached: attachedIds.contains(row.id),
+                  trusted: widget.draft.trustedControllerDeviceIds.contains(
+                    row.deviceId,
+                  ),
+                  alwaysSwitchAudio: widget.draft.alwaysSwitchAudioDeviceIds
+                      .contains(row.deviceId),
+                  attachBusy: _busy || transport == null,
+                  trustBusy: _busy,
+                  audioBusy: _busy,
+                  onToggleAttach: (enabled) => _run(
+                    () => enabled
+                        ? transport!.enableMapping(mappingId: row.id)
+                        : transport!.disableMapping(mappingId: row.id),
+                  ),
+                  onToggleTrust: (trusted) =>
+                      _setTrusted(row.deviceId, trusted),
+                  onToggleAudio: (alwaysSwitch) =>
+                      _setAlwaysSwitchAudio(row.deviceId, alwaysSwitch),
+                  onUpdate: () => _run(() async {
+                    await transport!.updateMapping(mappingId: row.id);
                     if (mounted) {
                       ref.invalidate(controllerMappingsProvider);
                     }
                   }),
-            child: Text(l10n.settingsControllersUpdateAll),
-          ),
-          child: mappings.when(
-            data: (rows) {
-              if (rows.isEmpty) {
-                return Text(
-                  l10n.settingsControllersNoMappings,
-                  style: theme.typography.body.sm.copyWith(
-                    color: theme.colors.mutedForeground,
-                  ),
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < rows.length; i++) ...[
-                    if (i > 0)
-                      const MDivider(
-                        padding: EdgeInsets.symmetric(vertical: 4),
-                      ),
-                    ControllerMappingRow(
-                      mapping: rows[i],
-                      attached: attachedIds.contains(rows[i].id),
-                      trusted: widget.draft.trustedControllerDeviceIds.contains(
-                        rows[i].deviceId,
-                      ),
-                      alwaysSwitchAudio: widget.draft.alwaysSwitchAudioDeviceIds
-                          .contains(rows[i].deviceId),
-                      attachBusy: _busy || transport == null,
-                      trustBusy: _busy,
-                      audioBusy: _busy,
-                      onToggleAttach: (enabled) => _run(
-                        () => enabled
-                            ? transport!.enableMapping(mappingId: rows[i].id)
-                            : transport!.disableMapping(mappingId: rows[i].id),
-                      ),
-                      onToggleTrust: (trusted) =>
-                          _setTrusted(rows[i].deviceId, trusted),
-                      onToggleAudio: (alwaysSwitch) =>
-                          _setAlwaysSwitchAudio(rows[i].deviceId, alwaysSwitch),
-                      onUpdate: () => _run(() async {
-                        await transport!.updateMapping(mappingId: rows[i].id);
-                        if (mounted) {
-                          ref.invalidate(controllerMappingsProvider);
-                        }
-                      }),
-                    ),
-                  ],
-                ],
-              );
-            },
-            loading: () => Text(
-              l10n.commonLoading,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
+                ),
+            ];
+          },
+          loading: () => [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
+              child: Text(
+                l10n.commonLoading,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                ),
               ),
             ),
-            error: (e, _) => Text(
-              '$e',
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.destructive,
+          ],
+          error: (e, _) => [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
+              child: Text(
+                '$e',
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.destructive,
+                ),
               ),
             ),
-          ),
+          ],
         ),
-        SettingsSectionCard(
-          title: l10n.settingsControllersMidiPortsTitle,
-          subtitle: l10n.settingsControllersMidiPortsDescription,
-          child: devices.when(
-            data: (rows) {
-              if (rows.isEmpty) {
-                return Text(
-                  l10n.settingsControllersNoMidiPorts,
-                  style: theme.typography.body.sm.copyWith(
-                    color: theme.colors.mutedForeground,
+    ];
+
+    final portChildren = <Widget>[
+      SettingsRow(entry: settingsEntry(SettingsIds.controllersMidiPorts)),
+      if (!searchingResults)
+        ...devices.when(
+          data: (rows) {
+            if (rows.isEmpty) {
+              return [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: kSettingsRowSideInset,
+                    vertical: 14,
                   ),
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < rows.length; i++) ...[
-                    if (i > 0)
-                      const MDivider(
-                        padding: EdgeInsets.symmetric(vertical: 4),
-                      ),
-                    _MidiPortRow(device: rows[i]),
-                  ],
-                ],
-              );
-            },
-            loading: () => Text(
-              l10n.commonLoading,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
+                  child: Text(
+                    l10n.settingsControllersNoMidiPorts,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                ),
+              ];
+            }
+            return [
+              for (final device in rows)
+                _MidiPortRow(device: device, mappings: mappingList),
+            ];
+          },
+          loading: () => [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
+              child: Text(
+                l10n.commonLoading,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                ),
               ),
             ),
-            error: (e, _) => Text(
-              '$e',
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.destructive,
+          ],
+          error: (e, _) => [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: kSettingsRowSideInset,
+                vertical: 14,
+              ),
+              child: Text(
+                '$e',
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.destructive,
+                ),
               ),
             ),
-          ),
+          ],
+        ),
+    ];
+
+    return SettingsSectionBody(
+      cards: [
+        SettingsPanel(
+          entries: settingsPanelEntries('controllers.mappings'),
+          children: mappingChildren,
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('controllers.midiPorts'),
+          children: portChildren,
         ),
       ],
     );
@@ -213,51 +263,49 @@ class _SettingsControllersPanelState
 
 /// One detected MIDI port: direction chip, port name, and mapping match.
 class _MidiPortRow extends StatelessWidget {
-  const new({required this.device});
+  const new({required this.device, required this.mappings});
 
   final ControllerDeviceInfo device;
+  final List<ControllerMappingInfo> mappings;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
-    final mapping = device.matchedMappingId;
-    return Row(
-      spacing: 10,
-      children: [
-        _DirectionBadge(direction: device.direction),
-        Expanded(
-          child: Text(
-            device.portName,
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 180),
-          child: Text(
-            mapping == null
-                ? l10n.settingsControllersNoMapping
-                : l10n.settingsControllersMappingArrow(mapping),
-            textAlign: TextAlign.right,
-            style: theme.typography.body.xs.copyWith(
-              color: mapping == null
-                  ? theme.colors.mutedForeground
-                  : theme.colors.primary,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+    final mappingId = device.matchedMappingId;
+    String label;
+    if (mappingId == null) {
+      label = l10n.settingsControllersNoMapping;
+    } else {
+      final mappedName = mappings
+          .where((m) => m.id == mappingId)
+          .map(
+            (m) => [
+              m.vendorName,
+              m.productName,
+            ].where((part) => part.isNotEmpty).join(' '),
+          )
+          .firstWhere((name) => name.isNotEmpty, orElse: () => mappingId);
+      label = mappedName;
+    }
+    final style = theme.typography.body.sm.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      color: mappingId == null
+          ? theme.colors.mutedForeground
+          : theme.colors.primary,
+      height: 1.25,
+    );
+    return SettingsRow.raw(
+      titleOverride: device.portName,
+      isTopic: false,
+      leading: _DirectionBadge(direction: device.direction),
+      control: SettingsTextControl(text: label, style: style, maxWidth: 300),
     );
   }
 }
 
-/// Input/output chip for a MIDI port row (green input, teal output).
+/// Input/output chip for a MIDI port row (teal input, muted output).
 class _DirectionBadge extends StatelessWidget {
   const new({required this.direction});
 
@@ -268,27 +316,30 @@ class _DirectionBadge extends StatelessWidget {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
     final input = direction == ControllerDeviceDirection.input;
-    final color = input ? theme.colors.primary : theme.colors.accent;
-    final fill = input ? theme.colors.primaryTint : theme.colors.accentTint;
-    final edge = input ? theme.colors.primaryDim : theme.colors.accent;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: fill,
-        border: Border.all(color: edge),
-        borderRadius: theme.style.borderRadius.xs,
+        color: theme.colors.secondary,
+        border: Border.all(
+          color: theme.colors.border,
+          width: theme.style.borderWidth,
+        ),
+        borderRadius: theme.style.borderRadius.pill,
       ),
       child: SizedBox(
         width: 44,
-        height: 20,
+        height: 24,
         child: Center(
           child: Text(
             input
                 ? l10n.settingsControllersDirectionIn
                 : l10n.settingsControllersDirectionOut,
             style: theme.typography.body.xs.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
+              fontSize: 12,
+              color: input
+                  ? theme.colors.primary
+                  : theme.colors.mutedForeground,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
             ),
           ),
         ),

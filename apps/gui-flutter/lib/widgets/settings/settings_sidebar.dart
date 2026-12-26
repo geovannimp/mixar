@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
-import 'package:gui_flutter/core/theme/mixar_colors.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/widgets/settings/settings_menu_row.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar_toggle_button.dart';
 import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
@@ -14,6 +14,7 @@ const double kSettingsSidebarWidth = 232;
 const double kSettingsSidebarCollapsedWidth = 56;
 const double kSettingsSidebarCollapseThresholdWidth = 900;
 const double kSettingsSidebarCollapseThresholdHeight = 480;
+const double kSettingsNarrowMenuRowHeight = 48;
 const Duration kSettingsSidebarAnimationDuration = Duration(milliseconds: 200);
 
 /// Whether a Settings page of [width] × [height] starts with its menu
@@ -30,6 +31,7 @@ class SettingsSidebar extends StatelessWidget {
     required this.onSelect,
     required this.collapsed,
     required this.onToggle,
+    this.availableEntryIds,
     this.expandFocusNode,
     super.key,
   });
@@ -38,6 +40,10 @@ class SettingsSidebar extends StatelessWidget {
 
   /// Live header search text; empty lists every section.
   final String query;
+
+  /// Catalog entries whose panel currently renders; search counts exclude the
+  /// rest so they match the results page.
+  final Set<String>? availableEntryIds;
 
   final ValueChanged<SettingsSection> onSelect;
 
@@ -55,7 +61,7 @@ class SettingsSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
-    final groups = _visibleGroups(query, l10n);
+    final groups = _visibleGroups(query, l10n, availableEntryIds);
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final duration = reduceMotion
@@ -106,14 +112,33 @@ class SettingsSidebar extends StatelessWidget {
 }
 
 class _MenuGroup {
-  const new({required this.group, required this.sections});
+  const new({
+    required this.group,
+    required this.sections,
+    this.counts = const {},
+  });
 
   final SettingsSectionGroup group;
   final List<SettingsSection> sections;
+  final Map<SettingsSection, int> counts;
 }
 
-List<_MenuGroup> _visibleGroups(String query, AppLocalizations l10n) {
-  final matching = matchingSettingsSections(query, l10n).toSet();
+List<_MenuGroup> _visibleGroups(
+  String query,
+  AppLocalizations l10n,
+  Set<String>? availableEntryIds,
+) {
+  final trimmed = query.trim();
+  final results = trimmed.isEmpty
+      ? null
+      : searchSettings(trimmed, l10n, availableEntryIds: availableEntryIds);
+  final matching = results == null
+      ? kSettingsSections.toSet()
+      : {for (final result in results.sections) result.section};
+  final counts = {
+    if (results != null)
+      for (final result in results.sections) result.section: result.count,
+  };
   final groups = <_MenuGroup>[];
   for (final group in SettingsSectionGroup.values) {
     final sections = [
@@ -121,7 +146,7 @@ List<_MenuGroup> _visibleGroups(String query, AppLocalizations l10n) {
         if (matching.contains(section)) section,
     ];
     if (sections.isNotEmpty) {
-      groups.add(_MenuGroup(group: group, sections: sections));
+      groups.add(_MenuGroup(group: group, sections: sections, counts: counts));
     }
   }
   return groups;
@@ -167,9 +192,10 @@ class _OpenMenuContent extends StatelessWidget {
               for (final section in groups[i].sections)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: _OpenMenuRow(
+                  child: SettingsMenuRow(
                     section: section,
                     selected: section == active,
+                    count: groups[i].counts[section],
                     height: itemHeight,
                     onPress: () => onSelect(section),
                   ),
@@ -205,72 +231,6 @@ class _MenuGroupLabel extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _OpenMenuRow extends StatelessWidget {
-  const new({
-    required this.section,
-    required this.selected,
-    required this.height,
-    required this.onPress,
-  });
-
-  final SettingsSection section;
-  final bool selected;
-  final double height;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final colors = theme.colors;
-    final label = section.label(AppLocalizations.of(context)!);
-    return SizedBox(
-      height: height,
-      child: MTappable(
-        selected: selected,
-        semanticsLabel: label,
-        onPress: onPress,
-        builder: (context, state) {
-          final focused = state.focused;
-          final fill = _menuRowFill(colors, state, selected: selected);
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: theme.style.borderRadius.pill,
-              border: focused
-                  ? Border.all(color: colors.primary, width: 2)
-                  : null,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Icon(
-                    _iconFor(section),
-                    size: 16,
-                    color: _menuIconColor(colors, selected: selected),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.body.sm.copyWith(
-                        color: selected ? colors.primary : colors.foreground,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -397,7 +357,7 @@ class _CollapsedMenuRow extends StatelessWidget {
           onPress: onPress,
           builder: (context, state) {
             final focused = state.focused;
-            final fill = _menuRowFill(colors, state, selected: selected);
+            final fill = settingsMenuRowFill(colors, state, selected: selected);
             return DecoratedBox(
               decoration: BoxDecoration(
                 color: fill,
@@ -408,9 +368,9 @@ class _CollapsedMenuRow extends StatelessWidget {
               ),
               child: Center(
                 child: Icon(
-                  _iconFor(section),
+                  settingsSectionMenuIcon(section),
                   size: 16,
-                  color: _menuIconColor(colors, selected: selected),
+                  color: settingsMenuIconColor(colors, selected: selected),
                 ),
               ),
             );
@@ -419,40 +379,4 @@ class _CollapsedMenuRow extends StatelessWidget {
       ),
     );
   }
-}
-
-Color? _menuRowFill(
-  MixarColors colors,
-  MTappableState state, {
-  required bool selected,
-}) {
-  if (selected) {
-    return colors.primaryTint;
-  }
-  if (state.hovered || state.pressed) {
-    return colors.card;
-  }
-  return null;
-}
-
-Color _menuIconColor(MixarColors colors, {required bool selected}) =>
-    selected ? colors.primary : colors.mutedForeground;
-
-IconData _iconFor(SettingsSection section) {
-  return switch (section) {
-    SettingsSection.audio => LucideIcons.volume2,
-    SettingsSection.mixer => LucideIcons.slidersHorizontal,
-    SettingsSection.curves => LucideIcons.spline,
-    SettingsSection.waveform => LucideIcons.audioWaveform,
-    SettingsSection.deck => LucideIcons.disc3,
-    SettingsSection.ui => LucideIcons.panelTop,
-    SettingsSection.layout => LucideIcons.layoutDashboard,
-    SettingsSection.library => LucideIcons.library,
-    SettingsSection.analysis => LucideIcons.radar,
-    SettingsSection.integrations => LucideIcons.plug,
-    SettingsSection.storage => LucideIcons.hardDrive,
-    SettingsSection.session => LucideIcons.history,
-    SettingsSection.privacy => LucideIcons.shield,
-    SettingsSection.controllers => LucideIcons.gamepad2,
-  };
 }

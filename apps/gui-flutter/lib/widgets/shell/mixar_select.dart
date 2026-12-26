@@ -27,11 +27,13 @@ class _MobileSelectOption extends StatelessWidget {
     required this.selected,
     required this.onPress,
     this.subtitle,
+    this.leading,
     super.key,
   });
 
   final String label;
   final String? subtitle;
+  final Widget? leading;
   final bool selected;
   final VoidCallback onPress;
 
@@ -55,6 +57,7 @@ class _MobileSelectOption extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             child: Row(
               children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 10)],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -113,11 +116,13 @@ class _SelectOptionRow extends StatefulWidget {
     required this.label,
     required this.selected,
     this.subtitle,
+    this.leading,
     this.radius,
   });
 
   final String label;
   final String? subtitle;
+  final Widget? leading;
   final bool selected;
   final BorderRadius? radius;
 
@@ -172,6 +177,10 @@ class _SelectOptionRowState extends State<_SelectOptionRow> {
             constraints: const BoxConstraints(minHeight: kMixarMenuRowHeight),
             child: Row(
               children: [
+                if (widget.leading != null) ...[
+                  widget.leading!,
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
@@ -223,6 +232,7 @@ class MixarSelect<T> extends StatefulWidget {
     super.key,
     this.labelSpanBuilder,
     this.optionLabelBuilder,
+    this.optionLeadingBuilder,
     this.subtitleBuilder,
     this.enabled = true,
     this.placeholder,
@@ -250,6 +260,9 @@ class MixarSelect<T> extends StatefulWidget {
   /// Plain label for dropdown/dialog rows. Defaults to [labelBuilder]; use this
   /// when the collapsed selection carries a suffix the list should omit.
   final String Function(T value)? optionLabelBuilder;
+
+  /// Optional leading glyph beside an option (and its selected trigger).
+  final Widget? Function(T value)? optionLeadingBuilder;
   final String? Function(T value)? subtitleBuilder;
   final ValueChanged<T> onChanged;
   final bool enabled;
@@ -435,6 +448,7 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
                     key: ValueKey(option),
                     label: labelBuilder(option),
                     subtitle: subtitleBuilder?.call(option),
+                    leading: widget.optionLeadingBuilder?.call(option),
                     selected: option == value,
                     onPress: () => Navigator.of(dialogContext).pop(option),
                   ),
@@ -517,6 +531,7 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
         child: _SelectOptionRow(
           label: optionLabel,
           subtitle: widget.subtitleBuilder?.call(option),
+          leading: widget.optionLeadingBuilder?.call(option),
           selected: option == widget.value,
           radius: radius,
         ),
@@ -651,14 +666,28 @@ class _MixarSelectState<T> extends State<MixarSelect<T>> {
                           }
                         },
                   selectedOptionBuilder: (context, selected) {
+                    final leading = widget.optionLeadingBuilder?.call(selected);
                     final span = widget.labelSpanBuilder?.call(selected);
-                    return span == null
-                        ? Text(widget.labelBuilder(selected))
+                    final label = span == null
+                        ? Text(
+                            widget.labelBuilder(selected),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )
                         : Text.rich(
                             span,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           );
+                    if (leading == null) return label;
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        leading,
+                        const SizedBox(width: 8),
+                        Flexible(child: label),
+                      ],
+                    );
                   },
                   // Popover options unused when [onPressed] opens the dialog.
                   options: mobile

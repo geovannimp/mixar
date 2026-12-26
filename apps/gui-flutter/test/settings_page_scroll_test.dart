@@ -8,7 +8,7 @@ import 'package:gui_flutter/screens/settings_page.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -91,7 +91,7 @@ void main() {
     expect(position.maxScrollExtent, greaterThan(0));
     expect(position.pixels, 0);
     expect(
-      tester.getRect(find.byType(SettingsSectionCard).first).top,
+      tester.getRect(find.byType(SettingsPanel).first).top,
       greaterThan(
         tester.getRect(find.byKey(kSettingsContentScrollKey)).top + 44,
       ),
@@ -135,7 +135,7 @@ void main() {
     // clear of its bottom edge instead of cropping them.
     final previewCard = find.ancestor(
       of: find.text('Preview bus'),
-      matching: find.byType(SettingsSectionCard),
+      matching: find.byType(SettingsCollapsiblePanel),
     );
     final rightChannelStepper = find.descendant(
       of: previewCard,

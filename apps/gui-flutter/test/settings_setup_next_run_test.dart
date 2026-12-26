@@ -16,6 +16,9 @@ import 'package:gui_flutter/screens/app_shell.dart';
 import 'package:gui_flutter/screens/application.dart';
 import 'package:gui_flutter/screens/onboarding_page.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
+import 'package:gui_flutter/widgets/settings/settings_row.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
 
 import 'support/fake_settings_transport.dart';
 
@@ -84,23 +87,32 @@ void main() {
           .read(pendingSettingsDeepLinkProvider.notifier)
           .request(const SettingsDeepLink());
       await tester.pumpAndSettle();
-
-      final l10n = lookupAppLocalizations(const Locale('en'));
-      expect(
-        tester
-            .widget<SettingsHeaderSwitch>(find.byType(SettingsHeaderSwitch))
-            .value,
-        isFalse,
-      );
-      await tester.tap(find.byType(SettingsHeaderSwitch));
+      // Let any startup toast expire so it cannot cover the row's switch.
+      await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text(l10n.settingsSaveChanges));
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      final setupSwitch = find.descendant(
+        of: find.widgetWithText(SettingsRow, l10n.settingsUiOnboardingTitle),
+        matching: find.byType(SettingsHeaderSwitch),
+      );
+      expect(tester.widget<SettingsHeaderSwitch>(setupSwitch).value, isFalse);
+      await tester.ensureVisible(setupSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(setupSwitch);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(kSettingsUnsavedChangesBarKey),
+          matching: find.widgetWithText(AppButton, l10n.settingsSave),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(settings.stored.onboardingCompleted, isFalse);
       expect(
-        find.text(l10n.settingsSaveChanges),
+        find.byKey(kSettingsUnsavedChangesBarKey),
         findsNothing,
         reason: 'the save landed, so the draft is clean again',
       );

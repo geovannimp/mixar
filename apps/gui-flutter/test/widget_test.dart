@@ -38,11 +38,16 @@ import 'package:gui_flutter/widgets/mixer/waveform/scrolling_lane.dart';
 import 'package:gui_flutter/widgets/mixer/waveform/vertical_lane.dart';
 import 'package:gui_flutter/widgets/mixer/waveform_section.dart';
 import 'package:gui_flutter/widgets/settings/settings_glow_flash.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_search_field.dart';
+import 'package:gui_flutter/widgets/settings/settings_sidebar.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_unsaved_changes_bar.dart';
 import 'package:gui_flutter/widgets/shell/app_back_button.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
@@ -676,26 +681,16 @@ void main() {
       isTrue,
     );
 
-    // The search moves the pane on its own; it must not consume the one-shot
-    // deep-link glow owned by the Audio preview card.
-    await tester.tap(
-      find.descendant(
-        of: find.byType(SettingsPage),
-        matching: find.widgetWithIcon(AppButton, LucideIcons.search),
-      ),
+    // The search swaps the section content on its own; it must not consume the
+    // one-shot deep-link glow owned by the Audio preview card.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SettingsPage)),
     );
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(MixarInput), 'theme');
+    container.read(settingsSearchProvider.notifier).setQuery('theme');
     await tester.pumpAndSettle();
     expect(find.text('Preview bus'), findsNothing);
 
-    // The right-edge clear button puts the header back to the page title.
-    await tester.tap(
-      find.descendant(
-        of: find.byType(SettingsPage),
-        matching: find.widgetWithIcon(AppButton, LucideIcons.x),
-      ),
-    );
+    container.read(settingsSearchProvider.notifier).clear();
     await tester.pumpAndSettle();
 
     expect(find.text('Preview bus'), findsOneWidget);
@@ -874,9 +869,9 @@ void main() {
     await openSettings(tester);
     await tester.tap(find.text('Waveform'));
     await tester.pumpAndSettle();
-    expect(find.text('DISPLAY MODE'), findsOneWidget);
+    expect(find.text('Display mode'), findsOneWidget);
     expect(find.text('RGB'), findsOneWidget);
-    expect(find.text('Save changes'), findsNothing);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsNothing);
   }, semanticsEnabled: false);
 
   testWidgets('settings opens on the UI section', (tester) async {
@@ -885,11 +880,12 @@ void main() {
 
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(
-      find.text('Brightness of the app window.'),
+      find.text('Language'),
       findsOneWidget,
       reason: 'the UI section is the default landing tab',
     );
-    expect(find.text('SAMPLE RATE'), findsNothing);
+    expect(find.text('Show tooltips'), findsOneWidget);
+    expect(find.text('Sample rate'), findsNothing);
   }, semanticsEnabled: false);
 
   testWidgets('settings page lists waveform and controllers', (tester) async {
@@ -914,25 +910,30 @@ void main() {
     expect(find.text('Waveform'), findsWidgets);
     await tester.tap(find.text('Waveform'));
     await tester.pumpAndSettle();
-    expect(find.text('DISPLAY MODE'), findsOneWidget);
-    expect(find.text('Save changes'), findsNothing);
+    expect(find.text('Display mode'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsNothing);
 
     await tester.tap(find.text('Audio'));
     await tester.pumpAndSettle();
-    expect(find.text('BACKEND'), findsNothing);
-    expect(find.text('SAMPLE RATE'), findsOneWidget);
+    expect(find.text('Backend'), findsNothing);
+    expect(find.text('Sample rate'), findsOneWidget);
     await tester.tap(find.byType(MixarSwitch).first);
     await tester.pumpAndSettle();
-    expect(find.text('Save changes'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
 
     await tester.tap(find.text('Controllers'));
     await tester.pumpAndSettle();
     // The switch left Audio dirty, so the sidebar asks before moving on; the
     // discard path is the cheap way through.
     expect(find.text('Unsaved settings'), findsOneWidget);
-    await tester.tap(find.text('Discard'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MixarDialog),
+        matching: find.text('Discard'),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Update All'), findsOneWidget);
+    expect(find.text('Update all'), findsOneWidget);
   }, semanticsEnabled: false);
 
   testWidgets('deck shows loaded title from engine snapshot', (tester) async {
@@ -1156,43 +1157,50 @@ void main() {
     }
   });
 
-  testWidgets('settings header shares the window bar surface in both themes', (
-    tester,
-  ) async {
-    for (final theme in [MixarThemeData.dark(), MixarThemeData.light()]) {
-      await pumpShell(tester, theme: theme);
-      await openSettings(tester);
+  testWidgets(
+    'settings surfaces use background, secondary and card in both themes',
+    (tester) async {
+      for (final theme in [MixarThemeData.dark(), MixarThemeData.light()]) {
+        await pumpShell(tester, theme: theme);
+        await openSettings(tester);
 
-      final windowBarSurface = tester
-          .widget<ColoredBox>(
-            find
-                .descendant(
-                  of: find.byType(AppHeader),
-                  matching: find.byType(ColoredBox),
-                )
-                .first,
-          )
-          .color;
-      final settingsHeader = tester.widget<DecoratedBox>(
-        find
-            .ancestor(
-              of: find.text('SETTINGS'),
-              matching: find.byType(DecoratedBox),
+        final pageSurface = tester
+            .widget<ColoredBox>(
+              find
+                  .descendant(
+                    of: find.byType(SettingsPage),
+                    matching: find.byType(ColoredBox),
+                  )
+                  .first,
             )
-            .first,
-      );
-      final settingsSurface =
-          (settingsHeader.decoration as BoxDecoration).color;
+            .color;
+        final sidebarSurface = tester
+            .widgetList<DecoratedBox>(
+              find.descendant(
+                of: find.byType(SettingsSidebar),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .map((box) => box.decoration)
+            .whereType<BoxDecoration>()
+            .first
+            .color;
 
-      expect(
-        settingsSurface,
-        windowBarSurface,
-        reason:
-            'the settings header must continue the window bar, not the canvas',
-      );
-      expect(settingsSurface, theme.colors.card);
-    }
-  });
+        expect(pageSurface, theme.colors.background);
+        expect(sidebarSurface, theme.colors.secondary);
+        final panel = tester.widget<DecoratedBox>(
+          find
+              .descendant(
+                of: find.byType(SettingsPanel),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        expect((panel.decoration as BoxDecoration).color, theme.colors.card);
+      }
+    },
+    semanticsEnabled: false,
+  );
 
   testWidgets('leaving settings with a dirty draft asks first', (tester) async {
     await pumpShell(tester);
@@ -1204,7 +1212,7 @@ void main() {
         .widget<SettingsUiPanel>(find.byType(SettingsUiPanel))
         .onChanged(copyAppSettings(defaultAppSettings(), showTooltips: false));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppButton, 'Save changes'), findsOneWidget);
+    expect(find.byKey(kSettingsUnsavedChangesBarKey), findsOneWidget);
 
     // The pages menu is the way out now, so it runs the page's guard.
     await openMenu(tester);
@@ -1227,7 +1235,12 @@ void main() {
     await openMenu(tester);
     await tester.tap(pageRow('Booth'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, 'Discard'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MixarDialog),
+        matching: find.widgetWithText(AppButton, 'Discard'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsNothing);
     expect(find.byType(MixerStrip), findsOneWidget);
@@ -1265,42 +1278,60 @@ void main() {
     expect(back, findsNothing);
   });
 
-  testWidgets('settings header marks the page with the settings glyph', (
+  testWidgets('leaving settings clears the title-bar search text and focus', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    await openSettings(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AppShell)),
+    );
+    final field = tester.widget<SettingsSearchField>(
+      find.byType(SettingsSearchField),
+    );
+    container.read(settingsSearchProvider.notifier).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(MixarInput), 'theme');
+    await tester.pumpAndSettle();
+    expect(container.read(settingsSearchProvider).query, 'theme');
+    expect(container.read(settingsSearchProvider).focused, isTrue);
+
+    await tester.tap(backToBoothButton());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(container.read(settingsSearchProvider).query, isEmpty);
+    expect(container.read(settingsSearchProvider).focused, isFalse);
+    expect(field.focusNode.hasFocus, isFalse);
+
+    await openSettings(tester);
+    expect(find.text('From 1 section, for “theme”'), findsNothing);
+    expect(
+      tester
+          .widget<SettingsSearchField>(find.byType(SettingsSearchField))
+          .controller
+          .text,
+      isEmpty,
+    );
+  }, semanticsEnabled: false);
+
+  testWidgets('settings has no page header band and scrolls its own title', (
     tester,
   ) async {
     await pumpShell(tester);
     await openSettings(tester);
 
-    final header = find
-        .ancestor(
-          of: find.text('SETTINGS'),
-          matching: find.byType(DecoratedBox),
-        )
-        .first;
-    // Navigation is the header's pages menu, so the corner cell is a marker:
-    // no control, just the glyph naming the page. The search toggle's seat is
-    // that same square, so the title starts one cell plus its gap in.
-    final glyph = find.descendant(
-      of: header,
-      matching: find.byIcon(LucideIcons.settings),
-    );
-    final headerRect = tester.getRect(header);
-    final glyphRect = tester.getRect(glyph);
-    final titleRect = tester.getRect(find.text('SETTINGS'));
-
-    expect(glyph, findsOneWidget);
-    expect(headerRect.height, kSettingsHeaderHeight);
+    expect(find.text('SETTINGS'), findsNothing);
+    expect(find.byIcon(LucideIcons.settings), findsNothing);
     expect(
-      titleRect.left - headerRect.left,
-      moreOrLessEquals(kSettingsHeaderHeight + 4),
-      reason: 'the square glyph cell keeps a 4px gap before the title',
+      tester.getTopLeft(find.byType(SettingsPage)).dy,
+      tester.getRect(find.byType(AppHeader)).bottom,
     );
-    expect(
-      glyphRect.left - headerRect.left,
-      lessThan(kSettingsHeaderHeight),
-      reason: 'the glyph sits inside the corner cell',
-    );
-  });
+    final scroll = find.byKey(kSettingsContentScrollKey);
+    final title = find.descendant(of: scroll, matching: find.text('UI'));
+    expect(title, findsOneWidget);
+    expect(tester.widget<Text>(title).style!.fontSize, 24);
+  }, semanticsEnabled: false);
 
   testWidgets('stacked decks are split by a 5px strip across the column', (
     tester,

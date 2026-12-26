@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/core/utils/waveform_spectral_color.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -23,41 +23,48 @@ class SettingsWaveformPanel extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return SettingsSectionBody(
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsWaveformDisplayTitle,
-          subtitle: l10n.settingsWaveformDisplayDescription,
-          child: SettingsField(
-            label: l10n.settingsWaveformDisplayMode,
-            child: SettingsSegmentedChoice<WaveformDisplayModeSetting>(
-              value: draft.waveformDisplayMode,
-              options: [
-                for (final value in WaveformDisplayModeSetting.values)
-                  SettingsSegmentedOption<WaveformDisplayModeSetting>(
-                    value: value,
-                    label: switch (value) {
-                      WaveformDisplayModeSetting.rgb =>
-                        l10n.settingsWaveformModeRgb,
-                      WaveformDisplayModeSetting.filtered =>
-                        l10n.settingsWaveformModeFiltered,
-                    },
-                    leading: _WaveformDisplayModeGlyph(mode: value),
-                  ),
-              ],
-              onChanged: (mode) =>
-                  onChanged(copyAppSettings(draft, waveformDisplayMode: mode)),
+        SettingsPanel(
+          entries: settingsPanelEntries('waveform.display'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.waveformDisplayMode),
+              control: SettingsSegmentedChoice<WaveformDisplayModeSetting>(
+                value: draft.waveformDisplayMode,
+                width: 300,
+                options: [
+                  for (final value in WaveformDisplayModeSetting.values)
+                    SettingsSegmentedOption<WaveformDisplayModeSetting>(
+                      value: value,
+                      label: switch (value) {
+                        WaveformDisplayModeSetting.rgb =>
+                          l10n.settingsWaveformModeRgb,
+                        WaveformDisplayModeSetting.filtered =>
+                          l10n.settingsWaveformModeFiltered,
+                      },
+                      leading: _WaveformDisplayModeGlyph(mode: value),
+                    ),
+                ],
+                onChanged: (mode) => onChanged(
+                  copyAppSettings(draft, waveformDisplayMode: mode),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
-        SettingsSectionCard(
-          title: l10n.settingsWaveformShapingTitle,
-          subtitle: l10n.settingsWaveformShapingDescription,
-          trailing: SettingsHeaderSwitch(
-            value: draft.waveformGainEqShaping,
-            semanticsLabel: l10n.settingsWaveformShapingEnable,
-            onChanged: (shaped) => onChanged(
-              copyAppSettings(draft, waveformGainEqShaping: shaped),
+        SettingsPanel(
+          entries: settingsPanelEntries('waveform.shaping'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.waveformShaping),
+              control: SettingsHeaderSwitch(
+                value: draft.waveformGainEqShaping,
+                semanticsLabel: l10n.settingsWaveformShapingEnable,
+                onChanged: (shaped) => onChanged(
+                  copyAppSettings(draft, waveformGainEqShaping: shaped),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ],
     );

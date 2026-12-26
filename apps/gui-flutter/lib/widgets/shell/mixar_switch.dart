@@ -10,6 +10,12 @@ class MixarSwitch extends StatelessWidget {
     this.enabled = true,
     this.label,
     this.semanticsLabel,
+    this.width,
+    this.height,
+    this.margin,
+    this.thumbColor,
+    this.uncheckedTrackColor,
+    this.checkedTrackColor,
   });
 
   final bool value;
@@ -17,6 +23,12 @@ class MixarSwitch extends StatelessWidget {
   final bool enabled;
   final Widget? label;
   final String? semanticsLabel;
+  final double? width;
+  final double? height;
+  final double? margin;
+  final Color? thumbColor;
+  final Color? uncheckedTrackColor;
+  final Color? checkedTrackColor;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +37,12 @@ class MixarSwitch extends StatelessWidget {
       enabled: enabled && onChanged != null,
       onChanged: onChanged,
       label: label,
+      width: width,
+      height: height,
+      margin: margin,
+      thumbColor: thumbColor,
+      uncheckedTrackColor: uncheckedTrackColor,
+      checkedTrackColor: checkedTrackColor,
     );
     if (semanticsLabel == null) {
       return switcher;

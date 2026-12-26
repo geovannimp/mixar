@@ -7,6 +7,8 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_controllers_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_library_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,10 +33,10 @@ void main() {
       ),
     );
     // Analysis quality moved to Settings → Analysis.
-    expect(find.text('ANALYSIS QUALITY'), findsNothing);
+    expect(find.text('Analysis quality'), findsNothing);
     expect(find.text('Musical key'), findsOneWidget);
-    expect(find.text('KEY DISPLAY MODE'), findsOneWidget);
-    expect(find.text('KEY COLOR MODE'), findsOneWidget);
+    expect(find.text('Key display mode'), findsOneWidget);
+    expect(find.text('Key color mode'), findsOneWidget);
   }, semanticsEnabled: false);
 
   testWidgets('library settings swaps the stem model', (tester) async {
@@ -55,7 +57,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('STEM MODEL'), findsOneWidget);
+    expect(find.text('Stem model'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('HTDemucs'), 300);
     await tester.pumpAndSettle();
     await tester.tap(find.text('HTDemucs'));
@@ -126,7 +128,7 @@ void main() {
     expect(find.text('IN'), findsOneWidget);
     expect(find.text('OUT'), findsOneWidget);
     expect(find.text('DDJ-400'), findsOneWidget);
-    expect(find.text('→ pioneer-ddj-400'), findsOneWidget);
+    expect(find.text('pioneer-ddj-400'), findsOneWidget);
     expect(find.text('Virtual Out'), findsOneWidget);
     expect(find.text('No mapping'), findsOneWidget);
   }, semanticsEnabled: false);
@@ -248,12 +250,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Update available'), findsOneWidget);
+    expect(find.textContaining('Update available'), findsOneWidget);
     expect(find.text('Update'), findsOneWidget);
     expect(find.text('Trust'), findsOneWidget);
     expect(find.text('Audio'), findsNothing);
     expect(find.text('Attach'), findsOneWidget);
-    expect(find.textContaining('v1.0.0'), findsOneWidget);
+    expect(find.textContaining('Version 1.0.0'), findsOneWidget);
   }, semanticsEnabled: false);
 
   testWidgets('library settings exposes the tag write-back opt-in', (
@@ -279,27 +281,19 @@ void main() {
 
     expect(find.text('File tags'), findsOneWidget);
     expect(defaultAppSettings().tagWriteBack, isFalse);
-    expect(
-      tester
-          .widget<SettingsHeaderSwitch>(find.byType(SettingsHeaderSwitch))
-          .value,
-      isFalse,
+    final tagSwitch = find.descendant(
+      of: find.ancestor(
+        of: find.text('File tags'),
+        matching: find.byType(SettingsRow),
+      ),
+      matching: find.byType(SettingsHeaderSwitch),
     );
+    expect(tester.widget<SettingsHeaderSwitch>(tagSwitch).value, isFalse);
 
-    // The switch sits in the card header row with the title (like vinyl brake),
-    // not as a labelled row in the card body.
-    final headerRow = find
-        .ancestor(
-          of: find.byType(SettingsHeaderSwitch),
-          matching: find.byType(Row),
-        )
-        .first;
-    expect(
-      find.descendant(of: headerRow, matching: find.text('File tags')),
-      findsOneWidget,
-    );
+    // The switch sits at the right of the File tags row.
+    expect(tagSwitch, findsOneWidget);
 
-    await tester.tap(find.byType(SettingsHeaderSwitch));
+    await tester.tap(tagSwitch);
     await tester.pumpAndSettle();
     expect(changed?.tagWriteBack, isTrue);
 
@@ -325,7 +319,15 @@ void main() {
     );
     expect(
       tester
-          .widget<SettingsHeaderSwitch>(find.byType(SettingsHeaderSwitch))
+          .widget<SettingsHeaderSwitch>(
+            find.descendant(
+              of: find.ancestor(
+                of: find.text('File tags'),
+                matching: find.byType(SettingsRow),
+              ),
+              matching: find.byType(SettingsHeaderSwitch),
+            ),
+          )
           .value,
       isTrue,
     );

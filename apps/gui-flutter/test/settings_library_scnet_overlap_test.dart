@@ -46,7 +46,7 @@ void main() {
       draft: copyAppSettings(defaultAppSettings(), stemsModel: 'scnet_int8_v1'),
     );
 
-    expect(find.text('SCNET OVERLAP'), findsOneWidget);
+    expect(find.text('SCNet overlap'), findsOneWidget);
     final select = tester.widget<SettingsSelect<String>>(overlapSelect());
     expect(select.value, '75');
     expect(select.options, kStemsScnetOverlaps);
@@ -60,7 +60,7 @@ void main() {
       ),
     );
 
-    expect(find.text('SCNET OVERLAP'), findsNothing);
+    expect(find.text('SCNet overlap'), findsNothing);
     expect(find.text('High quality (75%)'), findsNothing);
   }, semanticsEnabled: false);
 

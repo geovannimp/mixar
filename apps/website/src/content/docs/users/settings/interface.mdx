@@ -5,13 +5,13 @@ section: "Settings"
 order: 605
 ---
 
-**UI** holds the theme, language, control presentation, and first-run setup cards. **Layout** holds the presets, the deck count, the panels the mixer shows, where the waveform sits, and how the library opens. **Waveform** holds the display mode and the EQ/gain shaping switch.
+**UI** holds the theme, language, hover tips, and first-run setup panels. **Layout** holds the presets, the deck count, the panels the mixer shows, where the waveform sits, how the library opens, and how selects and menus open. **Waveform** holds the display mode and the EQ/gain shaping switch.
 
-**Save** writes these preferences. The theme, the accent color, and the layout controls apply without restarting the engine, since they only change how the app paints. **Deck layout** asks for confirmation and restarts it.
+**Save** writes these preferences. The theme, the accent color, and most layout controls apply without restarting the engine, since they only change how the app paints. **Deck layout** asks for confirmation and restarts it; **Menu style** restarts it too.
 
 ## UI → Theme
 
-Card subtitle: "Brightness and the accent color used by brand chrome."
+Panel description: "Brightness of the app window."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
@@ -26,23 +26,18 @@ Saving **Theme** or **Accent color** does not restart the engine.
 
 ## UI → Chrome and controls
 
-Card subtitle: "Language, hover tips, and how selects open."
+Panel description: "Interface language and hover tips."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | **Language** | select | **System default** / **English** / **Português (Brasil)** | System default | Language of the app chrome. |
-| **Show tooltips** | checkbox | on / off | on | Hover tips on controls. |
-| **Select style** | select | **Auto** / **Desktop** / **Mobile** | Auto | How selects and ⋯ menus open. |
+| **Show tooltips** | switch | on / off | on | Hover tips on controls. |
 
-- **Auto**: "Platform default — desktop OS uses popovers, phones use dialogs."
-- **Desktop**: "Anchored popovers for selects and ⋯ menus."
-- **Mobile**: "Open selects and ⋯ menus in a dialog."
-
-**Auto** resolves against the host: on desktop it behaves as **Desktop**, on a phone as **Mobile**. Saving these three controls restarts the engine.
+Saving either control restarts the engine. **Menu style**, which controls how selects and ⋯ menus open, lives under **Layout**.
 
 ## UI → First-run setup
 
-Card subtitle: "Run the welcome steps again the next time Mixar opens."
+Panel description: "Show the welcome steps the next time Mixar opens."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
@@ -54,7 +49,7 @@ This save does not restart the engine, so audio keeps playing while setup is sch
 
 ## Layout → Presets
 
-Section subtitle: "Which panels the mixer shows, where the waveform sits, and how the library opens." Card subtitle: "Start from a device, then show or hide individual panels."
+Section description: "Which panels the mixer shows, where the waveform sits, and how the library opens." Panel description: "Sets the options below. You can still change each one."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
@@ -74,7 +69,7 @@ A preset is a shortcut, not a mode: it sets the switches below in one go. Change
 
 ## Layout → Deck layout
 
-Card subtitle: "How many decks the mixer shows. Changing it restarts the audio engine and reloads tracks."
+Panel description: "Changing this restarts the audio engine."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
@@ -82,21 +77,21 @@ Card subtitle: "How many decks the mixer shows. Changing it restarts the audio e
 
 Switching to 4 decks stacks A/C on the left and B/D on the right around the shared mixer. Changing it asks **Change deck layout?** with **Restart and apply**. The change restarts the engine and does not restore tracks on decks removed by going back to 2 decks.
 
-This is the one control under **Layout** that is not cosmetic, because the engine is built for the deck count it starts with.
+This control changes the engine's deck configuration and reloads tracks, so it is the one under **Layout** that affects the running audio engine rather than chrome. **Menu style** also restarts the engine, but only changes how selects and ⋯ menus open.
 
 ## Layout → Mixer strip
 
-Card subtitle: "Channels, faders, EQ, crossfader, and meters between the decks. Turning it off widens the decks into a single row, or hands the column to the centered waveform."
+Panel description: "Channels, faders and EQ between the decks."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Show mixer strip** | header switch | on / off | on | Draws the shared mixer between the decks. |
-| **Crossfader** | checkbox | on / off | on | Shows the crossfader strip; under a centre waveform it keeps its 1px top line, while in the mixer it shares the mixer surface. |
+| **Show mixer strip** | switch | on / off | on | Draws the shared mixer between the decks. |
+| **Crossfader** | switch | on / off | on | Shows the crossfader strip; under a centre waveform it keeps its 1px top line, while in the mixer it shares the mixer surface. |
 | **Mixer meters** | select | **None** / **Mono** / **Stereo** | Mono | Deck VU ladders between the volume faders. |
 
 The decks are not a switch: they always stay on screen. **Mixer strip** is the shared mixer between the decks, meaning channels, faders, EQ, and meters. With the switch off the decks widen into the freed space and meet on a single 1px border. Deck pads, transport, and the top-bar **Levels** and **Beat FX** buttons keep working.
 
-**Crossfader** hides the crossfader strip at the foot of the mixer column, where it shares the mixer surface without a rule between them. It hides the same strip under a **Middle horizontal** or **Middle vertical** waveform, where it keeps its 1px top line. The checkbox stays visible while either foot is on screen, so a mid-centered waveform with the strip off can still hide its crossfader.
+**Crossfader** hides the crossfader strip at the foot of the mixer column, where it shares the mixer surface without a rule between them. It hides the same strip under a **Middle horizontal** or **Middle vertical** waveform, where it keeps its 1px top line. The switch stays visible while either foot is on screen, so a mid-centered waveform with the strip off can still hide its crossfader.
 
 **Mixer meters** are the deck VU ladders between the volume faders; the master meter stays in the **Levels** panel. **None** removes the meter lane. **Mono** draws one ladder per deck (max of left/right), and **Stereo** draws separate left and right ladders.
 
@@ -104,23 +99,23 @@ The meters only show while the strip is on screen, which a **Middle horizontal**
 
 ## Layout → Beat FX
 
-Card subtitle: "Shown in the top bar. Levels always stay there."
+Panel description: "Shown in the top bar. Levels always stay there."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Show Beat FX** | header switch | on / off | on | Draws the Beat FX group in the top bar. |
+| **Show Beat FX** | switch | on / off | on | Draws the Beat FX group in the top bar. |
 
 Hiding the Beat FX group removes only the top-bar effect controls and its panel opener. **Levels** always stays in the top bar, so master output level, master cue, headphone level, and the cue/master blend remain reachable. The effect unit's engine state does not change while it is hidden.
 
-The library has no switch here: **Layout → Library drawer** decides whether it is docked or drawn. The waveform has its own card below, because visibility and position belong together.
+The library has no switch here: **Layout → Library** decides whether it is **Docked** or **In a drawer**. The waveform has its own panel below, because visibility and position belong together.
 
 ## Layout → Waveform position
 
-Card subtitle: "Top keeps the waveform above the decks; bottom puts it between the decks and the library. The middle positions replace the center mixer with the lanes. Turn the switch off to hide the waveform."
+Panel description: "Turn off to hide them."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Show waveform** | header switch | on / off | on | Draws the waveform lanes. |
+| **Show waveform** | switch | on / off | on | Draws the waveform lanes. |
 | **Position** | select | **Top** / **Middle horizontal** / **Middle vertical** / **Bottom** | Top | Where the lanes sit. |
 
 **Show waveform** off removes the lanes everywhere and hands the center column back to the mixer; the **Position** select hides with it. The **Mobile** preset turns the lanes back on and picks a middle position.
@@ -133,16 +128,16 @@ The mixer channels (faders, EQ, cue) are not shown while either middle position 
 
 Changing this only moves chrome: saving does not restart the engine.
 
-## Layout → Library drawer
+## Layout → Library
 
-Card subtitle: "Where the library opens. Drawer mode hides the docked library and opens it over the mixer."
+Panel description: "Docked under the decks, or in a drawer on top."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
-| **Library as a drawer** | header switch | on / off | off | Opens the library over the mixer instead of docking it. |
-| **Position** | select | **Left** / **Right** / **Top** / **Bottom** | Bottom | Edge the drawer opens from. |
+| **Library** | joined choice | **Docked** / **In a drawer** | Docked | Whether the library docks under the decks or opens over the mixer. |
+| **Drawer position** | select | **Left** / **Right** / **Top** / **Bottom** | Bottom | Edge the drawer opens from. Shown only with **In a drawer**. |
 
-With the drawer off, the library is docked under the decks. With it on, the docked library is gone and the library opens over the mixer from the edge you picked. **Position** is only shown when the drawer is enabled. The **Tablet** and **Mobile** presets turn the drawer on.
+With **Docked**, the library sits under the decks. With **In a drawer**, the docked library is gone and the library opens over the mixer from the edge you picked. **Drawer position** is only shown when the drawer is enabled. The **Tablet** and **Mobile** presets choose **In a drawer**.
 
 - The drawer starts closed. It opens from its header toggle, and nothing reopens it on launch.
 - A dimming scrim covers the mixer behind it. The scrim does not block input, so the mixer stays interactive. That is what lets you drag a track out of the drawer and drop it on a deck while the engine is running. A stopped engine installs no drop target, so the row drags but nothing accepts it.
@@ -151,9 +146,23 @@ With the drawer off, the library is docked under the decks. With it on, the dock
 - Dragging a track out tucks the panel off its edge so the deck is never covered at drop time; the drag end closes the drawer.
 - The drawer sits below the app header, so it never covers the window controls.
 
+## Layout → Menu style
+
+Panel control: **Menu style**.
+
+| Control | Type | Values | Default | Effect |
+| --- | --- | --- | --- | --- |
+| **Menu style** | select | **Auto** / **Desktop** / **Mobile** | Auto | How selects and ⋯ menus open. |
+
+- **Auto**: "Platform default — desktop OS uses popovers, phones use dialogs."
+- **Desktop**: "Anchored popovers for selects and ⋯ menus."
+- **Mobile**: "Open selects and ⋯ menus in a dialog."
+
+**Auto** resolves against the host: on desktop it behaves as **Desktop**, on a phone as **Mobile**. Saving **Menu style** restarts the engine.
+
 ## Waveform → Display
 
-Section and card subtitle are the same sentence: "RGB mixes low/mid/high into one color. Filtered stacks the three bands."
+Section and panel description are the same sentence: "RGB mixes low/mid/high into one color. Filtered stacks the three bands."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
@@ -163,7 +172,7 @@ RGB blends the low, mid and high bands into one colour; Filtered stacks them as 
 
 ## Waveform → EQ & gain shaping
 
-Card subtitle: "Scale the lane bars with the channel gain and the deck EQ. Off keeps the waveform still while you move them."
+Panel description: "Scale the lane bars with the channel gain and the deck EQ. Off keeps the waveform still while you move them."
 
 | Control | Type | Values | Default | Effect |
 | --- | --- | --- | --- | --- |

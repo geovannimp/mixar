@@ -45,7 +45,7 @@ void main() {
     tester,
   ) async {
     await pumpPanel(tester);
-    expect(find.text('THEME'), findsOneWidget);
+    expect(find.text('Theme'), findsOneWidget);
     final choice = find.byType(SettingsThemePicker);
     expect(choice, findsOneWidget);
     final widget = tester.widget<SettingsThemePicker>(choice);

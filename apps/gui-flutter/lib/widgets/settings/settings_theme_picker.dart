@@ -2,19 +2,23 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_labels.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Theme chooser — the same segmented pill as the accent picker.
-///
-/// Each segment carries a glyph for its brightness (monitor for the system
-/// default, sun for light, moon for dark); the selected one takes the theme's
-/// selection tint.
-class SettingsThemePicker extends StatelessWidget {
-  const new({required this.value, required this.onChanged, super.key});
+/// Theme chooser — joined choice with monitor/sun/moon glyphs, or the outlined
+/// segmented look preserved for the setup wizard.
+class SettingsThemePicker extends StatelessWidget with SettingsRowControl {
+  const new({
+    required this.value,
+    required this.onChanged,
+    this.appearance = SettingsSegmentedChoiceAppearance.joined,
+    super.key,
+  });
 
   final ThemeSetting value;
   final ValueChanged<ThemeSetting> onChanged;
+  final SettingsSegmentedChoiceAppearance appearance;
 
   static const _options = <ThemeSetting>[
     ThemeSetting.system,
@@ -29,9 +33,13 @@ class SettingsThemePicker extends StatelessWidget {
   };
 
   @override
+  double get preferredWidth => 320;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return SettingsSegmentedChoice<ThemeSetting>(
+      appearance: appearance,
       value: value,
       options: [
         for (final option in _options)

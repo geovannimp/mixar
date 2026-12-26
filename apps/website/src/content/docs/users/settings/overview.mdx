@@ -5,7 +5,9 @@ section: "Settings"
 order: 601
 ---
 
-The **Settings** screen holds every preference that shapes the engine, the mixer, the decks, and the library. Open it from the pages menu in the title bar: press the centred wordmark and page name (**Mixar Booth**) and pick **Settings**. To return, press **← Booth** in the leading corner, or pick **Booth** in the same menu. Its sidebar groups thirteen sections in four groups: **General** (**UI**, **Layout**, **Privacy**), **Playing** (**Deck**, **Mixer**, **Waveform**), **Sound and devices** (**Audio**, **Controllers**), and **Music** (**Library**, **Analysis**, **Session**, **Storage**, **Integrations**). Use the round button on the sidebar's edge to collapse the menu to an icon rail, and the button at the rail's top to expand it again. The menu starts collapsed in narrow or short windows, and your choice lasts until Mixar closes.
+The **Settings** screen holds every preference that shapes the engine, the mixer, the decks, and the library. Open it from the pages menu in the title bar: press the centred wordmark and page name (**Mixar Booth**) and pick **Settings**. To return on a wide window, press **← Booth** in the leading corner, or pick **Booth** in the same menu. Its sidebar groups thirteen sections in four groups: **General** (**UI**, **Layout**, **Privacy**), **Playing** (**Deck**, **Mixer**, **Waveform**), **Sound and devices** (**Audio**, **Controllers**), and **Music** (**Library**, **Analysis**, **Session**, **Storage**, **Integrations**). Use the round button on the sidebar's edge to collapse the menu to an icon rail, and the button at the rail's top to expand it again. The menu starts collapsed in narrow or short windows, and your choice lasts until Mixar closes. On windows under 640 px wide, Settings uses two pages: a list with the search field and grouped menu, then the open section. The leading back button reads **← Settings** inside a section and **← Booth** on the list, and the system back action does the same.
+
+The title bar's search field (**Search settings**, focused with Ctrl F or ⌘F) looks across every section. While it has text, results replace the open section, the menu lists only matching sections with their counts, Esc clears the field, and a second Esc leaves it. Panels hold one topic each; settings sit on one line with their controls, and options open under their topic when its switch is on.
 
 ## Where settings live
 
@@ -13,16 +15,16 @@ Saved settings live in `settings.json` inside Mixar's app-support folder. See [I
 
 ## Saving and applying
 
-**Save** sits in the section header, on the right of the open section's title, and appears once there is an unsaved edit. It reads **Saving…** while it writes. While the section scrolls, that header stays pinned to the top of the pane and shrinks to its title row, so **Save** stays in view. The line under the page title reads: "Saving restarts the engine automatically if it's running."
+**Save** and **Discard** float in a pill-shaped bar at the bottom of the content while the draft has unsaved edits. The bar shows how many settings changed, for example **1 unsaved change** or **3 unsaved changes**; **Save** reads **Saving…** while it writes and both actions are disabled. When saving will restart the audio engine, the bar adds "Saving restarts the audio engine." in amber and the primary action reads **Save and restart**. The content gets extra room at its end while the bar is shown, so the bar never covers the last setting. On narrow phone-width windows the bar stacks its text above two equal buttons.
 
-An unsaved draft asks **Unsaved settings** before it is left behind: picking another section asks "Save changes before leaving this section?", and closing the page asks "Save changes before closing?". Both prompts offer **Discard** and **Save**; pressing outside the card below the title bar, pressing the dialog's close button, or pressing Esc dismisses the prompt without saving or discarding, so nothing is left and the draft stays where it was. **Discard** throws the draft away, so the next section never inherits an edit made in the previous one. **Save** saves, and only switches or closes if the save applied.
+An unsaved draft asks **Unsaved settings** before it is left behind: picking another section, or leaving a section by going back to the list on a narrow window, asks "Save changes before leaving this section?", and closing the page asks "Save changes before closing?". Both prompts offer **Discard** and **Save**; pressing outside the panel below the title bar, pressing the dialog's close button, or pressing Esc dismisses the prompt without saving or discarding, so nothing is left and the draft stays where it was. **Discard** throws the draft away, so the next section never inherits an edit made in the previous one. **Save** saves, and only switches or closes if the save applied.
 
 A normal save restarts the engine when it is running. It then reloads the tracks that were on the decks that still exist.
 
 Some edits skip the restart because they never reach the audio engine:
 
 - The **Theme** and **Accent color** controls, and the **Show onboarding next run** switch, under **UI**.
-- Every **Layout** control except the deck count: presets, visible panels, the crossfader and meter mode, waveform position, and the **Library drawer** card.
+- Every **Layout** control except the deck count and **Menu style**: presets, visible panels, the crossfader and meter mode, waveform position, and the **Library** panel (**Docked** / **In a drawer**).
 - The **Analytics** switch under **Privacy**.
 - The **Visible fields** checkboxes under **Library**.
 
@@ -32,11 +34,11 @@ If the settings were written but the engine refused them, the toast reads "Setti
 
 ## Changing the deck layout
 
-Changing **Layout → Deck layout** asks **Change deck layout?** with **Restart and apply**. The dialog warns that changing the deck count restarts the audio engine and reloads tracks. It also warns that tracks on decks removed by switching to 2 decks are not restored. It is the only control under **Layout** that is not cosmetic.
+Changing **Layout → Deck layout** asks **Change deck layout?** with **Restart and apply**. The dialog warns that changing the deck count restarts the audio engine and reloads tracks. It also warns that tracks on decks removed by switching to 2 decks are not restored. It is the only control under **Layout** that changes the engine's deck configuration and reloads tracks, because the engine is built for the deck count it starts with; **Menu style** also restarts the engine, but only changes how selects and ⋯ menus open.
 
 ## Actions that skip Save
 
-**Storage** buttons and the **Controllers** mapping actions run the moment you confirm them. They never wait for **Save**.
+**Storage** buttons and the **Controllers** mapping actions run the moment you confirm them. They never wait for **Save**. **Import from Mixxx** and **Import from Rekordbox** under **Integrations** also run after their confirmation; importing a VirtualDJ curve changes the draft and does need **Save**.
 
 Everything you flip in **Controllers** (including **Trust**) is part of the draft and needs **Save** to stick.
 
@@ -45,14 +47,14 @@ Everything you flip in **Controllers** (including **Trust**) is part of the draf
 | Section | Page | Restart on **Save** |
 | --- | --- | --- |
 | **UI** | [Interface](/docs/users/settings/interface): theme, language, controls, first-run setup for the next launch | Yes, except **Theme**, **Accent color**, and **Show onboarding next run** |
-| **Layout** | [Interface](/docs/users/settings/interface): presets, deck layout, mixer strip (with crossfader and meters), Beat FX, waveform position, library drawer | No; **Deck layout** restarts |
+| **Layout** | [Interface](/docs/users/settings/interface): presets, deck layout, mixer strip (with crossfader and meters), Beat FX, waveform position, library (Docked / In a drawer), menu style | No; **Deck layout** and **Menu style** restart |
 | **Audio** | [Audio](/docs/users/settings/audio): engine, master bus, preview bus | Yes |
 | **Mixer** | [Mixer and deck](/docs/users/settings/mixer-and-deck): volume normalizer, sampler routing, realtime stems | Yes |
 | **Waveform** | [Interface](/docs/users/settings/interface): waveform display mode, EQ and gain shaping | Yes |
 | **Deck** | [Mixer and deck](/docs/users/settings/mixer-and-deck): jog, tempo, brake, sampler defaults | Yes |
 | **Library** | [Library](/docs/users/settings/library): analysis, file tags, keys, list appearance, visible fields, stems | Yes, except **Visible fields** |
-| **Integrations** | [Integrations](/docs/users/settings/integrations): import a Mixxx or Rekordbox library | No **Save**; each import asks for confirmation |
+| **Integrations** | [Integrations](/docs/users/settings/integrations): import a Mixxx or Rekordbox library; import/export VirtualDJ curves | No **Save** for Mixxx/Rekordbox imports (each asks for confirmation); curve import changes the draft and waits for **Save** |
 | **Storage** | [Storage](/docs/users/settings/storage): cache sizes, sync and clear | No **Save**; each action asks for confirmation |
 | **Session** | [Session](/docs/users/settings/session): performance history | Yes |
-| **Controllers** | [Controllers](/docs/users/settings/controllers): mappings and MIDI ports | Yes; **Attach** and **Update** act at once |
+| **Controllers** | [Controllers](/docs/users/settings/controllers): mappings and MIDI ports | Yes; **Attach**, **Update**, and **Restore shipped version** act at once |
 | **Privacy** | [Privacy](/docs/users/settings/privacy): anonymous analytics consent | No |

@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +15,7 @@ import 'support/mixar_material_app.dart';
 Future<void> _pump(
   WidgetTester tester, {
   required Future<String?> Function() path,
+  bool decorated = true,
 }) async {
   final theme = MixarThemeData.dark();
   await tester.pumpWidget(
@@ -19,7 +23,7 @@ Future<void> _pump(
       overrides: [mixxxDatabasePathProvider.overrideWith((ref) => path())],
       child: mixarTestMaterialApp(
         theme: theme,
-        home: const Scaffold(body: MixxxImportPanel()),
+        home: Scaffold(body: MixxxImportPanel(decorated: decorated)),
       ),
     ),
   );
@@ -61,6 +65,34 @@ void main() {
     expect(find.text(l10n.mixxxImportCheckFailed), findsOneWidget);
     expect(tester.widget<AppButton>(find.byType(AppButton)).onPress, isNull);
   }, semanticsEnabled: false);
+
+  testWidgets(
+    'setup wizard uses undecorated rows with a trailing small button',
+    (tester) async {
+      await _pump(tester, path: () async => null, decorated: false);
+      expect(find.byType(SettingsSectionCard), findsNothing);
+      final panel = tester.widget<SettingsPanel>(find.byType(SettingsPanel));
+      expect(panel.decorated, isFalse);
+      expect(panel.showDividers, isFalse);
+      expect(find.byType(SettingsRow), findsNWidgets(2));
+      expect(find.byType(SettingsButtonControl), findsOneWidget);
+      final button = tester.widget<AppButton>(find.byType(AppButton));
+      expect(button.size, MixarSize.sm);
+      expect(tester.getTopLeft(find.byType(SettingsPanel)).dy, 16);
+      expect(
+        tester.getTopLeft(find.text(l10n.mixxxImportNotFound)).dx,
+        tester.getTopLeft(find.text(l10n.mixxxImportTitle)).dx,
+      );
+      expect(
+        tester.getTopLeft(find.text(l10n.mixxxImportNotFound)).dy,
+        greaterThan(
+          tester.getRect(find.text(l10n.mixxxImportDescription)).bottom,
+        ),
+      );
+      expect(find.text(l10n.mixxxImportButton), findsOneWidget);
+    },
+    semanticsEnabled: false,
+  );
 
   test('summary lists added, updated, and collections', () {
     const report = MixxxImportReport(
