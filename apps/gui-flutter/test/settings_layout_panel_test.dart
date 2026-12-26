@@ -9,11 +9,11 @@ import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_layout_panel.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_preview_block.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
-import 'package:gui_flutter/widgets/settings/settings_visual_choice.dart';
+import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -72,11 +72,16 @@ void main() {
   Finder waveformChoice() =>
       find.byType(SettingsSegmentedChoice<WaveformPositionSetting>);
   Finder drawerChoice() =>
-      find.byType(SettingsVisualChoice<LibraryDrawerSideSetting>);
+      find.byType(SettingsSegmentedChoice<LibraryDrawerSideSetting>);
 
-  SettingsSelect<LayoutPreset> presetSelect(WidgetTester tester) =>
-      tester.widget<SettingsSelect<LayoutPreset>>(
-        find.byType(SettingsSelect<LayoutPreset>),
+  SettingsSegmentedChoice<LayoutPreset> presetChoice(WidgetTester tester) =>
+      tester.widget<SettingsSegmentedChoice<LayoutPreset>>(
+        find.byType(SettingsSegmentedChoice<LayoutPreset>),
+      );
+
+  SettingsSegmentedChoice<int> decksChoice(WidgetTester tester) =>
+      tester.widget<SettingsSegmentedChoice<int>>(
+        find.byType(SettingsSegmentedChoice<int>),
       );
 
   Finder choiceOption(Finder choice, String label) =>
@@ -84,47 +89,57 @@ void main() {
 
   /// Header switch of the card titled [title].
   Finder panelSwitch(String title) => find.descendant(
-    of: find.byWidgetPredicate(
-      (widget) => widget is SettingsSectionCard && widget.title == title,
-    ),
+    of: find.ancestor(of: find.text(title), matching: find.byType(SettingsRow)),
     matching: find.byType(SettingsHeaderSwitch),
   );
 
   testWidgets('layout panel exposes the waveform position', (tester) async {
     await pumpPanel(tester);
-    expect(find.text('Waveform position'), findsOneWidget);
-    expect(find.text('POSITION'), findsOneWidget);
+    expect(find.text('Waveforms'), findsOneWidget);
+    expect(find.text('Position'), findsOneWidget);
 
-    // Each option is present and keeps its own layout miniature inside its
-    // segment.
-    for (final label in [
+    // Each option is present as a small picture with a tooltip label.
+    final cells = find.descendant(
+      of: waveformChoice(),
+      matching: find.byType(MTappable),
+    );
+    expect(cells, findsNWidgets(4));
+    for (var i = 0; i < 4; i++) {
+      final cell = cells.at(i);
+      expect(
+        find.descendant(of: cell, matching: find.byType(SettingsPreviewBlock)),
+        findsWidgets,
+        reason: 'missing preview $i',
+      );
+    }
+    final tips = tester
+        .widgetList<AppTooltip>(
+          find.descendant(
+            of: waveformChoice(),
+            matching: find.byType(AppTooltip),
+          ),
+        )
+        .map((tooltip) => tooltip.tip)
+        .toList();
+    expect(tips, const [
       'Top',
       'Middle horizontal',
       'Middle vertical',
       'Bottom',
-    ]) {
-      final option = choiceOption(waveformChoice(), label);
-      expect(option, findsOneWidget, reason: 'missing $label option');
-      final cell = find.ancestor(of: option, matching: find.byType(MTappable));
-      expect(
-        find.descendant(of: cell, matching: find.byType(SettingsPreviewBlock)),
-        findsWidgets,
-        reason: 'missing preview for $label',
-      );
-    }
+    ]);
   }, semanticsEnabled: false);
 
   testWidgets('the default layout reads as the Desktop preset', (tester) async {
     await pumpPanel(tester);
-    expect(find.text('Presets'), findsOneWidget);
-    expect(presetSelect(tester).value, LayoutPreset.desktop);
+    expect(find.text('Preset'), findsOneWidget);
+    expect(presetChoice(tester).value, LayoutPreset.desktop);
   }, semanticsEnabled: false);
 
   testWidgets('picking Tablet bundles the tablet panels', (tester) async {
     AppSettings? changed;
     await pumpPanel(tester, onChanged: (next) => changed = next);
 
-    presetSelect(tester).onChanged(LayoutPreset.tablet);
+    presetChoice(tester).onChanged(LayoutPreset.tablet);
     await tester.pump();
 
     expect(changed?.showWaveform, isTrue);
@@ -140,7 +155,7 @@ void main() {
     AppSettings? changed;
     await pumpPanel(tester, onChanged: (next) => changed = next);
 
-    presetSelect(tester).onChanged(LayoutPreset.mobile);
+    presetChoice(tester).onChanged(LayoutPreset.mobile);
     await tester.pump();
 
     expect(changed?.showWaveform, isTrue);
@@ -156,11 +171,16 @@ void main() {
       tester,
       draft: copyAppSettings(defaultAppSettings(), showFxBar: false),
     );
-    expect(presetSelect(tester).value, LayoutPreset.custom);
-    expect(find.text('Custom'), findsOneWidget);
+    final preset = presetChoice(tester);
+    expect(preset.value, LayoutPreset.custom);
     expect(
       find.text('No preset matches the visible panels below.'),
       findsOneWidget,
+    );
+    // None of the three preset segments is selected for Custom.
+    expect(
+      preset.options.where((option) => option.value == preset.value),
+      isEmpty,
     );
   }, semanticsEnabled: false);
 
@@ -170,7 +190,9 @@ void main() {
 
     await tapAndSettle(
       tester,
-      choiceOption(waveformChoice(), 'Middle vertical'),
+      find
+          .descendant(of: waveformChoice(), matching: find.byType(MTappable))
+          .at(2),
     );
 
     expect(changed?.waveformPosition, WaveformPositionSetting.middleVertical);
@@ -188,9 +210,9 @@ void main() {
       find.byType(SettingsSegmentedChoice<WaveformPositionSetting>),
       findsNothing,
     );
-    expect(find.text('POSITION'), findsNothing);
+    expect(find.text('Position'), findsNothing);
 
-    await tapAndSettle(tester, panelSwitch('Waveform position'));
+    await tapAndSettle(tester, panelSwitch('Waveforms'));
     expect(changed?.showWaveform, isTrue);
   }, semanticsEnabled: false);
 
@@ -198,7 +220,7 @@ void main() {
     AppSettings? changed;
     await pumpPanel(tester, onChanged: (next) => changed = next);
 
-    final toggleFinder = panelSwitch('Waveform position');
+    final toggleFinder = panelSwitch('Waveforms');
     final toggle = tester.widget<SettingsHeaderSwitch>(toggleFinder);
     expect(toggle.value, isTrue);
 
@@ -212,17 +234,17 @@ void main() {
     await pumpPanel(tester);
     // The section title lives in the page's pinned header, not in the panel.
     expect(find.text('Layout'), findsNothing);
-    expect(find.text('Presets'), findsOneWidget);
-    expect(find.text('Deck layout'), findsOneWidget);
-    expect(find.text('Mixer strip'), findsOneWidget);
+    expect(find.text('Preset'), findsOneWidget);
+    expect(find.text('Decks'), findsOneWidget);
+    expect(find.text('Mixer'), findsOneWidget);
     expect(find.text('Beat FX'), findsOneWidget);
-    expect(find.text('Waveform position'), findsOneWidget);
-    expect(find.text('Library drawer'), findsOneWidget);
-    expect(find.text('Select style'), findsOneWidget);
+    expect(find.text('Waveforms'), findsOneWidget);
+    expect(find.text('Library'), findsOneWidget);
+    expect(find.text('Menu style'), findsOneWidget);
     expect(find.byType(SettingsSelect<SelectStyleSetting>), findsOneWidget);
     // The crossfader lives inside the mixer strip card.
     expect(find.text('Crossfader'), findsOneWidget);
-    expect(panelSwitch('Mixer strip'), findsOneWidget);
+    expect(panelSwitch('Mixer'), findsOneWidget);
     expect(panelSwitch('Beat FX'), findsOneWidget);
   }, semanticsEnabled: false);
 
@@ -232,9 +254,7 @@ void main() {
     AppSettings? changed;
     await pumpPanel(tester, onChanged: (next) => changed = next);
 
-    final decks = tester.widget<SettingsSelect<int>>(
-      find.byType(SettingsSelect<int>),
-    );
+    final decks = decksChoice(tester);
     expect(decks.value, 2);
     decks.onChanged(4);
     await tester.pump();
@@ -249,7 +269,7 @@ void main() {
     AppSettings? changed;
     await pumpPanel(tester, onChanged: (next) => changed = next);
 
-    final crossfader = find.text('Crossfader');
+    final crossfader = panelSwitch('Crossfader');
     await tester.ensureVisible(crossfader);
     await tester.tap(crossfader);
     await tester.pump();
@@ -265,7 +285,7 @@ void main() {
     AppSettings? changed;
     await pumpPanel(tester, onChanged: (next) => changed = next);
 
-    await tapAndSettle(tester, panelSwitch('Mixer strip'));
+    await tapAndSettle(tester, panelSwitch('Mixer'));
 
     expect(changed?.showMixer, isFalse);
     expect(changed?.showFxBar, isTrue);
@@ -278,7 +298,7 @@ void main() {
       tester,
       draft: copyAppSettings(defaultAppSettings(), showMixer: false),
     );
-    expect(find.text('Mixer strip'), findsOneWidget);
+    expect(find.text('Mixer'), findsOneWidget);
     expect(find.text('Crossfader'), findsNothing);
   }, semanticsEnabled: false);
 
@@ -295,7 +315,7 @@ void main() {
     );
 
     // A middle waveform keeps the center column and its foot.
-    final crossfader = find.text('Crossfader');
+    final crossfader = panelSwitch('Crossfader');
     expect(crossfader, findsOneWidget);
 
     await tester.ensureVisible(crossfader);
@@ -335,8 +355,9 @@ void main() {
     tester,
   ) async {
     await pumpPanel(tester);
-    // Only the waveform card shows a position label while the drawer is off.
-    expect(find.text('POSITION'), findsOneWidget);
+    // Only the waveform card shows a position row while the drawer is off.
+    expect(find.text('Position'), findsOneWidget);
+    expect(find.text('Drawer position'), findsNothing);
     expect(drawerChoice(), findsNothing);
   }, semanticsEnabled: false);
 
@@ -348,15 +369,8 @@ void main() {
       draft: copyAppSettings(defaultAppSettings(), libraryDrawerEnabled: true),
     );
     // Waveform position and drawer position, both on screen.
-    expect(find.text('POSITION'), findsNWidgets(2));
-    expect(
-      tester
-          .widget<SettingsVisualChoice<LibraryDrawerSideSetting>>(
-            drawerChoice(),
-          )
-          .axis,
-      Axis.horizontal,
-    );
+    expect(find.text('Position'), findsOneWidget);
+    expect(find.text('Drawer position'), findsOneWidget);
     expect(choiceOption(drawerChoice(), 'Bottom'), findsOneWidget);
   }, semanticsEnabled: false);
 

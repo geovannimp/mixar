@@ -30,6 +30,7 @@ class OnboardingPrivacyStep extends StatelessWidget {
         subtitle: l10n.settingsAnalyticsSubtitle,
         highlighted: enabled,
         trailing: SettingsHeaderSwitch(
+          legacy: true,
           value: enabled,
           semanticsLabel: l10n.settingsAnalyticsToggle,
           onChanged: (value) =>

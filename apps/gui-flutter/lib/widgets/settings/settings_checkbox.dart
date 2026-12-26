@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_checkbox.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -22,17 +23,21 @@ class SettingsCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: MixarCheckbox(
-        value: value,
-        enabled: enabled,
-        onChanged: onChanged,
-        label: Text(
-          label,
-          style: theme.typography.body.sm.copyWith(
-            color: theme.colors.foreground,
-            fontWeight: FontWeight.w600,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: settingsControlHeight()),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: MixarCheckbox(
+          value: value,
+          enabled: enabled,
+          onChanged: onChanged,
+          label: Text(
+            label,
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.foreground,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

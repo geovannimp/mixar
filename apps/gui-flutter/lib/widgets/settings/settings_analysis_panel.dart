@@ -1,11 +1,11 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_numeric_stepper.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
 
 /// Settings → Analysis: how much audio is scanned, how the cue is detected.
@@ -43,39 +43,42 @@ class SettingsAnalysisPanel extends StatelessWidget {
 
     return SettingsSectionBody(
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsLibraryAnalysisTitle,
-          subtitle: l10n.settingsLibraryAnalysisDescription,
-          child: SettingsField(
-            label: l10n.settingsLibraryAnalysisQuality,
-            child: SettingsSelect(
-              dialogTitle: l10n.settingsLibraryAnalysisQuality,
-              value: draft.analysisDuration,
-              options: _analysisModes,
-              labelBuilder: (mode) => _analysisLabel(l10n, mode),
-              subtitleBuilder: (mode) => _analysisSubtitle(l10n, mode),
-              onChanged: (mode) =>
-                  onChanged(copyAppSettings(draft, analysisDuration: mode)),
+        SettingsPanel(
+          entries: settingsPanelEntries('analysis.quality'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.analysisQuality),
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsLibraryAnalysisQuality,
+                value: draft.analysisDuration,
+                options: _analysisModes,
+                labelBuilder: (mode) => _analysisLabel(l10n, mode),
+                subtitleBuilder: (mode) => _analysisSubtitle(l10n, mode),
+                onChanged: (mode) =>
+                    onChanged(copyAppSettings(draft, analysisDuration: mode)),
+              ),
             ),
-          ),
+          ],
         ),
-        SettingsSectionCard(
-          title: l10n.settingsAnalysisCueTitle,
-          subtitle: l10n.settingsAnalysisCueDescription,
-          child: SettingsField(
-            label: l10n.settingsAnalysisCueThreshold,
-            hint: l10n.settingsAnalysisCueThresholdHint,
-            child: SettingsNumericStepper(
-              value: draft.cueThresholdDb,
-              min: kMinCueThresholdDb,
-              max: kMaxCueThresholdDb,
-              step: 1,
-              format: (v) => '${v.toStringAsFixed(0)} dB',
-              fieldLabel: l10n.settingsAnalysisCueThreshold,
-              onChanged: (v) =>
-                  onChanged(copyAppSettings(draft, cueThresholdDb: v)),
+        SettingsPanel(
+          entries: settingsPanelEntries('analysis.cue'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.analysisCue)),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.analysisCueThreshold),
+              isTopic: false,
+              control: SettingsNumericStepper(
+                value: draft.cueThresholdDb,
+                min: kMinCueThresholdDb,
+                max: kMaxCueThresholdDb,
+                step: 1,
+                format: (v) => '${v.toStringAsFixed(0)} dB',
+                fieldLabel: l10n.settingsAnalysisCueThreshold,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, cueThresholdDb: v)),
+              ),
             ),
-          ),
+          ],
         ),
       ],
     );

@@ -36,6 +36,7 @@ class OnboardingAppearanceStep extends StatelessWidget {
             children: [
               OnboardingGroupLabel(label: l10n.settingsUiTheme),
               SettingsThemePicker(
+                legacy: true,
                 value: draft.theme,
                 onChanged: (theme) =>
                     onChanged(copyAppSettings(draft, theme: theme)),
@@ -48,6 +49,7 @@ class OnboardingAppearanceStep extends StatelessWidget {
             children: [
               OnboardingGroupLabel(label: l10n.settingsUiAccentColor),
               SettingsAccentPicker(
+                legacy: true,
                 value: draft.accentPalette,
                 onChanged: (accent) =>
                     onChanged(copyAppSettings(draft, accentPalette: accent)),

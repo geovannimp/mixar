@@ -178,7 +178,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsLayoutPresetDescription =>
-      'Comece por um dispositivo e depois mostre ou oculte cada painel.';
+      'Define as opções abaixo. Ainda pode alterar cada uma.';
 
   @override
   String get settingsLayoutPreset => 'Predefinição';
@@ -187,22 +187,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsLayoutPresetDesktop => 'Desktop';
 
   @override
-  String get settingsLayoutPresetDesktopSubtitle =>
-      'Forma de onda, faixa do mixer, Beat FX e biblioteca acoplada.';
-
-  @override
   String get settingsLayoutPresetTablet => 'Tablet';
 
   @override
-  String get settingsLayoutPresetTabletSubtitle =>
-      'Forma de onda, faixa do mixer, Beat FX e biblioteca numa gaveta.';
-
-  @override
   String get settingsLayoutPresetMobile => 'Telemóvel';
-
-  @override
-  String get settingsLayoutPresetMobileSubtitle =>
-      'Decks com a forma de onda entre eles e a biblioteca numa gaveta. Sem faixa do mixer.';
 
   @override
   String get settingsLayoutPresetCustom => 'Personalizado';
@@ -212,11 +200,11 @@ class AppLocalizationsPt extends AppLocalizations {
       'Nenhuma predefinição corresponde aos painéis visíveis abaixo.';
 
   @override
-  String get settingsLayoutMixerTitle => 'Faixa do mixer';
+  String get settingsLayoutMixerTitle => 'Mixer';
 
   @override
   String get settingsLayoutMixerDescription =>
-      'Canais, faders, EQ, crossfader e medidores entre os decks. Desligar alarga os decks para uma fila única ou entrega a coluna à forma de onda centrada.';
+      'Canais, faders e EQ entre os decks.';
 
   @override
   String get settingsLayoutMixerEnable => 'Mostrar faixa do mixer';
@@ -275,11 +263,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsLayoutDeckCountFour => '4 decks';
 
   @override
-  String get settingsLayoutWaveformTitle => 'Posição da forma de onda';
+  String get settingsLayoutWaveformTitle => 'Formas de onda';
 
   @override
-  String get settingsLayoutWaveformDescription =>
-      'Em cima, a forma de onda fica acima dos decks; em baixo, passa entre os decks e a biblioteca. No meio, substitui o mixer central pelas pistas. Desliga o interruptor para esconder a forma de onda.';
+  String get settingsLayoutWaveformDescription => 'Desligue para ocultar.';
 
   @override
   String get settingsLayoutWaveformPosition => 'Posição';
@@ -300,17 +287,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsLayoutWaveformBottom => 'Em baixo';
 
   @override
-  String get settingsLayoutLibraryDrawerTitle => 'Gaveta da biblioteca';
+  String get settingsLayoutLibraryDrawerTitle => 'Biblioteca';
 
   @override
   String get settingsLayoutLibraryDrawerDescription =>
-      'Onde a biblioteca abre. O modo gaveta oculta a biblioteca fixa e a abre sobre o mixer.';
+      'Fixa por baixo dos decks ou numa gaveta por cima.';
 
   @override
   String get settingsLayoutLibraryDrawerEnable => 'Biblioteca como gaveta';
 
   @override
-  String get settingsLayoutLibraryDrawerPosition => 'Posição';
+  String get settingsLayoutLibraryDrawerPosition => 'Posição da gaveta';
 
   @override
   String get settingsLayoutLibraryDrawerLeft => 'Esquerda';
@@ -355,7 +342,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsUiAccentDescription =>
-      'Cor usada por botões, destaques e o chrome dos decks.';
+      'Botões, destaques e itens selecionados.';
 
   @override
   String get settingsUiAccentTeal => 'Turquesa';
@@ -392,7 +379,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsUiOnboardingDescription =>
-      'Mostrar outra vez os passos de boas-vindas na próxima vez que o Mixar abrir.';
+      'Mostrar os passos de boas-vindas da próxima vez que o Mixar abrir.';
 
   @override
   String get settingsUiOnboardingNextRun =>
@@ -613,7 +600,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get onboardingFloatAnalyze => 'Analisar';
 
   @override
-  String get settingsUiSelectStyle => 'Estilo de seleção';
+  String get settingsUiSelectStyle => 'Estilo do menu';
 
   @override
   String get settingsUiSelectStyleAuto => 'Automático';
@@ -698,14 +685,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsAudioMasterBusDescription =>
-      'Dispositivo de saída principal e roteamento de canais.';
+      'Dispositivo de saída principal e canais.';
 
   @override
   String get settingsAudioPreviewBusTitle => 'Barramento de escuta';
 
   @override
-  String get settingsAudioPreviewBusDescription =>
-      'Saída de fones / cue quando a escuta está ativada.';
+  String get settingsAudioPreviewBusDescription => 'Saída de fones e cue.';
 
   @override
   String get settingsAudioPreviewBus => 'Ativar barramento de escuta';
@@ -1088,9 +1074,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'Leia a biblioteca e as definições de curvas de outra aplicação de DJ.';
 
   @override
-  String get settingsLibraryAnalysisTitle => 'Análise';
-
-  @override
   String get settingsLibraryAnalysisDescription =>
       'Quão profundamente a análise offline examina cada faixa.';
 
@@ -1291,10 +1274,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsStorageOverviewTitle => 'Armazenamento do Mixar';
 
   @override
-  String get settingsStorageOverviewDescription =>
-      'Uso de disco dos caches e metadados da biblioteca no suporte do app.';
-
-  @override
   String get settingsStorageMixarStorage => 'Armazenamento do Mixar';
 
   @override
@@ -1368,7 +1347,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsControllersMappingsDescription =>
-      'Armazenados nos dados do app. Mapas incluídos são copiados quando faltam; Atualizar sobrescreve a partir do pacote do app.';
+      'Dispositivos confiáveis ligam-se quando os conecta.';
 
   @override
   String get settingsControllersUpdateAll => 'Atualizar todos';
@@ -1382,18 +1361,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsControllersMidiPortsDescription =>
-      'Entradas e saídas MIDI detectadas e o mapeamento correspondente a cada uma.';
+      'Entradas e saídas ligadas e o mapeamento usado por cada uma.';
 
   @override
   String get settingsControllersNoMidiPorts => 'Nenhuma porta MIDI detectada.';
 
   @override
   String get settingsControllersNoMapping => 'Sem mapeamento';
-
-  @override
-  String settingsControllersMappingArrow(String mapping) {
-    return '→ $mapping';
-  }
 
   @override
   String get settingsControllersDirectionIn => 'IN';
@@ -2173,6 +2147,51 @@ class AppLocalizationsPt extends AppLocalizations {
   String curvesDeleteConfirmBody(String name) {
     return '“$name” será removida da sua biblioteca.';
   }
+
+  @override
+  String get settingsShowTooltipsDescription =>
+      'Ajuda curta ao passar o cursor sobre um controlo.';
+
+  @override
+  String get settingsLayoutLibraryDocked => 'Fixa';
+
+  @override
+  String get settingsLayoutLibraryInDrawer => 'Numa gaveta';
+
+  @override
+  String get settingsAudioChannels => 'Canais';
+
+  @override
+  String get settingsControllersRestoreShipped => 'Restaurar versão incluída';
+
+  @override
+  String settingsControllersVersion(String version) {
+    return 'Versão $version';
+  }
+
+  @override
+  String settingsControllersVersionStatus(String version, String status) {
+    return 'Versão $version · $status';
+  }
+
+  @override
+  String settingsControllersMappingId(String id) {
+    return 'ID do mapeamento: $id';
+  }
+
+  @override
+  String settingsControllersDeviceId(String id) {
+    return 'ID do dispositivo: $id';
+  }
+
+  @override
+  String get settingsControllersMoreActions => 'Mais ações';
+
+  @override
+  String get settingsAudioChannelLeft => 'Esquerda';
+
+  @override
+  String get settingsAudioChannelRight => 'Direita';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -2185,14 +2204,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get settingsLayoutPresetDescription =>
-      'Comece com um dispositivo e depois mostre ou oculte cada painel.';
+      'Define as opções abaixo. Você ainda pode alterar cada uma.';
 
   @override
   String get settingsLayoutPresetMobile => 'Celular';
-
-  @override
-  String get settingsLayoutPresetMobileSubtitle =>
-      'Decks com a forma de onda entre eles e a biblioteca em uma gaveta. Sem faixa do mixer.';
 
   @override
   String get settingsLayoutMixerMetersNoneSubtitle =>
@@ -2205,6 +2220,18 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get settingsLayoutFxBarDescription =>
       'Exibido na barra superior. Os níveis sempre ficam lá.';
+
+  @override
+  String get settingsLayoutDeckCountDescription =>
+      'Alterar isso reinicia o mecanismo de áudio.';
+
+  @override
+  String get settingsLayoutLibraryDrawerDescription =>
+      'Acoplada abaixo dos decks ou em uma gaveta por cima.';
+
+  @override
+  String get settingsUiOnboardingDescription =>
+      'Mostrar os passos de boas-vindas na próxima vez que o Mixar abrir.';
 
   @override
   String get settingsDeckVinylBrakePause => 'Freio de vinil no pause';
@@ -2301,6 +2328,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get settingsLibraryStemModel => 'Modelo de stems';
 
   @override
+  String get settingsControllersMappingsDescription =>
+      'Dispositivos confiáveis se conectam quando você os conecta.';
+
+  @override
+  String get settingsControllersMidiPortsDescription =>
+      'Entradas e saídas conectadas e o mapeamento usado por cada uma.';
+
+  @override
   String get settingsAnalyticsTitle => 'Análises';
 
   @override
@@ -2309,4 +2344,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get settingsAnalyticsToggle => 'Enviar dados anônimos de uso';
+
+  @override
+  String get settingsShowTooltipsDescription =>
+      'Ajuda curta ao passar o mouse sobre um controle.';
+
+  @override
+  String get settingsLayoutLibraryDocked => 'Acoplada';
+
+  @override
+  String get settingsLayoutLibraryInDrawer => 'Em uma gaveta';
 }

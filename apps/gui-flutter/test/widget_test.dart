@@ -874,7 +874,7 @@ void main() {
     await openSettings(tester);
     await tester.tap(find.text('Waveform'));
     await tester.pumpAndSettle();
-    expect(find.text('DISPLAY MODE'), findsOneWidget);
+    expect(find.text('Display mode'), findsOneWidget);
     expect(find.text('RGB'), findsOneWidget);
     expect(find.text('Save changes'), findsNothing);
   }, semanticsEnabled: false);
@@ -885,11 +885,12 @@ void main() {
 
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(
-      find.text('Brightness of the app window.'),
+      find.text('Language'),
       findsOneWidget,
       reason: 'the UI section is the default landing tab',
     );
-    expect(find.text('SAMPLE RATE'), findsNothing);
+    expect(find.text('Show tooltips'), findsOneWidget);
+    expect(find.text('Sample rate'), findsNothing);
   }, semanticsEnabled: false);
 
   testWidgets('settings page lists waveform and controllers', (tester) async {
@@ -914,13 +915,13 @@ void main() {
     expect(find.text('Waveform'), findsWidgets);
     await tester.tap(find.text('Waveform'));
     await tester.pumpAndSettle();
-    expect(find.text('DISPLAY MODE'), findsOneWidget);
+    expect(find.text('Display mode'), findsOneWidget);
     expect(find.text('Save changes'), findsNothing);
 
     await tester.tap(find.text('Audio'));
     await tester.pumpAndSettle();
-    expect(find.text('BACKEND'), findsNothing);
-    expect(find.text('SAMPLE RATE'), findsOneWidget);
+    expect(find.text('Backend'), findsNothing);
+    expect(find.text('Sample rate'), findsOneWidget);
     await tester.tap(find.byType(MixarSwitch).first);
     await tester.pumpAndSettle();
     expect(find.text('Save changes'), findsOneWidget);
@@ -932,7 +933,7 @@ void main() {
     expect(find.text('Unsaved settings'), findsOneWidget);
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
-    expect(find.text('Update All'), findsOneWidget);
+    expect(find.text('Update all'), findsOneWidget);
   }, semanticsEnabled: false);
 
   testWidgets('deck shows loaded title from engine snapshot', (tester) async {

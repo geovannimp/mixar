@@ -33,24 +33,24 @@ void main() {
     );
 
     expect(find.text('Performance history'), findsOneWidget);
-    expect(find.text('SESSION IDLE TIMEOUT'), findsOneWidget);
-    expect(find.text('MINIMUM PLAY DURATION'), findsOneWidget);
-    expect(find.text('MINIMUM EFFECTIVE DECK VOLUME'), findsOneWidget);
+    expect(find.text('Session idle timeout'), findsOneWidget);
+    expect(find.text('Minimum play duration'), findsOneWidget);
+    expect(find.text('Minimum effective deck volume'), findsOneWidget);
 
     await tester.tap(find.byType(MixarSwitch));
     await tester.pumpAndSettle();
 
     expect(draft.historyEnabled, isFalse);
-    expect(find.text('SESSION IDLE TIMEOUT'), findsNothing);
-    expect(find.text('MINIMUM PLAY DURATION'), findsNothing);
-    expect(find.text('MINIMUM EFFECTIVE DECK VOLUME'), findsNothing);
+    expect(find.text('Session idle timeout'), findsNothing);
+    expect(find.text('Minimum play duration'), findsNothing);
+    expect(find.text('Minimum effective deck volume'), findsNothing);
 
     await tester.tap(find.byType(MixarSwitch));
     await tester.pumpAndSettle();
 
     expect(draft.historyEnabled, isTrue);
-    expect(find.text('SESSION IDLE TIMEOUT'), findsOneWidget);
-    expect(find.text('MINIMUM PLAY DURATION'), findsOneWidget);
-    expect(find.text('MINIMUM EFFECTIVE DECK VOLUME'), findsOneWidget);
+    expect(find.text('Session idle timeout'), findsOneWidget);
+    expect(find.text('Minimum play duration'), findsOneWidget);
+    expect(find.text('Minimum effective deck volume'), findsOneWidget);
   }, semanticsEnabled: false);
 }

@@ -1,14 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/curve_editor.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/core/utils/settings_search.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/curves/curve_import_export_dialog.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -37,7 +37,7 @@ class CurveImportExportCard extends StatefulWidget
   bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
     final l10n = AppLocalizations.of(context)!;
     return settingsSearchMatches(
-      '${l10n.curvesImportExportTitle} ${l10n.curvesImportExportDescription}',
+      settingsEntry(SettingsIds.integrationsCurves).searchText(l10n),
       foldedQuery,
     );
   }
@@ -138,53 +138,66 @@ class _CurveImportExportCardState extends State<CurveImportExportCard> {
     final l10n = AppLocalizations.of(context)!;
     final groups = _library.groups;
     final selected = _selectedGroup;
-    return SettingsSectionCard(
-      title: l10n.curvesImportExportTitle,
-      subtitle: l10n.curvesImportExportDescription,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          if (groups.isEmpty)
-            Text(
+    return SettingsPanel(
+      entries: settingsPanelEntries('integrations.curves'),
+      children: [
+        SettingsRow(entry: settingsEntry(SettingsIds.integrationsCurves)),
+        if (groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Text(
               l10n.curvesEmpty,
               style: theme.typography.body.sm.copyWith(
                 color: theme.colors.mutedForeground,
               ),
-            )
-          else
-            SettingsField(
-              label: l10n.curvesExportCurveLabel,
-              child: SettingsSelect<String>(
-                dialogTitle: l10n.curvesExportCurveLabel,
-                value: selected!.id,
-                options: [for (final group in groups) group.id],
-                labelBuilder: _groupName,
-                onChanged: (id) => setState(() => _selectedGroupId = id),
-              ),
             ),
-          Wrap(
+          )
+        else
+          SettingsRow.raw(
+            titleOverride: l10n.curvesExportCurveLabel,
+            isTopic: false,
+            control: SettingsSelect<String>(
+              dialogTitle: l10n.curvesExportCurveLabel,
+              value: selected!.id,
+              options: [for (final group in groups) group.id],
+              labelBuilder: _groupName,
+              onChanged: (id) => setState(() => _selectedGroupId = id),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Wrap(
             spacing: 12,
             runSpacing: 8,
             children: [
               AppButton(
-                size: .sm,
+                size: settingsButtonSize(),
                 mainAxisSize: .min,
+                shrinkContent: true,
                 variant: .outline,
                 onPress: _import,
-                child: Text(l10n.curvesImport),
+                child: Text(
+                  l10n.curvesImport,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               AppButton(
-                size: .sm,
+                size: settingsButtonSize(),
                 mainAxisSize: .min,
+                shrinkContent: true,
                 variant: .outline,
                 onPress: selected == null ? null : () => _export(selected),
-                child: Text(l10n.curvesExport),
+                child: Text(
+                  l10n.curvesExport,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

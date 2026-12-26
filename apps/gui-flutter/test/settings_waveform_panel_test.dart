@@ -42,7 +42,7 @@ void main() {
   ) async {
     await pumpPanel(tester);
 
-    expect(find.text('DISPLAY MODE'), findsOneWidget);
+    expect(find.text('Display mode'), findsOneWidget);
     expect(option('RGB'), findsOneWidget);
     expect(option('Filtered'), findsOneWidget);
     expect(

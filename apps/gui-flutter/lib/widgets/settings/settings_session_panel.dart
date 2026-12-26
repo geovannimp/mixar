@@ -1,13 +1,13 @@
 import 'package:flutter/widgets.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
+import 'package:gui_flutter/widgets/settings/settings_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
-import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 class SettingsSessionPanel extends StatelessWidget {
@@ -21,86 +21,68 @@ class SettingsSessionPanel extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return SettingsSectionBody(
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsSessionHistoryTitle,
-          subtitle: l10n.settingsSessionHistoryDescription,
-          trailing: SettingsHeaderSwitch(
-            value: draft.historyEnabled,
-            semanticsLabel: l10n.settingsSessionRecordHistory,
-            onChanged: (enabled) =>
-                onChanged(copyAppSettings(draft, historyEnabled: enabled)),
+        SettingsCollapsiblePanel(
+          entries: settingsPanelEntries('session.history'),
+          topic: SettingsRow(
+            entry: settingsEntry(SettingsIds.sessionHistory),
+            control: SettingsHeaderSwitch(
+              value: draft.historyEnabled,
+              semanticsLabel: l10n.settingsSessionRecordHistory,
+              onChanged: (enabled) =>
+                  onChanged(copyAppSettings(draft, historyEnabled: enabled)),
+            ),
           ),
-          child: draft.historyEnabled
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 16,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 12,
-                      children: [
-                        Expanded(
-                          child: SettingsField(
-                            label: l10n.settingsSessionIdleTimeout,
-                            hint: l10n.settingsSessionIdleTimeoutHint,
-                            child: MixarInput(
-                              initialValue:
-                                  '${draft.historySessionIdleMinutes}',
-                              trailing: _suffixLabel(
-                                context,
-                                l10n.settingsSessionMinutes,
-                              ),
-                              onChanged: (text) {
-                                final parsed = int.tryParse(text.trim());
-                                if (parsed != null && parsed > 0) {
-                                  onChanged(
-                                    copyAppSettings(
-                                      draft,
-                                      historySessionIdleMinutes: parsed,
-                                    ),
-                                  );
-                                }
-                              },
+          options: draft.historyEnabled
+              ? [
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.sessionIdleTimeout),
+                    isTopic: false,
+                    control: _InputControl(
+                      initialValue: '${draft.historySessionIdleMinutes}',
+                      suffix: l10n.settingsSessionMinutes,
+                      onChanged: (text) {
+                        final parsed = int.tryParse(text.trim());
+                        if (parsed != null && parsed > 0) {
+                          onChanged(
+                            copyAppSettings(
+                              draft,
+                              historySessionIdleMinutes: parsed,
                             ),
-                          ),
-                        ),
-                        Expanded(
-                          child: SettingsField(
-                            label: l10n.settingsSessionMinPlayDuration,
-                            hint: l10n.settingsSessionMinPlayDurationHint,
-                            child: MixarInput(
-                              initialValue: '${draft.historyMinPlaySeconds}',
-                              trailing: _suffixLabel(
-                                context,
-                                l10n.settingsSessionSeconds,
-                              ),
-                              onChanged: (text) {
-                                final parsed = int.tryParse(text.trim());
-                                if (parsed != null && parsed > 0) {
-                                  onChanged(
-                                    copyAppSettings(
-                                      draft,
-                                      historyMinPlaySeconds: parsed,
-                                    ),
-                                  );
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
+                          );
+                        }
+                      },
                     ),
-                    SettingsField(
-                      label: l10n.settingsSessionMinDeckVolume,
-                      child: _MinDeckVolumeSlider(
-                        value: draft.historyMinDeckVolume,
-                        onChanged: (volume) => onChanged(
-                          copyAppSettings(draft, historyMinDeckVolume: volume),
-                        ),
+                  ),
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.sessionMinPlay),
+                    isTopic: false,
+                    control: _InputControl(
+                      initialValue: '${draft.historyMinPlaySeconds}',
+                      suffix: l10n.settingsSessionSeconds,
+                      onChanged: (text) {
+                        final parsed = int.tryParse(text.trim());
+                        if (parsed != null && parsed > 0) {
+                          onChanged(
+                            copyAppSettings(
+                              draft,
+                              historyMinPlaySeconds: parsed,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.sessionMinDeckVolume),
+                    isTopic: false,
+                    control: _MinDeckVolumeSlider(
+                      value: draft.historyMinDeckVolume,
+                      onChanged: (volume) => onChanged(
+                        copyAppSettings(draft, historyMinDeckVolume: volume),
                       ),
                     ),
-                  ],
-                )
+                  ),
+                ]
               : null,
         ),
       ],
@@ -108,17 +90,48 @@ class SettingsSessionPanel extends StatelessWidget {
   }
 }
 
-Widget _suffixLabel(BuildContext context, String text) {
-  final theme = context.theme;
-  return Padding(
-    padding: const EdgeInsets.only(right: 12),
-    child: Text(
-      text,
-      style: theme.typography.body.sm.copyWith(
-        color: theme.colors.mutedForeground,
+class _InputControl extends StatelessWidget with SettingsRowControl {
+  const new({
+    required this.initialValue,
+    required this.suffix,
+    required this.onChanged,
+  });
+
+  final String initialValue;
+  final String suffix;
+  final ValueChanged<String> onChanged;
+
+  @override
+  double get preferredWidth => 180;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return SizedBox(
+      width: 180,
+      height: settingsControlHeight(),
+      child: Center(
+        child: MixarInput(
+          initialValue: initialValue,
+          trailing: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 72),
+              child: Text(
+                suffix,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                ),
+              ),
+            ),
+          ),
+          onChanged: onChanged,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _MinDeckVolumeSlider extends StatelessWidget {
@@ -136,8 +149,7 @@ class _MinDeckVolumeSlider extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final snapped = _snap(value);
     final label = '${(snapped * 100).toStringAsFixed(0)}%';
-
-    return MixarSlider(
+    return SettingsSlider(
       value: snapped,
       defaultValue: kDefaultHistoryMinDeckVolume,
       divisions: 100,

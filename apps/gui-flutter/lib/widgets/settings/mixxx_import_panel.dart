@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_search.dart';
@@ -7,6 +8,7 @@ import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
@@ -37,7 +39,7 @@ class MixxxImportPanel extends ConsumerStatefulWidget
   bool matchesSettingsSearch(BuildContext context, String foldedQuery) {
     final l10n = AppLocalizations.of(context)!;
     return settingsSearchMatches(
-      '${l10n.mixxxImportTitle} ${l10n.mixxxImportDescription}',
+      settingsEntry(SettingsIds.integrationsMixxx).searchText(l10n),
       foldedQuery,
     );
   }
@@ -165,21 +167,59 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
         : l10n.mixxxImportNotFound;
     final onPress = !_busy && dbPath != null ? () => _run(dbPath) : null;
 
-    return SettingsSectionCard(
-      decorated: widget.decorated,
-      title: l10n.mixxxImportTitle,
-      subtitle: l10n.mixxxImportDescription,
-      trailing: AppButton(
-        size: MixarSize.sm,
-        onPress: onPress,
-        child: Text(_importing ? l10n.mixxxImporting : l10n.mixxxImportButton),
-      ),
-      child: Text(
-        status,
-        style: theme.typography.body.xs.copyWith(
-          color: theme.colors.mutedForeground,
+    if (!widget.decorated) {
+      return SettingsSectionCard(
+        decorated: false,
+        title: l10n.mixxxImportTitle,
+        subtitle: l10n.mixxxImportDescription,
+        trailing: AppButton(
+          size: MixarSize.sm,
+          onPress: onPress,
+          child: Text(
+            _importing ? l10n.mixxxImporting : l10n.mixxxImportButton,
+          ),
         ),
-      ),
+        child: Text(
+          status,
+          style: theme.typography.body.xs.copyWith(
+            color: theme.colors.mutedForeground,
+          ),
+        ),
+      );
+    }
+
+    return SettingsPanel(
+      entries: settingsPanelEntries('integrations.mixxx'),
+      children: [
+        SettingsRow(
+          entry: settingsEntry(SettingsIds.integrationsMixxx),
+          control: SettingsControlGroup(
+            preferredWidth: 320,
+            children: [
+              AppButton(
+                size: settingsButtonSize(),
+                mainAxisSize: MainAxisSize.min,
+                shrinkContent: true,
+                onPress: onPress,
+                child: Text(
+                  _importing ? l10n.mixxxImporting : l10n.mixxxImportButton,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          child: Text(
+            status,
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

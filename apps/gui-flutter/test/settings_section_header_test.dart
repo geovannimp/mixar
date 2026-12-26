@@ -6,7 +6,7 @@ import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_sticky_header.dart';
 import 'package:gui_flutter/widgets/settings/settings_ui_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
@@ -117,7 +117,7 @@ void main() {
     expect(compactTitleTop - pane.top, lessThan(20));
     // The cards scrolled under the header instead of carrying it away.
     expect(
-      tester.getRect(find.byType(SettingsSectionCard).first).top,
+      tester.getRect(find.byType(SettingsPanel).first).top,
       lessThan(pane.top + 44),
     );
   });

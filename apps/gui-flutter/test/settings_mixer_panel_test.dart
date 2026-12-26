@@ -3,12 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart'
-    show CrossfaderBehaviorSetting;
+    show
+        CrossfaderBehaviorSetting,
+        CurveGroupSpec,
+        CurveLibrarySpec,
+        CurvePointSpec,
+        CurveSegmentKind,
+        CurveSegmentSpec,
+        CurveSpecSpec;
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_mixer_panel.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
+import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -28,7 +36,10 @@ RealtimeStemsCapability _capability(double realtime) {
 }
 
 Finder _inRealtimeSection(Finder matching) => find.descendant(
-  of: find.widgetWithText(SettingsSectionCard, 'Realtime Stems'),
+  of: find.ancestor(
+    of: find.text('Realtime Stems'),
+    matching: find.byType(SettingsPanel),
+  ),
   matching: matching,
 );
 
@@ -36,7 +47,10 @@ Finder _realtimeSwitch() =>
     _inRealtimeSection(find.byType(SettingsHeaderSwitch));
 
 Finder _crossfaderCardSwitch() => find.descendant(
-  of: find.widgetWithText(SettingsSectionCard, 'Crossfader'),
+  of: find.ancestor(
+    of: find.text('Crossfader'),
+    matching: find.byType(SettingsRow),
+  ),
   matching: find.byType(SettingsHeaderSwitch),
 );
 
@@ -277,10 +291,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(changed.last.defaultCrossfaderCurve, 'linear');
 
-    final invert = find.text('Invert (swap A and B)');
-    await tester.ensureVisible(invert);
+    final invertSwitch = find.descendant(
+      of: find.ancestor(
+        of: find.text('Invert (swap A and B)'),
+        matching: find.byType(SettingsRow),
+      ),
+      matching: find.byType(SettingsHeaderSwitch),
+    );
+    await tester.ensureVisible(invertSwitch);
     await tester.pumpAndSettle();
-    await tester.tap(invert);
+    await tester.tap(invertSwitch);
     await tester.pumpAndSettle();
     expect(changed.last.crossfaderBehavior.hamster, isTrue);
     expect(changed.last.crossfaderBehavior.disabled, isFalse);
@@ -362,4 +382,75 @@ void main() {
     );
     expect(meters.value, MixerMetersSetting.none);
   }, semanticsEnabled: false);
+
+  CurveGroupSpec curveGroup(String id, String name) => CurveGroupSpec(
+    id: id,
+    displayName: name,
+    curves: const [
+      CurveSpecSpec(
+        points: [CurvePointSpec(x: 0, y: 1), CurvePointSpec(x: 1, y: 0)],
+        segments: [
+          CurveSegmentSpec(
+            kind: CurveSegmentKind.linear,
+            rate: 0,
+            c1X: 0,
+            c1Y: 0,
+            c2X: 0,
+            c2Y: 0,
+          ),
+        ],
+      ),
+    ],
+  );
+
+  testWidgets('default curve uses the joined choice up to four options', (
+    tester,
+  ) async {
+    final draft = copyAppSettings(
+      defaultAppSettings(),
+      curveLibrary: CurveLibrarySpec(
+        groups: [curveGroup('mine', 'Mine')],
+        sets: const [],
+      ),
+    );
+    await _pumpPanel(tester, changed: [], draft: draft);
+
+    final choice = tester.widget<SettingsSegmentedChoice<String>>(
+      find.byType(SettingsSegmentedChoice<String>),
+    );
+    expect(choice.options.map((o) => o.value), [
+      'constant_power',
+      'linear',
+      'fast_cut',
+      'mine',
+    ]);
+    expect(find.text('Mine'), findsOneWidget);
+    expect(find.byType(SettingsSelect<String>), findsNothing);
+  }, semanticsEnabled: false);
+
+  testWidgets(
+    'default curve uses a select with curve pictures above four options',
+    (tester) async {
+      final draft = copyAppSettings(
+        defaultAppSettings(),
+        defaultCrossfaderCurve: 'mine2',
+        curveLibrary: CurveLibrarySpec(
+          groups: [curveGroup('mine', 'Mine'), curveGroup('mine2', 'Mine 2')],
+          sets: const [],
+        ),
+      );
+      await _pumpPanel(tester, changed: [], draft: draft);
+
+      expect(find.byType(SettingsSegmentedChoice<String>), findsNothing);
+      final select = tester.widget<SettingsSelect<String>>(
+        find.byType(SettingsSelect<String>),
+      );
+      expect(select.value, 'mine2');
+      expect(select.options.length, 5);
+      expect(select.leadingBuilder, isNotNull);
+      final glyph = select.leadingBuilder!('mine');
+      expect(glyph, isNotNull);
+    },
+    semanticsEnabled: false,
+  );
 }

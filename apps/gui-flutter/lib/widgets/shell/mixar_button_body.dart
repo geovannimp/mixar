@@ -17,6 +17,7 @@ class MixarButtonBody extends StatelessWidget {
     required this.onPress,
     required this.icon,
     required this.child,
+    this.shrinkContent = false,
     this.onSecondaryPress,
     this.semanticsLabel,
     this.padding,
@@ -35,6 +36,9 @@ class MixarButtonBody extends StatelessWidget {
   final VoidCallback? onSecondaryPress;
   final bool icon;
   final Widget child;
+
+  /// Allow a labelled button's content to shrink inside a constrained row.
+  final bool shrinkContent;
   final String? semanticsLabel;
   final EdgeInsetsGeometry? padding;
   final Color? backgroundColor;
@@ -75,7 +79,9 @@ class MixarButtonBody extends StatelessWidget {
             child: Row(
               mainAxisSize: mainAxisSize,
               mainAxisAlignment: MainAxisAlignment.center,
-              children: [content],
+              children: [
+                if (shrinkContent) Flexible(child: content) else content,
+              ],
             ),
           );
         } else {

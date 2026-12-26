@@ -6,10 +6,9 @@ import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_deck_panel.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_numeric_stepper.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
@@ -54,9 +53,8 @@ void main() {
         vinylBrakeStopSecs: stopSecs ?? kDefaultVinylBrakeStopSecs,
       );
 
-  /// `SettingsField` renders labels uppercased.
   Finder stopTimeLabel(AppLocalizations l10n) =>
-      find.text(l10n.settingsDeckVinylBrakeStopTime.toUpperCase());
+      find.text(l10n.settingsDeckVinylBrakeStopTime);
 
   AppButton stepButton(WidgetTester tester, String glyph) =>
       tester.widget<AppButton>(find.widgetWithText(AppButton, glyph));
@@ -213,9 +211,9 @@ void main() {
 
   Finder faderThresholdStepButton(AppLocalizations l10n, String glyph) =>
       find.descendant(
-        of: find.widgetWithText(
-          SettingsField,
-          l10n.settingsDeckFaderStartThreshold.toUpperCase(),
+        of: find.ancestor(
+          of: find.text(l10n.settingsDeckFaderStartThreshold),
+          matching: find.byType(SettingsRow),
         ),
         matching: find.widgetWithText(AppButton, glyph),
       );
@@ -307,7 +305,7 @@ void main() {
 
       final cardFinder = find.ancestor(
         of: titleFinder,
-        matching: find.byType(SettingsSectionCard),
+        matching: find.byType(SettingsCollapsiblePanel),
       );
       final switchFinder = find.descendant(
         of: cardFinder,
@@ -411,14 +409,8 @@ void main() {
     );
     await pumpDeckPanel(tester, draft: draft, onChanged: (_) {});
 
-    expect(
-      find.text(l10n.settingsDeckDefaultSamplerBankC.toUpperCase()),
-      findsOneWidget,
-    );
-    expect(
-      find.text(l10n.settingsDeckDefaultSamplerBankD.toUpperCase()),
-      findsOneWidget,
-    );
+    expect(find.text(l10n.settingsDeckDefaultSamplerBankC), findsOneWidget);
+    expect(find.text(l10n.settingsDeckDefaultSamplerBankD), findsOneWidget);
   });
 
   testWidgets('end-of-track warning slider reports the snapped seconds', (

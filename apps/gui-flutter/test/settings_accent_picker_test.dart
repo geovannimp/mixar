@@ -1,8 +1,9 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gui_flutter/core/theme/mixar_palette.dart';
+import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/settings_accent_picker.dart';
@@ -61,7 +62,24 @@ void main() {
     );
   }
 
-  testWidgets('accent picker is one rounded row of five palettes', (
+  Finder targets() => find.descendant(
+    of: find.byType(SettingsAccentPicker),
+    matching: find.byType(MTappable),
+  );
+
+  DecoratedBox outerBox(WidgetTester tester, int index) => tester.widget(
+    find
+        .descendant(
+          of: targets().at(index),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox && widget.decoration is BoxDecoration,
+          ),
+        )
+        .first,
+  );
+
+  testWidgets('accent picker shows five 26 circles in 36 targets', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
@@ -71,42 +89,41 @@ void main() {
     expect(find.text('Accent color'), findsOneWidget);
     final picker = find.byType(SettingsAccentPicker);
     expect(picker, findsOneWidget);
+    expect(targets(), findsNWidgets(5));
     for (final label in labels) {
-      expect(
-        find.descendant(of: picker, matching: find.text(label)),
-        findsOneWidget,
-        reason: label,
+      final target = find.descendant(
+        of: picker,
+        matching: find.bySemanticsLabel(label),
       );
+      expect(target, findsOneWidget, reason: label);
+      expect(tester.getSize(target), const Size(36, 36), reason: label);
     }
+    expect(find.text('Teal'), findsNothing);
     expect(find.text('Emerald'), findsNothing);
 
-    // The whole group is one track: a pill border around a single row.
-    final track = tester.widget<DecoratedBox>(
-      find.descendant(of: picker, matching: find.byType(DecoratedBox)).first,
-    );
-    final decoration = track.decoration as BoxDecoration;
+    // The selected palette carries a 2px foreground ring; unselected ones do
+    // not.
+    final selected = outerBox(tester, 0).decoration as BoxDecoration;
+    expect(selected.border, isNotNull);
+    expect((selected.border! as Border).top.width, 2);
     expect(
-      decoration.borderRadius,
-      MixarThemeData.dark().style.borderRadius.pill,
+      (selected.border! as Border).top.color,
+      MixarThemeData.dark().colors.foreground,
     );
-    expect(decoration.border, isNotNull);
+    final unselected = outerBox(tester, 1).decoration as BoxDecoration;
+    expect(unselected.border, isNull);
 
-    // One row: every segment centre shares a baseline.
-    final centres = {
-      for (final label in labels)
-        tester.getCenter(find.bySemanticsLabel(label)).dy.round(),
-    };
-    expect(centres, hasLength(1));
-
-    // One node per segment: the visible label is excluded from semantics, so
-    // the node label is exactly the palette name (no duplicate announcement).
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Teal')),
-      isSemantics(label: 'Teal', isSelected: true, isButton: true),
+    // Selected semantics stay on the accordion for screen readers.
+    final selectedSemantics = tester.getSemantics(
+      find.bySemanticsLabel('Teal'),
     );
+    expect(selectedSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
+    expect(selectedSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Violet')),
-      isSemantics(label: 'Violet', isSelected: false, isButton: true),
+      tester
+          .getSemantics(find.bySemanticsLabel('Violet'))
+          .hasFlag(SemanticsFlag.isSelected),
+      isFalse,
     );
     handle.dispose();
   });
@@ -122,10 +139,7 @@ void main() {
       onChanged: (settings) => changed = settings,
     );
 
-    final violet = find.descendant(
-      of: find.byType(SettingsAccentPicker),
-      matching: find.text('Violet'),
-    );
+    final violet = targets().at(2);
     await tester.ensureVisible(violet);
     await tester.pumpAndSettle();
     await tester.tap(violet);
@@ -137,84 +151,43 @@ void main() {
     expect(changed?.showTooltips, baseline.showTooltips);
   }, semanticsEnabled: false);
 
-  for (final width in [560.0, 240.0, 96.0, 64.0]) {
-    testWidgets('segments stay inside ${width}px without overflowing', (
-      tester,
-    ) async {
-      await pumpPicker(tester, width: width);
+  testWidgets(
+    'a focused target shows a primary ring and the selected keeps its foreground ring',
+    (tester) async {
+      await pumpPicker(tester);
+      final theme = MixarThemeData.dark();
+      final selectedRing =
+          (outerBox(tester, 0).decoration as BoxDecoration).border;
+      expect((selectedRing! as Border).top.color, theme.colors.foreground);
+      expect((outerBox(tester, 1).decoration as BoxDecoration).border, isNull);
 
-      expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.byType(SettingsAccentPicker)).width, width);
-      for (final label in labels) {
-        expect(find.text(label), findsOneWidget, reason: label);
-      }
-    }, semanticsEnabled: false);
-  }
-
-  testWidgets('a focused segment thickens its palette-tone ring', (
-    tester,
-  ) async {
-    await pumpPicker(tester);
-
-    final cells = find.descendant(
-      of: find.byType(SettingsAccentPicker),
-      matching: find.byType(MTappable),
-    );
-    Border? ringOf(int index) {
-      final box = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: cells.at(index),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is DecoratedBox &&
-                widget.position == DecorationPosition.foreground,
-          ),
-        ),
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      // First focusable is still the selected Teal target; focusing keeps the
+      // selected ring visible.
+      expect(
+        ((outerBox(tester, 0).decoration as BoxDecoration).border! as Border)
+            .top
+            .width,
+        2,
       );
-      return (box.decoration as BoxDecoration).border as Border?;
-    }
 
-    void expectRing(int index, {required double width, required Color color}) {
-      final ring = ringOf(index);
-      expect(ring, isNotNull);
-      expect(ring!.top.width, width);
-      expect(ring.top.color, color);
-    }
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focusedRing =
+          (outerBox(tester, 1).decoration as BoxDecoration).border;
+      expect(focusedRing, isNotNull);
+      expect((focusedRing! as Border).top.width, 2);
+      expect((focusedRing as Border).top.color, theme.colors.primary);
+    },
+    semanticsEnabled: false,
+  );
 
-    // Teal is selected, so its cell already carries the palette-tone border;
-    // Blue is unselected and has none.
-    expectRing(0, width: 1.5, color: MixarTeal.s400);
-    expect(ringOf(1), isNull);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
-
-    // Focus keeps the palette tone and only thickens the ring.
-    expectRing(0, width: 2.5, color: MixarTeal.s400);
-
-    // The next tab lands on Blue, an unselected cell, which gains its own
-    // tone ring so keyboard focus matches the label colour.
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
-
-    expectRing(0, width: 1.5, color: MixarTeal.s400);
-    expectRing(1, width: 2.5, color: MixarBlue.s400);
-  }, semanticsEnabled: false);
-
-  testWidgets('hovering a segment paints the shared hover wash', (
-    tester,
-  ) async {
+  testWidgets('hovering a target paints the shared hover wash', (tester) async {
     final theme = MixarThemeData.dark();
     await pumpPicker(tester);
 
-    // Blue is unselected, so the wash reads on its own rather than under the
-    // selected palette's tint.
-    final cell = find
-        .descendant(
-          of: find.byType(SettingsAccentPicker),
-          matching: find.byType(MTappable),
-        )
-        .at(1);
+    final cell = targets().at(1);
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
@@ -223,18 +196,50 @@ void main() {
     await gesture.moveTo(tester.getCenter(cell));
     await tester.pumpAndSettle();
 
-    final box = tester.widget<DecoratedBox>(
-      find.descendant(
-        of: cell,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is DecoratedBox &&
-              widget.position == DecorationPosition.background &&
-              widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).border == null,
-        ),
-      ),
-    );
+    final box = outerBox(tester, 1);
     expect((box.decoration as BoxDecoration).color, theme.hoverWash);
   });
+
+  testWidgets('touch hosts size accent targets to 44', (tester) async {
+    debugOverrideDesktopWindow = false;
+    addTearDown(() => debugOverrideDesktopWindow = null);
+    await pumpPicker(tester);
+
+    expect(tester.getSize(find.byType(SettingsAccentPicker)).height, 44);
+    expect(targets(), findsNWidgets(5));
+    for (var i = 0; i < labels.length; i++) {
+      expect(
+        tester.getSize(targets().at(i)),
+        const Size(44, 44),
+        reason: labels[i],
+      );
+    }
+  }, semanticsEnabled: false);
+
+  testWidgets('the picker exposes its palette colors', (tester) async {
+    await pumpPicker(tester);
+    for (var i = 0; i < labels.length; i++) {
+      final box = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find
+                  .descendant(
+                    of: targets().at(i),
+                    matching: find.byType(SizedBox),
+                  )
+                  .last,
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      final expected = accentPaletteFromSettings(AccentPaletteSetting.values[i])
+          .scale
+          .s500;
+      expect(
+        (box.decoration as BoxDecoration).color,
+        expected,
+        reason: labels[i],
+      );
+    }
+  }, semanticsEnabled: false);
 }

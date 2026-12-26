@@ -1,14 +1,17 @@
 import 'package:flutter/widgets.dart';
-import 'package:gui_flutter/core/utils/library_list_layout.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
-import 'package:gui_flutter/widgets/library/meta_pill.dart';
+import 'package:gui_flutter/widgets/settings/settings_joined_toggles.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
+import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
+import 'package:gui_flutter/widgets/shell/mixar_menu_label.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Below this row width the trailing controls drop under the mapping title
-/// instead of competing with it for horizontal space.
-const _kStackBreakpoint = 480.0;
+/// Below this width the toggles drop under the mapping name.
+const _kStackBreakpoint = kSettingsRowWrapBreakpoint;
 
 class ControllerMappingRow extends StatelessWidget {
   const new({
@@ -47,151 +50,158 @@ class ControllerMappingRow extends StatelessWidget {
       mapping.productName,
     ].where((s) => s.isNotEmpty).join(' ');
     final version = mapping.version;
+    final statusLabel = attached
+        ? l10n.settingsControllersAttached
+        : mapping.updateAvailable
+        ? l10n.settingsControllersUpdateAvailable
+        : null;
+    final status = switch ((version, statusLabel)) {
+      (final v?, final s?) => l10n.settingsControllersVersionStatus(v, s),
+      (final v?, null) => l10n.settingsControllersVersion(v),
+      (null, final s?) => s,
+      (null, null) => '',
+    };
     final audio = mapping.audio;
     final hasAudioRoutes =
         audio?.masterChannels != null || audio?.headphoneChannels != null;
-    // Metadata as the library track row's chips: id, device id, version, and
-    // an accent "Attached" state. The pill's default fill is the row surface
-    // (`card`), which is invisible on this settings card, so use the page
-    // background fill + border (matching the library's status pill).
-    MetaPill chip(String text, {Color? textColor, FontWeight? fontWeight}) =>
-        MetaPill(
-          text: text,
-          textColor: textColor,
-          fontWeight: fontWeight ?? FontWeight.w500,
-          backgroundColor: theme.colors.background,
-          borderColor: theme.colors.border,
-        );
-    final metaPills = <Widget>[
-      chip(mapping.id),
-      chip(mapping.deviceId),
-      if (version != null) chip('v$version'),
-      if (attached)
-        chip(
-          l10n.settingsControllersAttached,
-          textColor: theme.colors.primary,
-          fontWeight: FontWeight.w600,
-        ),
-    ];
 
     final leading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       spacing: 2,
       children: [
         Text(
           name,
-          style: theme.typography.body.sm.copyWith(fontWeight: FontWeight.w600),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-        ),
-        if (metaPills.isNotEmpty)
-          Wrap(
-            spacing: kMetaPillGap,
-            runSpacing: kMetaPillGap,
-            children: metaPills,
+          style: theme.typography.body.sm.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            height: 1.25,
           ),
-      ],
-    );
-
-    final trailing = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (mapping.updateAvailable)
+        ),
+        if (status.isNotEmpty)
           Text(
-            l10n.settingsControllersUpdateAvailable,
+            status,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.typography.body.xs.copyWith(
-              color: theme.colors.primary,
-              fontWeight: FontWeight.w600,
+              color: theme.colors.mutedForeground,
+              fontSize: 13,
+              height: 1.25,
             ),
           ),
-        AppButton(
-          variant: .outline,
-          size: .sm,
-          mainAxisSize: .min,
-          onPress: attachBusy ? null : onUpdate,
-          child: Text(l10n.commonUpdate),
-        ),
-        _ToggleButton(
-          label: l10n.settingsControllersTrust,
-          on: trusted,
-          enabled: !trustBusy,
-          semanticsLabel: l10n.settingsControllersTrustSemantics(name),
-          onPress: () => onToggleTrust(!trusted),
-        ),
-        if (hasAudioRoutes)
-          _ToggleButton(
-            label: l10n.settingsControllersAudio,
-            on: alwaysSwitchAudio,
-            enabled: !audioBusy,
-            semanticsLabel: l10n.settingsControllersAudioSemantics(name),
-            onPress: () => onToggleAudio(!alwaysSwitchAudio),
-          ),
-        _ToggleButton(
-          label: l10n.settingsControllersAttach,
-          on: attached,
-          enabled: !attachBusy,
-          semanticsLabel: l10n.settingsControllersEnableSemantics(name),
-          onPress: () => onToggleAttach(!attached),
-        ),
       ],
     );
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Stack on narrow panes so the intrinsically-sized controls can wrap
-          // instead of overflowing the row.
-          if (constraints.maxWidth < _kStackBreakpoint) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [leading, trailing],
-            );
-          }
-          return Row(
-            spacing: 12,
-            children: [
-              Expanded(child: leading),
-              trailing,
-            ],
-          );
-        },
+    final toggles = SettingsJoinedToggles(
+      options: [
+        SettingsToggleOption(
+          label: l10n.settingsControllersAttach,
+          value: attached,
+          enabled: !attachBusy,
+          semanticsLabel: l10n.settingsControllersEnableSemantics(name),
+          onChanged: onToggleAttach,
+        ),
+        SettingsToggleOption(
+          label: l10n.settingsControllersTrust,
+          value: trusted,
+          enabled: !trustBusy,
+          semanticsLabel: l10n.settingsControllersTrustSemantics(name),
+          onChanged: onToggleTrust,
+        ),
+        if (hasAudioRoutes)
+          SettingsToggleOption(
+            label: l10n.settingsControllersAudio,
+            value: alwaysSwitchAudio,
+            enabled: !audioBusy,
+            semanticsLabel: l10n.settingsControllersAudioSemantics(name),
+            onChanged: onToggleAudio,
+          ),
+      ],
+    );
+
+    final updateButton = mapping.updateAvailable
+        ? AppButton(
+            size: settingsButtonSize(),
+            mainAxisSize: MainAxisSize.min,
+            shrinkContent: true,
+            onPress: attachBusy ? null : onUpdate,
+            child: Text(
+              l10n.commonUpdate,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          )
+        : null;
+
+    final more = MixarMenuAnchor(
+      dialogTitle: name,
+      minWidth: 240,
+      menuBuilder: (context, controller) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MixarMenuLabel(
+            child: Text(l10n.settingsControllersMappingId(mapping.id)),
+          ),
+          MixarMenuLabel(
+            child: Text(l10n.settingsControllersDeviceId(mapping.deviceId)),
+          ),
+          MixarMenuItem(
+            enabled: !attachBusy,
+            onPress: () {
+              controller.hide();
+              onUpdate();
+            },
+            title: Text(l10n.settingsControllersRestoreShipped),
+          ),
+        ],
+      ),
+      childBuilder: (context, controller) => AppButton.icon(
+        variant: .ghost,
+        size: settingsButtonSize(),
+        semanticsLabel: l10n.settingsControllersMoreActions,
+        onPress: controller.toggle,
+        onSecondaryPress: controller.toggle,
+        child: const Icon(LucideIcons.ellipsis, size: 18),
       ),
     );
-  }
-}
 
-/// Latched outline button for Trust / Attach (deck-panel toggle styling).
-class _ToggleButton extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.on,
-    required this.enabled,
-    required this.semanticsLabel,
-    required this.onPress,
-  });
+    final controls = [if (updateButton != null) updateButton, toggles, more];
 
-  final String label;
-  final bool on;
-  final bool enabled;
-  final String semanticsLabel;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return AppButton(
-      variant: .outline,
-      size: .sm,
-      mainAxisSize: .min,
-      selected: on,
-      backgroundColor: on ? theme.colors.primaryTint : null,
-      onPress: enabled ? onPress : null,
-      semanticsLabel: semanticsLabel,
-      child: Text(label),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 68),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < _kStackBreakpoint) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  leading,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: controls,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              spacing: 8,
+              children: [
+                Expanded(child: leading),
+                const SizedBox(width: 4),
+                ...controls,
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }

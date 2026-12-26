@@ -16,6 +16,7 @@ import 'package:gui_flutter/screens/app_shell.dart';
 import 'package:gui_flutter/screens/application.dart';
 import 'package:gui_flutter/screens/onboarding_page.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
+import 'package:gui_flutter/widgets/settings/settings_row.dart';
 
 import 'support/fake_settings_transport.dart';
 
@@ -84,15 +85,19 @@ void main() {
           .read(pendingSettingsDeepLinkProvider.notifier)
           .request(const SettingsDeepLink());
       await tester.pumpAndSettle();
+      // Let any startup toast expire so it cannot cover the row's switch.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
 
       final l10n = lookupAppLocalizations(const Locale('en'));
-      expect(
-        tester
-            .widget<SettingsHeaderSwitch>(find.byType(SettingsHeaderSwitch))
-            .value,
-        isFalse,
+      final setupSwitch = find.descendant(
+        of: find.widgetWithText(SettingsRow, l10n.settingsUiOnboardingTitle),
+        matching: find.byType(SettingsHeaderSwitch),
       );
-      await tester.tap(find.byType(SettingsHeaderSwitch));
+      expect(tester.widget<SettingsHeaderSwitch>(setupSwitch).value, isFalse);
+      await tester.ensureVisible(setupSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(setupSwitch);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text(l10n.settingsSaveChanges));

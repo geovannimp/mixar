@@ -58,15 +58,12 @@ void main() {
 
     // The section header and the quality card both read "Analysis", so the
     // card is checked through its unique field label instead.
-    expect(
-      find.text(l10n.settingsLibraryAnalysisQuality.toUpperCase()),
-      findsOneWidget,
-    );
+    expect(find.text(l10n.settingsLibraryAnalysisQuality), findsOneWidget);
     expect(find.text(l10n.settingsAnalysisCueTitle), findsOneWidget);
     expect(
-      find.text(l10n.settingsAnalysisCueThreshold.toUpperCase()),
+      find.text(l10n.settingsAnalysisCueThreshold),
       findsOneWidget,
-      reason: '`SettingsField` renders labels uppercased',
+      reason: 'the row uses the field label as its title',
     );
   });
 

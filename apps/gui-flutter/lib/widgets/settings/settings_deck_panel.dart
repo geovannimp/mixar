@@ -1,19 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/models/settings_section.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/core/utils/tempo_format.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
-import 'package:gui_flutter/widgets/settings/settings_checkbox.dart';
-import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_header_switch.dart';
 import 'package:gui_flutter/widgets/settings/settings_numeric_stepper.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_section_body.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
 import 'package:gui_flutter/widgets/settings/settings_select.dart';
-import 'package:gui_flutter/widgets/shell/mixar_slider.dart';
+import 'package:gui_flutter/widgets/settings/settings_slider.dart';
 
 class SettingsDeckPanel extends ConsumerWidget {
   const new({required this.draft, required this.onChanged, super.key});
@@ -34,246 +33,244 @@ class SettingsDeckPanel extends ConsumerWidget {
 
     return SettingsSectionBody(
       cards: [
-        SettingsSectionCard(
-          title: l10n.settingsDeckJogTitle,
-          subtitle: l10n.settingsDeckJogDescription,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              Expanded(
-                child: SettingsField(
-                  label: l10n.settingsDeckTopJogMode,
-                  child: SettingsSelect(
-                    dialogTitle: l10n.settingsDeckTopJogMode,
-                    value: draft.defaultTopJogMode,
-                    options: _jogModes,
-                    labelBuilder: (m) => _jogLabel(l10n, m),
-                    onChanged: (m) =>
-                        onChanged(copyAppSettings(draft, defaultTopJogMode: m)),
-                  ),
-                ),
+        SettingsPanel(
+          entries: settingsPanelEntries('deck.jog'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.deckJog)),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckTopJog),
+              isTopic: false,
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsDeckTopJogMode,
+                value: draft.defaultTopJogMode,
+                options: _jogModes,
+                labelBuilder: (m) => _jogLabel(l10n, m),
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, defaultTopJogMode: m)),
               ),
-              Expanded(
-                child: SettingsField(
-                  label: l10n.settingsDeckOuterJogMode,
-                  child: SettingsSelect(
-                    dialogTitle: l10n.settingsDeckOuterJogMode,
-                    value: draft.defaultOuterJogMode,
-                    options: _jogModes,
-                    labelBuilder: (m) => _jogLabel(l10n, m),
-                    onChanged: (m) => onChanged(
-                      copyAppSettings(draft, defaultOuterJogMode: m),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckOuterJog),
+              isTopic: false,
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsDeckOuterJogMode,
+                value: draft.defaultOuterJogMode,
+                options: _jogModes,
+                labelBuilder: (m) => _jogLabel(l10n, m),
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, defaultOuterJogMode: m)),
+              ),
+            ),
+          ],
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('deck.autoCue'),
+          children: [
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckAutoCue),
+              control: SettingsHeaderSwitch(
+                value: draft.autoCue,
+                semanticsLabel: l10n.settingsDeckAutoCueToggle,
+                onChanged: (v) => onChanged(copyAppSettings(draft, autoCue: v)),
+              ),
+            ),
+          ],
+        ),
+        SettingsCollapsiblePanel(
+          entries: settingsPanelEntries('deck.endWarning'),
+          topic: SettingsRow(
+            entry: settingsEntry(SettingsIds.deckEndWarning),
+            control: SettingsHeaderSwitch(
+              value: draft.trackEndWarning,
+              semanticsLabel: l10n.settingsDeckEndWarningToggle,
+              onChanged: (v) =>
+                  onChanged(copyAppSettings(draft, trackEndWarning: v)),
+            ),
+          ),
+          options: draft.trackEndWarning
+              ? [
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.deckEndWarningWindow),
+                    isTopic: false,
+                    control: _EndWarningSlider(
+                      value: draft.trackEndWarningSecs,
+                      onChanged: (seconds) => onChanged(
+                        copyAppSettings(draft, trackEndWarningSecs: seconds),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsDeckAutoCue,
-          subtitle: l10n.settingsDeckAutoCueHint,
-          trailing: SettingsHeaderSwitch(
-            value: draft.autoCue,
-            semanticsLabel: l10n.settingsDeckAutoCueToggle,
-            onChanged: (v) => onChanged(copyAppSettings(draft, autoCue: v)),
-          ),
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsDeckEndWarning,
-          subtitle: l10n.settingsDeckEndWarningHint,
-          trailing: SettingsHeaderSwitch(
-            value: draft.trackEndWarning,
-            semanticsLabel: l10n.settingsDeckEndWarningToggle,
-            onChanged: (v) =>
-                onChanged(copyAppSettings(draft, trackEndWarning: v)),
-          ),
-          child: draft.trackEndWarning
-              ? SettingsField(
-                  label: l10n.settingsDeckEndWarningWindow,
-                  child: _EndWarningSlider(
-                    value: draft.trackEndWarningSecs,
-                    onChanged: (seconds) => onChanged(
-                      copyAppSettings(draft, trackEndWarningSecs: seconds),
-                    ),
-                  ),
-                )
+                ]
               : null,
         ),
-        SettingsSectionCard(
-          title: l10n.settingsDeckVinylBrakePause,
-          subtitle: l10n.settingsDeckVinylBrakePauseHint,
-          trailing: SettingsHeaderSwitch(
-            value: draft.vinylBrakePause,
-            semanticsLabel: l10n.settingsDeckVinylBrakePauseToggle,
-            onChanged: (v) =>
-                onChanged(copyAppSettings(draft, vinylBrakePause: v)),
+        SettingsCollapsiblePanel(
+          entries: settingsPanelEntries('deck.vinylBrake'),
+          topic: SettingsRow(
+            entry: settingsEntry(SettingsIds.deckVinylBrake),
+            control: SettingsHeaderSwitch(
+              value: draft.vinylBrakePause,
+              semanticsLabel: l10n.settingsDeckVinylBrakePauseToggle,
+              onChanged: (v) =>
+                  onChanged(copyAppSettings(draft, vinylBrakePause: v)),
+            ),
           ),
-          child: draft.vinylBrakePause
-              ? SettingsField(
-                  label: l10n.settingsDeckVinylBrakeStopTime,
-                  hint: l10n.settingsDeckVinylBrakeStopTimeHint,
-                  child: SettingsNumericStepper(
-                    value: draft.vinylBrakeStopSecs,
-                    min: kMinVinylBrakeStopSecs,
-                    max: kMaxVinylBrakeStopSecs,
-                    step: kVinylBrakeStopSecsStep,
-                    format: (v) => '${v.toStringAsFixed(2)} s',
-                    fieldLabel: l10n.settingsDeckVinylBrakeStopTime,
-                    onChanged: (v) => onChanged(
-                      copyAppSettings(draft, vinylBrakeStopSecs: v),
+          options: draft.vinylBrakePause
+              ? [
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.deckVinylBrakeStopTime),
+                    isTopic: false,
+                    control: SettingsNumericStepper(
+                      value: draft.vinylBrakeStopSecs,
+                      min: kMinVinylBrakeStopSecs,
+                      max: kMaxVinylBrakeStopSecs,
+                      step: kVinylBrakeStopSecsStep,
+                      format: (v) => '${v.toStringAsFixed(2)} s',
+                      fieldLabel: l10n.settingsDeckVinylBrakeStopTime,
+                      onChanged: (v) => onChanged(
+                        copyAppSettings(draft, vinylBrakeStopSecs: v),
+                      ),
                     ),
                   ),
-                )
+                ]
               : null,
         ),
-        SettingsSectionCard(
-          title: l10n.settingsDeckFaderStart,
-          subtitle: l10n.settingsDeckFaderStartHint,
-          trailing: SettingsHeaderSwitch(
-            value: draft.faderStartEnabled,
-            semanticsLabel: l10n.settingsDeckFaderStartToggle,
-            onChanged: (v) =>
-                onChanged(copyAppSettings(draft, faderStartEnabled: v)),
+        SettingsCollapsiblePanel(
+          entries: settingsPanelEntries('deck.faderStart'),
+          topic: SettingsRow(
+            entry: settingsEntry(SettingsIds.deckFaderStart),
+            control: SettingsHeaderSwitch(
+              value: draft.faderStartEnabled,
+              semanticsLabel: l10n.settingsDeckFaderStartToggle,
+              onChanged: (v) =>
+                  onChanged(copyAppSettings(draft, faderStartEnabled: v)),
+            ),
           ),
-          child: draft.faderStartEnabled
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 16,
-                  children: [
-                    SettingsField(
-                      label: l10n.settingsDeckFaderStartThreshold,
-                      hint: l10n.settingsDeckFaderStartThresholdHint,
-                      child: SettingsNumericStepper(
-                        value: draft.faderStartThresholdPct.toDouble(),
-                        min: 1,
-                        max: 20,
-                        step: 1,
-                        format: (v) => l10n
-                            .settingsDeckFaderStartThresholdPercent(v.round()),
-                        fieldLabel: l10n.settingsDeckFaderStartThreshold,
-                        onChanged: (v) => onChanged(
-                          copyAppSettings(
-                            draft,
-                            faderStartThresholdPct: v.round(),
-                          ),
+          options: draft.faderStartEnabled
+              ? [
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.deckFaderStartThreshold),
+                    isTopic: false,
+                    control: SettingsNumericStepper(
+                      value: draft.faderStartThresholdPct.toDouble(),
+                      min: 1,
+                      max: 20,
+                      step: 1,
+                      format: (v) => l10n
+                          .settingsDeckFaderStartThresholdPercent(v.round()),
+                      fieldLabel: l10n.settingsDeckFaderStartThreshold,
+                      onChanged: (v) => onChanged(
+                        copyAppSettings(
+                          draft,
+                          faderStartThresholdPct: v.round(),
                         ),
                       ),
                     ),
-                    SettingsField(
-                      label: l10n.settingsDeckFaderStartOnNonZero,
-                      child: SettingsSelect(
-                        dialogTitle: l10n.settingsDeckFaderStartOnNonZero,
-                        value: draft.faderStartOnNonZero,
-                        options: _faderStartOnNonZeroOptions,
-                        labelBuilder: (m) => _faderStartOnNonZeroLabel(l10n, m),
-                        onChanged: (m) => onChanged(
-                          copyAppSettings(draft, faderStartOnNonZero: m),
-                        ),
-                      ),
-                    ),
-                    SettingsField(
-                      label: l10n.settingsDeckFaderStartOnZero,
-                      child: SettingsSelect(
-                        dialogTitle: l10n.settingsDeckFaderStartOnZero,
-                        value: draft.faderStartOnZero,
-                        options: _faderStartOnZeroOptions,
-                        labelBuilder: (m) => _faderStartOnZeroLabel(l10n, m),
-                        onChanged: (m) => onChanged(
-                          copyAppSettings(draft, faderStartOnZero: m),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : null,
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsDeckTempoKeyTitle,
-          subtitle: l10n.settingsDeckTempoKeyDescription,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 16,
-            children: [
-              SettingsField(
-                label: l10n.settingsDeckDefaultTempoRange,
-                child: SettingsSelect(
-                  dialogTitle: l10n.settingsDeckDefaultTempoRange,
-                  value: draft.defaultTempoRange,
-                  options: _tempoRangeOptions(draft),
-                  labelBuilder: formatTempoRange,
-                  onChanged: (step) => onChanged(
-                    copyAppSettings(draft, defaultTempoRange: step),
                   ),
-                ),
-              ),
-              SettingsField(
-                label: l10n.settingsDeckDefaultKeyLock,
-                hint: l10n.settingsDeckDefaultKeyLockHint,
-                child: SettingsCheckbox(
-                  label: l10n.settingsDeckKeyLock,
-                  value: draft.defaultKeyLock,
-                  onChanged: (v) =>
-                      onChanged(copyAppSettings(draft, defaultKeyLock: v)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SettingsSectionCard(
-          title: l10n.settingsDeckSamplerTitle,
-          subtitle: l10n.settingsDeckSamplerDescription,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 16,
-            children: [
-              SettingsField(
-                label: l10n.settingsDeckSamplerPlayMode,
-                child: SettingsSelect(
-                  dialogTitle: l10n.settingsDeckSamplerPlayMode,
-                  value: draft.samplerPlayMode,
-                  options: SamplerPlayModeSetting.values,
-                  labelBuilder: (m) => switch (m) {
-                    SamplerPlayModeSetting.oneshot =>
-                      l10n.settingsDeckSamplerPlayOneshot,
-                    SamplerPlayModeSetting.hold =>
-                      l10n.settingsDeckSamplerPlayHold,
-                    SamplerPlayModeSetting.loop =>
-                      l10n.settingsDeckSamplerPlayLoop,
-                  },
-                  onChanged: (m) =>
-                      onChanged(copyAppSettings(draft, samplerPlayMode: m)),
-                ),
-              ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 12,
-                children: [
-                  for (var deck = 0; deck < draft.numDecks; deck++)
-                    Expanded(
-                      child: SettingsField(
-                        label: _deckBankLabel(l10n, deck),
-                        child: SettingsSelect<String?>(
-                          dialogTitle: _deckBankLabel(l10n, deck),
-                          value: draft.deckDefaultSamplerBankId[deck],
-                          options: _bankOptions(
-                            banks,
-                            draft.deckDefaultSamplerBankId[deck],
-                          ),
-                          labelBuilder: (id) => _bankLabel(l10n, banks, id),
-                          onChanged: (bankId) => _setDeckBank(deck, bankId),
-                        ),
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.deckFaderStartOpen),
+                    isTopic: false,
+                    control: SettingsSelect(
+                      dialogTitle: l10n.settingsDeckFaderStartOnNonZero,
+                      value: draft.faderStartOnNonZero,
+                      options: _faderStartOnNonZeroOptions,
+                      labelBuilder: (m) => _faderStartOnNonZeroLabel(l10n, m),
+                      onChanged: (m) => onChanged(
+                        copyAppSettings(draft, faderStartOnNonZero: m),
                       ),
                     ),
-                ],
+                  ),
+                  SettingsRow(
+                    entry: settingsEntry(SettingsIds.deckFaderStartClose),
+                    isTopic: false,
+                    control: SettingsSelect(
+                      dialogTitle: l10n.settingsDeckFaderStartOnZero,
+                      value: draft.faderStartOnZero,
+                      options: _faderStartOnZeroOptions,
+                      labelBuilder: (m) => _faderStartOnZeroLabel(l10n, m),
+                      onChanged: (m) => onChanged(
+                        copyAppSettings(draft, faderStartOnZero: m),
+                      ),
+                    ),
+                  ),
+                ]
+              : null,
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('deck.tempoKey'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.deckTempoKey)),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckTempoRange),
+              isTopic: false,
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsDeckDefaultTempoRange,
+                value: draft.defaultTempoRange,
+                options: _tempoRangeOptions(draft),
+                labelBuilder: formatTempoRange,
+                onChanged: (step) =>
+                    onChanged(copyAppSettings(draft, defaultTempoRange: step)),
               ),
-            ],
-          ),
+            ),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckKeyLock),
+              isTopic: false,
+              control: SettingsHeaderSwitch(
+                value: draft.defaultKeyLock,
+                onChanged: (v) =>
+                    onChanged(copyAppSettings(draft, defaultKeyLock: v)),
+              ),
+            ),
+          ],
+        ),
+        SettingsPanel(
+          entries: settingsPanelEntries('deck.sampler'),
+          children: [
+            SettingsRow(entry: settingsEntry(SettingsIds.deckSampler)),
+            SettingsRow(
+              entry: settingsEntry(SettingsIds.deckSamplerPlayMode),
+              isTopic: false,
+              control: SettingsSelect(
+                dialogTitle: l10n.settingsDeckSamplerPlayMode,
+                value: draft.samplerPlayMode,
+                options: SamplerPlayModeSetting.values,
+                labelBuilder: (m) => switch (m) {
+                  SamplerPlayModeSetting.oneshot =>
+                    l10n.settingsDeckSamplerPlayOneshot,
+                  SamplerPlayModeSetting.hold =>
+                    l10n.settingsDeckSamplerPlayHold,
+                  SamplerPlayModeSetting.loop =>
+                    l10n.settingsDeckSamplerPlayLoop,
+                },
+                onChanged: (m) =>
+                    onChanged(copyAppSettings(draft, samplerPlayMode: m)),
+              ),
+            ),
+            for (var deck = 0; deck < draft.numDecks; deck++)
+              SettingsRow(
+                entry: settingsEntry(_deckBankEntryId(deck)),
+                isTopic: false,
+                control: SettingsSelect<String?>(
+                  dialogTitle: _deckBankLabel(l10n, deck),
+                  value: draft.deckDefaultSamplerBankId[deck],
+                  options: _bankOptions(
+                    banks,
+                    draft.deckDefaultSamplerBankId[deck],
+                  ),
+                  labelBuilder: (id) => _bankLabel(l10n, banks, id),
+                  onChanged: (bankId) => _setDeckBank(deck, bankId),
+                ),
+              ),
+          ],
         ),
       ],
     );
   }
+
+  static String _deckBankEntryId(int deck) => switch (deck) {
+    0 => SettingsIds.deckSamplerBankA,
+    1 => SettingsIds.deckSamplerBankB,
+    2 => SettingsIds.deckSamplerBankC,
+    _ => SettingsIds.deckSamplerBankD,
+  };
 
   static String _deckBankLabel(AppLocalizations l10n, int deck) =>
       switch (deck) {
@@ -361,7 +358,7 @@ class SettingsDeckPanel extends ConsumerWidget {
   };
 }
 
-/// Warning window in seconds, snapped to the slider's 5 s grid. The card's
+/// Warning window in seconds, snapped to the slider's 5 s grid. The row's
 /// switch, not the value, decides whether the blink happens.
 class _EndWarningSlider extends StatelessWidget {
   const new({required this.value, required this.onChanged});
@@ -381,7 +378,7 @@ class _EndWarningSlider extends StatelessWidget {
       kMaxTrackEndWarningSecs,
     );
 
-    return MixarSlider(
+    return SettingsSlider(
       value: seconds.toDouble(),
       defaultValue: kDefaultTrackEndWarningSecs.toDouble(),
       min: kMinTrackEndWarningSecs.toDouble(),
@@ -389,8 +386,6 @@ class _EndWarningSlider extends StatelessWidget {
       divisions:
           (kMaxTrackEndWarningSecs - kMinTrackEndWarningSecs) ~/
           kTrackEndWarningSecsStep,
-      // Zero-padded to two digits: the range is 5-60 s, and a wider label on
-      // `10` would resize the pill (and the rail) away from `05`.
       readout: l10n.settingsDeckEndWarningSecondsLabel(
         seconds.toString().padLeft(2, '0'),
       ),

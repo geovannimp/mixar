@@ -110,7 +110,7 @@ void main() {
 
     await search(tester, 'audio');
 
-    expect(find.text(l10n.settingsAudioEngineTitle), findsOneWidget);
+    expect(find.text(l10n.settingsAudioResamplerQuality), findsOneWidget);
     expect(find.text(l10n.settingsAudioMasterBus), findsOneWidget);
     expect(find.text(l10n.settingsAudioPreviewBusTitle), findsOneWidget);
   });
@@ -155,7 +155,8 @@ void main() {
 
     await search(tester, 'buffer');
 
-    expect(find.text(l10n.settingsAudioEngineTitle), findsOneWidget);
+    expect(find.text(l10n.settingsAudioResamplerQuality), findsOneWidget);
+    expect(find.text(l10n.settingsAudioBufferSize), findsOneWidget);
     expect(find.text(l10n.settingsAudioMasterBus), findsNothing);
     expect(find.text(l10n.settingsAudioPreviewBusTitle), findsNothing);
   });
@@ -168,7 +169,7 @@ void main() {
     await search(tester, 'headphones');
 
     expect(find.text(l10n.settingsAudioPreviewBusTitle), findsOneWidget);
-    expect(find.text(l10n.settingsAudioEngineTitle), findsNothing);
+    expect(find.text(l10n.settingsAudioResamplerQuality), findsNothing);
     expect(find.text(l10n.settingsAudioMasterBus), findsNothing);
   });
 
@@ -418,7 +419,7 @@ void main() {
 
     await closeSearch(tester, const Locale('en'));
 
-    expect(find.text(l10n.settingsAudioEngineTitle), findsOneWidget);
+    expect(find.text(l10n.settingsAudioResamplerQuality), findsOneWidget);
     expect(find.text(l10n.settingsUiThemeTitle), findsNothing);
     expect(find.byType(MixarInput), findsNothing);
   });
@@ -443,7 +444,7 @@ void main() {
     await closeSearch(tester, const Locale('en'));
 
     expect(find.text(l10n.settingsUiThemeTitle), findsOneWidget);
-    expect(find.text(l10n.settingsAudioEngineTitle), findsNothing);
+    expect(find.text(l10n.settingsAudioResamplerQuality), findsNothing);
   });
 
   testWidgets('finds sections despite typos', (tester) async {

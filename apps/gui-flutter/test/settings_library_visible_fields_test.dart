@@ -4,7 +4,7 @@ import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_library_panel.dart';
-import 'package:gui_flutter/widgets/settings/settings_section_card.dart';
+import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,17 +40,17 @@ void main() {
 
     // Its own card in the Library section, title-only.
     expect(
-      find.widgetWithText(SettingsSectionCard, 'Visible fields'),
+      find.widgetWithText(SettingsPanel, 'Visible fields'),
       findsOneWidget,
     );
     final card = find.ancestor(
       of: find.text('Visible fields'),
-      matching: find.byType(SettingsSectionCard),
+      matching: find.byType(SettingsPanel),
     );
     expect(
       find.descendant(of: card, matching: find.byType(Text)),
       findsNWidgets(13),
-      reason: 'card title plus one label per field, no description line',
+      reason: 'panel title plus one label per field, no description line',
     );
     // Every track field is offered, including the drawer-only ones.
     for (final label in ['Album', 'Genre', 'Year', 'Track #', 'Disc #']) {
