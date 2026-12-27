@@ -75,7 +75,7 @@ A modular Rust audio engine with runtime-selectable backends (CPAL/PipeWire on L
 | Asset | Location |
 |-------|----------|
 | Product screenshot / hero | `docs/mixar-banner.png`, `apps/website/src/assets/mixar-banner.png` |
-| Design system, app and website screens | `docs/design/design.pen` (rules in `DESIGN.md`) |
+| Design system, app and website screens | `docs/design/design.op` (rules in `DESIGN.md`) |
 | Technical architecture | `docs/tech-spec.md` |
 | Deck UI roadmap & data model | `docs/deck-spec.md` |
 | Waveform & analyzer specs | `docs/dj-waveform-spec.md`, `docs/audio-analyzer-spec.md` |

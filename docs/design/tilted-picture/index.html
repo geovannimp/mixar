@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Draws the tilted app picture for refresh-website-pictures.py. -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mixar website · tilted app picture</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600&family=Space+Grotesk:wght@700&display=block">
+<style>
+:root{--bg:#EFEEE9;--fg:#1C1917;--line:#D9D5CB;--pri:#0F766E;--tint:#CCFBF1;--side:#C9C4B8;--sh:rgba(74,63,44,.34)}
+.dark{--bg:#1C1B20;--fg:#FAFAFA;--line:#2E2E33;--pri:#2DD4BF;--tint:#042F2E;--side:#3A3A42;--sh:rgba(0,0,0,.75)}
+*{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--fg);font:20px/1.45 Outfit,sans-serif}
+#stage{position:absolute;left:50%;top:0;width:1440px;height:900px;margin-left:-720px}
+#cam{position:absolute;inset:0;perspective:1900px;perspective-origin:50% 45%}
+#app,.pc,.sd{position:absolute;transform-style:preserve-3d}
+#app{left:40px;top:0;width:1360px;height:870px;transform:translateY(6px) scale(.81) rotateX(17deg)}
+.pc{transform-origin:0 0}
+.f{position:absolute;inset:0;background-image:url(booth-l.webp);background-size:1360px 870px;box-shadow:0 0 0 1px var(--line)}
+.dark .f{background-image:url(booth-d.webp)}
+.e{position:absolute;left:0;top:100%;width:100%;height:24px;background:var(--side);transform-origin:0 0;transform:rotateX(-90deg)}
+.er{position:absolute;left:100%;top:0;height:100%;width:24px;background:var(--side);transform-origin:0 0;transform:rotateY(90deg)}
+.sd{background:var(--sh);filter:blur(16px)}
+.n{position:absolute;left:-24px;top:-24px;width:56px;height:56px;border-radius:50%;background:var(--tint);color:var(--pri);border:1px solid var(--line);font:600 26px/54px Outfit;text-align:center;transform:translateZ(2px)}
+</style>
+<div id="stage"><div id="cam"><div id="app"></div></div></div>
+<script>
+const $=s=>document.querySelector(s),q=new URLSearchParams(location.search);
+if(q.get('t')=='d')document.documentElement.classList.add('dark');
+const P=[['waves',0,0,1360,248,0,-1,32,1],['deckA',0,248,530,416,-1,0,32,2],['mixer',530,248,300,416,0,0,78,3],['deckB',830,248,530,416,1,0,32,2],['lib',0,664,1360,206,0,1,32,4]];
+const app=$('#app');
+const el=P.map(([n,x,y,w,h,,,,num])=>{const s=document.createElement('div');s.className='sd';app.append(s);const d=document.createElement('div');d.className='pc';d.innerHTML=`<div class="e"></div><div class="er"></div><div class="f" style="background-position:${-x}px ${-y}px"></div><div class="n">${num}</div>`;for(const o of[s,d])Object.assign(o.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});app.append(d);return[s,d]});
+el.forEach(([s,d],i)=>{const [,,,,,gx,gy,z]=P[i],lift=z+24+.01*i;d.style.transform=`translate3d(${gx*46}px,${gy*46}px,${lift}px)`;s.style.transform=`translate3d(${gx*46+lift*.55}px,${gy*46+lift*.5}px,0)`});
+</script></html>

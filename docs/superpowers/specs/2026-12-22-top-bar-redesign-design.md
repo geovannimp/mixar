@@ -8,7 +8,7 @@ The 28 px FX bar at the bottom of the booth is too small to press on a phone, an
 
 ## Design file
 
-`docs/design/design.pen`, page "App · Top bar" (`PI6Az`). Open the file with the `pencil` MCP tools. Every frame on that page is approved. Frames 0.1 to 0.3 are on the page "App · Whole app" (`D1oH8B`). Each frame has a number, which is the start of its name, and an id.
+`docs/design/design.op`, page "App · Top bar" (`PI6Az`). Edit it in OP Studio through the `mixar-design` skill. Every frame on that page is approved. Frames 0.1 to 0.3 are on the page "App · Whole app" (`D1oH8B`). Each frame has a number, which is the start of its name, and an id.
 
 | Frame | Id |
 |---|---|

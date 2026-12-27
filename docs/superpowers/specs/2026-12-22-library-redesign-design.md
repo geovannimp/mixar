@@ -8,7 +8,7 @@ The library does not look like the rest of Mixar, its sizes and spacing are unev
 
 ## Design file
 
-`docs/design/design.pen`, page "App · Library" (`NQh8a`). Open the file with the `pencil` MCP tools. Every frame on that page is approved. Each frame has a number, which is the start of its name, and an id.
+`docs/design/design.op`, page "App · Library" (`NQh8a`). Edit it in OP Studio through the `mixar-design` skill. Every frame on that page is approved. Each frame has a number, which is the start of its name, and an id.
 
 | Frame | Id |
 |---|---|

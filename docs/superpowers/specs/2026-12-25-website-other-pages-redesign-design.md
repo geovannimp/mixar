@@ -8,7 +8,7 @@ Someone who leaves the redesigned home page should feel they are still in the sa
 
 ## Design file
 
-`docs/design/design.pen`, page "Website · Other pages". Open it with the `pencil` MCP tools. The table gives the light frame; its dark version is a linked copy with the next number.
+`docs/design/design.op`, page "Website · Other pages". Edit it in OP Studio through the `mixar-design` skill. Each frame shows both dark and light mode when you switch the file mode.
 
 | Frame | Computer (1440) | Phone (390) |
 |---|---|---|
@@ -22,6 +22,8 @@ Someone who leaves the redesigned home page should feel they are still in the sa
 | Page not found | 7.1 `AHgbQ` | 7.3 `YVueJ` |
 
 Shared parts are on the page "Website parts": Header, Docs search, Guide link, Docs menu item, Docs audience, Docs note, Docs previous and next, Developer guides, Silent waveform, and the "pin" size of Number. Where a frame and this document disagree, this document wins.
+
+Motion is drawn in the same file. Its timing and order for these pages are in `docs/superpowers/specs/2026-12-27-website-motion-design.md`, and its rules are in `DESIGN.md`, Motion. Docs articles, the docs menu and docs search do not move.
 
 ## Goals
 

@@ -8,7 +8,7 @@ The settings page has a 60 px header that now holds little more than a search bu
 
 ## Design file
 
-`docs/design/design.pen`, page "App · Settings" (`LlczA`). Open the file with the `pencil` MCP tools. Every frame on that page is approved. Each frame has a number, which is the start of its name, and an id.
+`docs/design/design.op`, page "App · Settings" (`LlczA`). Edit it in OP Studio through the `mixar-design` skill. Every frame on that page is approved. Each frame has a number, which is the start of its name, and an id.
 
 | Frame | Id |
 |---|---|

@@ -1,10 +1,10 @@
-# Mixar design system in pen.dev — Design
+# Mixar design system — Design
 
 Items marked **(call)** were decided while writing this document, not by Geovanni.
 
 ## Intent
 
-`docs/design/design.pen` is Mixar's design system and the one design file from now on. It holds the colours, components, app screens and website. When a button, fader or deck changes, every screen that uses it changes too.
+`docs/design/design.op` is Mixar's design system and the one design file from now on. It holds the colours, components, app screens and website. When a button, fader or deck changes, every screen that uses it changes too.
 
 ## Today
 
@@ -48,7 +48,7 @@ The website shows app screens as pictures. They came from a temporary light copy
 
 ## Files
 
-`docs/design/design.pen` is new and becomes the reference. `mixar-redesign.pen` and `mixar-website.pen` are the approved sources it is copied from. They were removed on 25 December 2026 and are in the git history.
+`docs/design/design.op` is new and becomes the reference. `mixar-redesign.pen` and `mixar-website.pen` are the approved sources it is copied from. They were removed on 25 December 2026 and are in the git history.
 
 Frame numbers and ids may change. The specs are updated later.
 
@@ -74,7 +74,7 @@ Four levels. Each may only use the levels above it.
 Rules:
 
 - **Sizes and states are variants**, with the same property names everywhere: `size`, `state`, `on` **(call)**. A state is drawn only if the app or website has it.
-- **Deck colour** is a theme axis with A, B, C and D, so one deck component serves all four **(call)**. If pen.dev cannot combine it with light and dark, use variants.
+- **Deck colour** uses the variables `$deck-a` to `$deck-d` (and their `-dim` values) on each deck's layer or component **(call)**. Variants cover size, state and kind.
 - **Text and pictures** are changed on each use. Everything else follows the component.
 - **Make a component** when something appears at least three times, or is used by both the app and the website **(call)**. Spec pages, notes and one-off layouts stay plain.
 - Names are plain and grouped, such as `Deck / Play`. A component that exists in code gives its widget or file name in its description.
@@ -86,8 +86,8 @@ Start here, Colours, text and sizes, Basics, Controls, Parts, Sections, then the
 ## App screens
 
 - Rebuild every approved screen from the components.
-- Every screen works in both themes. The approved dark frames stay as they are on the page; light is one theme switch away.
-- Add one light and one dark frame of each screen the website uses, so the website pictures come from there.
+- Every screen works in both themes. Each screen has one frame; switching the file's `mode` setting shows dark and light.
+- Website pictures come from those screen frames, exported in both modes by `docs/design/refresh-website-pictures.py`, and embedded in the website page frames (`--embed` updates those copies through OP Studio).
 - Use the made-up tracks, artists and collections from the website, instead of the real library shown today. The repository is public.
 - Replace the sketched waveforms with the ones computed from the demo track.
 
@@ -105,7 +105,7 @@ Start here, Colours, text and sizes, Basics, Controls, Parts, Sections, then the
 3. Parts and sections.
 4. App screens, one page at a time: whole app, top bar, decks and mixer, library, settings.
 5. Website, then the new pictures.
-6. "Start here", then update the specs, `DESIGN.md` and `AGENTS.md` to point to `design.pen`, and remove the two old files.
+6. "Start here", then update the specs, `DESIGN.md` and `AGENTS.md` to point to `design.op`, and remove the two old files.
 
 Everything goes into PR #867, one commit per step.
 
@@ -124,7 +124,7 @@ The exact list of components, how layers are arranged inside them, and the order
 
 ## Sizes
 
-Added 25 December 2026. App components no longer have their own numbers. The full list is in `design.pen`, on the page "Colours, text and sizes".
+Added 25 December 2026. App components no longer have their own numbers. The full list is in `design.op`, on the page "Colours, text and sizes".
 
 - **Control height:** 24, 32, 36, 44 or 48. These are `MixarSizes` in the code. The round Cue and Play buttons on small decks are 64.
 - **Row height:** 48, 56, 64, 72 or 80.
@@ -133,9 +133,9 @@ Added 25 December 2026. App components no longer have their own numbers. The ful
 - **Text:** 10, 12, 14, 16, 18, 20 or 22.
 - **Width:** a component fills the space it is given. Faders, meters, waveforms, pads and rows stretch.
 
-pen.dev can use a variable for gaps, padding and text, but not for width or height. So heights are plain numbers that must match the list.
+OP Studio can use a variable for gaps, some padding and some text sizes, but not for width or height. So heights are plain numbers that must match the list.
 
-What changed in the approved screens. Where an older app spec has another number, `design.pen` is right:
+What changed in the approved screens. Where an older app spec has another number, `design.op` is right:
 
 | Part | Before | Now |
 | --- | --- | --- |
@@ -154,4 +154,4 @@ What changed in the approved screens. Where an older app spec has another number
 | Settings page title | 24 text | 22 text |
 | Unsaved changes bar | 60 | 64 |
 
-The jog wheel is the one part that does not stretch. It has four drawn sizes (164, 196, 212 and 230), because pen.dev cannot scale its ring.
+The jog wheel is the one part that does not stretch. It has four drawn sizes (164, 196, 212 and 230).
