@@ -379,6 +379,12 @@ def update_node(mcp: Mcp, page_id: str, node_id: str, data: dict) -> None:
         raise ScriptError(f"OP Studio did not update {node_id} on page {page_id}: {result}")
 
 
+def save_design(mcp: Mcp) -> None:
+    saved = mcp.call("save_document", {"filePath": str(DESIGN)})
+    if not saved.get("ok"):
+        raise ScriptError(f"OP Studio did not save {DESIGN}: {saved}")
+
+
 def put_back(mcp: Mcp, patched: list) -> list[str]:
     failed = []
     for (page_id, node_id), original in reversed(patched):
@@ -400,9 +406,7 @@ def embed_pictures(mcp: Mcp, document: dict) -> None:
             patched.append(((page_id, node_id), original))
             update_node(mcp, page_id, node_id, patch)
         save_attempted = True
-        saved = mcp.call("save_document", {"filePath": str(DESIGN)})
-        if not saved.get("ok"):
-            raise ScriptError(f"OP Studio did not save {DESIGN}: {saved}")
+        save_design(mcp)
         verify_embedded(expected)
     except BaseException as error:
         failed = put_back(mcp, patched)
@@ -411,9 +415,7 @@ def embed_pictures(mcp: Mcp, document: dict) -> None:
             if failed:
                 raise ScriptError(f"{error} Could not put back the changed nodes. {note} {'; '.join(failed)}") from error
             try:
-                saved = mcp.call("save_document", {"filePath": str(DESIGN)})
-                if not saved.get("ok"):
-                    raise ScriptError(f"OP Studio did not save {DESIGN}: {saved}")
+                save_design(mcp)
             except Exception as save_error:
                 raise ScriptError(f"{error} Could not save the restored nodes. {note} {save_error}") from error
             raise
