@@ -34,7 +34,7 @@ class SettingsDeckPanel extends ConsumerWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('deck.jog'),
+          entries: settingsPanelEntries(SettingsPanelIds.deckJog),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.deckJog)),
             SettingsRow(
@@ -64,7 +64,7 @@ class SettingsDeckPanel extends ConsumerWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('deck.autoCue'),
+          entries: settingsPanelEntries(SettingsPanelIds.deckAutoCue),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.deckAutoCue),
@@ -77,7 +77,7 @@ class SettingsDeckPanel extends ConsumerWidget {
           ],
         ),
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('deck.endWarning'),
+          entries: settingsPanelEntries(SettingsPanelIds.deckEndWarning),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.deckEndWarning),
             control: SettingsHeaderSwitch(
@@ -102,7 +102,7 @@ class SettingsDeckPanel extends ConsumerWidget {
           expanded: draft.trackEndWarning,
         ),
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('deck.vinylBrake'),
+          entries: settingsPanelEntries(SettingsPanelIds.deckVinylBrake),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.deckVinylBrake),
             control: SettingsHeaderSwitch(
@@ -131,7 +131,7 @@ class SettingsDeckPanel extends ConsumerWidget {
           expanded: draft.vinylBrakePause,
         ),
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('deck.faderStart'),
+          entries: settingsPanelEntries(SettingsPanelIds.deckFaderStart),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.deckFaderStart),
             control: SettingsHeaderSwitch(
@@ -186,7 +186,7 @@ class SettingsDeckPanel extends ConsumerWidget {
           expanded: draft.faderStartEnabled,
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('deck.tempoKey'),
+          entries: settingsPanelEntries(SettingsPanelIds.deckTempoKey),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.deckTempoKey)),
             SettingsRow(
@@ -214,7 +214,7 @@ class SettingsDeckPanel extends ConsumerWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('deck.sampler'),
+          entries: settingsPanelEntries(SettingsPanelIds.deckSampler),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.deckSampler)),
             SettingsRow(

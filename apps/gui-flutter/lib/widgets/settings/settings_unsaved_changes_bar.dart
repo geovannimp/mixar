@@ -219,7 +219,7 @@ class _UnsavedChangesBarBody extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 60),
         child: LayoutBuilder(
-          builder: (context, constraints) {
+          builder: (_, constraints) {
             final stacked =
                 constraints.maxWidth < kSettingsUnsavedBarStackBreakpoint;
             final discard = AppButton(

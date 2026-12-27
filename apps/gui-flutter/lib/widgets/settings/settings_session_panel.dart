@@ -22,7 +22,7 @@ class SettingsSessionPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('session.history'),
+          entries: settingsPanelEntries(SettingsPanelIds.sessionHistory),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.sessionHistory),
             control: SettingsHeaderSwitch(

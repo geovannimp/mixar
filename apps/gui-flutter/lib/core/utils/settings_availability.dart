@@ -28,7 +28,7 @@ Set<String> availableSettingsEntryIds(AppSettings draft) {
   final stemsModel = kStemModels.contains(draft.stemsModel)
       ? draft.stemsModel
       : kDefaultStemModel;
-  if (stemsModel != 'scnet_int8_v1') {
+  if (stemsModel != kScnetStemModel) {
     available.remove(SettingsIds.libraryStemOverlap);
   }
 

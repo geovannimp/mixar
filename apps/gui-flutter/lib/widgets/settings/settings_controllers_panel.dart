@@ -249,11 +249,11 @@ class _SettingsControllersPanelState
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('controllers.mappings'),
+          entries: settingsPanelEntries(SettingsPanelIds.controllersMappings),
           children: mappingChildren,
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('controllers.midiPorts'),
+          entries: settingsPanelEntries(SettingsPanelIds.controllersMidiPorts),
           children: portChildren,
         ),
       ],

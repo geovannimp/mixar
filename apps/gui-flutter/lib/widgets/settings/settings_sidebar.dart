@@ -27,23 +27,18 @@ bool settingsSidebarCollapsedBySize(double width, double height) =>
 class SettingsSidebar extends StatelessWidget {
   const new({
     required this.active,
-    required this.query,
+    required this.searchResults,
     required this.onSelect,
     required this.collapsed,
     required this.onToggle,
-    this.availableEntryIds,
     this.expandFocusNode,
     super.key,
   });
 
   final SettingsSection active;
 
-  /// Live header search text; empty lists every section.
-  final String query;
-
-  /// Catalog entries whose panel currently renders; search counts exclude the
-  /// rest so they match the results page.
-  final Set<String>? availableEntryIds;
+  /// Precomputed search results; null lists every section.
+  final SettingsSearchResults? searchResults;
 
   final ValueChanged<SettingsSection> onSelect;
 
@@ -60,8 +55,7 @@ class SettingsSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final l10n = AppLocalizations.of(context)!;
-    final groups = _visibleGroups(query, l10n, availableEntryIds);
+    final groups = _visibleGroups(searchResults);
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final duration = reduceMotion
@@ -123,15 +117,7 @@ class _MenuGroup {
   final Map<SettingsSection, int> counts;
 }
 
-List<_MenuGroup> _visibleGroups(
-  String query,
-  AppLocalizations l10n,
-  Set<String>? availableEntryIds,
-) {
-  final trimmed = query.trim();
-  final results = trimmed.isEmpty
-      ? null
-      : searchSettings(trimmed, l10n, availableEntryIds: availableEntryIds);
+List<_MenuGroup> _visibleGroups(SettingsSearchResults? results) {
   final matching = results == null
       ? kSettingsSections.toSet()
       : {for (final result in results.sections) result.section};

@@ -50,13 +50,17 @@ void main() {
     VoidCallback? onToggle,
     Locale locale = const Locale('en'),
   }) async {
+    final trimmedQuery = query.trim();
+    final searchResults = trimmedQuery.isEmpty
+        ? null
+        : searchSettings(trimmedQuery, lookupAppLocalizations(locale));
     await tester.pumpWidget(
       appWith(
         locale: locale,
         home: Scaffold(
           body: SettingsSidebar(
             active: active,
-            query: query,
+            searchResults: searchResults,
             onSelect: onSelect,
             collapsed: collapsed,
             onToggle: onToggle ?? () {},
@@ -136,7 +140,7 @@ void main() {
     final sidebar = tester.widget<SettingsSidebar>(
       find.byType(SettingsSidebar),
     );
-    expect(sidebar.query, '');
+    expect(sidebar.searchResults, isNull);
     expect(
       tester
           .widgetList<Text>(find.byType(Text))

@@ -164,7 +164,7 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
         child: SettingsPanel(
           decorated: false,
           showDividers: false,
-          entries: settingsPanelEntries('integrations.mixxx'),
+          entries: settingsPanelEntries(SettingsPanelIds.integrationsMixxx),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.integrationsMixxx),
@@ -200,7 +200,7 @@ class _MixxxImportPanelState extends ConsumerState<MixxxImportPanel> {
     }
 
     return SettingsPanel(
-      entries: settingsPanelEntries('integrations.mixxx'),
+      entries: settingsPanelEntries(SettingsPanelIds.integrationsMixxx),
       children: [
         SettingsRow(
           entry: settingsEntry(SettingsIds.integrationsMixxx),

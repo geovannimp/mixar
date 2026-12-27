@@ -24,7 +24,7 @@ class SettingsWaveformPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('waveform.display'),
+          entries: settingsPanelEntries(SettingsPanelIds.waveformDisplay),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.waveformDisplayMode),
@@ -52,7 +52,7 @@ class SettingsWaveformPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('waveform.shaping'),
+          entries: settingsPanelEntries(SettingsPanelIds.waveformShaping),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.waveformShaping),

@@ -126,6 +126,67 @@ abstract final class SettingsIds {
   static const integrationsCurves = 'integrations.curves';
 }
 
+/// Stable panel/topic identifiers shared by catalog entries and panel cards.
+///
+/// Panels call `settingsPanelEntries` with these constants so a renamed panel
+/// key cannot silently orphan its search rows.
+abstract final class SettingsPanelIds {
+  static const uiChrome = 'ui.chrome';
+  static const uiTheme = 'ui.theme';
+  static const uiOnboarding = 'ui.onboarding';
+
+  static const layoutPreset = 'layout.preset';
+  static const layoutDecks = 'layout.decks';
+  static const layoutWaveforms = 'layout.waveforms';
+  static const layoutMixer = 'layout.mixer';
+  static const layoutBeatFx = 'layout.beatFx';
+  static const layoutLibrary = 'layout.library';
+  static const layoutMenuStyle = 'layout.menuStyle';
+
+  static const privacyAnalytics = 'privacy.analytics';
+
+  static const deckJog = 'deck.jog';
+  static const deckAutoCue = 'deck.autoCue';
+  static const deckEndWarning = 'deck.endWarning';
+  static const deckVinylBrake = 'deck.vinylBrake';
+  static const deckFaderStart = 'deck.faderStart';
+  static const deckTempoKey = 'deck.tempoKey';
+  static const deckSampler = 'deck.sampler';
+
+  static const mixerCrossfader = 'mixer.crossfader';
+  static const mixerMeters = 'mixer.meters';
+  static const mixerNormalizer = 'mixer.normalizer';
+  static const mixerSamplerRouting = 'mixer.samplerRouting';
+  static const mixerRealtimeStems = 'mixer.realtimeStems';
+
+  static const waveformDisplay = 'waveform.display';
+  static const waveformShaping = 'waveform.shaping';
+
+  static const audioEngine = 'audio.engine';
+  static const audioMaster = 'audio.master';
+  static const audioPreview = 'audio.preview';
+
+  static const controllersMappings = 'controllers.mappings';
+  static const controllersMidiPorts = 'controllers.midiPorts';
+
+  static const libraryTags = 'library.tags';
+  static const libraryKey = 'library.key';
+  static const libraryList = 'library.list';
+  static const libraryVisibleFields = 'library.visibleFields';
+  static const libraryStems = 'library.stems';
+
+  static const analysisQuality = 'analysis.quality';
+  static const analysisCue = 'analysis.cue';
+
+  static const sessionHistory = 'session.history';
+
+  static const storageOverview = 'storage.overview';
+
+  static const integrationsMixxx = 'integrations.mixxx';
+  static const integrationsRekordbox = 'integrations.rekordbox';
+  static const integrationsCurves = 'integrations.curves';
+}
+
 typedef SettingsCatalogText = String Function(AppLocalizations l10n);
 
 /// One setting row in the settings catalog: its section, panel/topic, name,
@@ -174,7 +235,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.uiLanguage,
     section: SettingsSection.ui,
-    panel: 'ui.chrome',
+    panel: SettingsPanelIds.uiChrome,
     name: (l) => l.settingsUiLanguageLabel,
     terms: [
       (l) => l.settingsUiChromeTitle,
@@ -184,28 +245,28 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.uiShowTooltips,
     section: SettingsSection.ui,
-    panel: 'ui.chrome',
+    panel: SettingsPanelIds.uiChrome,
     name: (l) => l.settingsShowTooltips,
     description: (l) => l.settingsShowTooltipsDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.uiTheme,
     section: SettingsSection.ui,
-    panel: 'ui.theme',
+    panel: SettingsPanelIds.uiTheme,
     name: (l) => l.settingsUiThemeTitle,
     description: (l) => l.settingsUiThemeDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.uiAccent,
     section: SettingsSection.ui,
-    panel: 'ui.theme',
+    panel: SettingsPanelIds.uiTheme,
     name: (l) => l.settingsUiAccentColor,
     description: (l) => l.settingsUiAccentDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.uiOnboarding,
     section: SettingsSection.ui,
-    panel: 'ui.onboarding',
+    panel: SettingsPanelIds.uiOnboarding,
     name: (l) => l.settingsUiOnboardingTitle,
     description: (l) => l.settingsUiOnboardingDescription,
     terms: [(l) => l.settingsUiOnboardingNextRun],
@@ -214,7 +275,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.layoutPreset,
     section: SettingsSection.layout,
-    panel: 'layout.preset',
+    panel: SettingsPanelIds.layoutPreset,
     name: (l) => l.settingsLayoutPreset,
     description: (l) => l.settingsLayoutPresetDescription,
     terms: [
@@ -225,7 +286,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.layoutDecks,
     section: SettingsSection.layout,
-    panel: 'layout.decks',
+    panel: SettingsPanelIds.layoutDecks,
     name: (l) => l.settingsLayoutDeckCount,
     description: (l) => l.settingsLayoutDeckCountDescription,
     terms: [(l) => l.settingsLayoutDeckCountDecks],
@@ -233,7 +294,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.layoutWaveforms,
     section: SettingsSection.layout,
-    panel: 'layout.waveforms',
+    panel: SettingsPanelIds.layoutWaveforms,
     name: (l) => l.settingsLayoutWaveformTitle,
     description: (l) => l.settingsLayoutWaveformDescription,
     terms: [(l) => l.settingsLayoutShowWaveform],
@@ -241,13 +302,13 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.layoutWaveformPosition,
     section: SettingsSection.layout,
-    panel: 'layout.waveforms',
+    panel: SettingsPanelIds.layoutWaveforms,
     name: (l) => l.settingsLayoutWaveformPosition,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.layoutMixer,
     section: SettingsSection.layout,
-    panel: 'layout.mixer',
+    panel: SettingsPanelIds.layoutMixer,
     name: (l) => l.settingsLayoutMixerTitle,
     description: (l) => l.settingsLayoutMixerDescription,
     terms: [(l) => l.settingsLayoutMixerEnable],
@@ -255,13 +316,13 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.layoutCrossfader,
     section: SettingsSection.layout,
-    panel: 'layout.mixer',
+    panel: SettingsPanelIds.layoutMixer,
     name: (l) => l.settingsLayoutShowCrossfader,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.layoutBeatFx,
     section: SettingsSection.layout,
-    panel: 'layout.beatFx',
+    panel: SettingsPanelIds.layoutBeatFx,
     name: (l) => l.settingsLayoutFxBarTitle,
     description: (l) => l.settingsLayoutFxBarDescription,
     terms: [(l) => l.settingsLayoutFxBarEnable],
@@ -269,7 +330,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.layoutLibrary,
     section: SettingsSection.layout,
-    panel: 'layout.library',
+    panel: SettingsPanelIds.layoutLibrary,
     name: (l) => l.settingsLayoutLibraryDrawerTitle,
     description: (l) => l.settingsLayoutLibraryDrawerDescription,
     terms: [
@@ -281,13 +342,13 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.layoutDrawerPosition,
     section: SettingsSection.layout,
-    panel: 'layout.library',
+    panel: SettingsPanelIds.layoutLibrary,
     name: (l) => l.settingsLayoutLibraryDrawerPosition,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.layoutMenuStyle,
     section: SettingsSection.layout,
-    panel: 'layout.menuStyle',
+    panel: SettingsPanelIds.layoutMenuStyle,
     name: (l) => l.settingsUiSelectStyle,
     terms: [
       (l) => l.settingsUiSelectStyleAuto,
@@ -299,7 +360,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.privacyAnalytics,
     section: SettingsSection.privacy,
-    panel: 'privacy.analytics',
+    panel: SettingsPanelIds.privacyAnalytics,
     name: (l) => l.settingsAnalyticsTitle,
     description: (l) => l.settingsAnalyticsSubtitle,
     terms: [(l) => l.settingsAnalyticsToggle],
@@ -308,26 +369,26 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.deckJog,
     section: SettingsSection.deck,
-    panel: 'deck.jog',
+    panel: SettingsPanelIds.deckJog,
     name: (l) => l.settingsDeckJogTitle,
     description: (l) => l.settingsDeckJogDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckTopJog,
     section: SettingsSection.deck,
-    panel: 'deck.jog',
+    panel: SettingsPanelIds.deckJog,
     name: (l) => l.settingsDeckTopJogMode,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckOuterJog,
     section: SettingsSection.deck,
-    panel: 'deck.jog',
+    panel: SettingsPanelIds.deckJog,
     name: (l) => l.settingsDeckOuterJogMode,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckAutoCue,
     section: SettingsSection.deck,
-    panel: 'deck.autoCue',
+    panel: SettingsPanelIds.deckAutoCue,
     name: (l) => l.settingsDeckAutoCue,
     description: (l) => l.settingsDeckAutoCueHint,
     terms: [(l) => l.settingsDeckAutoCueToggle],
@@ -335,7 +396,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.deckEndWarning,
     section: SettingsSection.deck,
-    panel: 'deck.endWarning',
+    panel: SettingsPanelIds.deckEndWarning,
     name: (l) => l.settingsDeckEndWarning,
     description: (l) => l.settingsDeckEndWarningHint,
     terms: [(l) => l.settingsDeckEndWarningToggle],
@@ -343,13 +404,13 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.deckEndWarningWindow,
     section: SettingsSection.deck,
-    panel: 'deck.endWarning',
+    panel: SettingsPanelIds.deckEndWarning,
     name: (l) => l.settingsDeckEndWarningWindow,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckVinylBrake,
     section: SettingsSection.deck,
-    panel: 'deck.vinylBrake',
+    panel: SettingsPanelIds.deckVinylBrake,
     name: (l) => l.settingsDeckVinylBrakePause,
     description: (l) => l.settingsDeckVinylBrakePauseHint,
     terms: [(l) => l.settingsDeckVinylBrakePauseToggle],
@@ -357,14 +418,14 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.deckVinylBrakeStopTime,
     section: SettingsSection.deck,
-    panel: 'deck.vinylBrake',
+    panel: SettingsPanelIds.deckVinylBrake,
     name: (l) => l.settingsDeckVinylBrakeStopTime,
     description: (l) => l.settingsDeckVinylBrakeStopTimeHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckFaderStart,
     section: SettingsSection.deck,
-    panel: 'deck.faderStart',
+    panel: SettingsPanelIds.deckFaderStart,
     name: (l) => l.settingsDeckFaderStart,
     description: (l) => l.settingsDeckFaderStartHint,
     terms: [(l) => l.settingsDeckFaderStartToggle],
@@ -372,39 +433,39 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.deckFaderStartThreshold,
     section: SettingsSection.deck,
-    panel: 'deck.faderStart',
+    panel: SettingsPanelIds.deckFaderStart,
     name: (l) => l.settingsDeckFaderStartThreshold,
     description: (l) => l.settingsDeckFaderStartThresholdHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckFaderStartOpen,
     section: SettingsSection.deck,
-    panel: 'deck.faderStart',
+    panel: SettingsPanelIds.deckFaderStart,
     name: (l) => l.settingsDeckFaderStartOnNonZero,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckFaderStartClose,
     section: SettingsSection.deck,
-    panel: 'deck.faderStart',
+    panel: SettingsPanelIds.deckFaderStart,
     name: (l) => l.settingsDeckFaderStartOnZero,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckTempoKey,
     section: SettingsSection.deck,
-    panel: 'deck.tempoKey',
+    panel: SettingsPanelIds.deckTempoKey,
     name: (l) => l.settingsDeckTempoKeyTitle,
     description: (l) => l.settingsDeckTempoKeyDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckTempoRange,
     section: SettingsSection.deck,
-    panel: 'deck.tempoKey',
+    panel: SettingsPanelIds.deckTempoKey,
     name: (l) => l.settingsDeckDefaultTempoRange,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckKeyLock,
     section: SettingsSection.deck,
-    panel: 'deck.tempoKey',
+    panel: SettingsPanelIds.deckTempoKey,
     name: (l) => l.settingsDeckDefaultKeyLock,
     description: (l) => l.settingsDeckDefaultKeyLockHint,
     terms: [(l) => l.settingsDeckKeyLock],
@@ -412,45 +473,45 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.deckSampler,
     section: SettingsSection.deck,
-    panel: 'deck.sampler',
+    panel: SettingsPanelIds.deckSampler,
     name: (l) => l.settingsDeckSamplerTitle,
     description: (l) => l.settingsDeckSamplerDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckSamplerPlayMode,
     section: SettingsSection.deck,
-    panel: 'deck.sampler',
+    panel: SettingsPanelIds.deckSampler,
     name: (l) => l.settingsDeckSamplerPlayMode,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckSamplerBankA,
     section: SettingsSection.deck,
-    panel: 'deck.sampler',
+    panel: SettingsPanelIds.deckSampler,
     name: (l) => l.settingsDeckDefaultSamplerBankA,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckSamplerBankB,
     section: SettingsSection.deck,
-    panel: 'deck.sampler',
+    panel: SettingsPanelIds.deckSampler,
     name: (l) => l.settingsDeckDefaultSamplerBankB,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckSamplerBankC,
     section: SettingsSection.deck,
-    panel: 'deck.sampler',
+    panel: SettingsPanelIds.deckSampler,
     name: (l) => l.settingsDeckDefaultSamplerBankC,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.deckSamplerBankD,
     section: SettingsSection.deck,
-    panel: 'deck.sampler',
+    panel: SettingsPanelIds.deckSampler,
     name: (l) => l.settingsDeckDefaultSamplerBankD,
   ),
 
   SettingsCatalogEntry(
     id: SettingsIds.mixerCrossfader,
     section: SettingsSection.mixer,
-    panel: 'mixer.crossfader',
+    panel: SettingsPanelIds.mixerCrossfader,
     name: (l) => l.settingsMixerCrossfaderTitle,
     description: (l) => l.settingsMixerCrossfaderDescription,
     terms: [(l) => l.settingsMixerCrossfaderDisable],
@@ -458,25 +519,25 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.mixerCrossfaderCurve,
     section: SettingsSection.mixer,
-    panel: 'mixer.crossfader',
+    panel: SettingsPanelIds.mixerCrossfader,
     name: (l) => l.settingsMixerCrossfaderCurve,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.mixerCrossfaderInvert,
     section: SettingsSection.mixer,
-    panel: 'mixer.crossfader',
+    panel: SettingsPanelIds.mixerCrossfader,
     name: (l) => l.settingsMixerCrossfaderInvert,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.mixerMeters,
     section: SettingsSection.mixer,
-    panel: 'mixer.meters',
+    panel: SettingsPanelIds.mixerMeters,
     name: (l) => l.settingsLayoutMixerMeters,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.mixerNormalizer,
     section: SettingsSection.mixer,
-    panel: 'mixer.normalizer',
+    panel: SettingsPanelIds.mixerNormalizer,
     name: (l) => l.settingsMixerNormalizerTitle,
     description: (l) => l.settingsMixerNormalizerDescription,
     terms: [(l) => l.settingsMixerVolumeNormalizer],
@@ -484,13 +545,13 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.mixerTargetLufs,
     section: SettingsSection.mixer,
-    panel: 'mixer.normalizer',
+    panel: SettingsPanelIds.mixerNormalizer,
     name: (l) => l.settingsMixerTargetLufs,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.mixerSamplerRouting,
     section: SettingsSection.mixer,
-    panel: 'mixer.samplerRouting',
+    panel: SettingsPanelIds.mixerSamplerRouting,
     name: (l) => l.settingsMixerSamplerRoutingTitle,
     description: (l) => l.settingsMixerSamplerRoutingDescription,
     terms: [(l) => l.settingsMixerSamplerStripRoute],
@@ -498,7 +559,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.mixerRealtimeStems,
     section: SettingsSection.mixer,
-    panel: 'mixer.realtimeStems',
+    panel: SettingsPanelIds.mixerRealtimeStems,
     name: (l) => l.settingsMixerRealtimeStemsTitle,
     description: (l) => l.settingsMixerRealtimeStemsDescription,
     terms: [
@@ -510,7 +571,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.waveformDisplayMode,
     section: SettingsSection.waveform,
-    panel: 'waveform.display',
+    panel: SettingsPanelIds.waveformDisplay,
     name: (l) => l.settingsWaveformDisplayMode,
     description: (l) => l.settingsWaveformDisplayDescription,
     terms: [(l) => l.settingsWaveformDisplayTitle],
@@ -518,7 +579,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.waveformShaping,
     section: SettingsSection.waveform,
-    panel: 'waveform.shaping',
+    panel: SettingsPanelIds.waveformShaping,
     name: (l) => l.settingsWaveformShapingTitle,
     description: (l) => l.settingsWaveformShapingDescription,
     terms: [(l) => l.settingsWaveformShapingEnable],
@@ -527,7 +588,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.audioResampler,
     section: SettingsSection.audio,
-    panel: 'audio.engine',
+    panel: SettingsPanelIds.audioEngine,
     name: (l) => l.settingsAudioResamplerQuality,
     terms: [
       (l) => l.settingsAudioEngineTitle,
@@ -537,40 +598,40 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.audioBufferSize,
     section: SettingsSection.audio,
-    panel: 'audio.engine',
+    panel: SettingsPanelIds.audioEngine,
     name: (l) => l.settingsAudioBufferSize,
     description: (l) => l.settingsAudioBufferSizeHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioMasterBus,
     section: SettingsSection.audio,
-    panel: 'audio.master',
+    panel: SettingsPanelIds.audioMaster,
     name: (l) => l.settingsAudioMasterBus,
     description: (l) => l.settingsAudioMasterBusDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioDevice,
     section: SettingsSection.audio,
-    panel: 'audio.master',
+    panel: SettingsPanelIds.audioMaster,
     name: (l) => l.settingsAudioDevice,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioSampleRate,
     section: SettingsSection.audio,
-    panel: 'audio.master',
+    panel: SettingsPanelIds.audioMaster,
     name: (l) => l.settingsAudioSampleRate,
     description: (l) => l.settingsAudioSampleRateHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioChannelMode,
     section: SettingsSection.audio,
-    panel: 'audio.master',
+    panel: SettingsPanelIds.audioMaster,
     name: (l) => l.settingsAudioChannelMode,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioChannels,
     section: SettingsSection.audio,
-    panel: 'audio.master',
+    panel: SettingsPanelIds.audioMaster,
     name: (l) => l.settingsAudioChannels,
     terms: [
       (l) => l.settingsAudioLeftChannel,
@@ -580,7 +641,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.audioPreviewBus,
     section: SettingsSection.audio,
-    panel: 'audio.preview',
+    panel: SettingsPanelIds.audioPreview,
     name: (l) => l.settingsAudioPreviewBusTitle,
     description: (l) => l.settingsAudioPreviewBusDescription,
     terms: [(l) => l.settingsAudioPreviewBus],
@@ -588,26 +649,26 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.audioPreviewDevice,
     section: SettingsSection.audio,
-    panel: 'audio.preview',
+    panel: SettingsPanelIds.audioPreview,
     name: (l) => l.settingsAudioDevice,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioPreviewSampleRate,
     section: SettingsSection.audio,
-    panel: 'audio.preview',
+    panel: SettingsPanelIds.audioPreview,
     name: (l) => l.settingsAudioSampleRate,
     description: (l) => l.settingsAudioSampleRateHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioPreviewChannelMode,
     section: SettingsSection.audio,
-    panel: 'audio.preview',
+    panel: SettingsPanelIds.audioPreview,
     name: (l) => l.settingsAudioChannelMode,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.audioPreviewChannels,
     section: SettingsSection.audio,
-    panel: 'audio.preview',
+    panel: SettingsPanelIds.audioPreview,
     name: (l) => l.settingsAudioChannels,
     terms: [
       (l) => l.settingsAudioLeftChannel,
@@ -618,7 +679,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.controllersMappings,
     section: SettingsSection.controllers,
-    panel: 'controllers.mappings',
+    panel: SettingsPanelIds.controllersMappings,
     name: (l) => l.settingsControllersMappingsTitle,
     description: (l) => l.settingsControllersMappingsDescription,
     terms: [(l) => l.settingsControllersAudio],
@@ -626,7 +687,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.controllersMidiPorts,
     section: SettingsSection.controllers,
-    panel: 'controllers.midiPorts',
+    panel: SettingsPanelIds.controllersMidiPorts,
     name: (l) => l.settingsControllersMidiPortsTitle,
     description: (l) => l.settingsControllersMidiPortsDescription,
   ),
@@ -634,7 +695,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.libraryFileTags,
     section: SettingsSection.library,
-    panel: 'library.tags',
+    panel: SettingsPanelIds.libraryTags,
     name: (l) => l.settingsLibraryTagWriteBackTitle,
     description: (l) => l.settingsLibraryTagWriteBackDescription,
     terms: [(l) => l.settingsLibraryTagWriteBackTitle],
@@ -642,14 +703,14 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.libraryKey,
     section: SettingsSection.library,
-    panel: 'library.key',
+    panel: SettingsPanelIds.libraryKey,
     name: (l) => l.settingsLibraryMusicalKeyTitle,
     description: (l) => l.settingsLibraryMusicalKeyDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryKeyDisplay,
     section: SettingsSection.library,
-    panel: 'library.key',
+    panel: SettingsPanelIds.libraryKey,
     name: (l) => l.settingsLibraryKeyDisplayMode,
     terms: [
       (l) => l.settingsLibraryKeyDisplayMusicalSubtitle,
@@ -659,7 +720,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.libraryKeyColor,
     section: SettingsSection.library,
-    panel: 'library.key',
+    panel: SettingsPanelIds.libraryKey,
     name: (l) => l.settingsLibraryKeyColorMode,
     terms: [
       (l) => l.settingsLibraryKeyColorOffSubtitle,
@@ -670,72 +731,72 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.libraryList,
     section: SettingsSection.library,
-    panel: 'library.list',
+    panel: SettingsPanelIds.libraryList,
     name: (l) => l.settingsLibraryListTitle,
     description: (l) => l.settingsLibraryListDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryDimPlayed,
     section: SettingsSection.library,
-    panel: 'library.list',
+    panel: SettingsPanelIds.libraryList,
     name: (l) => l.settingsLibraryDimPlayedTracks,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryTrackLayout,
     section: SettingsSection.library,
-    panel: 'library.list',
+    panel: SettingsPanelIds.libraryList,
     name: (l) => l.settingsLibraryTrackRowLayout,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryVisibleFields,
     section: SettingsSection.library,
-    panel: 'library.visibleFields',
+    panel: SettingsPanelIds.libraryVisibleFields,
     name: (l) => l.settingsLibraryVisibleFields,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryStems,
     section: SettingsSection.library,
-    panel: 'library.stems',
+    panel: SettingsPanelIds.libraryStems,
     name: (l) => l.settingsLibraryStemsTitle,
     description: (l) => l.settingsLibraryStemsDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryStemModel,
     section: SettingsSection.library,
-    panel: 'library.stems',
+    panel: SettingsPanelIds.libraryStems,
     name: (l) => l.settingsLibraryStemModel,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryStemOverlap,
     section: SettingsSection.library,
-    panel: 'library.stems',
+    panel: SettingsPanelIds.libraryStems,
     name: (l) => l.settingsLibraryStemOverlap,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.libraryStemFormat,
     section: SettingsSection.library,
-    panel: 'library.stems',
+    panel: SettingsPanelIds.libraryStems,
     name: (l) => l.settingsLibraryStemFormat,
   ),
 
   SettingsCatalogEntry(
     id: SettingsIds.analysisQuality,
     section: SettingsSection.analysis,
-    panel: 'analysis.quality',
+    panel: SettingsPanelIds.analysisQuality,
     name: (l) => l.settingsLibraryAnalysisQuality,
     description: (l) => l.settingsLibraryAnalysisDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.analysisCue,
     section: SettingsSection.analysis,
-    panel: 'analysis.cue',
+    panel: SettingsPanelIds.analysisCue,
     name: (l) => l.settingsAnalysisCueTitle,
     description: (l) => l.settingsAnalysisCueDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.analysisCueThreshold,
     section: SettingsSection.analysis,
-    panel: 'analysis.cue',
+    panel: SettingsPanelIds.analysisCue,
     name: (l) => l.settingsAnalysisCueThreshold,
     description: (l) => l.settingsAnalysisCueThresholdHint,
   ),
@@ -743,7 +804,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.sessionHistory,
     section: SettingsSection.session,
-    panel: 'session.history',
+    panel: SettingsPanelIds.sessionHistory,
     name: (l) => l.settingsSessionHistoryTitle,
     description: (l) => l.settingsSessionHistoryDescription,
     terms: [(l) => l.settingsSessionRecordHistory],
@@ -751,28 +812,28 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.sessionIdleTimeout,
     section: SettingsSection.session,
-    panel: 'session.history',
+    panel: SettingsPanelIds.sessionHistory,
     name: (l) => l.settingsSessionIdleTimeout,
     description: (l) => l.settingsSessionIdleTimeoutHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.sessionMinPlay,
     section: SettingsSection.session,
-    panel: 'session.history',
+    panel: SettingsPanelIds.sessionHistory,
     name: (l) => l.settingsSessionMinPlayDuration,
     description: (l) => l.settingsSessionMinPlayDurationHint,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.sessionMinDeckVolume,
     section: SettingsSection.session,
-    panel: 'session.history',
+    panel: SettingsPanelIds.sessionHistory,
     name: (l) => l.settingsSessionMinDeckVolume,
   ),
 
   SettingsCatalogEntry(
     id: SettingsIds.storageOverview,
     section: SettingsSection.storage,
-    panel: 'storage.overview',
+    panel: SettingsPanelIds.storageOverview,
     name: (l) => l.settingsStorageOverviewTitle,
     description: (l) => l.settingsStorageDescription,
     terms: [(l) => l.settingsStorageMixarStorage],
@@ -780,7 +841,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.storageStemCache,
     section: SettingsSection.storage,
-    panel: 'storage.overview',
+    panel: SettingsPanelIds.storageOverview,
     name: (l) => l.settingsStorageStemCache,
     terms: [
       (l) => l.settingsStorageSyncStemTitle,
@@ -792,7 +853,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.storageStemModel,
     section: SettingsSection.storage,
-    panel: 'storage.overview',
+    panel: SettingsPanelIds.storageOverview,
     name: (l) => l.settingsStorageStemModel,
     terms: [
       (l) => l.settingsStorageClearModelTitle,
@@ -802,7 +863,7 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.storageWaveform,
     section: SettingsSection.storage,
-    panel: 'storage.overview',
+    panel: SettingsPanelIds.storageOverview,
     name: (l) => l.settingsStorageWaveform,
     terms: [
       (l) => l.settingsStorageClearWaveformTitle,
@@ -812,28 +873,28 @@ final List<SettingsCatalogEntry> settingsCatalog = [
   SettingsCatalogEntry(
     id: SettingsIds.storageTrackMetadata,
     section: SettingsSection.storage,
-    panel: 'storage.overview',
+    panel: SettingsPanelIds.storageOverview,
     name: (l) => l.settingsStorageTrackMetadata,
   ),
 
   SettingsCatalogEntry(
     id: SettingsIds.integrationsMixxx,
     section: SettingsSection.integrations,
-    panel: 'integrations.mixxx',
+    panel: SettingsPanelIds.integrationsMixxx,
     name: (l) => l.mixxxImportTitle,
     description: (l) => l.mixxxImportDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.integrationsRekordbox,
     section: SettingsSection.integrations,
-    panel: 'integrations.rekordbox',
+    panel: SettingsPanelIds.integrationsRekordbox,
     name: (l) => l.rekordboxImportTitle,
     description: (l) => l.rekordboxImportDescription,
   ),
   SettingsCatalogEntry(
     id: SettingsIds.integrationsCurves,
     section: SettingsSection.integrations,
-    panel: 'integrations.curves',
+    panel: SettingsPanelIds.integrationsCurves,
     name: (l) => l.curvesImportExportTitle,
     description: (l) => l.curvesImportExportDescription,
   ),

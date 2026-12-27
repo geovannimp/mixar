@@ -63,7 +63,7 @@ class SettingsLayoutPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('layout.preset'),
+          entries: settingsPanelEntries(SettingsPanelIds.layoutPreset),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.layoutPreset),
@@ -87,7 +87,7 @@ class SettingsLayoutPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('layout.decks'),
+          entries: settingsPanelEntries(SettingsPanelIds.layoutDecks),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.layoutDecks),
@@ -112,7 +112,7 @@ class SettingsLayoutPanel extends StatelessWidget {
           ],
         ),
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('layout.waveforms'),
+          entries: settingsPanelEntries(SettingsPanelIds.layoutWaveforms),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.layoutWaveforms),
             control: SettingsHeaderSwitch(
@@ -147,7 +147,7 @@ class SettingsLayoutPanel extends StatelessWidget {
           expanded: draft.showWaveform,
         ),
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('layout.mixer'),
+          entries: settingsPanelEntries(SettingsPanelIds.layoutMixer),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.layoutMixer),
             control: SettingsHeaderSwitch(
@@ -175,7 +175,7 @@ class SettingsLayoutPanel extends StatelessWidget {
           expanded: hasCrossfader,
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('layout.beatFx'),
+          entries: settingsPanelEntries(SettingsPanelIds.layoutBeatFx),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.layoutBeatFx),
@@ -189,7 +189,7 @@ class SettingsLayoutPanel extends StatelessWidget {
           ],
         ),
         SettingsCollapsiblePanel(
-          entries: settingsPanelEntries('layout.library'),
+          entries: settingsPanelEntries(SettingsPanelIds.layoutLibrary),
           topic: SettingsRow(
             entry: settingsEntry(SettingsIds.layoutLibrary),
             control: SettingsSegmentedChoice<bool>(
@@ -232,7 +232,7 @@ class SettingsLayoutPanel extends StatelessWidget {
           expanded: draft.libraryDrawerEnabled,
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('layout.menuStyle'),
+          entries: settingsPanelEntries(SettingsPanelIds.layoutMenuStyle),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.layoutMenuStyle),

@@ -35,7 +35,7 @@ class SettingsLibraryPanel extends StatelessWidget {
       : kDefaultStemsScnetOverlap;
 
   static String _stemsModelLabel(String model) => switch (model) {
-    'scnet_int8_v1' => 'SCNet (int8)',
+    kScnetStemModel => 'SCNet (int8)',
     _ => 'HTDemucs',
   };
 
@@ -101,7 +101,7 @@ class SettingsLibraryPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('library.tags'),
+          entries: settingsPanelEntries(SettingsPanelIds.libraryTags),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.libraryFileTags),
@@ -115,7 +115,7 @@ class SettingsLibraryPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('library.key'),
+          entries: settingsPanelEntries(SettingsPanelIds.libraryKey),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.libraryKey)),
             SettingsRow(
@@ -153,7 +153,7 @@ class SettingsLibraryPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('library.list'),
+          entries: settingsPanelEntries(SettingsPanelIds.libraryList),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.libraryList)),
             SettingsRow(
@@ -200,7 +200,7 @@ class SettingsLibraryPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('library.visibleFields'),
+          entries: settingsPanelEntries(SettingsPanelIds.libraryVisibleFields),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.libraryVisibleFields)),
             LayoutBuilder(
@@ -238,7 +238,7 @@ class SettingsLibraryPanel extends StatelessWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('library.stems'),
+          entries: settingsPanelEntries(SettingsPanelIds.libraryStems),
           children: [
             SettingsRow(entry: settingsEntry(SettingsIds.libraryStems)),
             SettingsRow(
@@ -253,7 +253,7 @@ class SettingsLibraryPanel extends StatelessWidget {
                     onChanged(copyAppSettings(draft, stemsModel: v)),
               ),
             ),
-            if (_normalizedStemsModel(draft.stemsModel) == 'scnet_int8_v1')
+            if (_normalizedStemsModel(draft.stemsModel) == kScnetStemModel)
               SettingsRow(
                 entry: settingsEntry(SettingsIds.libraryStemOverlap),
                 isTopic: false,

@@ -19,7 +19,7 @@ class SettingsPrivacyPanel extends StatelessWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('privacy.analytics'),
+          entries: settingsPanelEntries(SettingsPanelIds.privacyAnalytics),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.privacyAnalytics),

@@ -114,21 +114,21 @@ class SettingsControlGroup extends StatelessWidget with SettingsRowControl {
   @override
   Widget build(BuildContext context) {
     final measured = preferredWidth != null || preferredWidthBuilder != null;
-    final children = [
-      for (var i = 0; i < this.children.length; i++) ...[
+    final rowChildren = [
+      for (var i = 0; i < children.length; i++) ...[
         if (i > 0) SizedBox(width: spacing),
         if (expandChildren)
-          Expanded(child: this.children[i])
+          Expanded(child: children[i])
         else if (measured)
-          Flexible(child: this.children[i])
+          Flexible(child: children[i])
         else
-          this.children[i],
+          children[i],
       ],
     ];
     return Row(
       mainAxisSize: expandChildren ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: mainAxisAlignment,
-      children: children,
+      children: rowChildren,
     );
   }
 }

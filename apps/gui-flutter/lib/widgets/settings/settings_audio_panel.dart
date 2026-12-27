@@ -49,7 +49,7 @@ class SettingsAudioPanel extends ConsumerWidget {
     return SettingsSectionBody(
       cards: [
         SettingsPanel(
-          entries: settingsPanelEntries('audio.engine'),
+          entries: settingsPanelEntries(SettingsPanelIds.audioEngine),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.audioResampler),
@@ -78,7 +78,7 @@ class SettingsAudioPanel extends ConsumerWidget {
           ],
         ),
         SettingsPanel(
-          entries: settingsPanelEntries('audio.master'),
+          entries: settingsPanelEntries(SettingsPanelIds.audioMaster),
           children: [
             SettingsRow(
               entry: settingsEntry(SettingsIds.audioMasterBus),
@@ -99,7 +99,7 @@ class SettingsAudioPanel extends ConsumerWidget {
           key: previewBusCardKey,
           active: highlightPreviewBus,
           child: SettingsCollapsiblePanel(
-            entries: settingsPanelEntries('audio.preview'),
+            entries: settingsPanelEntries(SettingsPanelIds.audioPreview),
             topic: SettingsRow(
               entry: settingsEntry(SettingsIds.audioPreviewBus),
               control: previewBadge,
