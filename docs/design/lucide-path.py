@@ -35,10 +35,7 @@ LUCIDE_URL = "https://cdn.jsdelivr.net/npm/lucide-static@{version}/icons/{name}.
 
 def _skia_geometry(element: Shape) -> skia.Path:
     path = SEPath(element)
-    try:
-        path.approximate_arcs_with_cubics()
-    except Exception:
-        pass
+    path.approximate_arcs_with_cubics()
     out = skia.Path()
     for seg in path:
         if isinstance(seg, Move):
@@ -58,6 +55,8 @@ def _skia_geometry(element: Shape) -> skia.Path:
                 float(seg.control.x), float(seg.control.y),
                 float(seg.end.x), float(seg.end.y),
             )
+        else:
+            raise RuntimeError(f"Unhandled path segment: {type(seg).__name__}")
     return out
 
 

@@ -349,7 +349,7 @@ def embed_plan(document: dict):
     return list(patches.items()), expected
 
 def verify_embedded(expected: dict) -> None:
-    document = json.loads(DESIGN.read_text())
+    document = read_design()
     nodes, _, page_of = index_nodes(document)
     images = document.get("images") or {}
     def image_bytes(url: str) -> bytes:
@@ -365,13 +365,25 @@ def verify_embedded(expected: dict) -> None:
             raise ScriptError(f"Embedded picture {page_id}/{node_id}/{key} was not saved")
     print(f"embedded {len(expected)} fills from {len({part.split()[-1] for row in EMBED for part in row.split(' | ')})} pictures")
 
+def read_design(path: Path | None = None) -> dict:
+    path = path or DESIGN
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise ScriptError(f"Could not read {path}: {error}") from error
+
+
+def update_node(mcp: Mcp, page_id: str, node_id: str, data: dict) -> None:
+    result = mcp.call("update_node", {"node_id": node_id, "pageId": page_id, "data": data})
+    if str(result.get("wrote")).lower() != "true":
+        raise ScriptError(f"OP Studio did not update {node_id} on page {page_id}: {result}")
+
+
 def put_back(mcp: Mcp, patched: list) -> list[str]:
     failed = []
     for (page_id, node_id), original in reversed(patched):
         try:
-            result = mcp.call("update_node", {"node_id": node_id, "pageId": page_id, "data": original})
-            if str(result.get("wrote")).lower() != "true":
-                raise ScriptError(f"OP Studio did not update {node_id} on page {page_id}: {result}")
+            update_node(mcp, page_id, node_id, original)
         except Exception as error:
             failed.append(f"{node_id}: {error}")
     return failed
@@ -381,22 +393,33 @@ def embed_pictures(mcp: Mcp, document: dict) -> None:
     patches, expected = embed_plan(document)
     nodes, _, _ = index_nodes(document)
     patched = []
+    save_attempted = False
     try:
         for (page_id, node_id), patch in patches:
             original = {key: copy.deepcopy(nodes[node_id][key]) for key in patch}
             patched.append(((page_id, node_id), original))
-            result = mcp.call("update_node", {"node_id": node_id, "pageId": page_id, "data": patch})
-            if str(result.get("wrote")).lower() != "true":
-                raise ScriptError(f"OP Studio did not update {node_id} on page {page_id}: {result}")
+            update_node(mcp, page_id, node_id, patch)
+        save_attempted = True
         saved = mcp.call("save_document", {"filePath": str(DESIGN)})
         if not saved.get("ok"):
             raise ScriptError(f"OP Studio did not save {DESIGN}: {saved}")
+        verify_embedded(expected)
     except BaseException as error:
         failed = put_back(mcp, patched)
+        if save_attempted:
+            note = "The disk file may hold the new pictures. Restore docs/design/design.op with git."
+            if failed:
+                raise ScriptError(f"{error} Could not put back the changed nodes. {note} {'; '.join(failed)}") from error
+            try:
+                saved = mcp.call("save_document", {"filePath": str(DESIGN)})
+                if not saved.get("ok"):
+                    raise ScriptError(f"OP Studio did not save {DESIGN}: {saved}")
+            except Exception as save_error:
+                raise ScriptError(f"{error} Could not save the restored nodes. {note} {save_error}") from error
+            raise
         if failed:
             raise ScriptError(f"{error} Could not put back the changed nodes. Close docs/design/design.op in OP Studio without saving: {'; '.join(failed)}") from error
         raise
-    verify_embedded(expected)
 
 
 def restore_state(mcp: Mcp, page_id: str, mode: str) -> list[str]:
@@ -420,7 +443,7 @@ def main() -> None:
                         help="also update the embedded copies inside design.op through OP Studio")
     args = parser.parse_args()
 
-    document = json.loads(DESIGN.read_text())
+    document = read_design()
     for frame_id in SCREENS.values():
         page = next((page for page in document["pages"]
                      if any(child.get("id") == frame_id for child in page.get("children") or [])), None)
@@ -482,7 +505,7 @@ def main() -> None:
                 print(f"{mode}: done")
 
             if args.embed:
-                embed_pictures(mcp, json.loads(DESIGN.read_text()))
+                embed_pictures(mcp, read_design())
     except BaseException as error:
         failure = error
     finally:

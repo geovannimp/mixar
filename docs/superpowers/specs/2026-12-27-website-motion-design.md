@@ -139,7 +139,7 @@ For the scroll, keeping the HTML page as the reference was also possible. It sho
 - With motion set to reduced in OP Studio, every frame equals its still picture.
 - Still pictures before and after differ only by the pause button, the new boards, and the clipped-text fixes.
 - No animation is on a shared component, a docs article, the docs menu or docs search.
-- `refresh-website-pictures.py` makes the same tilted picture from `docs/design/tilted-picture/` and embeds every picture it makes.
+- `refresh-website-pictures.py` makes the same tilted picture from `docs/design/tilted-picture/` and embeds every picture it makes. The full `--embed` run on the real file is still to be done; it has only run on a copy.
 - The file opens, saves and saves again without changes, and stays under 16 MB.
 
 ## Left to the builder

@@ -4,6 +4,6 @@
 crates/codec/src/serato/fixtures/**/*.octet-stream -text
 crates/codec/src/serato/fixtures/carriers/*.mp3 -text
 crates/codec/src/serato/fixtures/*.id3 -text
-# OP Studio design documents are large generated JSON files. Keep language
-# stats out, but leave diffs on so small OP edits stay reviewable.
-docs/design/design.op linguist-generated
+# OP Studio design documents are large JSON. Keep them out of language stats
+# without hiding their diffs.
+docs/design/design.op linguist-documentation

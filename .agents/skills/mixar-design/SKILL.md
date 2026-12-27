@@ -52,13 +52,13 @@ No OP Studio MCP tool returns the open file path. Check what they return:
 
 Every value comes from a step or a name. If you are about to type one that isn't, pick the nearest step.
 
-|                | In `design.op`                   | In the app             |
-| -------------- | -------------------------------- | ---------------------- |
-| Colour         | `$primary`, `$tint`, `$muted`... | `context.theme.colors` |
-| Control height | 24, 32, 36, 44, 48               | `MixarSizes`           |
-| Gap, padding   | `$space-*`, `$inset-*`           | the same numbers       |
-| Text           | `$text-*`                        | `theme.typography`     |
-| Radius         | `$radius-*`                      | `MixarBorderRadius`    |
+|                | In `design.op`                                                                          | In the app             |
+| -------------- | --------------------------------------------------------------------------------------- | ---------------------- |
+| Colour         | `$primary`, `$tint`, `$muted`...                                                        | `context.theme.colors` |
+| Control height | 24, 32, 36, 44, 48 in the app; website buttons 56 in sections, 44 or 48 in tight places | `MixarSizes`           |
+| Gap, padding   | `$space-*`, `$inset-*`                                                                  | the same numbers       |
+| Text           | `$text-*`                                                                               | `theme.typography`     |
+| Radius         | `$radius-*`                                                                             | `MixarBorderRadius`    |
 
 "A bit bigger" means the next step up: a 36 button becomes 44, with the icon size that belongs to it.
 
