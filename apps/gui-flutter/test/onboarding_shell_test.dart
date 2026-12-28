@@ -17,7 +17,9 @@ import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
+import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_settings_transport.dart';
@@ -129,6 +131,20 @@ void main() {
       find.byKey(const ValueKey('onboarding-progress-dot-2')),
     );
     expect((future.decoration! as BoxDecoration).color, MixarZinc.s700);
+
+    await tester.pumpWidget(
+      mixarTestMaterialApp(
+        theme: MixarThemeData.light(),
+        home: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: Center(child: OnboardingProgressDots(step: 1, total: 4)),
+        ),
+      ),
+    );
+    final lightFuture = tester.widget<AnimatedContainer>(
+      find.byKey(const ValueKey('onboarding-progress-dot-2')),
+    );
+    expect((lightFuture.decoration! as BoxDecoration).color, MixarBone.s300);
 
     await tester.pumpWidget(
       mixarTestMaterialApp(
@@ -368,6 +384,11 @@ void main() {
           isButton: true,
           isSelected: value == UiLanguageSetting.system,
         ),
+      );
+      expect(tester.getSize(row).height, kMixarMenuRowHeight);
+      expect(
+        find.descendant(of: row, matching: find.byIcon(LucideIcons.check)),
+        value == UiLanguageSetting.system ? findsOneWidget : findsNothing,
       );
     }
     semantics.dispose();

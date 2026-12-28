@@ -553,24 +553,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingControllersUntrustedSubtitle => 'Click to trust it.';
 
   @override
-  String get onboardingKickerSetup => 'Setup';
-
-  @override
-  String get onboardingKickerAppearance => 'Appearance';
-
-  @override
-  String get onboardingKickerLibrary => 'Library';
-
-  @override
-  String get onboardingKickerPrivacy => 'Privacy';
-
-  @override
-  String get onboardingKickerControllers => 'Controllers';
-
-  @override
-  String get onboardingLibraryImportLabel => 'Or import an existing library';
-
-  @override
   String get onboardingLibraryFolderHint =>
       'Mixar reads the files where they are.';
 
@@ -580,18 +562,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get onboardingLibraryBrowse => 'Browse';
-
-  @override
   String get onboardingReadyTitle => 'You’re all set';
 
   @override
   String get onboardingReadyBody =>
       'Three things to know before your first mix.';
-
-  @override
-  String get onboardingReadyFootnote =>
-      'Nothing here is permanent — every choice lives in Settings.';
 
   @override
   String get onboardingStart => 'Start mixing';
@@ -618,9 +593,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Every choice you made here is also in Settings.';
 
   @override
-  String get onboardingKickerReady => 'Ready';
-
-  @override
   String onboardingControllersDetected(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -639,9 +611,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingControllersTrust => 'Trust';
-
-  @override
-  String get onboardingControllersTrustedAction => 'Trusted';
 
   @override
   String get onboardingFloatDecks => 'Two decks';

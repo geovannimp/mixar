@@ -183,7 +183,7 @@ class _AccentTarget extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: state.hovered || state.pressed
                     ? theme.hoverWash
-                    : const Color(0x00000000),
+                    : theme.hoverWash.withValues(alpha: 0),
                 border: ringColor == null
                     ? null
                     : Border.all(color: ringColor, width: 2),

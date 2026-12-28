@@ -34,9 +34,6 @@ import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
-export 'package:gui_flutter/widgets/onboarding/onboarding_language_button.dart';
-export 'package:gui_flutter/widgets/onboarding/onboarding_language_menu.dart';
-
 /// One page of the setup run, in order. The controller page is only in the
 /// list when the host reported a MIDI input.
 enum OnboardingStep {
@@ -486,7 +483,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Widget _step(AppSettings draft) => switch (_steps[_index]) {
-    OnboardingStep.welcome => OnboardingWelcomeStep(appTitle: widget.appTitle),
+    OnboardingStep.welcome => const OnboardingWelcomeStep(),
     OnboardingStep.appearance => OnboardingAppearanceStep(
       draft: draft,
       onChanged: _apply,

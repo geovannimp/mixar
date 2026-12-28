@@ -1062,42 +1062,6 @@ abstract class AppLocalizations {
   /// **'Click to trust it.'**
   String get onboardingControllersUntrustedSubtitle;
 
-  /// No description provided for @onboardingKickerSetup.
-  ///
-  /// In en, this message translates to:
-  /// **'Setup'**
-  String get onboardingKickerSetup;
-
-  /// No description provided for @onboardingKickerAppearance.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get onboardingKickerAppearance;
-
-  /// No description provided for @onboardingKickerLibrary.
-  ///
-  /// In en, this message translates to:
-  /// **'Library'**
-  String get onboardingKickerLibrary;
-
-  /// No description provided for @onboardingKickerPrivacy.
-  ///
-  /// In en, this message translates to:
-  /// **'Privacy'**
-  String get onboardingKickerPrivacy;
-
-  /// No description provided for @onboardingKickerControllers.
-  ///
-  /// In en, this message translates to:
-  /// **'Controllers'**
-  String get onboardingKickerControllers;
-
-  /// No description provided for @onboardingLibraryImportLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Or import an existing library'**
-  String get onboardingLibraryImportLabel;
-
   /// No description provided for @onboardingLibraryFolderHint.
   ///
   /// In en, this message translates to:
@@ -1110,12 +1074,6 @@ abstract class AppLocalizations {
   /// **'Added “{name}”. Pick another folder if you want more.'**
   String onboardingLibraryFolderReady(String name);
 
-  /// No description provided for @onboardingLibraryBrowse.
-  ///
-  /// In en, this message translates to:
-  /// **'Browse'**
-  String get onboardingLibraryBrowse;
-
   /// No description provided for @onboardingReadyTitle.
   ///
   /// In en, this message translates to:
@@ -1127,12 +1085,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Three things to know before your first mix.'**
   String get onboardingReadyBody;
-
-  /// No description provided for @onboardingReadyFootnote.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing here is permanent — every choice lives in Settings.'**
-  String get onboardingReadyFootnote;
 
   /// No description provided for @onboardingStart.
   ///
@@ -1176,12 +1128,6 @@ abstract class AppLocalizations {
   /// **'Every choice you made here is also in Settings.'**
   String get onboardingTipSettingsBody;
 
-  /// No description provided for @onboardingKickerReady.
-  ///
-  /// In en, this message translates to:
-  /// **'Ready'**
-  String get onboardingKickerReady;
-
   /// No description provided for @onboardingControllersDetected.
   ///
   /// In en, this message translates to:
@@ -1199,12 +1145,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Trust'**
   String get onboardingControllersTrust;
-
-  /// No description provided for @onboardingControllersTrustedAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Trusted'**
-  String get onboardingControllersTrustedAction;
 
   /// No description provided for @onboardingFloatDecks.
   ///

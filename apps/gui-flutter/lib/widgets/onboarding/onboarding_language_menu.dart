@@ -149,7 +149,7 @@ class _LanguageOptionRow extends StatelessWidget {
       builder: (context, state) {
         final paint = state.hovered || state.pressed
             ? colors.secondary
-            : const Color(0x00000000);
+            : colors.secondary.withValues(alpha: 0);
         return ExcludeSemantics(
           child: ColoredBox(
             color: paint,

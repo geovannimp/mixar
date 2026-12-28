@@ -65,7 +65,7 @@ class OnboardingBody extends StatelessWidget {
             textAlign: TextAlign.center,
             style: theme.typography.body.md.copyWith(
               color: theme.colors.mutedForeground,
-              height: 1.5,
+              height: 1.6,
             ),
           ),
         ],

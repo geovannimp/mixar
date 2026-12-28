@@ -254,12 +254,6 @@
   "onboardingControllersMappings": "Button mappings are in Settings, under Controllers.",
   "onboardingControllersTrustedSubtitle": "Trusted. Connects by itself.",
   "onboardingControllersUntrustedSubtitle": "Click to trust it.",
-  "onboardingKickerSetup": "Setup",
-  "onboardingKickerAppearance": "Appearance",
-  "onboardingKickerLibrary": "Library",
-  "onboardingKickerPrivacy": "Privacy",
-  "onboardingKickerControllers": "Controllers",
-  "onboardingLibraryImportLabel": "Or import an existing library",
   "onboardingLibraryFolderHint": "Mixar reads the files where they are.",
   "onboardingLibraryFolderReady": "Added “{name}”. Pick another folder if you want more.",
   "@onboardingLibraryFolderReady": {
@@ -269,10 +263,8 @@
       }
     }
   },
-  "onboardingLibraryBrowse": "Browse",
   "onboardingReadyTitle": "You’re all set",
   "onboardingReadyBody": "Three things to know before your first mix.",
-  "onboardingReadyFootnote": "Nothing here is permanent — every choice lives in Settings.",
   "onboardingStart": "Start mixing",
   "onboardingTipLoadTitle": "Load a track",
   "onboardingTipLoadBody": "Drag it onto a deck, or double-click it.",
@@ -280,7 +272,6 @@
   "onboardingTipAnalyzeBody": "Beats, key and BPM are found for you.",
   "onboardingTipSettingsTitle": "Tune it later",
   "onboardingTipSettingsBody": "Every choice you made here is also in Settings.",
-  "onboardingKickerReady": "Ready",
   "onboardingControllersDetected": "{count, plural, =1{One controller found. Trust it, and it connects by itself next time.} other{{count} controllers found. Trust the ones that should connect by themselves next time.}}",
   "@onboardingControllersDetected": {
     "placeholders": {
@@ -298,7 +289,6 @@
     }
   },
   "onboardingControllersTrust": "Trust",
-  "onboardingControllersTrustedAction": "Trusted",
   "onboardingFloatDecks": "Two decks",
   "onboardingFloatWaveform": "Waveform",
   "onboardingFloatStems": "Stems",
