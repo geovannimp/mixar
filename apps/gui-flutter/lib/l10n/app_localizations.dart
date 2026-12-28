@@ -858,6 +858,18 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get onboardingNext;
 
+  /// No description provided for @onboardingLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get onboardingLanguage;
+
+  /// No description provided for @onboardingLanguageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System language'**
+  String get onboardingLanguageSystem;
+
   /// No description provided for @onboardingSaveFailedToast.
   ///
   /// In en, this message translates to:
@@ -983,12 +995,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Or import an existing library'**
   String get onboardingLibraryImportLabel;
-
-  /// No description provided for @onboardingLanguageFollowsOs.
-  ///
-  /// In en, this message translates to:
-  /// **'Follows the system language'**
-  String get onboardingLanguageFollowsOs;
 
   /// No description provided for @onboardingLibraryFolderHint.
   ///
@@ -1157,24 +1163,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Library'**
   String get onboardingFloatLibrary;
-
-  /// No description provided for @onboardingKickerLanguage.
-  ///
-  /// In en, this message translates to:
-  /// **'Language'**
-  String get onboardingKickerLanguage;
-
-  /// No description provided for @onboardingLanguageTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick your language'**
-  String get onboardingLanguageTitle;
-
-  /// No description provided for @onboardingLanguageBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Mixar follows the system language unless you choose one. The whole app switches as soon as you pick.'**
-  String get onboardingLanguageBody;
 
   /// No description provided for @onboardingFloatBpm.
   ///

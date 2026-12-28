@@ -17,11 +17,13 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_appearance_step.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_controllers_step.dart';
-import 'package:gui_flutter/widgets/onboarding/onboarding_language_step.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_language_button.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_language_menu.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_layout.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_library_step.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_privacy_step.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_progress_dots.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ready_step.dart';
-import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_welcome_step.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
@@ -32,11 +34,13 @@ import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
+export 'package:gui_flutter/widgets/onboarding/onboarding_language_button.dart';
+export 'package:gui_flutter/widgets/onboarding/onboarding_language_menu.dart';
+
 /// One page of the setup run, in order. The controller page is only in the
 /// list when the host reported a MIDI input.
 enum OnboardingStep {
   welcome,
-  language,
   appearance,
   controllers,
   library,
@@ -47,7 +51,6 @@ enum OnboardingStep {
 /// The run's pages, minus the ones that do not apply.
 List<OnboardingStep> onboardingSteps({required bool hasController}) => [
   OnboardingStep.welcome,
-  OnboardingStep.language,
   OnboardingStep.appearance,
   if (hasController) OnboardingStep.controllers,
   OnboardingStep.library,
@@ -82,7 +85,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   List<DetectedController> _controllers = const [];
   List<OnboardingStep> _steps = onboardingSteps(hasController: false);
   bool _busy = false;
+  bool _languageMenuOpen = false;
   final _keyboardFocus = FocusNode(debugLabel: 'onboarding');
+  final _languageFocus = FocusNode(debugLabel: 'onboarding-language');
+  final _languageLink = LayerLink();
 
   @override
   void initState() {
@@ -93,6 +99,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   @override
   void dispose() {
     _keyboardFocus.dispose();
+    _languageFocus.dispose();
     super.dispose();
   }
 
@@ -163,6 +170,23 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     });
   }
 
+  void _closeLanguageMenu({bool returnFocus = false}) {
+    if (_languageMenuOpen) {
+      setState(() => _languageMenuOpen = false);
+    }
+    if (returnFocus && mounted) {
+      _languageFocus.requestFocus();
+    }
+  }
+
+  void _toggleLanguageMenu() {
+    if (_languageMenuOpen) {
+      _closeLanguageMenu(returnFocus: true);
+    } else {
+      setState(() => _languageMenuOpen = true);
+    }
+  }
+
   /// Dismiss any picker opened by a step before the run leaves the page.
   ///
   /// A select's dialog is a route above the page, and the onboarding title bar
@@ -171,6 +195,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   /// hang over the mixer. Only dialogs are popped: a flow that pushed a page of
   /// its own keeps it, so this cannot cancel work it does not own.
   void _dismissOpenPanels() {
+    _closeLanguageMenu();
     final pageRoute = ModalRoute.of(context);
     final navigator = Navigator.of(context, rootNavigator: true);
     if (pageRoute == null || !navigator.canPop()) {
@@ -184,6 +209,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   bool get _last => _index == _steps.length - 1;
 
   void _next() {
+    _closeLanguageMenu();
     if (_last) {
       unawaited(_finish());
       return;
@@ -192,6 +218,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   void _back() {
+    _closeLanguageMenu();
     if (_index == 0) {
       return;
     }
@@ -312,7 +339,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   /// Enter advances, arrows walk the flow. Buttons keep their own focus order;
   /// this only fires when no control has taken the key.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent || _busy || _draft == null) {
+    if (event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape && _languageMenuOpen) {
+      _closeLanguageMenu(returnFocus: true);
+      return KeyEventResult.handled;
+    }
+    if (_busy || _draft == null) {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
@@ -347,34 +381,32 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         ? Duration.zero
         : const Duration(milliseconds: 260);
 
-    return Focus(
-      focusNode: _keyboardFocus,
-      onKeyEvent: _onKey,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          OnboardingBackdrop(animate: !onboardingMotionDisabled(context)),
-          Column(
-            children: [
-              _TopBar(
-                appTitle: widget.appTitle,
-                showSkip: !_last,
-                busy: _busy,
-                onSkip: _skip,
-              ),
-              Expanded(
-                child: Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final layoutMode = onboardingLayoutModeFor(constraints.biggest);
+        return OnboardingLayoutScope(
+          mode: layoutMode,
+          child: Focus(
+            focusNode: _keyboardFocus,
+            onKeyEvent: _onKey,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                OnboardingBackdrop(
+                  accentPalette: accentPaletteFromSettings(draft.accentPalette),
+                ),
+                Column(
                   children: [
-                    // Outside the switcher: the rail keeps its position and
-                    // its own fill animation while pages change under it.
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 26),
-                      child: Center(
-                        child: OnboardingProgressLane(
-                          step: _index,
-                          total: _steps.length,
-                        ),
-                      ),
+                    _TopBar(
+                      appTitle: widget.appTitle,
+                      layoutMode: layoutMode,
+                      showSkip: !_last,
+                      busy: _busy,
+                      languageValue: draft.uiLanguage,
+                      languageLink: _languageLink,
+                      languageFocus: _languageFocus,
+                      onLanguagePressed: _toggleLanguageMenu,
+                      onSkip: _skip,
                     ),
                     Expanded(
                       child: AnimatedSwitcher(
@@ -402,29 +434,59 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                         ),
                       ),
                     ),
+                    _Footer(
+                      index: _index,
+                      total: _steps.length,
+                      last: _last,
+                      busy: _busy,
+                      layoutMode: layoutMode,
+                      onBack: _back,
+                      onNext: _next,
+                    ),
                   ],
                 ),
-              ),
-              _Footer(
-                index: _index,
-                last: _last,
-                busy: _busy,
-                onBack: _back,
-                onNext: _next,
-              ),
-            ],
+                if (_languageMenuOpen) ...[
+                  // Leave the title bar reachable while the menu is open so
+                  // Skip and the language trigger stay live; the rest of the
+                  // stage dismisses the menu on an outside press.
+                  Positioned.fill(
+                    child: Column(
+                      children: [
+                        const SizedBox(height: kOnboardingTitleBarHeight),
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _closeLanguageMenu(returnFocus: true),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    child: OnboardingLanguageMenu(
+                      link: _languageLink,
+                      value: draft.uiLanguage,
+                      onSelected: (language) {
+                        _apply(copyAppSettings(draft, uiLanguage: language));
+                        _closeLanguageMenu(returnFocus: true);
+                      },
+                      onClose: () => _closeLanguageMenu(returnFocus: true),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _step(AppSettings draft) => switch (_steps[_index]) {
     OnboardingStep.welcome => OnboardingWelcomeStep(appTitle: widget.appTitle),
-    OnboardingStep.language => OnboardingLanguageStep(
-      draft: draft,
-      onChanged: _apply,
-    ),
     OnboardingStep.appearance => OnboardingAppearanceStep(
       draft: draft,
       onChanged: _apply,
@@ -443,18 +505,28 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   };
 }
 
-/// Brand, step ticker, skip, window controls.
+/// Brand, language, skip, window controls.
 class _TopBar extends StatelessWidget {
   const new({
     required this.appTitle,
+    required this.layoutMode,
     required this.showSkip,
     required this.busy,
+    required this.languageValue,
+    required this.languageLink,
+    required this.languageFocus,
+    required this.onLanguagePressed,
     required this.onSkip,
   });
 
   final String appTitle;
+  final OnboardingLayoutMode layoutMode;
   final bool showSkip;
   final bool busy;
+  final UiLanguageSetting languageValue;
+  final LayerLink languageLink;
+  final FocusNode languageFocus;
+  final VoidCallback onLanguagePressed;
   final VoidCallback onSkip;
 
   @override
@@ -462,53 +534,97 @@ class _TopBar extends StatelessWidget {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
     final desktop = isDesktopWindow;
+    final compact = layoutMode != OnboardingLayoutMode.wide;
     Widget maybeDrag(Widget child) =>
         desktop ? DragToMoveArea(child: child) : child;
 
+    final logoPadding = compact ? 8.0 : 16.0;
+
     return MacOSTitleBarChrome(
       child: SizedBox(
-        height: 64,
+        height: kOnboardingTitleBarHeight,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              // The macOS layout keeps its traffic lights in the leading
-              // corner; the row starts to their right instead of under them.
-              if (usesMacOSTitleBarLayout)
-                const SizedBox(width: kMacOSWindowControlsInset),
-              maybeDrag(
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: Semantics(
-                      label: appTitle,
-                      image: true,
-                      child: ColorFiltered(
-                        colorFilter: ColorFilter.mode(
-                          theme.colors.foreground,
-                          BlendMode.srcIn,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final leadingWidth =
+                  (usesMacOSTitleBarLayout ? kMacOSWindowControlsInset : 0.0) +
+                  66 +
+                  logoPadding * 2;
+              final rightMax = constraints.maxWidth - leadingWidth - 2;
+              return Row(
+                children: [
+                  // The macOS layout keeps its traffic lights in the leading
+                  // corner; the row starts to their right, not under them.
+                  if (usesMacOSTitleBarLayout)
+                    const SizedBox(width: kMacOSWindowControlsInset),
+                  maybeDrag(
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: logoPadding),
+                      child: Center(
+                        child: Semantics(
+                          label: appTitle,
+                          image: true,
+                          child: ColorFiltered(
+                            colorFilter: ColorFilter.mode(
+                              theme.colors.foreground,
+                              BlendMode.srcIn,
+                            ),
+                            child: Image.asset(kMixarLogoAsset, height: 14),
+                          ),
                         ),
-                        child: Image.asset(kMixarLogoAsset, height: 14),
                       ),
                     ),
                   ),
-                ),
-              ),
-              Expanded(child: maybeDrag(const SizedBox.expand())),
-              if (!busy && showSkip)
-                AppButton(
-                  key: kOnboardingSkipKey,
-                  variant: MixarButtonVariant.ghost,
-                  size: MixarSize.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  onPress: onSkip,
-                  child: Text(l10n.onboardingSkip),
-                )
-              else
-                const SizedBox(height: 28, width: 84),
-              if (desktop && !usesMacOSTitleBarLayout)
-                const WindowTitleBarControls(),
-            ],
+                  Expanded(child: maybeDrag(const SizedBox.expand())),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: rightMax > 0 ? rightMax : 0,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        Flexible(
+                          flex: 2,
+                          child: OnboardingLanguageButton(
+                            value: languageValue,
+                            link: languageLink,
+                            focusNode: languageFocus,
+                            onPressed: onLanguagePressed,
+                          ),
+                        ),
+                        if (!busy && showSkip)
+                          Flexible(
+                            child: AppButton(
+                              key: kOnboardingSkipKey,
+                              variant: MixarButtonVariant.ghost,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              mainAxisSize: MainAxisSize.min,
+                              shrinkContent: true,
+                              onPress: onSkip,
+                              child: Text(
+                                l10n.onboardingSkip,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox(height: 36, width: 84),
+                        if (desktop && !usesMacOSTitleBarLayout)
+                          const WindowTitleBarControls(),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -516,53 +632,113 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// Back and the primary action, with no divider of their own: the actions sit
-/// on the stage rather than in a bar under it.
+/// Back, progress dots and the primary action, fixed at the bottom of the
+/// stage while the step content above scrolls.
 class _Footer extends StatelessWidget {
   const new({
     required this.index,
+    required this.total,
     required this.last,
     required this.busy,
+    required this.layoutMode,
     required this.onBack,
     required this.onNext,
   });
 
   final int index;
+  final int total;
   final bool last;
   final bool busy;
+  final OnboardingLayoutMode layoutMode;
   final VoidCallback onBack;
   final VoidCallback onNext;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    Widget backButton() => AppButton(
+      key: kOnboardingBackKey,
+      variant: MixarButtonVariant.ghost,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      mainAxisSize: MainAxisSize.min,
+      shrinkContent: true,
+      onPress: busy ? null : onBack,
+      child: _FooterActionLabel(
+        label: l10n.onboardingBack,
+        icon: LucideIcons.arrowLeft,
+        iconSize: 18,
+        labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    );
+    Widget nextButton({required bool expand}) => AppButton(
+      key: kOnboardingNextKey,
+      size: MixarSize.xl,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      shrinkContent: true,
+      onPress: busy ? null : onNext,
+      child: _FooterActionLabel(
+        label: last ? l10n.onboardingStart : l10n.onboardingNext,
+        icon: LucideIcons.arrowRight,
+        iconSize: 20,
+        iconTrailing: true,
+        labelStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          height: 1.4,
+        ),
+      ),
+    );
+
+    if (layoutMode == OnboardingLayoutMode.narrow) {
+      return SizedBox(
+        height: 128,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OnboardingProgressDots(step: index, total: total),
+              const SizedBox(height: 24),
+              Row(
+                spacing: 12,
+                children: [
+                  if (index > 0) backButton(),
+                  Expanded(child: nextButton(expand: true)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final wide = layoutMode == OnboardingLayoutMode.wide;
+    final horizontal = wide ? 80.0 : 24.0;
+    final bottom = wide ? 40.0 : 16.0;
     return SizedBox(
-      height: kOnboardingFooterHeight,
+      height: wide ? 88 : 64,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: EdgeInsets.fromLTRB(horizontal, 0, horizontal, bottom),
         child: Row(
           children: [
-            if (index > 0)
-              AppButton(
-                key: kOnboardingBackKey,
-                variant: MixarButtonVariant.ghost,
-                size: MixarSize.sm,
-                mainAxisSize: MainAxisSize.min,
-                onPress: busy ? null : onBack,
-                child: _FooterActionLabel(
-                  label: l10n.onboardingBack,
-                  icon: LucideIcons.arrowLeft,
-                ),
+            SizedBox(
+              width: 180,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: index > 0 ? backButton() : const SizedBox.shrink(),
               ),
-            const Spacer(),
-            AppButton(
-              key: kOnboardingNextKey,
-              mainAxisSize: MainAxisSize.min,
-              onPress: busy ? null : onNext,
-              child: _FooterActionLabel(
-                label: last ? l10n.onboardingStart : l10n.onboardingNext,
-                icon: LucideIcons.arrowRight,
-                iconTrailing: true,
+            ),
+            Expanded(
+              child: Center(
+                child: OnboardingProgressDots(step: index, total: total),
+              ),
+            ),
+            SizedBox(
+              width: 180,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: nextButton(expand: false),
               ),
             ),
           ],
@@ -578,18 +754,27 @@ class _FooterActionLabel extends StatelessWidget {
   const new({
     required this.label,
     required this.icon,
+    required this.iconSize,
+    required this.labelStyle,
     this.iconTrailing = false,
   });
 
   final String label;
   final IconData icon;
+  final double iconSize;
+  final TextStyle labelStyle;
   final bool iconTrailing;
 
   @override
   Widget build(BuildContext context) {
-    final glyph = Icon(icon, size: 15);
+    final glyph = Icon(icon, size: iconSize);
     final text = Flexible(
-      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: labelStyle,
+      ),
     );
     return Row(
       mainAxisSize: MainAxisSize.min,

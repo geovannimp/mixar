@@ -6,7 +6,6 @@ import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/settings/settings_accent_picker.dart';
 import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
 import 'package:gui_flutter/widgets/settings/settings_theme_picker.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Step 3: theme and accent, chosen on live previews.
 ///
@@ -23,8 +22,6 @@ class OnboardingAppearanceStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return OnboardingBody(
-      eyebrow: l10n.onboardingKickerAppearance,
-      icon: LucideIcons.palette,
       title: l10n.onboardingAppearanceTitle,
       description: l10n.onboardingAppearanceBody,
       child: Column(

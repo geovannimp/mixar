@@ -442,6 +442,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get onboardingNext => 'Continuar';
 
   @override
+  String get onboardingLanguage => 'Idioma';
+
+  @override
+  String get onboardingLanguageSystem => 'Idioma do sistema';
+
+  @override
   String get onboardingSaveFailedToast =>
       'Não foi possível salvar a configuração';
 
@@ -512,9 +518,6 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get onboardingLibraryImportLabel =>
       'Ou importe uma biblioteca existente';
-
-  @override
-  String get onboardingLanguageFollowsOs => 'Segue o idioma do sistema';
 
   @override
   String get onboardingLibraryFolderHint =>
@@ -618,16 +621,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingFloatLibrary => 'Biblioteca';
-
-  @override
-  String get onboardingKickerLanguage => 'Idioma';
-
-  @override
-  String get onboardingLanguageTitle => 'Escolha o seu idioma';
-
-  @override
-  String get onboardingLanguageBody =>
-      'O Mixar segue o idioma do sistema, a menos que você escolha um. O app inteiro muda assim que você escolhe.';
 
   @override
   String get onboardingFloatBpm => 'BPM';

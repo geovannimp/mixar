@@ -3,15 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_layout.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// The marketing-site hero shape: icons and words floating in space.
+/// The marketing-site hero shape: icons and words drifting around the stage.
 ///
-/// Positions are hand-tuned to the reachable box so nothing collides at any
-/// window size; the drift only shifts each item a few pixels, and it stops
-/// entirely when the system asks for reduced motion. Every item is drawn in
-/// the accent so the cloud reads as one object rather than two styles.
+/// Words and positions come from the approved Welcome frames: the desktop
+/// cloud has fourteen items, the phone cloud eleven (no Analyze/BPM/Cue).
+/// Positions are relative to the viewport; the drift is a few pixels plus a
+/// slight rotation and stops completely with reduced motion.
 class OnboardingFloatingHero extends StatefulWidget {
   const new({super.key});
 
@@ -30,7 +31,9 @@ class _OnboardingFloatingHeroState extends State<OnboardingFloatingHero>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (onboardingMotionDisabled(context)) {
-      _controller.stop();
+      _controller
+        ..stop()
+        ..value = 0;
     } else if (!_controller.isAnimating) {
       _controller.repeat();
     }
@@ -42,167 +45,344 @@ class _OnboardingFloatingHeroState extends State<OnboardingFloatingHero>
     super.dispose();
   }
 
+  List<_HeroItem> _items(AppLocalizations l10n, bool narrow) => narrow
+      ? [
+          _HeroItem(
+            x: 150,
+            y: 625,
+            amp: 7,
+            phase: 0.12,
+            icon: LucideIcons.flag,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatCues,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 60,
+            y: 550,
+            amp: 11,
+            phase: 0.66,
+            icon: LucideIcons.music2,
+            iconSize: 13,
+            gap: 10,
+            label: l10n.onboardingFloatKeys,
+            size: 18,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 290,
+            y: 640,
+            amp: 5,
+            phase: 0.22,
+            icon: LucideIcons.music,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatLibrary,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 40,
+            y: 640,
+            amp: 6,
+            phase: 0.72,
+            icon: LucideIcons.zap,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatFx,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 230,
+            y: 560,
+            amp: 8,
+            phase: 0.05,
+            icon: LucideIcons.repeat,
+            iconSize: 12,
+            gap: 10,
+            label: l10n.onboardingFloatLoop,
+            size: 16,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 110,
+            y: 235,
+            amp: 10,
+            phase: 0.8,
+            icon: LucideIcons.refreshCw,
+            iconSize: 14,
+            gap: 10,
+            label: l10n.onboardingFloatSync,
+            size: 19,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 300,
+            y: 230,
+            amp: 7,
+            phase: 0.5,
+            icon: LucideIcons.disc3,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatJog,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 60,
+            y: 190,
+            amp: 8,
+            phase: 0.15,
+            icon: LucideIcons.slidersHorizontal,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatMixer,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 210,
+            y: 165,
+            amp: 6,
+            phase: 0.62,
+            icon: LucideIcons.gitBranch,
+            iconSize: 13,
+            gap: 10,
+            label: l10n.onboardingFloatStems,
+            size: 18,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 250,
+            y: 90,
+            amp: 9,
+            phase: 0.3,
+            icon: LucideIcons.audioWaveform,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatWaveform,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 40,
+            y: 110,
+            amp: 7,
+            phase: 0,
+            icon: LucideIcons.layers2,
+            iconSize: 16,
+            gap: 10,
+            label: l10n.onboardingFloatDecks,
+            size: 22,
+            titleFont: true,
+          ),
+        ]
+      : [
+          _HeroItem(
+            x: 330,
+            y: 640,
+            amp: 9,
+            phase: 0.52,
+            icon: LucideIcons.activity,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatAnalyze,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 1190,
+            y: 500,
+            amp: 7,
+            phase: 0.12,
+            icon: LucideIcons.flag,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatCues,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 1060,
+            y: 400,
+            amp: 11,
+            phase: 0.66,
+            icon: LucideIcons.music2,
+            iconSize: 16,
+            gap: 10,
+            label: l10n.onboardingFloatKeys,
+            size: 22,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 1080,
+            y: 240,
+            amp: 8,
+            phase: 0.36,
+            icon: LucideIcons.gauge,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatBpm,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 1160,
+            y: 680,
+            amp: 5,
+            phase: 0.22,
+            icon: LucideIcons.music,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatLibrary,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 560,
+            y: 690,
+            amp: 6,
+            phase: 0.72,
+            icon: LucideIcons.zap,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatFx,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 930,
+            y: 610,
+            amp: 8,
+            phase: 0.05,
+            icon: LucideIcons.repeat,
+            iconSize: 14,
+            gap: 10,
+            label: l10n.onboardingFloatLoop,
+            size: 20,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 110,
+            y: 620,
+            amp: 6,
+            phase: 0.42,
+            icon: LucideIcons.headphones,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatCue,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 190,
+            y: 480,
+            amp: 10,
+            phase: 0.8,
+            icon: LucideIcons.refreshCw,
+            iconSize: 17,
+            gap: 10,
+            label: l10n.onboardingFloatSync,
+            size: 24,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 1240,
+            y: 280,
+            amp: 7,
+            phase: 0.5,
+            icon: LucideIcons.disc3,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatJog,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 110,
+            y: 330,
+            amp: 8,
+            phase: 0.15,
+            icon: LucideIcons.slidersHorizontal,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatMixer,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 300,
+            y: 270,
+            amp: 6,
+            phase: 0.62,
+            icon: LucideIcons.gitBranch,
+            iconSize: 16,
+            gap: 10,
+            label: l10n.onboardingFloatStems,
+            size: 22,
+            titleFont: true,
+          ),
+          _HeroItem(
+            x: 420,
+            y: 130,
+            amp: 9,
+            phase: 0.3,
+            icon: LucideIcons.audioWaveform,
+            iconSize: 14,
+            gap: 7,
+            label: l10n.onboardingFloatWaveform,
+            size: 14,
+          ),
+          _HeroItem(
+            x: 120,
+            y: 170,
+            amp: 7,
+            phase: 0,
+            icon: LucideIcons.layers2,
+            iconSize: 20,
+            gap: 10,
+            label: l10n.onboardingFloatDecks,
+            size: 28,
+            titleFont: true,
+          ),
+        ];
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    // Align (-1..1 on each axis), drift amplitude in pixels, phase, type size.
-    final items = <_HeroItem>[
-      _HeroItem(
-        x: -0.95,
-        y: -0.78,
-        amp: 7,
-        phase: 0,
-        icon: LucideIcons.layers2,
-        label: l10n.onboardingFloatDecks,
-        size: 28,
-      ),
-      _HeroItem(
-        x: 0.1,
-        y: -0.96,
-        amp: 9,
-        phase: 0.3,
-        icon: LucideIcons.audioWaveform,
-        label: l10n.onboardingFloatWaveform,
-        size: 14,
-      ),
-      _HeroItem(
-        x: -0.34,
-        y: -0.44,
-        amp: 6,
-        phase: 0.62,
-        icon: LucideIcons.gitBranch,
-        label: l10n.onboardingFloatStems,
-        size: 22,
-      ),
-      _HeroItem(
-        x: -0.86,
-        y: -0.04,
-        amp: 8,
-        phase: 0.15,
-        icon: LucideIcons.slidersHorizontal,
-        label: l10n.onboardingFloatMixer,
-        size: 14,
-      ),
-      _HeroItem(
-        x: 0.95,
-        y: -0.3,
-        amp: 7,
-        phase: 0.5,
-        icon: LucideIcons.disc3,
-        label: l10n.onboardingFloatJog,
-        size: 14,
-      ),
-      _HeroItem(
-        x: -0.52,
-        y: 0.28,
-        amp: 10,
-        phase: 0.8,
-        icon: LucideIcons.refreshCw,
-        label: l10n.onboardingFloatSync,
-        size: 24,
-      ),
-      _HeroItem(
-        x: -0.96,
-        y: 0.72,
-        amp: 6,
-        phase: 0.42,
-        icon: LucideIcons.headphones,
-        label: l10n.onboardingFloatCue,
-        size: 14,
-      ),
-      _HeroItem(
-        x: 0.36,
-        y: 0.44,
-        amp: 8,
-        phase: 0.05,
-        icon: LucideIcons.repeat,
-        label: l10n.onboardingFloatLoop,
-        size: 20,
-      ),
-      _HeroItem(
-        x: -0.16,
-        y: 0.96,
-        amp: 6,
-        phase: 0.72,
-        icon: LucideIcons.zap,
-        label: l10n.onboardingFloatFx,
-        size: 14,
-      ),
-      _HeroItem(
-        x: 0.78,
-        y: 0.86,
-        amp: 5,
-        phase: 0.22,
-        icon: LucideIcons.music,
-        label: l10n.onboardingFloatLibrary,
-        size: 14,
-      ),
-      // Second ring: fills the middle of the stage so the cloud reads as a
-      // field rather than a border with a hole in it.
-      _HeroItem(
-        x: 0.48,
-        y: -0.6,
-        amp: 8,
-        phase: 0.36,
-        icon: LucideIcons.gauge,
-        label: l10n.onboardingFloatBpm,
-        size: 14,
-      ),
-      _HeroItem(
-        x: -0.04,
-        y: -0.02,
-        amp: 11,
-        phase: 0.66,
-        icon: LucideIcons.music2,
-        label: l10n.onboardingFloatKeys,
-        size: 22,
-      ),
-      _HeroItem(
-        x: 0.6,
-        y: 0.16,
-        amp: 7,
-        phase: 0.12,
-        icon: LucideIcons.flag,
-        label: l10n.onboardingFloatCues,
-        size: 14,
-      ),
-      _HeroItem(
-        x: 0.04,
-        y: 0.68,
-        amp: 9,
-        phase: 0.52,
-        icon: LucideIcons.activity,
-        label: l10n.onboardingFloatAnalyze,
-        size: 14,
-      ),
-    ];
+    final narrow =
+        OnboardingLayoutScope.of(context) == OnboardingLayoutMode.narrow;
+    final still = onboardingMotionDisabled(context);
+    final items = _items(l10n, narrow);
+    final referenceWidth = narrow ? 390.0 : 1360.0;
+    final referenceHeight = narrow ? 844.0 : 870.0;
+    final viewport = MediaQuery.sizeOf(context);
 
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (animationContext, _) => LayoutBuilder(
-          builder: (layoutContext, constraints) {
-            final t = _controller.value * math.pi * 2;
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                for (final item in items)
-                  // Align, not Positioned: a long word near an edge is kept
-                  // inside the box instead of painting past it.
-                  Align(
-                    alignment: Alignment(item.x, item.y),
-                    child: Transform.translate(
-                      offset: Offset(
-                        0,
-                        math.sin(t + item.phase * math.pi * 2) * item.amp,
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (animationContext, _) {
+            final t = still ? 0.0 : _controller.value * math.pi * 2;
+            return LayoutBuilder(
+              builder: (layoutContext, constraints) {
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (final item in items)
+                      Positioned(
+                        left: item.x / referenceWidth * viewport.width,
+                        top:
+                            item.y / referenceHeight * viewport.height -
+                            kOnboardingTitleBarHeight,
+                        child: Transform.translate(
+                          offset: still
+                              ? Offset.zero
+                              : Offset(
+                                  0,
+                                  math.sin(t + item.phase * math.pi * 2) *
+                                      item.amp,
+                                ),
+                          child: Transform.rotate(
+                            angle: still
+                                ? 0
+                                : math.sin(t * 0.5 + item.phase) * 0.015,
+                            child: _HeroItemView(item: item),
+                          ),
+                        ),
                       ),
-                      child: Transform.rotate(
-                        angle: math.sin(t * 0.5 + item.phase) * 0.015,
-                        child: _HeroItemView(item: item),
-                      ),
-                    ),
-                  ),
-              ],
+                  ],
+                );
+              },
             );
           },
         ),
@@ -218,22 +398,29 @@ class _HeroItem {
     required this.amp,
     required this.phase,
     required this.icon,
+    required this.iconSize,
+    required this.gap,
     required this.label,
     required this.size,
+    this.titleFont = false,
   });
 
+  /// Position in the design reference frame, relative to the full viewport.
   final double x;
   final double y;
+
+  /// Drift amplitude in pixels and phase offset.
   final double amp;
   final double phase;
   final IconData icon;
+  final double iconSize;
+  final double gap;
   final String label;
-
-  /// Label size: the big words carry the cloud, the rest are chips of text.
   final double size;
+  final bool titleFont;
 }
 
-/// Icon + word, both in the accent, sized by the item.
+/// Icon and word: icon in the accent, word in the foreground ink.
 class _HeroItemView extends StatelessWidget {
   const new({required this.item});
 
@@ -243,29 +430,25 @@ class _HeroItemView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
-    final large = item.size >= 20;
     return Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: large ? 10 : 7,
+      spacing: item.gap,
       children: [
-        Icon(
-          item.icon,
-          size: large ? item.size * 0.72 : 14,
-          color: colors.accent,
-        ),
+        Icon(item.icon, size: item.iconSize, color: colors.primary),
         Text(
           item.label,
-          style: large
+          style: item.titleFont
               ? theme.typography.display.xl3.copyWith(
                   fontSize: item.size,
                   height: 1,
-                  letterSpacing: -0.6,
                   fontWeight: FontWeight.w600,
                   color: colors.foreground,
                 )
               : theme.typography.body.sm.copyWith(
+                  fontSize: 14,
+                  height: 1,
+                  fontWeight: FontWeight.w400,
                   color: colors.foreground,
-                  letterSpacing: 0.2,
                 ),
         ),
       ],

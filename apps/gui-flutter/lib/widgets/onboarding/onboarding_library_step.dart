@@ -137,8 +137,6 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
           };
 
     return OnboardingBody(
-      eyebrow: l10n.onboardingKickerLibrary,
-      icon: LucideIcons.library,
       title: l10n.onboardingLibraryTitle,
       description: l10n.onboardingLibraryBody,
       child: Column(

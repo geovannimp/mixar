@@ -16,14 +16,13 @@ import 'package:gui_flutter/screens/onboarding_page.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
-import 'package:gui_flutter/widgets/onboarding/onboarding_language_step.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_floating_hero.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
-import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_switch.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
@@ -262,17 +261,14 @@ void main() {
   /// Walk to the appearance step and pick Violet: the step order lives here,
   /// not in every test that needs a non-default accent.
   Future<void> pickVioletAccent(WidgetTester tester) async {
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
     await tester.tap(find.bySemanticsLabel('Violet'));
     await tester.pumpAndSettle();
   }
 
-  /// Open the language select and choose its option row.
-  Future<void> pickLanguage(WidgetTester tester, String label) async {
-    await tester.tap(find.byKey(kOnboardingLanguageSelectKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(label));
+  /// Open the title-bar language menu.
+  Future<void> openLanguageMenu(WidgetTester tester) async {
+    await tester.tap(find.byKey(kOnboardingLanguageButtonKey));
     await tester.pumpAndSettle();
   }
 
@@ -284,25 +280,44 @@ void main() {
     }
   }
 
-  testWidgets('the stage animates unless motion is reduced', (tester) async {
+  testWidgets('the welcome words drift unless motion is reduced', (
+    tester,
+  ) async {
     await pumpApp(tester, motion: true);
 
+    expect(find.byType(OnboardingBackdrop), findsOneWidget);
+    expect(find.byType(OnboardingFloatingHero), findsOneWidget);
+    final moving = tester.getTopLeft(find.text('Two decks'));
+    await tester.pump(const Duration(seconds: 2));
     expect(
-      tester
-          .widget<OnboardingBackdrop>(find.byType(OnboardingBackdrop))
-          .animate,
-      isTrue,
+      tester.getTopLeft(find.text('Two decks')),
+      isNot(moving),
+      reason: 'the welcome cloud drifts on a normal boot',
     );
-    // A scheduled frame without any input means the ambient stage is ticking.
+    // A scheduled frame without any input means the cloud is still ticking.
     expect(
       tester.binding.hasScheduledFrame,
       isTrue,
-      reason: 'the backdrop animates on a normal boot',
+      reason: 'the welcome words animate on a normal boot',
     );
 
     // Drop the animated tree so the test ends with no live ticker.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+
+    await pumpApp(tester);
+    final still = tester.getTopLeft(find.text('Two decks'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(
+      tester.getTopLeft(find.text('Two decks')),
+      still,
+      reason: 'reduced motion leaves the words still',
+    );
+    expect(
+      tester.binding.hasScheduledFrame,
+      isFalse,
+      reason: 'reduced motion leaves no stage ticker running',
+    );
   });
 
   testWidgets('a fresh install opens setup instead of the mixer', (
@@ -315,41 +330,47 @@ void main() {
     expect(find.text('Welcome to Mixar'), findsOneWidget);
   });
 
-  testWidgets('the progress rail keeps its place while pages change', (
+  testWidgets('the progress dots keep their place while pages change', (
     tester,
   ) async {
     await pumpApp(tester);
-    final lane = find.byType(OnboardingProgressLane);
-    final first = tester.getRect(lane);
+    final dots = find.byType(OnboardingProgressDots);
+    final first = tester.getRect(dots);
+    expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
 
     await tapNext(tester);
     await tapNext(tester);
     expect(
-      tester.getRect(lane),
+      tester.getRect(dots),
       first,
-      reason: 'the rail lives outside the step switcher, so it cannot move',
+      reason: 'the dots live outside the step switcher, so they cannot move',
     );
-    // It still tracks the step it is on.
-    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
+    // They still track the step they are on.
+    expect(find.bySemanticsLabel('Step 3 of 5'), findsOneWidget);
   });
 
-  testWidgets('without a controller the run is six steps and Start mixing '
+  testWidgets('without a controller the run is five steps and Start mixing '
       'opens the mixer', (tester) async {
     final settings = await pumpApp(tester);
 
-    for (var step = 1; step <= 6; step++) {
+    for (var step = 1; step <= 5; step++) {
       expect(
-        find.bySemanticsLabel('Step $step of 6'),
+        find.bySemanticsLabel('Step $step of 5'),
         findsOneWidget,
         reason: 'step $step of the controller-less run',
       );
-      if (step < 6) {
+      if (step < 5) {
         await tapNext(tester);
       }
     }
     // The last page is the "ready" one, not a controller page.
     expect(find.text("You're all set"), findsOneWidget);
     expect(find.text('Start mixing'), findsOneWidget);
+    expect(
+      find.byKey(kOnboardingSkipKey),
+      findsNothing,
+      reason: 'Skip is hidden on the last step',
+    );
 
     await tapNext(tester);
     await tester.pumpAndSettle();
@@ -364,10 +385,9 @@ void main() {
   ) async {
     final settings = await pumpApp(tester, controllers: const [_ddj]);
 
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Controller setup.
-    expect(find.bySemanticsLabel('Step 4 of 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
     expect(find.text(_ddjMappingName), findsOneWidget);
     expect(
       find.textContaining('MIDI 1'),
@@ -397,9 +417,8 @@ void main() {
       ],
     );
 
-    // Six steps, and the controller page is not one of them.
-    expect(find.bySemanticsLabel('Step 1 of 6'), findsOneWidget);
-    await tapNext(tester); // Language.
+    // Five steps, and the controller page is not one of them.
+    expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Straight to the library.
     expect(find.textContaining('Midi Through'), findsNothing);
@@ -410,7 +429,6 @@ void main() {
   ) async {
     await pumpApp(tester, mixxxPath: '/home/someone/.mixxx/mixxxdb.sqlite');
 
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Library.
 
@@ -439,7 +457,6 @@ void main() {
       ],
     );
 
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Controller setup.
 
@@ -460,26 +477,36 @@ void main() {
     );
   });
 
-  testWidgets('the language step sits before appearance and saves its pick', (
+  testWidgets('the title-bar language menu switches live and Finish saves it', (
     tester,
   ) async {
     final settings = await pumpApp(tester);
+    expect(find.bySemanticsLabel('Language, System language'), findsOneWidget);
 
-    await tapNext(tester); // Welcome → language.
-    expect(find.bySemanticsLabel('Step 2 of 6'), findsOneWidget);
-    expect(find.text('Pick your language'), findsOneWidget);
+    await openLanguageMenu(tester);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(kOnboardingLanguageMenuKey),
+        matching: find.text('System language'),
+      ),
+      findsOneWidget,
+    );
 
-    await pickLanguage(tester, 'Português (Brasil)');
+    await tester.tap(
+      find.byKey(kOnboardingLanguageOptionKey(UiLanguageSetting.ptBr)),
+    );
+    await tester.pumpAndSettle();
     // The draft drives the app: the page itself switches language immediately.
-    expect(find.text('Escolha o seu idioma'), findsOneWidget);
-    expect(find.text('Pick your language'), findsNothing);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
+    expect(find.text('Bem-vindo ao Mixar'), findsOneWidget);
+    expect(find.text('Welcome to Mixar'), findsNothing);
+    expect(find.bySemanticsLabel('Idioma, Português (Brasil)'), findsOneWidget);
+    // Accessibility copy is localized too: the dots announce Portuguese.
+    expect(find.bySemanticsLabel('Passo 1 de 5'), findsOneWidget);
 
-    await tapNext(tester); // Language → appearance.
-    // Accessibility copy is localized too: the rail now announces Portuguese.
-    expect(find.bySemanticsLabel('Passo 3 de 6'), findsOneWidget);
-
-    // Walk to the end and finish with the language saved (3 → … → 6).
-    await tapNextTimes(tester, 4);
+    // Walk to the end and finish with the language saved (1 → … → 5, finish).
+    await tapNextTimes(tester, 5);
     await tester.pumpAndSettle();
     expect(settings.stored.uiLanguage, UiLanguageSetting.ptBr);
   });
@@ -491,7 +518,7 @@ void main() {
 
     await pickVioletAccent(tester);
 
-    // Two taps put us on appearance; four more reach the ready page and finish.
+    // The first tap reaches appearance; four more reach ready and finish.
     await tapNextTimes(tester, 4);
     await tester.pumpAndSettle();
 
@@ -506,10 +533,7 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 2 of 6'), findsOneWidget);
-
-    await tapNext(tester); // Language → appearance.
-    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 2 of 5'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Dark'));
     await tester.pumpAndSettle();
@@ -519,11 +543,11 @@ void main() {
       ThemeMode.dark,
     );
 
-    await tapNext(tester);
-    expect(find.bySemanticsLabel('Step 4 of 6'), findsOneWidget);
+    await tapNext(tester); // Appearance → library.
+    expect(find.bySemanticsLabel('Step 3 of 5'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 2 of 5'), findsOneWidget);
 
     await tapNextTimes(tester, 4);
     await tester.pumpAndSettle();
@@ -554,9 +578,9 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    // Welcome → language → appearance → library → privacy.
-    await tapNextTimes(tester, 4);
-    expect(find.bySemanticsLabel('Step 5 of 6'), findsOneWidget);
+    // Welcome → appearance → library → privacy.
+    await tapNextTimes(tester, 3);
+    expect(find.bySemanticsLabel('Step 4 of 5'), findsOneWidget);
 
     // ShadSwitch drops the window focus on a pointer press; the wizard has to
     // take it back, or Enter and the arrows stop navigating.
@@ -565,24 +589,22 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 6 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 5 of 5'), findsOneWidget);
   });
 
-  testWidgets('Skip closes an open picker before leaving setup', (
+  testWidgets('Skip closes the language menu before leaving setup', (
     tester,
   ) async {
     final settings = await pumpApp(tester);
-    await tapNext(tester); // Language.
-    await tester.tap(find.byKey(kOnboardingLanguageSelectKey));
-    await tester.pumpAndSettle();
-    expect(find.byType(MixarDialog), findsOneWidget);
+    await openLanguageMenu(tester);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsOneWidget);
 
-    // The title bar sits above the dialog scrim, so Skip is still clickable
-    // and must not leave the picker hanging over the mixer.
+    // Skip stays reachable in the title bar while the menu is open and must
+    // not leave the menu hanging over the mixer.
     await tester.tap(find.byKey(kOnboardingSkipKey));
     await tester.pumpAndSettle();
 
-    expect(find.byType(MixarDialog), findsNothing);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
     expect(find.byType(OnboardingPage), findsNothing);
     expect(settings.stored.onboardingCompleted, isTrue);
   });
@@ -621,7 +643,7 @@ void main() {
     );
 
     // Walk to the last step and press Finish; the save throws.
-    await tapNextTimes(tester, 6);
+    await tapNextTimes(tester, 5);
     await tester.pumpAndSettle();
 
     expect(find.byType(OnboardingPage), findsOneWidget);
@@ -634,7 +656,7 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 5 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 4 of 5'), findsOneWidget);
   });
 
   testWidgets('Finishing leaves no preview draft behind', (tester) async {
@@ -646,7 +668,7 @@ void main() {
       onContainer: (value) => container = value,
     );
 
-    await tapNextTimes(tester, 6);
+    await tapNextTimes(tester, 5);
     await tester.pumpAndSettle();
 
     expect(settings.stored.onboardingCompleted, isTrue);
@@ -690,7 +712,7 @@ void main() {
         }
         expect(
           tester.getSize(find.byType(MacOSTitleBarChrome)).height,
-          64,
+          48,
           reason: 'the top bar keeps its height',
         );
         expect(
@@ -737,7 +759,7 @@ void main() {
           expect(find.byType(WindowTitleBarControls), findsOneWidget);
           expect(find.byType(WindowCaptionButton), findsNWidgets(3));
           expect(previewLights(), findsNothing);
-          expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 64);
+          expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 48);
           expect(find.byType(DragToMoveArea), findsNWidgets(2));
           expect(tester.takeException(), isNull);
 
@@ -763,7 +785,7 @@ void main() {
         expect(find.byType(WindowTitleBarControls), findsNothing);
         expect(find.byType(WindowCaptionButton), findsNothing);
         expect(previewLights(), findsOneWidget);
-        expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 64);
+        expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 48);
         expect(
           find.byKey(kOnboardingSkipKey),
           findsOneWidget,

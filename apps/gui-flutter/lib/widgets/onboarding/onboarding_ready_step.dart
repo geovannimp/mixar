@@ -13,8 +13,6 @@ class OnboardingReadyStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return OnboardingBody(
-      eyebrow: l10n.onboardingKickerReady,
-      icon: LucideIcons.partyPopper,
       title: l10n.onboardingReadyTitle,
       description: l10n.onboardingReadyBody,
       footnote: _ReadyFootnote(text: l10n.onboardingReadyFootnote),

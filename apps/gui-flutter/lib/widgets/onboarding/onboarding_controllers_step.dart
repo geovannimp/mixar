@@ -33,8 +33,6 @@ class OnboardingControllersStep extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = context.theme;
     return OnboardingBody(
-      eyebrow: l10n.onboardingKickerControllers,
-      icon: LucideIcons.usb,
       title: l10n.onboardingControllersTitle,
       description: l10n.onboardingControllersDetected(controllers.length),
       child: Column(

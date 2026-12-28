@@ -18,8 +18,6 @@ class OnboardingPrivacyStep extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final enabled = draft.analyticsEnabled;
     return OnboardingBody(
-      eyebrow: l10n.onboardingKickerPrivacy,
-      icon: LucideIcons.shieldCheck,
       title: l10n.onboardingPrivacyTitle,
       description: l10n.onboardingPrivacyBody,
       child: OnboardingOptionCard(

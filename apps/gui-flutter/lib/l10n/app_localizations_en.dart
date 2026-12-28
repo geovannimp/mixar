@@ -439,6 +439,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingNext => 'Continue';
 
   @override
+  String get onboardingLanguage => 'Language';
+
+  @override
+  String get onboardingLanguageSystem => 'System language';
+
+  @override
   String get onboardingSaveFailedToast => 'Setup could not be saved';
 
   @override
@@ -506,9 +512,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingLibraryImportLabel => 'Or import an existing library';
-
-  @override
-  String get onboardingLanguageFollowsOs => 'Follows the system language';
 
   @override
   String get onboardingLibraryFolderHint =>
@@ -612,16 +615,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingFloatLibrary => 'Library';
-
-  @override
-  String get onboardingKickerLanguage => 'Language';
-
-  @override
-  String get onboardingLanguageTitle => 'Pick your language';
-
-  @override
-  String get onboardingLanguageBody =>
-      'Mixar follows the system language unless you choose one. The whole app switches as soon as you pick.';
 
   @override
   String get onboardingFloatBpm => 'BPM';
