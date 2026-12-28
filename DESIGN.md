@@ -29,43 +29,43 @@ colors:
   ghost-strong: "#d9d5cb"
 typography:
   display:
-    fontFamily: "\"Space Grotesk Variable\", ui-serif, Georgia, serif"
+    fontFamily: '"Space Grotesk Variable", ui-serif, Georgia, serif'
     fontSize: "clamp(3rem, 6.1vw, 5.5rem)"
     fontWeight: 700
     lineHeight: 0.96
     letterSpacing: "-0.04em"
-    fontFeature: "\"ss01\", \"ss04\", \"case\", \"tnum\", \"zero\""
+    fontFeature: '"ss01", "ss04", "case", "tnum", "zero"'
   headline:
-    fontFamily: "\"Space Grotesk Variable\", ui-serif, Georgia, serif"
+    fontFamily: '"Space Grotesk Variable", ui-serif, Georgia, serif'
     fontSize: "clamp(2.75rem, 5vw, 4.5rem)"
     fontWeight: 700
     lineHeight: 0.96
     letterSpacing: "-0.04em"
-    fontFeature: "\"ss01\", \"ss04\", \"case\", \"tnum\", \"zero\""
+    fontFeature: '"ss01", "ss04", "case", "tnum", "zero"'
   title:
-    fontFamily: "\"Space Grotesk Variable\", ui-serif, Georgia, serif"
+    fontFamily: '"Space Grotesk Variable", ui-serif, Georgia, serif'
     fontSize: "1.375rem"
     fontWeight: 700
     lineHeight: 1.2
-    fontFeature: "\"ss01\", \"ss04\", \"case\", \"tnum\", \"zero\""
+    fontFeature: '"ss01", "ss04", "case", "tnum", "zero"'
   body:
-    fontFamily: "\"Outfit Variable\", ui-sans-serif, system-ui, sans-serif"
+    fontFamily: '"Outfit Variable", ui-sans-serif, system-ui, sans-serif'
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.625
-    fontFeature: "\"ss01\", \"case\", \"tnum\", \"zero\""
+    fontFeature: '"ss01", "case", "tnum", "zero"'
   label:
-    fontFamily: "\"Outfit Variable\", ui-sans-serif, system-ui, sans-serif"
+    fontFamily: '"Outfit Variable", ui-sans-serif, system-ui, sans-serif'
     fontSize: "0.9375rem"
     fontWeight: 600
     lineHeight: 1.4
-    fontFeature: "\"ss01\", \"case\", \"tnum\", \"zero\""
+    fontFeature: '"ss01", "case", "tnum", "zero"'
   mono:
-    fontFamily: "\"Noto Sans Mono Variable\", ui-monospace, monospace"
+    fontFamily: '"Noto Sans Mono Variable", ui-monospace, monospace'
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.5
-    fontFeature: "\"tnum\", \"zero\""
+    fontFeature: '"tnum", "zero"'
 rounded:
   none: "0"
   pad: "4px"
@@ -112,7 +112,7 @@ components:
 
 # Design System: Mixar
 
-`docs/design/design.pen` is the design file: every colour, component, app screen and website page, in light and dark. Open it with the `pencil` MCP tools. This document holds the rules behind it. **If the two disagree, the file wins**, and this document gets fixed.
+`docs/design/design.op` is the design file: every colour, component, app screen and website page, in dark and light mode. Edit it in OP Studio through the `mixar-design` skill. This document holds the rules behind it. **If the two disagree, the file wins**, and this document gets fixed.
 
 **What is built.** In the app: the colours, the top bar, decks and mixer, library and the settings menu. Not yet: the settings page content, first-run setup, and the whole website, which still shows the earlier look (square buttons, the tablet hero, the ticker). For those, build to this document, not to what is on screen today.
 
@@ -136,25 +136,25 @@ Mixar looks like what it is: open, performance-ready DJ software with nothing hi
 
 ## Colors
 
-The names in `design.pen` are short. This is where each one lives in the code:
+The names in `design.op` are short. This is where each one lives in the code:
 
-| Design | Dark | Light | App | Website |
-| --- | --- | --- | --- | --- |
-| `bg` | #09090B | #EFEEE9 | `background`, `waveformBackground` | `--bg`, `--wave-bg` |
-| `secondary` | #121216 | #E6E3DC | `secondary`, `muted` | `--bg-elevated` |
-| `card` | #18181C | #FAF9F6 | `card` | `--bg-card` |
-| `border` | #27272A | #D6D2C9 | `border` | `--border` |
-| `line-hover` | #6A6A70 | #B8B3A7 | | `--border-hover` |
-| `field-raised` | #232328 | #FAF9F6 | `fieldRaised` | |
-| `fg` | #F4F4F5 | #1C1917 | `foreground` | `--text` |
-| `muted` | #A1A1AA | #57534E | `mutedForeground` | `--text-muted` |
-| `primary` | #2DD4BF | #0F766E | `primary`, `accent` | `--accent` |
-| `primary-hover` | #5EEAD4 | #115E59 | `primaryHover` | `--accent-hover` |
-| `on-primary` | #042F2E | #FFFFFF | `primaryForeground` | |
-| `tint` | #042F2E | #CCFBF1 | `primaryTint`, `accentTint`, `selection` | `--accent-tint` |
-| `cue`, `cue-tint` | #FCD34D, #451A03 | #B45309, #FEF3C7 | `cueOn`, `cueTint` | |
-| `destructive` | #FF6467 | #DC2626 | `destructive` | |
-| `ghost`, `ghost-strong` | #1B1B20, #222228 | #E3E0D8, #D9D5CB | | `--ghost`, `--ghost-strong` |
+| Design                  | Dark             | Light            | App                                      | Website                     |
+| ----------------------- | ---------------- | ---------------- | ---------------------------------------- | --------------------------- |
+| `bg`                    | #09090B          | #EFEEE9          | `background`, `waveformBackground`       | `--bg`, `--wave-bg`         |
+| `secondary`             | #121216          | #E6E3DC          | `secondary`, `muted`                     | `--bg-elevated`             |
+| `card`                  | #18181C          | #FAF9F6          | `card`                                   | `--bg-card`                 |
+| `border`                | #27272A          | #D6D2C9          | `border`                                 | `--border`                  |
+| `line-hover`            | #6A6A70          | #B8B3A7          |                                          | `--border-hover`            |
+| `field-raised`          | #232328          | #FAF9F6          | `fieldRaised`                            |                             |
+| `fg`                    | #F4F4F5          | #1C1917          | `foreground`                             | `--text`                    |
+| `muted`                 | #A1A1AA          | #57534E          | `mutedForeground`                        | `--text-muted`              |
+| `primary`               | #2DD4BF          | #0F766E          | `primary`, `accent`                      | `--accent`                  |
+| `primary-hover`         | #5EEAD4          | #115E59          | `primaryHover`                           | `--accent-hover`            |
+| `on-primary`            | #042F2E          | #FFFFFF          | `primaryForeground`                      |                             |
+| `tint`                  | #042F2E          | #CCFBF1          | `primaryTint`, `accentTint`, `selection` | `--accent-tint`             |
+| `cue`, `cue-tint`       | #FCD34D, #451A03 | #B45309, #FEF3C7 | `cueOn`, `cueTint`                       |                             |
+| `destructive`           | #FF6467          | #DC2626          | `destructive`                            |                             |
+| `ghost`, `ghost-strong` | #1B1B20, #222228 | #E3E0D8, #D9D5CB |                                          | `--ghost`, `--ghost-strong` |
 
 Watch two names. `muted` is **text** in the design file but a **surface** in the app. `line-strong` (strong lines, fader grips and knob faces), `faint` (disabled) and `slip` have no role of their own; they are palette steps.
 
@@ -172,11 +172,11 @@ Three layers, in the same order in both themes: page (`bg`), chrome (`secondary`
 
 ### Decks
 
-| Deck | Dark | Light |
-| --- | --- | --- |
-| A, sky | #38BDF8 | #0284C7 |
-| B, rose | #FB7185 | #E11D48 |
-| C, amber | #FBBF24 | #D97706 |
+| Deck      | Dark    | Light   |
+| --------- | ------- | ------- |
+| A, sky    | #38BDF8 | #0284C7 |
+| B, rose   | #FB7185 | #E11D48 |
+| C, amber  | #FBBF24 | #D97706 |
 | D, violet | #A78BFA | #7C3AED |
 
 They colour deck letters, BPM, knob pointers and value arcs, fader levels, waveform labels and history badges, through `faderAccentForDeck`. Filled levels use a darker step of the same colour. Fader grips and knob faces are neutral.
@@ -201,11 +201,11 @@ Fixed slot colors for the four NI Stems, written into the `.stem.mp4` STEM atom 
 
 Every colour in this document is authored once, in `tokens/` (DTCG JSON), and generated from there:
 
-| Authored | Generated | Read by |
-| --- | --- | --- |
-| `tokens/primitives.json` — ten ladders, every step | `apps/gui-flutter/lib/core/theme/mixar_palette.dart` | app widgets, `MixarAccentPalette` (Teal / Blue / Violet / Orange / Pink picker) |
-| `tokens/semantic.json` — light + dark roles | `apps/gui-flutter/lib/core/theme/mixar_colors.dart` | `context.theme.colors` |
-| `tokens/web.json` — website aliases and web-only roles | `apps/website/src/styles/tokens.css` | `global.css`, imported at the top |
+| Authored                                               | Generated                                            | Read by                                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `tokens/primitives.json` — ten ladders, every step     | `apps/gui-flutter/lib/core/theme/mixar_palette.dart` | app widgets, `MixarAccentPalette` (Teal / Blue / Violet / Orange / Pink picker) |
+| `tokens/semantic.json` — light + dark roles            | `apps/gui-flutter/lib/core/theme/mixar_colors.dart`  | `context.theme.colors`                                                          |
+| `tokens/web.json` — website aliases and web-only roles | `apps/website/src/styles/tokens.css`                 | `global.css`, imported at the top                                               |
 
 `npm run tokens:build` writes the three files; `npm run tokens:check` rebuilds and fails CI when the committed output and the tokens disagree. Edit the JSON, never the generated files — their headers say so.
 
@@ -227,15 +227,15 @@ What stays authored by hand: `MixarColors.hover()` / `disable()` / `withAccentSc
 
 ### Website
 
-| Role | Computer | Phone |
-| --- | --- | --- |
-| Section title, home | 88 | 48 |
-| Page title, other pages | 112 | 60 |
-| Article title | 72 | 52 |
+| Role                       | Computer                 | Phone                    |
+| -------------------------- | ------------------------ | ------------------------ |
+| Section title, home        | 88                       | 48                       |
+| Page title, other pages    | 112                      | 60                       |
+| Article title              | 72                       | 52                       |
 | Section title, other pages | 72 (developer guides 56) | 44 (developer guides 40) |
-| Heading in an article | 34 | 28 |
-| Article text | 18, line height 1.65 | 17 |
-| Body on the home page | 16 to 20 | 15 to 18 |
+| Heading in an article      | 34                       | 28                       |
+| Article text               | 18, line height 1.65     | 17                       |
+| Body on the home page      | 16 to 20                 | 15 to 18                 |
 
 Titles are weight 700, line height 0.96, letter spacing -0.04em. Titles shrink between 1440 and 1024; body text does not.
 
@@ -251,13 +251,13 @@ Seven sizes, and no others: 10, 12, 14, 16, 18, 20, 22 (`text-xs2` to `text-xl2`
 
 App components take their height from a step and stretch to the width they are given. Don't type a new number; pick the nearest step.
 
-| `MixarSizes` | Height | Side padding | Used for | Icon |
-| --- | --- | --- | --- | --- |
-| `xs` | 24 | 8 | Small tags | 14 |
-| `sm` | 32 | 10 | Deck toggles, key lock, Sync | 16 |
-| `md` | 36 | 12 | Fields, selects, desktop buttons | 18 |
-| `lg` | 44 | 14 | Phone fields, library rail | 18 |
-| `xl` | 48 | 16 | Cue, Play, loop buttons | 20 |
+| `MixarSizes` | Height | Side padding | Used for                         | Icon |
+| ------------ | ------ | ------------ | -------------------------------- | ---- |
+| `xs`         | 24     | 8            | Small tags                       | 14   |
+| `sm`         | 32     | 10           | Deck toggles, key lock, Sync     | 16   |
+| `md`         | 36     | 12           | Fields, selects, desktop buttons | 18   |
+| `lg`         | 44     | 14           | Phone fields, library rail       | 18   |
+| `xl`         | 48     | 16           | Cue, Play, loop buttons          | 20   |
 
 Play and Pause icons are 24.
 
@@ -265,7 +265,7 @@ Play and Pause icons are 24.
 - **Gaps and padding:** 2, 4, 6, 8, 12, 16, 24, 32.
 - **Press area:** a control may look smaller than it presses. On touch, 48 high; on the website, at least 44. Areas in one row meet in the middle of the gap and never overlap.
 
-In `design.pen`, spacing, side padding and text sizes are variables. Heights and icon sizes are plain numbers, because the editor can't use variables for them.
+In `design.op`, colours, fonts, some text sizes, gaps, radius and some padding use variables. Heights, icon sizes and most side paddings are plain numbers: OP Studio does not keep variables for them.
 
 ## Layout
 
@@ -295,26 +295,30 @@ Depth comes from the three surface layers and 1px lines. Shadows appear only und
 
 ## Shapes
 
-| Radius | Where |
-| --- | --- |
-| Full pill | Buttons, fields, selects, switches, joined choices, deck toggles, Cue and Play, fader tracks, tags |
-| 12 | Dialogs, pop-up menus, setup cards, the top corners of an undecorated Linux window (0 when maximized) |
-| 6 | Website cards and pictures |
-| 4 | Performance pads, fader grips, waveform deck labels |
-| 0 | Everything else in the app: decks, panels, settings groups, library rows and cards, covers, toasts, tooltips |
+| Radius    | Where                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------ |
+| Full pill | Buttons, fields, selects, switches, joined choices, deck toggles, Cue and Play, fader tracks, tags           |
+| 12        | Dialogs, pop-up menus, setup cards, the top corners of an undecorated Linux window (0 when maximized)        |
+| 6         | Website cards and pictures                                                                                   |
+| 4         | Performance pads, fader grips, waveform deck labels                                                          |
+| 0         | Everything else in the app: decks, panels, settings groups, library rows and cards, covers, toasts, tooltips |
 
 Lines are 1px. In the app the radii come from `MixarBorderRadius` in `lib/core/theme/mixar_style.dart`. Icons are Lucide on both surfaces.
 
 ## Components
 
+### Icons
+
+Use an instance from the Icons page in `design.op`; it uses one `Icon / <name>` component for every icon. To swap one, point it at another `Icon / <name>` component. To add a new icon, draw its outline with `docs/design/lucide-path.py` and add it to the Icons page first.
+
 ### Buttons
 
-| Kind | Rest | Pointed at |
-| --- | --- | --- |
-| Main | `primary` fill, `on-primary` text | `primary-hover` fill |
-| Other | 1px `border`; `card` fill on the website | `line-hover` line |
-| On or picked | `tint` fill, `primary` text or icon | |
-| Disabled | `faint` text, no fill change | |
+| Kind         | Rest                                     | Pointed at           |
+| ------------ | ---------------------------------------- | -------------------- |
+| Main         | `primary` fill, `on-primary` text        | `primary-hover` fill |
+| Other        | 1px `border`; `card` fill on the website | `line-hover` line    |
+| On or picked | `tint` fill, `primary` text or icon      |                      |
+| Disabled     | `faint` text, no fill change             |                      |
 
 Website buttons are 56 high in sections, 44 or 48 in tight places. Focus is a 3px `primary` outline, 3px away. Icon buttons are round and always have a tooltip and an accessible name.
 
@@ -345,7 +349,7 @@ Compact rows (48), Comfortable rows (56, or 72 on a phone) and Cards (64). BPM a
 
 ### Shipped measurements
 
-How the built booth and library measure today. Where `design.pen` now uses a step from Sizes instead (tool buttons 36, Loop and Grid buttons 48), move to that step when you next change the part.
+How the built booth and library measure today. Where `design.op` now uses a step from Sizes instead (tool buttons 36, Loop and Grid buttons 48), move to that step when you next change the part.
 
 - **Layout:** Two-deck layout: Deck A | Mixer | Deck B; four-deck layout stacks A/C at left and B/D at right (`deck_grid.dart`). The mixer is a `secondary` surface with no title: 300px wide with two decks (276 without meters, 310 stereo), 500px with four decks, and 424px with four decks on a content row under 1280. Column order for two decks is EQ A | volume A | meters | volume B | EQ B; four decks run EQ/filter A+B | gain/volumes A+B | meters | gain/volumes C+D | EQ/filter C+D. EQ columns are 60/58/48px and volume columns 56/48/40px; gain knobs sit above volume faders without deck-letter labels. A 1px border on each deck card separates decks from the mixer; 5px strips (1px border, 3px secondary, 1px border) separate the waveform band, deck row and library, omitting the line on the mixer side, and stacked deck pairs split 278/5/277 inside the 560px four-deck row. The crossfader sits on the same `secondary` surface with no dividing rule; under a centre waveform it keeps a 1px top line. Crossfader endpoint A/B labels open deck-assignment checklists; unchecked decks use Thru. Narrow decks show the active deck options in one content-sized 28px button (a sliders icon when none are on) that never scrolls the title row sideways; when space runs out it shows the options that fit and then +n, opening a 290px options menu. Custom 40px header; undecorated Linux desktop windows keep a 12px top-corner clip (`kDesktopWindowRadius`) so the compositor shadow matches — maximized drops to 0.
 - **Header:** 40px on desktop windows and 48px on touch, card token with the hairline underside; the pages title is centred — wordmark plus the open page's name (`Mixar Booth`) — and pressing it opens a dropdown of every page; the leading corner holds the **Levels** pill (volume icon + 47×13 stereo master meter) on the booth and any page but the booth keeps `← Booth` there (a narrow Settings section shows `← Settings` to return to the Settings list), which leaves with a 180ms slide-left fade when the page changes; the trailing side, 8 apart, holds the **Beat FX** pill group (FX on/off and the effect/beat/level-ring settings opener), the **Library** toggle on the mixer, and the window controls where they exist; on the booth the pills are 32px tall on desktop and 36px on touch while their press target spans the whole bar; macOS keeps its traffic lights in the leading corner, left of the Levels slot. Narrow space never lets buttons touch the centred title: the level percentage, beat length, Library text (icon and semantic label stay), and Levels meter drop in that order, and an impossible width hides Beat FX before anything overlaps. **Levels** and **Beat FX** open non-modal 360px panels (12px radius, 1px border, 6px below the bar, inside the window, scrolling when short) — Levels under its button, Beat FX 8px from the trailing edge — with one open at a time, outside press or Escape to close, keyboard-open focus moved into the panel and restored to its trigger, and library/pages opening closing both
@@ -372,18 +376,31 @@ How the built booth and library measure today. Where `design.pen` now uses a ste
 
 Motion explains a change or follows the user's hand. Nothing in the booth moves for decoration.
 
-- **Home page scroll:** the app tilts and comes apart with the scrollbar, both ways. It never plays by itself. `docs/design/website-motion/index.html` is the reference. Only `transform` and `opacity` move.
-- **Two or four decks:** 0.6 s, `cubic-bezier(.3, .9, .3, 1)`.
+**Reference:** `docs/design/design.op` in OP Studio is the only motion reference. Every website section moves there, except docs articles, the docs menu and docs search, which stay still. The two boards on "Website · Moving parts" play on demand: "2.1 to 2.5 · The app comes apart" (`n207`, clip `scroll`, 2100 ms; 1 ms is 1 px of scroll) and "2.6 to 2.7 · Two decks become four" (`n180`, clips `to-four` and `to-two`). The home page scroll (the app tilts and comes apart with the scrollbar, both ways) never plays by itself. Only `transform` and `opacity` move. Exact per-section timings are in `docs/superpowers/specs/2026-12-27-website-motion-design.md`.
+
+| Website motion    |                                                                                                                                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Beat              | Every loop counts in beats of 600 ms (100 BPM)                                                                                                                                                                          |
+| Entrance          | Once per visit, when a quarter of the section is visible. 600 ms, `cubic-bezier(.3, .9, .3, 1)`                                                                                                                         |
+| Distance          | 24 px, or 12 px on a phone. Pictures from the side: 80 px, or 24 px on a phone                                                                                                                                          |
+| One after another | 80 ms between items, and at most 6 steps                                                                                                                                                                                |
+| Loops             | Start after the entrance, except stars and floating icons, which move from the start. Stop when the section leaves the screen or the browser tab is hidden. Exact starts and exceptions: see the motion spec, Home page |
+| What may change   | Only `transform` and `opacity`. A colour change is a second layer that fades in. Nothing changes the page's height                                                                                                      |
+| Flashing          | Nothing lights up more than twice a second                                                                                                                                                                              |
+| Visitor first     | When a visitor uses a section's control, its demo stops and does not start again until the page is reloaded. Choosing another pad mode is not using the control: that mode starts its own round                         |
+
+- **Pause button:** in the header, next to the theme button, shows Lucide `pause` with the label "Pause motion", and `play` with "Play motion" while paused. On a phone it is before the menu button. It stops every loop at once, with the stems demo, the stars and the icons, and entrances no longer play. The choice is remembered. Two things carry on, because the visitor controls them: the app coming apart with the scroll, and the stem track once they press Play. With reduced motion the button is hidden.
+- **Two or four decks:** 0.6 s, `cubic-bezier(.3, .9, .3, 1)`; C and D fade over 0.35 s.
 - **Page navigation (view transitions):** The Astro `ClientRouter` swaps pages without a reload. The header (`site-header`) and the docs menu (`docs-menu`) are named layers that hold still while the page body changes; the body exits with a 220ms fade and an 8px lift and enters on a 300ms expo curve with the site's 16px reveal distance, so the two layers overlap and the page never dips through the background. Forward navigation rises into place; back navigation settles down from above (Astro's `data-astro-transition` on `<html>`). Under `prefers-reduced-motion` the swap is a 120/160ms crossfade with no translation or scale. Styles live in `apps/website/src/styles/view-transitions.css`.
 - **App:** menus and bars open in 160 to 200 ms. Setup dots grow and shrink as you move on; the words on Welcome drift slowly.
 - **Page not found:** the empty waveform scrolls slowly and never makes a sound.
-- **Reduced motion:** everything above is instant or stands still, except the page crossfade. The page must make sense without JavaScript.
+- **Reduced motion:** everything above is instant or stands still, except the page crossfade. On the website nothing enters, loops or drifts; the page looks like the still frames. Without JavaScript the same, and all content is visible: content is hidden for an entrance only after the script has started. The page must make sense without JavaScript.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** start from a component in `design.pen`, and check both themes. In the app, also check an accent that isn't teal.
+- **Do** start from a component in `design.op`, and check dark and light mode. In the app, also check an accent that isn't teal.
 - **Do** use tokens: `context.theme` in Flutter, CSS variables on the website.
 - **Do** read colors from `context.theme` in Flutter. Shared themed colours are generated (see Token pipeline); the `stem-*` hexes in the front matter are codec metadata and stay hand-authored. Deck identity comes from `deckTone(accent)` (`core/theme/deck_accent.dart`), which returns the whole 11-step tone; pick the rung at the call site — `textColorStep(tone, brightness)` for text, badges and knob arcs (400 dark / 800 light — the 600 rungs of sky and amber fail AA on bone), `primaryHover` for primary button hover. A fader picks its own rungs from the same tone — grip line `s400` dark / `s300` light, lane tint and level fill `s900` dark / `s300` light — and keeps that pair private to `fader_slider.dart`, so a control can tune its steps without moving the labels. Grip plates are `MixarZinc.s700` in dark and zinc-400 in light; rotary faces use `theme.rotaryFace`.
 - **Do** keep one main button per view.

@@ -1,6 +1,6 @@
 # First-run setup redesign
 
-Drawn in `docs/design/design.pen`, page "App · Setup". Its components are on the page "Parts", named "Setup / ...".
+Drawn in `docs/design/design.op`, page "App · Setup". Its components are on the page "Parts", named "Setup / ...".
 
 ## Goal
 
@@ -71,7 +71,7 @@ That is five steps, or six with a controller. Sound is not part of setup.
 
 ## New colors
 
-`glow` and `glow-end` in `design.pen` paint the light behind the headline. In the app they come from the accent color.
+`glow` and `glow-end` in `design.op` paint the light behind the headline. In the app they come from the accent color.
 
 ## Docs to update when it is built
 

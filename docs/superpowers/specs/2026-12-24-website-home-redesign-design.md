@@ -8,14 +8,14 @@ The home page should look like the redesigned app and feel alive. It shows the a
 
 ## Design file
 
-`docs/design/design.pen`. Open it with the `pencil` MCP tools. Each frame has a number, which is the start of its name, and an id. Frames 1.1 to 1.4 are on the page "Website · Home page" (`pMBjh`), the others on "Website · Moving parts" (`JxWeh`). The table gives the light frame; its dark version has the same number.
+`docs/design/design.op`. Edit it in OP Studio through the `mixar-design` skill. Each frame has a number, which is the start of its name, and an id. Frame 1.1 and 1.3 are on the page "Website · Home page" (`pMBjh`); the rest are on "Website · Moving parts" (`JxWeh`). One frame shows both dark and light mode when you switch the file mode.
 
 | Frame | Id |
 |---|---|
-| Home, light and dark (1440 wide) | 1.1 `DwHaD`, 1.2 `XhIoK` |
-| Home on a phone, light and dark (390 wide) | 1.3 `zr1Lc`, 1.4 `Y7Yckx` |
-| Scroll, five moments (2.1 to 2.5) | Pictures, not frames: `docs/design/images/website/app-light-scroll-1.jpg` to `-5.jpg` |
-| Two decks, four decks | 2.6 `CTNIs`, 2.7 `ydPwS` |
+| Home (1440 wide) | 1.1 `DwHaD` |
+| Home on a phone (390 wide) | 1.3 `zr1Lc` |
+| The app comes apart, five moments (2.1 to 2.5) | Board `n207`, "2.1 to 2.5 · The app comes apart" on "Website · Moving parts" |
+| Two decks, four decks | 2.6 `CTNIs`, 2.7 `ydPwS`; the change plays on board `n180`, "2.6 to 2.7 · Two decks become four" |
 | Two decks, four decks on a phone | 2.8 `BYbfk`, 2.9 `fgBbk` |
 | Pad modes, all seven **(call)** | 2.10 `Q4vvq8` |
 | Download on Linux, macOS, Windows | 2.11 `X2rDj`, 2.12 `eoTfC`, 2.13 `CSUDV` |
@@ -23,9 +23,9 @@ The home page should look like the redesigned app and feel alive. It shows the a
 | Phone menu **(call)** | 2.16 `ryp7x` |
 | Button states **(call)** | 2.17 `SE147` |
 
-Frames 2.10, 2.16 and 2.17 were drawn for this document and have not been reviewed. All the others are approved. Frames 2.1 to 2.5 come from the motion reference and have a simplified header; the real one is in 1.1.
+Frames 2.10, 2.16 and 2.17 were drawn for this document and have not been reviewed. All the others are approved. The 2.1 to 2.5 board uses the real header.
 
-`docs/design/website-motion/index.html` is the motion reference for the scroll and the decks. Open it in a browser: scroll, point at the decks, and make the window narrow for the phone version. Copy its timing, not its code. Where a frame, the motion reference and this document disagree, this document wins.
+Motion is drawn in `docs/design/design.op` on the website frames and the two boards. The reference is `docs/superpowers/specs/2026-12-27-website-motion-design.md`; the rules for all motion are in `DESIGN.md`, Motion. Where a frame and this document disagree on layout, this document wins; the motion spec gives the timing and order for every section.
 
 ## Related specs
 
@@ -132,7 +132,9 @@ The stage is 1440 × 900 and scales to fit the window. Scrolling 2100 px takes i
 | Tilt | 0 | 0.80 | From flat to 17 degrees, fast at first |
 | Parts move apart | 0 | 0.80 | 46 px gaps; the 1360 × 870 app scales from 1 to 0.576; mixer rises most (78), the rest 32 |
 | Stars | 0 | 0.80 | Fade out |
-| Title, numbers, labels | 0.74 | 0.90 | Fade in and rise 24 to 30 |
+| Title, numbers, labels | 0.74 | 0.90 | Fade in and rise 30 (title) or 24 (labels) |
+
+Motion: see the motion spec, "Hero and the app coming apart". In OP Studio the board `n207` plays this on demand (`scroll`, 2100 ms, 1 ms per pixel). The pieces are cut from the flat booth picture; the ground fades in from 1050 to 1400 ms and the tilted picture from 1400 to 1680 ms. The header gets its ground in the first 40 px of scrolling. The title is 76 px at y 75, lower than in the old reference.
 
 - It follows the scrollbar both ways and never plays on its own.
 - Move only `transform` and `opacity`. If the changing blur under the parts drops frames, fade between two fixed shadows instead **(call)**.
@@ -161,6 +163,8 @@ The stage is 1440 × 900 and scales to fit the window. Scrolling 2100 px takes i
 
 The texts for the six modes after Cue are **(call)**.
 
+Motion: see the motion spec, "Performance panels". Lit pads use `$on-accent` dark ink on the saved cue and sample colours; white is hard to read on yellow, green and cyan.
+
 ### Two decks, or four
 
 One preview, always in the centre of the screen, on top of both panels.
@@ -172,7 +176,7 @@ One preview, always in the centre of the screen, on top of both panels.
 | Gray title | "Or four" | "Two decks" |
 
 - The section is 920 high in both. Only the panels change width. The decks keep their size: A and B move up, and C and D come out from under them.
-- Changes take 0.6 s with `cubic-bezier(.3, .9, .3, 1)`; C and D fade in over 0.35 s. With reduced motion they are instant.
+- Motion: see the motion spec, "Two decks, or four". The change every 8 beats stops for good when a visitor uses a control, and phones change only when tapped.
 - Pointing at a panel with a mouse chooses it, and so does a click or a tap. The choice stays when the pointer leaves. The decks don't react to the pointer.
 - Keyboard focus alone does not choose a panel; Enter and Space do **(call)**. The panels are buttons with `aria-expanded`.
 - **Phone:** the panels are stacked, and tapping one opens it and closes the other. The open panel shows its decks one under the other, 350 wide. The closed one is 160 high, with its title, text and an arrow. The section is 696 high with two decks and 1060 with four.
@@ -185,12 +189,14 @@ One preview, always in the centre of the screen, on top of both panels.
 - Mute and Solo work as they do now, before and during play. All four parts are on at first **(call)**; the drawing shows Other muted as an example. A muted waveform is gray.
 - Build the waveforms from the real track, as today. Load the track only when today's code would.
 - Remove the video band, the pads, the disc and the connecting lines from this section.
+- Motion: see the motion spec, "Stems". On a phone the playhead is one short line per waveform.
 
 ### Library, small screens and price
 
 - Library: the picture runs off the right edge. Keep "New, and not yet tested on real players" until USB export has been tested on real CDJ or XDJ players. Say that Rekordbox imports bring hot cues and loops; Mixxx imports do not.
 - Small screens: picture at the left, starting at the edge of the window. The text says that phone apps are planned.
 - Price: the big gray `$0` is behind the title and hidden from screen readers. The title already says "Free." **(call)**
+- Motion: see the motion spec, "Home page" (Library, Small screens, Price).
 
 ### Download
 
@@ -208,10 +214,11 @@ The visitor's system gets the big teal card, and the others get small cards.
 - Download buttons link to the file itself. The file names contain the version, so read the latest release, its files and their sizes from GitHub when the site is built. Pre-releases count: today all releases are pre-releases. If GitHub does not answer, link to `RELEASES_URL` and leave the sizes out **(call)**.
 - Publishing a release must rebuild the site, or the page keeps offering the old version. `pages.yml` only deploys from `main`, and a release runs from its tag, so a `release` trigger there would build and never publish. Use a small workflow that runs on `release: published` and starts `pages.yml` on `main` **(call)**.
 - Keep the warnings: "Early build, not notarized yet" for macOS, "Early build, SmartScreen warns" for Windows, and the line that says the version is a pre-release. Hide that line once the latest release is not a pre-release.
+- Motion: see the motion spec, "Home page" (Download).
 
 ### Contribute and footer
 
-- Same stars as the hero, so the page ends as it began.
+- Same stars as the hero, so the page ends as it began. Motion: the stars drift and, on a computer, the six icons float, as in the hero; see the motion spec, "Home page" (Contribute).
 - "Open GitHub" goes to `GITHUB_REPO` and "Developer guide" to `/developers`.
 - Four cards, and each whole card is a link **(call)**: Report a bug → `ISSUES_URL`; Add your controller → `/docs/developers/midi-mappings`; Write code → `/developers`; Improve the docs → `apps/website/src/content/docs` in the repository.
 - "The DDJ-400 works today" is true while `mappings/` holds only that controller. Update the text when more are added.
@@ -241,8 +248,8 @@ Frame 2.17, all **(call)**.
 - New tests: which download comes first for each system, for an iPad that says it is a Mac, and for an unknown system; the build when GitHub does not answer.
 - Remove what is no longer used, with its tests: the old section components, `hero-mobile-tilt.ts`, `deferred-hero-tilt.ts`, `stem-connector-flow.ts` and `deferred-stem-connector-flow.ts`. Keep `Ticker`, `SectionHeader`, `FeatureCard` and `ghost-word.ts`, which `/developers` uses, and `mixar-banner.png`, which is the social card.
 - Run `npm run test -w website`, `npm run check -w website`, `npm run build -w website` and `npm run tokens:check`.
-- Compare with 1.1 and 1.2 at 1440, and 1.3 and 1.4 at 390. Also check 1024, 768, 1920 and 320 wide: nothing overlaps and the page never scrolls sideways.
-- Compare the scroll with the motion reference, on a computer and with a slowed-down processor.
+- Compare with 1.1 at 1440 and 1.3 at 390, in dark and light mode. Also check 1024, 768, 1920 and 320 wide: nothing overlaps and the page never scrolls sideways.
+- Compare the scroll with board `n207` (clip `scroll`) in OP Studio and the motion spec, on a computer and with a slowed-down processor.
 - Go through the page with the keyboard only, with reduced motion, and without JavaScript.
 - Open `/developers`, `/privacy` and a docs page in both themes: only the header, footer and buttons changed.
 - Update `DESIGN.md`: the website's layout, hero, buttons and motion, the square corners rule, and the rule about showing the in-development status in the hero. That status is now next to the downloads.
@@ -250,4 +257,4 @@ Frame 2.17, all **(call)**.
 
 ## Left to the builder
 
-Component and file boundaries, how the scroll is driven, whether the stars move slowly as they do today, and the order of work.
+Component and file boundaries, how the scroll is driven, and the order of work.
