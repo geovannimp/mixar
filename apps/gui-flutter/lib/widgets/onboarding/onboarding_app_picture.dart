@@ -72,10 +72,13 @@ class OnboardingAppPicturePainter extends CustomPainter {
     if (size.isEmpty) {
       return;
     }
-    final scale = math.max(size.width / _width, size.height / _height);
+    final scale = math.min(size.width / _width, size.height / _height);
+    final dx = (size.width - _width * scale) / 2;
+    final dy = (size.height - _height * scale) / 2;
     canvas
       ..save()
       ..clipRect(Offset.zero & size)
+      ..translate(dx, dy)
       ..scale(scale);
     if (systemSplit) {
       _paintHalf(

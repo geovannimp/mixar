@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +78,51 @@ void main() {
       )
       .first
       .color;
+
+  Future<Uint8List> rasterize(
+    WidgetTester tester,
+    OnboardingAppPicturePainter painter,
+    Size size,
+  ) async {
+    final bytes = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      painter.paint(ui.Canvas(recorder), size);
+      final picture = recorder.endRecording();
+      try {
+        final image = await picture.toImage(
+          size.width.round(),
+          size.height.round(),
+        );
+        try {
+          final data = await image.toByteData();
+          return data!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        picture.dispose();
+      }
+    });
+    return bytes!;
+  }
+
+  ({int r, int g, int b, int a}) pixel(
+    Uint8List bytes,
+    int width,
+    int x,
+    int y,
+  ) {
+    final offset = (y * width + x) * 4;
+    return (
+      r: bytes[offset],
+      g: bytes[offset + 1],
+      b: bytes[offset + 2],
+      a: bytes[offset + 3],
+    );
+  }
+
+  double luminance(({int r, int g, int b, int a}) colour) =>
+      0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b;
 
   testWidgets('choice tile is a 372 card on wide windows', (tester) async {
     final theme = MixarThemeData.dark();
@@ -387,6 +434,54 @@ void main() {
       size: const Size(134, 88),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('app picture letterboxes and centers the row preview', (
+    tester,
+  ) async {
+    const painter = OnboardingAppPicturePainter(
+      accentPalette: MixarAccentPalette.teal,
+      brightness: Brightness.dark,
+      systemSplit: false,
+    );
+    const width = 134;
+    final bytes = await rasterize(tester, painter, const Size(134, 88));
+
+    // 372x200 contained in 134x88 is 134x72, centered with 8px top and bottom.
+    expect(pixel(bytes, width, 67, 2).a, 0);
+    expect(pixel(bytes, width, 67, 85).a, 0);
+    expect(pixel(bytes, width, 67, 44).a, 255);
+    expect(pixel(bytes, width, 0, 44).a, 255);
+    expect(pixel(bytes, width, 133, 44).a, 255);
+  });
+
+  testWidgets('system app picture splits at the centered row midpoint', (
+    tester,
+  ) async {
+    const painter = OnboardingAppPicturePainter(
+      accentPalette: MixarAccentPalette.teal,
+      brightness: Brightness.light,
+      systemSplit: true,
+    );
+    const width = 134;
+    final bytes = await rasterize(tester, painter, const Size(134, 88));
+
+    // The split sits at x = 67. At y = 74 the canonical picture is on an empty
+    // library card: dark ink on the left, light ink on the right.
+    final left = pixel(bytes, width, 40, 74);
+    final justLeft = pixel(bytes, width, 60, 74);
+    final justRight = pixel(bytes, width, 74, 74);
+    final right = pixel(bytes, width, 94, 74);
+    expect(left.a, 255);
+    expect(right.a, 255);
+    expect(luminance(left), lessThan(80));
+    expect(luminance(justLeft), lessThan(80));
+    expect(luminance(justRight), greaterThan(200));
+    expect(luminance(right), greaterThan(200));
+
+    // Letterboxing is still transparent above and below the contained art.
+    expect(pixel(bytes, width, 67, 2).a, 0);
+    expect(pixel(bytes, width, 67, 85).a, 0);
   });
 
   testWidgets('controller picture draws three muted glyphs and scales down', (
