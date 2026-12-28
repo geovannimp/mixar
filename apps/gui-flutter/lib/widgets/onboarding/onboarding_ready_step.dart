@@ -30,10 +30,10 @@ class OnboardingReadyStep extends StatelessWidget {
     ];
 
     final content = layout == OnboardingLayoutMode.wide
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ? Wrap(
+            alignment: WrapAlignment.center,
             spacing: 56,
+            runSpacing: 32,
             children: [
               for (final tip in tips)
                 OnboardingTipRow(

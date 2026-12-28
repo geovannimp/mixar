@@ -249,7 +249,7 @@ void main() {
     final tile = tester.widget<OnboardingChoiceTile>(
       find.byType(OnboardingChoiceTile),
     );
-    expect(tile.width, 372);
+    expect(tile.width, isNull);
     expect(tile.title, 'Choose a music folder');
     expect(tile.subtitle, 'Mixar reads the files where they are.');
     expect(tile.leadingIcon, LucideIcons.folderOpen);
@@ -303,6 +303,30 @@ void main() {
       tester.getTopLeft(find.text('Music somewhere else?')).dy,
       lessThan(tester.getTopLeft(find.text('Choose a music folder')).dy),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow library rows fill width minus padding at 600 wide', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, size: const Size(600, 844));
+    var tile = find.byType(OnboardingChoiceTile);
+    expect(tile, findsOneWidget);
+    expect(tester.getSize(tile), const Size(552, 88));
+    expect(tester.getTopLeft(tile).dx, 24);
+    expect(tester.widget<OnboardingChoiceTile>(tile).width, isNull);
+
+    await pumpLibrary(
+      tester,
+      size: const Size(600, 844),
+      mixxxProbe: () async => _mixxxPath,
+      rekordboxProbe: () async => null,
+    );
+    tile = find.byType(OnboardingChoiceTile);
+    expect(tile, findsOneWidget);
+    expect(tester.getSize(tile), const Size(552, 88));
+    expect(tester.getTopLeft(tile).dx, 24);
+    expect(tester.widget<OnboardingChoiceTile>(tile).width, 460);
     expect(tester.takeException(), isNull);
   });
 

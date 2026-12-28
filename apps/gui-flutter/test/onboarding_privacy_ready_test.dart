@@ -86,7 +86,7 @@ void main() {
       expect(tiles, hasLength(2));
       expect(tiles[0].selected, isTrue);
       expect(tiles[1].selected, isFalse);
-      expect(tiles.every((tile) => tile.width == 372), isTrue);
+      expect(tiles.every((tile) => tile.width == null), isTrue);
       expect(
         tester.getSize(find.byType(OnboardingChoiceTile).first),
         const Size(372, 288),
@@ -180,6 +180,33 @@ void main() {
       expect(find.byType(OnboardingPrivacySharePicture), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('privacy rows fill width minus padding at 600 wide', (
+      tester,
+    ) async {
+      await pumpStep(
+        tester,
+        OnboardingPrivacyStep(draft: defaultAppSettings(), onChanged: (_) {}),
+        size: const Size(600, 844),
+      );
+
+      final tiles = find.byType(OnboardingChoiceTile);
+      expect(tiles, findsNWidgets(2));
+      for (var index = 0; index < 2; index++) {
+        expect(tester.getSize(tiles.at(index)), const Size(552, 88));
+        expect(tester.getTopLeft(tiles.at(index)).dx, 24);
+        expect(
+          tester.widget<OnboardingChoiceTile>(tiles.at(index)).width,
+          isNull,
+        );
+      }
+      expect(
+        tester.getTopLeft(tiles.at(1)).dy -
+            tester.getBottomLeft(tiles.at(0)).dy,
+        12,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('Ready step', () {
@@ -239,6 +266,43 @@ void main() {
         expect(widget.size, 24);
         expect(widget.color, theme.colors.primary);
       }
+    });
+
+    testWidgets('minimum 1024x768 desktop wraps wide tips without overflow', (
+      tester,
+    ) async {
+      await pumpStep(
+        tester,
+        const OnboardingReadyStep(),
+        size: const Size(1024, 768),
+      );
+
+      expect(tester.takeException(), isNull);
+      final tips = find.byType(OnboardingTipRow);
+      expect(tips, findsNWidgets(3));
+      expect(
+        tester.widgetList<OnboardingTipRow>(tips).every((tip) => tip.column),
+        isTrue,
+      );
+      final rects = [
+        for (var index = 0; index < 3; index++) tester.getRect(tips.at(index)),
+      ];
+      for (final rect in rects) {
+        expect(rect.width, 300);
+        expect(rect.left, greaterThanOrEqualTo(80));
+        expect(rect.right, lessThanOrEqualTo(1024 - 80));
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.bottom, lessThanOrEqualTo(768));
+      }
+      // At 864 available pixels the two 300 columns stay on the first run and
+      // the third wraps below with the 32 run spacing.
+      expect(rects[0].top, rects[1].top);
+      final firstRunBottom = rects[0].bottom > rects[1].bottom
+          ? rects[0].bottom
+          : rects[1].bottom;
+      expect(rects[2].top - firstRunBottom, 32);
+      expect(rects[2].right, lessThanOrEqualTo(1024 - 80));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('phones stack tip rows with the icon on the left', (

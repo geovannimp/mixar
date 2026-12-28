@@ -215,7 +215,6 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
         preview: const OnboardingFolderPicture(),
         selected: _addedFolder != null,
         busy: _busyTarget == _LibraryTarget.folder,
-        width: 372,
         onPress: busy ? null : _chooseFolder,
       );
       final child = switch (layout) {

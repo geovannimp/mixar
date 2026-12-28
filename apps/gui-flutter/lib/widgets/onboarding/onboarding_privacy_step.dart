@@ -28,7 +28,6 @@ class OnboardingPrivacyStep extends StatelessWidget {
         leadingIcon: LucideIcons.shieldCheck,
         preview: const OnboardingPrivacyShieldPicture(),
         selected: !enabled,
-        width: 372,
         onPress: () =>
             onChanged(copyAppSettings(draft, analyticsEnabled: false)),
       ),
@@ -38,7 +37,6 @@ class OnboardingPrivacyStep extends StatelessWidget {
         leadingIcon: LucideIcons.chartColumn,
         preview: const OnboardingPrivacySharePicture(),
         selected: enabled,
-        width: 372,
         onPress: () =>
             onChanged(copyAppSettings(draft, analyticsEnabled: true)),
       ),
@@ -53,6 +51,7 @@ class OnboardingPrivacyStep extends StatelessWidget {
       ),
       OnboardingLayoutMode.narrow => Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: tiles,
       ),
