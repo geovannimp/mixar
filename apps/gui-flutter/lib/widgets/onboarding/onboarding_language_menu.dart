@@ -150,41 +150,48 @@ class _LanguageOptionRow extends StatelessWidget {
         final paint = state.hovered || state.pressed
             ? colors.secondary
             : const Color(0x00000000);
-        return ColoredBox(
-          color: paint,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kMixarMenuRowHeight),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      heightFactor: 1,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.body.sm.copyWith(
-                          color: selected ? colors.primary : colors.foreground,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
+        return ExcludeSemantics(
+          child: ColoredBox(
+            color: paint,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: kMixarMenuRowHeight),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        heightFactor: 1,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.body.sm.copyWith(
+                            color: selected
+                                ? colors.primary
+                                : colors.foreground,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  if (selected)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 12),
-                      child: Icon(
-                        LucideIcons.check,
-                        size: 14,
-                        color: colors.primary,
+                    if (selected)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: Icon(
+                          LucideIcons.check,
+                          size: 14,
+                          color: colors.primary,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

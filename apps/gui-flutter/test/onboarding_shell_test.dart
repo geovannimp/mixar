@@ -10,6 +10,7 @@ import 'package:gui_flutter/providers/onboarding/onboarding_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/screens/onboarding_page.dart';
+import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_floating_hero.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
@@ -336,6 +337,40 @@ void main() {
 
     expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
     expect(find.bySemanticsLabel('Language, English'), findsOneWidget);
+  });
+
+  testWidgets('language menu rows expose one exact label and selected state', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpSetup(tester);
+    await tester.tap(find.byKey(kOnboardingLanguageButtonKey));
+    await tester.pumpAndSettle();
+
+    for (final (value, label) in [
+      (UiLanguageSetting.system, 'System language'),
+      (UiLanguageSetting.en, 'English'),
+      (UiLanguageSetting.ptBr, 'Português (Brasil)'),
+    ]) {
+      final row = find.byKey(kOnboardingLanguageOptionKey(value));
+      expect(
+        find.descendant(
+          of: find.byKey(kOnboardingLanguageMenuKey),
+          matching: find.bySemanticsLabel(label),
+        ),
+        findsOneWidget,
+        reason: '$label appears once',
+      );
+      expect(
+        tester.getSemantics(row),
+        isSemantics(
+          label: label,
+          isButton: true,
+          isSelected: value == UiLanguageSetting.system,
+        ),
+      );
+    }
+    semantics.dispose();
   });
 
   testWidgets('a short-window menu keeps Skip reachable with compact copy', (
