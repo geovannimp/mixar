@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/mixar_accent.dart';
 import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
@@ -26,6 +27,7 @@ import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
 import 'package:gui_flutter/widgets/shell/mixar_switch.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -262,7 +264,10 @@ void main() {
   /// not in every test that needs a non-default accent.
   Future<void> pickVioletAccent(WidgetTester tester) async {
     await tapNext(tester); // Appearance.
-    await tester.tap(find.bySemanticsLabel('Violet'));
+    final violet = find.bySemanticsLabel('Violet');
+    await tester.ensureVisible(violet);
+    await tester.pumpAndSettle();
+    await tester.tap(violet);
     await tester.pumpAndSettle();
   }
 
@@ -394,10 +399,32 @@ void main() {
       findsNothing,
       reason: 'the raw ALSA port name is not shown',
     );
+    expect(find.text('Trust'), findsNothing);
+    expect(find.text('Click to trust it.'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('$_ddjMappingName. Click to trust it.'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(LucideIcons.check), findsNothing);
 
-    await tester.tap(find.text('Trust'));
+    await tester.tap(find.text(_ddjMappingName));
     await tester.pumpAndSettle();
-    expect(find.text('Trusted'), findsOneWidget);
+    expect(find.text('Trusted. Connects by itself.'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('$_ddjMappingName. Trusted. Connects by itself.'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(LucideIcons.check), findsOneWidget);
+
+    // A second tap stops trusting the controller again.
+    await tester.tap(find.text(_ddjMappingName));
+    await tester.pumpAndSettle();
+    expect(find.text('Click to trust it.'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.check), findsNothing);
+
+    await tester.tap(find.text(_ddjMappingName));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.check), findsOneWidget);
 
     // Walk to the end and finish: 4 → … → 7, then the finish tap.
     await tapNextTimes(tester, 4);
@@ -405,6 +432,45 @@ void main() {
 
     expect(settings.stored.trustedControllerDeviceIds, [_ddjDeviceId]);
     expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('more than three controllers wrap onto the next line', (
+    tester,
+  ) async {
+    const controllers = [
+      DetectedController(
+        portName: 'Deck A MIDI 1',
+        mappingName: 'Pioneer DDJ-400',
+        deviceId: 'pioneer.ddj-400',
+      ),
+      DetectedController(
+        portName: 'Deck B MIDI 1',
+        mappingName: 'Pioneer DDJ-SB3',
+        deviceId: 'pioneer.ddj-sb3',
+      ),
+      DetectedController(
+        portName: 'Deck C MIDI 1',
+        mappingName: 'Pioneer DDJ-SX',
+        deviceId: 'pioneer.ddj-sx',
+      ),
+      DetectedController(
+        portName: 'Deck D MIDI 1',
+        mappingName: 'Pioneer DDJ-FLX4',
+        deviceId: 'pioneer.ddj-flx4',
+      ),
+    ];
+    await pumpApp(tester, controllers: controllers);
+    await tapNext(tester); // Appearance.
+    await tapNext(tester); // Controller setup.
+    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
+
+    final tops = [
+      for (final controller in controllers)
+        tester.getTopLeft(find.text(controller.mappingName!)).dy,
+    ];
+    expect(tops[2], greaterThan(tops[0]));
+    expect(tops[2], greaterThan(tops[1]));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a port without a mapping does not create the controller step', (
@@ -515,8 +581,32 @@ void main() {
     tester,
   ) async {
     final settings = await pumpApp(tester);
+    final semantics = tester.ensureSemantics();
 
     await pickVioletAccent(tester);
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Violet')),
+      isSemantics(label: 'Violet', isButton: true, isSelected: true),
+    );
+    expect(
+      find.text(
+        'Pick a theme and an accent color. '
+        'The whole app changes as you choose.',
+      ),
+      findsOneWidget,
+    );
+    final pictures = tester.widgetList<OnboardingAppPicture>(
+      find.byType(OnboardingAppPicture),
+    );
+    expect(pictures, isNotEmpty);
+    expect(
+      pictures.every(
+        (picture) => picture.accentPalette == MixarAccentPalette.violet,
+      ),
+      isTrue,
+      reason: 'the theme previews rebuild with the chosen accent',
+    );
 
     // The first tap reaches appearance; four more reach ready and finish.
     await tapNextTimes(tester, 4);
@@ -524,19 +614,39 @@ void main() {
 
     expect(settings.stored.accentPalette, AccentPaletteSetting.violet);
     expect(settings.stored.onboardingCompleted, isTrue);
+    semantics.dispose();
   });
 
   testWidgets('Enter advances the flow and the theme segment previews live', (
     tester,
   ) async {
     final settings = await pumpApp(tester);
+    final semantics = tester.ensureSemantics();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Step 2 of 5'), findsOneWidget);
+    expect(
+      tester.getSemantics(
+        find.bySemanticsLabel('System. Follows your computer'),
+      ),
+      isSemantics(
+        label: 'System. Follows your computer',
+        isButton: true,
+        isSelected: true,
+      ),
+    );
 
-    await tester.tap(find.bySemanticsLabel('Dark'));
+    await tester.tap(find.bySemanticsLabel('Dark. For dark booths'));
     await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Dark. For dark booths')),
+      isSemantics(
+        label: 'Dark. For dark booths',
+        isButton: true,
+        isSelected: true,
+      ),
+    );
     // The draft, not the saved file, drives the window: it is already dark.
     expect(
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
@@ -553,6 +663,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppShell), findsOneWidget);
     expect(settings.stored.theme, ThemeSetting.dark);
+    semantics.dispose();
   });
 
   testWidgets('Skip marks setup done and drops the step edits', (tester) async {

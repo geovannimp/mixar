@@ -463,7 +463,25 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingAppearanceBody =>
-      'Escolha um tema e uma cor de destaque. Os dois repintam o app conforme você escolhe.';
+      'Escolha um tema e uma cor de destaque. O app inteiro muda conforme você escolhe.';
+
+  @override
+  String get onboardingThemeSystem => 'Sistema';
+
+  @override
+  String get onboardingThemeSystemSubtitle => 'Segue o seu computador';
+
+  @override
+  String get onboardingThemeLight => 'Claro';
+
+  @override
+  String get onboardingThemeLightSubtitle => 'Para ambientes claros';
+
+  @override
+  String get onboardingThemeDark => 'Escuro';
+
+  @override
+  String get onboardingThemeDarkSubtitle => 'Para cabines escuras';
 
   @override
   String get onboardingLibraryTitle => 'Traga a sua música';
@@ -498,7 +516,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingControllersMappings =>
-      'Os mapeamentos ficam em Configurações → Controladores.';
+      'Os mapeamentos dos botões ficam em Configurações, em Controladores.';
+
+  @override
+  String get onboardingControllersTrustedSubtitle =>
+      'De confiança. Conecta sozinho.';
+
+  @override
+  String get onboardingControllersUntrustedSubtitle => 'Clique para confiar.';
 
   @override
   String get onboardingKickerSetup => 'Configuração';
@@ -575,8 +600,8 @@ class AppLocalizationsPt extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count controladores encontrados. Confie nos que você quer conectar automaticamente.',
-      one: 'Um controlador encontrado. Confie nele para conectar automaticamente.',
+          '$count controladores encontrados. Confie nos que devem se conectar sozinhos da próxima vez.',
+      one: 'Um controlador encontrado. Confie nele e ele se conecta sozinho da próxima vez.',
     );
     return '$_temp0';
   }

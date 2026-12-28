@@ -459,7 +459,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingAppearanceBody =>
-      'Pick a theme and an accent color. Both repaint the app as you choose.';
+      'Pick a theme and an accent color. The whole app changes as you choose.';
+
+  @override
+  String get onboardingThemeSystem => 'System';
+
+  @override
+  String get onboardingThemeSystemSubtitle => 'Follows your computer';
+
+  @override
+  String get onboardingThemeLight => 'Light';
+
+  @override
+  String get onboardingThemeLightSubtitle => 'For bright rooms';
+
+  @override
+  String get onboardingThemeDark => 'Dark';
+
+  @override
+  String get onboardingThemeDarkSubtitle => 'For dark booths';
 
   @override
   String get onboardingLibraryTitle => 'Bring your music';
@@ -493,7 +511,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingControllersMappings =>
-      'Mappings live in Settings → Controllers.';
+      'Button mappings are in Settings, under Controllers.';
+
+  @override
+  String get onboardingControllersTrustedSubtitle =>
+      'Trusted. Connects by itself.';
+
+  @override
+  String get onboardingControllersUntrustedSubtitle => 'Click to trust it.';
 
   @override
   String get onboardingKickerSetup => 'Setup';
@@ -569,8 +594,8 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count controllers found. Trust the ones you want to connect automatically.',
-      one: 'One controller found. Trust it to connect automatically.',
+          '$count controllers found. Trust the ones that should connect by themselves next time.',
+      one: 'One controller found. Trust it, and it connects by itself next time.',
     );
     return '$_temp0';
   }

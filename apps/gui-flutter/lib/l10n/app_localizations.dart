@@ -897,8 +897,44 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingAppearanceBody.
   ///
   /// In en, this message translates to:
-  /// **'Pick a theme and an accent color. Both repaint the app as you choose.'**
+  /// **'Pick a theme and an accent color. The whole app changes as you choose.'**
   String get onboardingAppearanceBody;
+
+  /// No description provided for @onboardingThemeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get onboardingThemeSystem;
+
+  /// No description provided for @onboardingThemeSystemSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Follows your computer'**
+  String get onboardingThemeSystemSubtitle;
+
+  /// No description provided for @onboardingThemeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get onboardingThemeLight;
+
+  /// No description provided for @onboardingThemeLightSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'For bright rooms'**
+  String get onboardingThemeLightSubtitle;
+
+  /// No description provided for @onboardingThemeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get onboardingThemeDark;
+
+  /// No description provided for @onboardingThemeDarkSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'For dark booths'**
+  String get onboardingThemeDarkSubtitle;
 
   /// No description provided for @onboardingLibraryTitle.
   ///
@@ -957,8 +993,20 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingControllersMappings.
   ///
   /// In en, this message translates to:
-  /// **'Mappings live in Settings → Controllers.'**
+  /// **'Button mappings are in Settings, under Controllers.'**
   String get onboardingControllersMappings;
+
+  /// No description provided for @onboardingControllersTrustedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted. Connects by itself.'**
+  String get onboardingControllersTrustedSubtitle;
+
+  /// No description provided for @onboardingControllersUntrustedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Click to trust it.'**
+  String get onboardingControllersUntrustedSubtitle;
 
   /// No description provided for @onboardingKickerSetup.
   ///
@@ -1083,7 +1131,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingControllersDetected.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{One controller found. Trust it to connect automatically.} other{{count} controllers found. Trust the ones you want to connect automatically.}}'**
+  /// **'{count, plural, =1{One controller found. Trust it, and it connects by itself next time.} other{{count} controllers found. Trust the ones that should connect by themselves next time.}}'**
   String onboardingControllersDetected(int count);
 
   /// No description provided for @onboardingControllersMapping.

@@ -1,12 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
-import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
-import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -32,31 +29,82 @@ class OnboardingControllersStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = context.theme;
+    final layout = context.onboardingLayout;
+
+    final tiles = <Widget>[
+      for (final controller in controllers) _controllerTile(l10n, controller),
+    ];
+
+    final choices = switch (layout) {
+      OnboardingLayoutMode.wide => Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 24,
+        runSpacing: 24,
+        children: tiles,
+      ),
+      OnboardingLayoutMode.narrow => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: tiles,
+      ),
+      OnboardingLayoutMode.short => LayoutBuilder(
+        builder: (context, constraints) {
+          final count = controllers.length;
+          final columns = count < 3 ? count : 3;
+          final width = (constraints.maxWidth - 24 * (columns - 1)) / columns;
+          return Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 24,
+            runSpacing: 24,
+            children: [
+              for (final controller in controllers)
+                _controllerTile(l10n, controller, width: width),
+            ],
+          );
+        },
+      ),
+    };
+
     return OnboardingBody(
       title: l10n.onboardingControllersTitle,
       description: l10n.onboardingControllersDetected(controllers.length),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          for (final controller in controllers)
-            _ControllerCard(
-              controller: controller,
-              trusted: _isTrusted(controller),
-              onChanged: (trusted) =>
-                  onChanged(_withTrust(controller, trusted)),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              l10n.onboardingControllersMappings,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
-              ),
-            ),
+      footnote: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Text(
+          l10n.onboardingControllersMappings,
+          textAlign: TextAlign.center,
+          style: theme.typography.body.sm.copyWith(
+            color: theme.colors.mutedForeground,
+            height: 1.4,
           ),
-        ],
+        ),
       ),
+      child: choices,
+    );
+  }
+
+  Widget _controllerTile(
+    AppLocalizations l10n,
+    DetectedController controller, {
+    double? width,
+  }) {
+    final trusted = _isTrusted(controller);
+    final canTrust = controller.deviceId != null;
+    // The raw ALSA port name ("DDJ-400:DDJ-400 MIDI 1 36:0") means nothing to
+    // a person; the mapping's display name is the device they own.
+    final name = controller.mappingName ?? controller.portName;
+    return OnboardingChoiceTile(
+      title: name,
+      subtitle: trusted
+          ? l10n.onboardingControllersTrustedSubtitle
+          : l10n.onboardingControllersUntrustedSubtitle,
+      preview: const OnboardingControllerPicture(),
+      leadingIcon: LucideIcons.usb,
+      selected: trusted,
+      width: width,
+      onPress: canTrust
+          ? () => onChanged(_withTrust(controller, !trusted))
+          : null,
     );
   }
 
@@ -77,46 +125,5 @@ class OnboardingControllersStep extends StatelessWidget {
       ids.add(deviceId);
     }
     return copyAppSettings(draft, trustedControllerDeviceIds: ids);
-  }
-}
-
-/// One detected port: name, the mapping it will get, and the trust toggle.
-class _ControllerCard extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.trusted,
-    required this.onChanged,
-  });
-
-  final DetectedController controller;
-  final bool trusted;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    // The raw ALSA port name ("DDJ-400:DDJ-400 MIDI 1 36:0") means nothing to
-    // a person; the mapping's display name is the device they own.
-    final name = controller.mappingName ?? controller.portName;
-    final canTrust = controller.deviceId != null;
-    return OnboardingOptionCard(
-      icon: LucideIcons.usb,
-      title: name,
-      highlighted: trusted,
-      trailing: canTrust
-          ? AppButton(
-              variant: trusted
-                  ? MixarButtonVariant.secondary
-                  : MixarButtonVariant.outline,
-              size: MixarSize.sm,
-              onPress: () => onChanged(!trusted),
-              child: Text(
-                trusted
-                    ? l10n.onboardingControllersTrustedAction
-                    : l10n.onboardingControllersTrust,
-              ),
-            )
-          : const SizedBox.shrink(),
-    );
   }
 }
