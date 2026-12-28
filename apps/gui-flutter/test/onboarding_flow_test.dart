@@ -19,8 +19,10 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_floating_hero.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
-import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
-import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
+import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart'
+    show mixxxDatabasePathProvider;
+import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart'
+    show rekordboxDatabasePathProvider;
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
@@ -369,7 +371,7 @@ void main() {
       }
     }
     // The last page is the "ready" one, not a controller page.
-    expect(find.text("You're all set"), findsOneWidget);
+    expect(find.text('You’re all set'), findsOneWidget);
     expect(find.text('Start mixing'), findsOneWidget);
     expect(
       find.byKey(kOnboardingSkipKey),
@@ -490,7 +492,7 @@ void main() {
     expect(find.textContaining('Midi Through'), findsNothing);
   });
 
-  testWidgets('only libraries found on this machine get an import row', (
+  testWidgets('only libraries found on this machine get an import card', (
     tester,
   ) async {
     await pumpApp(tester, mixxxPath: '/home/someone/.mixxx/mixxxdb.sqlite');
@@ -498,16 +500,20 @@ void main() {
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Library.
 
-    expect(find.byType(MixxxImportPanel), findsOneWidget);
+    expect(find.text('Bring your library'), findsOneWidget);
     expect(
-      find.byType(RekordboxImportPanel),
+      find.bySemanticsLabel('Mixxx. Found on this computer. Click to import.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Rekordbox'),
       findsNothing,
-      reason: 'a library that is not on disk gets no row',
+      reason: 'a library that is not on disk gets no import card',
     );
     expect(
       find.textContaining('Rekordbox'),
       findsOneWidget,
-      reason: 'the missing library is named once, under the rows',
+      reason: 'the missing library is named once, under the folder action',
     );
   });
 
@@ -685,7 +691,7 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
   });
 
-  testWidgets('the analytics switch keeps the wizard shortcuts alive', (
+  testWidgets('the privacy choice defaults to private and keeps shortcuts', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -693,14 +699,46 @@ void main() {
     await tapNextTimes(tester, 3);
     expect(find.bySemanticsLabel('Step 4 of 5'), findsOneWidget);
 
-    // ShadSwitch drops the window focus on a pointer press; the wizard has to
-    // take it back, or Enter and the arrows stop navigating.
-    await tester.tap(find.byType(MixarSwitch));
-    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(
+        'Share nothing. No usage data or error reports are sent.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(
+        'Share anonymous data. App launches and error reports.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Your data, your choice'), findsOneWidget);
+    expect(
+      find.text(
+        'Your music is never uploaded, and absolute file paths are removed '
+        'from error reports. You can change this in Settings.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(MixarSwitch), findsNothing);
 
+    await tester.tap(find.text('Share anonymous data'));
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Step 5 of 5'), findsOneWidget);
+  });
+
+  testWidgets('sharing picked in setup is what Finish saves', (tester) async {
+    final settings = await pumpApp(tester);
+    await tapNextTimes(tester, 3); // Privacy.
+    await tester.tap(find.text('Share anonymous data'));
+    await tester.pumpAndSettle();
+
+    await tapNext(tester); // Ready.
+    await tapNext(tester); // Start mixing.
+
+    expect(settings.stored.analyticsEnabled, isTrue);
+    expect(settings.stored.onboardingCompleted, isTrue);
   });
 
   testWidgets('Skip closes the language menu before leaving setup', (

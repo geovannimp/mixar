@@ -58,6 +58,9 @@ class FakeLibraryTransport implements LibraryTransport {
     this.historySessionPreviewHandler,
     this.resolveTracksForPathsHandler,
     this.renameCollectionHandler,
+    this.addFolderCollectionHandler,
+    this.importMixxxLibraryHandler,
+    this.importRekordboxLibraryHandler,
     this.entries = const [],
     this.collections = const [],
     this.deleteCollectionError,
@@ -81,7 +84,21 @@ class FakeLibraryTransport implements LibraryTransport {
   final List<List<String>> resolveTracksForPathsCalls = [];
   Future<void> Function(String collectionId, String name)?
   renameCollectionHandler;
+  Future<AddFolderCollectionResult> Function({
+    required String folderPath,
+    required bool scanFolderTree,
+    String? name,
+  })?
+  addFolderCollectionHandler;
+  Future<MixxxImportReport> Function({required String dbPath})?
+  importMixxxLibraryHandler;
+  Future<RekordboxImportReport> Function({required String dbPath})?
+  importRekordboxLibraryHandler;
   final List<({String collectionId, String name})> renameCollectionCalls = [];
+  final List<({String folderPath, bool scanFolderTree, String? name})>
+  addFolderCollectionCalls = [];
+  final List<String> importMixxxCalls = [];
+  final List<String> importRekordboxCalls = [];
   List<LibraryTrackSummary> entries;
   List<LibraryCollectionSummary> collections;
 
@@ -131,8 +148,8 @@ class FakeLibraryTransport implements LibraryTransport {
     if (outstandingGetTracks > maxOutstandingGetTracks) {
       maxOutstandingGetTracks = outstandingGetTracks;
     }
-    // Avoid `async` + `return future` + `finally`: Dart runs that finally before
-    // the returned future completes, which under-counts concurrency.
+    // Avoid `async` + `return future` + `finally`: Dart runs that finally
+    // before the returned future completes, which under-counts concurrency.
     final handler = getTrackHandler;
     try {
       final result = handler != null
@@ -156,13 +173,13 @@ class FakeLibraryTransport implements LibraryTransport {
   @override
   Future<List<LibraryTrackSummary>> listCollectionEntries({
     required String collectionId,
-  }) async {
+  }) {
     listCollectionEntriesCalls.add(collectionId);
     final handler = listCollectionEntriesHandler;
     if (handler != null) {
       return handler(collectionId);
     }
-    return entries;
+    return Future.value(entries);
   }
 
   @override
@@ -183,7 +200,22 @@ class FakeLibraryTransport implements LibraryTransport {
     required String folderPath,
     required bool scanFolderTree,
     String? name,
-  }) async => throw UnimplementedError('addFolderCollection');
+  }) {
+    addFolderCollectionCalls.add((
+      folderPath: folderPath,
+      scanFolderTree: scanFolderTree,
+      name: name,
+    ));
+    final handler = addFolderCollectionHandler;
+    if (handler != null) {
+      return handler(
+        folderPath: folderPath,
+        scanFolderTree: scanFolderTree,
+        name: name,
+      );
+    }
+    return Future.error(UnimplementedError('addFolderCollection'));
+  }
 
   @override
   Future<LibraryCollectionSummary> addPlaylistCollection({
@@ -406,13 +438,13 @@ class FakeLibraryTransport implements LibraryTransport {
   @override
   Future<HistorySessionPreview> historySessionPreview({
     required String sessionId,
-  }) async {
+  }) {
     historySessionPreviewCalls.add(sessionId);
     final handler = historySessionPreviewHandler;
     if (handler != null) {
       return handler(sessionId);
     }
-    return const HistorySessionPreview(tracks: []);
+    return Future.value(const HistorySessionPreview(tracks: []));
   }
 
   @override
@@ -421,14 +453,26 @@ class FakeLibraryTransport implements LibraryTransport {
   }) async => const [];
 
   @override
-  Future<MixxxImportReport> importMixxxLibrary({
-    required String dbPath,
-  }) async => throw UnimplementedError('importMixxxLibrary');
+  Future<MixxxImportReport> importMixxxLibrary({required String dbPath}) {
+    importMixxxCalls.add(dbPath);
+    final handler = importMixxxLibraryHandler;
+    if (handler != null) {
+      return handler(dbPath: dbPath);
+    }
+    return Future.error(UnimplementedError('importMixxxLibrary'));
+  }
 
   @override
   Future<RekordboxImportReport> importRekordboxLibrary({
     required String dbPath,
-  }) async => throw UnimplementedError('importRekordboxLibrary');
+  }) {
+    importRekordboxCalls.add(dbPath);
+    final handler = importRekordboxLibraryHandler;
+    if (handler != null) {
+      return handler(dbPath: dbPath);
+    }
+    return Future.error(UnimplementedError('importRekordboxLibrary'));
+  }
 
   @override
   Future<List<HistorySessionSummary>> listHistorySessions() async => const [];
@@ -450,13 +494,13 @@ class FakeLibraryTransport implements LibraryTransport {
   @override
   Future<List<ResolvedLibraryTrack>> resolveTracksForPaths({
     required List<String> paths,
-  }) async {
+  }) {
     resolveTracksForPathsCalls.add(paths);
     final handler = resolveTracksForPathsHandler;
     if (handler != null) {
       return handler(paths);
     }
-    return const [];
+    return Future.value(const []);
   }
 
   @override

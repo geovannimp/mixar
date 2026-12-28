@@ -942,17 +942,41 @@ abstract class AppLocalizations {
   /// **'Bring your music'**
   String get onboardingLibraryTitle;
 
+  /// No description provided for @onboardingLibraryTitleFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring your library'**
+  String get onboardingLibraryTitleFound;
+
   /// No description provided for @onboardingLibraryBody.
   ///
   /// In en, this message translates to:
-  /// **'Point Mixar at a folder of tracks, or import a library from another DJ app. Audio files are never moved.'**
+  /// **'Choose a folder of tracks. Your files are never moved.'**
   String get onboardingLibraryBody;
+
+  /// No description provided for @onboardingLibraryBodyFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixar found music from other DJ apps. Import it to keep your playlists. No files are moved.'**
+  String get onboardingLibraryBodyFound;
 
   /// No description provided for @onboardingLibraryChooseFolder.
   ///
   /// In en, this message translates to:
-  /// **'Choose music folder'**
+  /// **'Choose a music folder'**
   String get onboardingLibraryChooseFolder;
+
+  /// No description provided for @onboardingLibraryImportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Found on this computer. Click to import.'**
+  String get onboardingLibraryImportSubtitle;
+
+  /// No description provided for @onboardingLibraryFolderAlternative.
+  ///
+  /// In en, this message translates to:
+  /// **'Music somewhere else?'**
+  String get onboardingLibraryFolderAlternative;
 
   /// No description provided for @onboardingLibraryFolderAdded.
   ///
@@ -969,14 +993,44 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPrivacyTitle.
   ///
   /// In en, this message translates to:
-  /// **'Your data stays here'**
+  /// **'Your data, your choice'**
   String get onboardingPrivacyTitle;
 
   /// No description provided for @onboardingPrivacyBody.
   ///
   /// In en, this message translates to:
-  /// **'Off by default. Sends anonymous events and error reports; file paths are redacted and your music is never uploaded.'**
+  /// **'Sharing helps us find problems and improve Mixar. It sends app launches and error reports, never your music.'**
   String get onboardingPrivacyBody;
+
+  /// No description provided for @onboardingPrivacyShareNothingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share nothing'**
+  String get onboardingPrivacyShareNothingTitle;
+
+  /// No description provided for @onboardingPrivacyShareNothingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage data or error reports are sent.'**
+  String get onboardingPrivacyShareNothingSubtitle;
+
+  /// No description provided for @onboardingPrivacyShareAnonymousTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share anonymous data'**
+  String get onboardingPrivacyShareAnonymousTitle;
+
+  /// No description provided for @onboardingPrivacyShareAnonymousSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App launches and error reports.'**
+  String get onboardingPrivacyShareAnonymousSubtitle;
+
+  /// No description provided for @onboardingPrivacyFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your music is never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.'**
+  String get onboardingPrivacyFootnote;
 
   /// No description provided for @onboardingControllersTitle.
   ///
@@ -1047,7 +1101,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingLibraryFolderHint.
   ///
   /// In en, this message translates to:
-  /// **'Mixar reads the files where they are. Nothing is moved or copied.'**
+  /// **'Mixar reads the files where they are.'**
   String get onboardingLibraryFolderHint;
 
   /// No description provided for @onboardingLibraryFolderReady.
@@ -1065,13 +1119,13 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingReadyTitle.
   ///
   /// In en, this message translates to:
-  /// **'You\'re all set'**
+  /// **'You’re all set'**
   String get onboardingReadyTitle;
 
   /// No description provided for @onboardingReadyBody.
   ///
   /// In en, this message translates to:
-  /// **'Save these choices and the mixer opens ready to play.'**
+  /// **'Three things to know before your first mix.'**
   String get onboardingReadyBody;
 
   /// No description provided for @onboardingReadyFootnote.
@@ -1089,13 +1143,13 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTipLoadTitle.
   ///
   /// In en, this message translates to:
-  /// **'Load your first track'**
+  /// **'Load a track'**
   String get onboardingTipLoadTitle;
 
   /// No description provided for @onboardingTipLoadBody.
   ///
   /// In en, this message translates to:
-  /// **'Drag a file onto a deck, or double-click a row in the library.'**
+  /// **'Drag it onto a deck, or double-click it.'**
   String get onboardingTipLoadBody;
 
   /// No description provided for @onboardingTipAnalyzeTitle.
@@ -1107,7 +1161,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTipAnalyzeBody.
   ///
   /// In en, this message translates to:
-  /// **'Beat grid, waveform, key and BPM are written as soon as a track lands in the library.'**
+  /// **'Beats, key and BPM are found for you.'**
   String get onboardingTipAnalyzeBody;
 
   /// No description provided for @onboardingTipSettingsTitle.
@@ -1119,7 +1173,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTipSettingsBody.
   ///
   /// In en, this message translates to:
-  /// **'Audio, controllers, layout and waveform are all under Settings.'**
+  /// **'Every choice you made here is also in Settings.'**
   String get onboardingTipSettingsBody;
 
   /// No description provided for @onboardingKickerReady.
@@ -3157,13 +3211,13 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingLibraryNotFoundOne.
   ///
   /// In en, this message translates to:
-  /// **'No {name} library found on this computer. You can import one later in Settings → Integrations.'**
+  /// **'No {name} library found on this computer. You can import one later in Settings, under Integrations.'**
   String onboardingLibraryNotFoundOne(String name);
 
   /// No description provided for @onboardingLibraryNotFoundBoth.
   ///
   /// In en, this message translates to:
-  /// **'No Mixxx or Rekordbox library found on this computer. You can import one later in Settings → Integrations.'**
+  /// **'No Mixxx or Rekordbox library found on this computer. You can import one later in Settings, under Integrations.'**
   String get onboardingLibraryNotFoundBoth;
 
   /// No description provided for @settingsSectionCurves.

@@ -2,6 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+export 'package:gui_flutter/widgets/onboarding/onboarding_folder_picture.dart';
+export 'package:gui_flutter/widgets/onboarding/onboarding_library_picture.dart';
+export 'package:gui_flutter/widgets/onboarding/onboarding_privacy_share_picture.dart';
+export 'package:gui_flutter/widgets/onboarding/onboarding_privacy_shield_picture.dart';
+
 /// Controller picture shared by every detected model: a disc, a mixer strip
 /// and another disc in muted foreground ink.
 ///
