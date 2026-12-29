@@ -40,7 +40,7 @@ class OnboardingLanguageButton extends StatelessWidget {
 
   final UiLanguageSetting value;
   final LayerLink link;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final FocusNode? focusNode;
 
   @override

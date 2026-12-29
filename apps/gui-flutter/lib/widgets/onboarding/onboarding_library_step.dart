@@ -215,6 +215,7 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
         preview: const OnboardingFolderPicture(),
         selected: _addedFolder != null,
         busy: _busyTarget == _LibraryTarget.folder,
+        busySemanticsLabel: l10n.onboardingLibraryAddingFolder,
         onPress: busy ? null : _chooseFolder,
       );
       final child = switch (layout) {
@@ -338,6 +339,9 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
     AppLocalizations l10n,
     bool busy,
   ) {
+    final importing = target == _LibraryTarget.mixxx
+        ? l10n.mixxxImporting
+        : l10n.rekordboxImporting;
     return OnboardingChoiceTile(
       title: name,
       subtitle: l10n.onboardingLibraryImportSubtitle,
@@ -345,6 +349,7 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       preview: const OnboardingLibraryPicture(),
       selected: _imported.contains(target),
       busy: _busyTarget == target,
+      busySemanticsLabel: '$name. $importing',
       width: 460,
       onPress: busy ? null : () => _runImport(target, dbPath),
     );
@@ -365,7 +370,10 @@ class _FolderActionButton extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return MTappable(
       onPress: onPress,
-      semanticsLabel: l10n.onboardingLibraryChooseFolder,
+      liveRegion: busy,
+      // While busy the loader's label describes the disabled button; the
+      // idle label would still say "Choose a music folder".
+      semanticsLabel: busy ? null : l10n.onboardingLibraryChooseFolder,
       builder: (context, state) {
         final focused = state.focused && onPress != null;
         return DecoratedBox(
@@ -388,7 +396,11 @@ class _FolderActionButton extends StatelessWidget {
                   spacing: 8,
                   children: [
                     if (busy)
-                      MLoader(size: MLoaderSize.lg, color: colors.foreground)
+                      MLoader(
+                        size: MLoaderSize.lg,
+                        color: colors.foreground,
+                        semanticsLabel: l10n.onboardingLibraryAddingFolder,
+                      )
                     else
                       ExcludeSemantics(
                         child: Icon(

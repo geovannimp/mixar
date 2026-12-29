@@ -209,7 +209,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsPrivacyDescription =>
-      'Dados anónimos de utilização da aplicação.';
+      'Inicializações do app e relatórios de erro.';
 
   @override
   String get settingsLayoutDescription =>
@@ -516,6 +516,9 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não foi possível adicionar essa pasta';
 
   @override
+  String get onboardingLibraryAddingFolder => 'Adicionando pasta…';
+
+  @override
   String get onboardingPrivacyTitle => 'Seus dados, sua escolha';
 
   @override
@@ -543,10 +546,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingControllersTitle => 'Configure o seu controlador';
-
-  @override
-  String get onboardingControllersTrusted =>
-      'Dispositivos confiáveis conectam automaticamente na próxima sessão.';
 
   @override
   String get onboardingControllersMappings =>
@@ -610,14 +609,6 @@ class AppLocalizationsPt extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String onboardingControllersMapping(String name) {
-    return 'Mapeamento: $name';
-  }
-
-  @override
-  String get onboardingControllersTrust => 'Confiar';
 
   @override
   String get onboardingFloatDecks => 'Dois decks';
@@ -1885,10 +1876,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsAnalyticsSubtitle =>
-      'Partilhe dados anónimos da aplicação.';
+      'Partilhe inicializações do app e relatórios de erro.';
 
   @override
-  String get settingsAnalyticsToggle => 'Enviar dados anónimos de utilização';
+  String get settingsAnalyticsToggle =>
+      'Enviar inicializações do app e relatórios de erro';
 
   @override
   String get settingsLibraryVisibleFields => 'Campos visíveis';
@@ -2268,7 +2260,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get settingsPrivacyDescription =>
-      'Dados anônimos de uso do aplicativo.';
+      'Inicializações do app e relatórios de erro.';
 
   @override
   String get settingsLayoutPresetDescription =>
@@ -2408,10 +2400,11 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get settingsAnalyticsSubtitle =>
-      'Compartilhe dados anônimos do aplicativo.';
+      'Compartilhe inicializações do app e relatórios de erro.';
 
   @override
-  String get settingsAnalyticsToggle => 'Enviar dados anônimos de uso';
+  String get settingsAnalyticsToggle =>
+      'Enviar inicializações do app e relatórios de erro';
 
   @override
   String get settingsShowTooltipsDescription =>

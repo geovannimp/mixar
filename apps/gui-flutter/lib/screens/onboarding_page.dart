@@ -177,6 +177,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   void _toggleLanguageMenu() {
+    if (_busy) {
+      return;
+    }
     if (_languageMenuOpen) {
       _closeLanguageMenu(returnFocus: true);
     } else {
@@ -301,6 +304,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   /// which kills this page's `ref`. Everything after that point therefore runs
   /// on a container captured while the page is still mounted.
   Future<SaveAppSettingsResult?> _save(AppSettings settings) async {
+    _closeLanguageMenu();
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _busy = true);
     final SaveAppSettingsResult result;
@@ -588,7 +592,7 @@ class _TopBar extends StatelessWidget {
                             value: languageValue,
                             link: languageLink,
                             focusNode: languageFocus,
-                            onPressed: onLanguagePressed,
+                            onPressed: busy ? null : onLanguagePressed,
                           ),
                         ),
                         if (!busy && showSkip)

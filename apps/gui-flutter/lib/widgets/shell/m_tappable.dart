@@ -35,6 +35,7 @@ class MTappable extends StatefulWidget {
     this.onSecondaryPress,
     this.onLongPress,
     this.selected = false,
+    this.liveRegion = false,
     this.semanticsLabel,
     this.focusNode,
     this.autofocus = false,
@@ -48,6 +49,7 @@ class MTappable extends StatefulWidget {
     this.onSecondaryPress,
     this.onLongPress,
     this.selected = false,
+    this.liveRegion = false,
     this.semanticsLabel,
     this.focusNode,
     this.autofocus = false,
@@ -59,6 +61,7 @@ class MTappable extends StatefulWidget {
   final VoidCallback? onSecondaryPress;
   final VoidCallback? onLongPress;
   final bool selected;
+  final bool liveRegion;
   final String? semanticsLabel;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -124,6 +127,7 @@ class _MTappableState extends State<MTappable> {
     return Semantics(
       button: true,
       enabled: !_disabled,
+      liveRegion: widget.liveRegion,
       // Only latched-on controls expose selected; momentary stay unset.
       selected: widget.selected ? true : null,
       label: widget.semanticsLabel,

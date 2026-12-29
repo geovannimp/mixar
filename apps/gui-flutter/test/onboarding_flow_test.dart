@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
@@ -756,6 +758,46 @@ void main() {
     expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
     expect(find.byType(OnboardingPage), findsNothing);
     expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('the language trigger is disabled while Start is saving', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final settings = FakeSettingsTransport(
+      defaultAppSettings(),
+      saveGate: gate.future,
+    );
+    await pumpSetup(tester, settings: settings);
+    await tapNextTimes(tester, 4);
+    expect(find.text('Start mixing'), findsOneWidget);
+
+    final semantics = tester.ensureSemantics();
+    await tester.tap(find.byKey(kOnboardingNextKey));
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Language, System language')),
+      isSemantics(
+        label: 'Language, System language',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+      ),
+    );
+    await tester.tap(
+      find.byKey(kOnboardingLanguageButtonKey),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
+    expect(find.text('Welcome to Mixar'), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(settings.stored.onboardingCompleted, isTrue);
+    semantics.dispose();
   });
 
   testWidgets('An unreadable settings file still starts setup', (tester) async {

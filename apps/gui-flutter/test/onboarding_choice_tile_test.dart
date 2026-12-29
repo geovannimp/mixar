@@ -24,10 +24,12 @@ void main() {
     required Widget tile,
     double maxWidth = 600,
     MixarThemeData? theme,
+    Locale locale = const Locale('en'),
   }) async {
     await tester.pumpWidget(
       mixarTestMaterialApp(
         theme: theme ?? MixarThemeData.dark(),
+        locale: locale,
         home: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
@@ -287,6 +289,7 @@ void main() {
   });
 
   testWidgets('busy tile shows a loader and disables taps', (tester) async {
+    final semantics = tester.ensureSemantics();
     var taps = 0;
     await pumpTile(
       tester,
@@ -302,9 +305,43 @@ void main() {
     );
     expect(find.byType(MLoader), findsOneWidget);
     expect(find.byIcon(LucideIcons.check), findsNothing);
+    expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
+    expect(find.bySemanticsLabel('Rekordbox. Importing'), findsNothing);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Loading…')),
+      isSemantics(
+        label: 'Loading…',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        isLiveRegion: true,
+      ),
+    );
     await tester.tap(find.byType(OnboardingChoiceTile));
     await tester.pump(const Duration(milliseconds: 50));
     expect(taps, 0);
+    semantics.dispose();
+  });
+
+  testWidgets('busy tile uses localized loading semantics in Portuguese', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpTile(
+      tester,
+      locale: const Locale('pt', 'BR'),
+      mode: OnboardingLayoutMode.wide,
+      tile: OnboardingChoiceTile(
+        title: 'Rekordbox',
+        subtitle: 'Importar',
+        preview: const SizedBox.expand(),
+        busy: true,
+        onPress: () {},
+      ),
+    );
+    expect(find.bySemanticsLabel('Carregando…'), findsOneWidget);
+    expect(find.bySemanticsLabel('Loading…'), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('choice tile activates from the keyboard', (tester) async {

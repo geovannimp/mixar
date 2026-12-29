@@ -138,7 +138,7 @@
   "settingsSectionSession": "Session",
   "settingsSectionControllers": "Controllers",
   "settingsSectionPrivacy": "Privacy",
-  "settingsPrivacyDescription": "Anonymous app usage data.",
+  "settingsPrivacyDescription": "App launches and error reports.",
   "settingsLayoutDescription": "Which panels the mixer shows, where the waveform sits, and how the library opens.",
   "settingsLayoutPresetTitle": "Presets",
   "settingsLayoutPresetDescription": "Sets the options below. You can still change each one.",
@@ -242,6 +242,7 @@
   "onboardingLibraryFolderAlternative": "Music somewhere else?",
   "onboardingLibraryFolderAdded": "Folder added",
   "onboardingLibraryFolderFailed": "Could not add that folder",
+  "onboardingLibraryAddingFolder": "Adding folder…",
   "onboardingPrivacyTitle": "Your data, your choice",
   "onboardingPrivacyBody": "Sharing helps us find problems and improve Mixar. It sends app launches and error reports, never your music.",
   "onboardingPrivacyShareNothingTitle": "Share nothing",
@@ -250,7 +251,6 @@
   "onboardingPrivacyShareAnonymousSubtitle": "App launches and error reports.",
   "onboardingPrivacyFootnote": "Your music is never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.",
   "onboardingControllersTitle": "Set up your controller",
-  "onboardingControllersTrusted": "Trusted devices connect automatically next launch.",
   "onboardingControllersMappings": "Button mappings are in Settings, under Controllers.",
   "onboardingControllersTrustedSubtitle": "Trusted. Connects by itself.",
   "onboardingControllersUntrustedSubtitle": "Click to trust it.",
@@ -280,15 +280,6 @@
       }
     }
   },
-  "onboardingControllersMapping": "Mapping: {name}",
-  "@onboardingControllersMapping": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "onboardingControllersTrust": "Trust",
   "onboardingFloatDecks": "Two decks",
   "onboardingFloatWaveform": "Waveform",
   "onboardingFloatStems": "Stems",
@@ -1038,8 +1029,8 @@
     }
   },
   "settingsAnalyticsTitle": "Analytics",
-  "settingsAnalyticsSubtitle": "Share anonymous app data.",
-  "settingsAnalyticsToggle": "Send anonymous usage data",
+  "settingsAnalyticsSubtitle": "Share app launches and error reports.",
+  "settingsAnalyticsToggle": "Send app launches and error reports",
   "settingsLibraryVisibleFields": "Visible fields",
   "settingsLibraryFieldAlbum": "Album",
   "settingsLibraryFieldGenre": "Genre",

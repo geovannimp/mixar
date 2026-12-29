@@ -207,7 +207,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionPrivacy => 'Privacy';
 
   @override
-  String get settingsPrivacyDescription => 'Anonymous app usage data.';
+  String get settingsPrivacyDescription => 'App launches and error reports.';
 
   @override
   String get settingsLayoutDescription =>
@@ -510,6 +510,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingLibraryFolderFailed => 'Could not add that folder';
 
   @override
+  String get onboardingLibraryAddingFolder => 'Adding folder…';
+
+  @override
   String get onboardingPrivacyTitle => 'Your data, your choice';
 
   @override
@@ -536,10 +539,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingControllersTitle => 'Set up your controller';
-
-  @override
-  String get onboardingControllersTrusted =>
-      'Trusted devices connect automatically next launch.';
 
   @override
   String get onboardingControllersMappings =>
@@ -603,14 +602,6 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String onboardingControllersMapping(String name) {
-    return 'Mapping: $name';
-  }
-
-  @override
-  String get onboardingControllersTrust => 'Trust';
 
   @override
   String get onboardingFloatDecks => 'Two decks';
@@ -1857,10 +1848,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAnalyticsTitle => 'Analytics';
 
   @override
-  String get settingsAnalyticsSubtitle => 'Share anonymous app data.';
+  String get settingsAnalyticsSubtitle =>
+      'Share app launches and error reports.';
 
   @override
-  String get settingsAnalyticsToggle => 'Send anonymous usage data';
+  String get settingsAnalyticsToggle => 'Send app launches and error reports';
 
   @override
   String get settingsLibraryVisibleFields => 'Visible fields';

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_colors.dart';
 import 'package:gui_flutter/core/theme/mixar_palette.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_layout.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
@@ -21,6 +22,7 @@ class OnboardingChoiceTile extends StatelessWidget {
     this.leadingIcon,
     this.selected = false,
     this.busy = false,
+    this.busySemanticsLabel,
     this.onPress,
     this.width,
     this.semanticsLabel,
@@ -39,6 +41,9 @@ class OnboardingChoiceTile extends StatelessWidget {
 
   final bool selected;
   final bool busy;
+
+  /// Accessible label while [busy]; defaults to the localized loading label.
+  final String? busySemanticsLabel;
 
   /// Null makes the tile inert (and semantically disabled).
   final VoidCallback? onPress;
@@ -60,11 +65,13 @@ class OnboardingChoiceTile extends StatelessWidget {
         ? MixarZinc.s700
         : MixarBone.s300;
     final subtitleText = subtitle;
+    final l10n = AppLocalizations.of(context)!;
     final label =
         semanticsLabel ??
         (subtitleText == null || subtitleText.isEmpty
             ? title
             : '$title. $subtitleText');
+    final busyLabel = busySemanticsLabel ?? l10n.commonLoading;
 
     return SizedBox(
       width: card ? (width ?? 372) : (width ?? double.infinity),
@@ -72,7 +79,10 @@ class OnboardingChoiceTile extends StatelessWidget {
       child: MTappable(
         onPress: busy ? null : onPress,
         selected: selected,
-        semanticsLabel: label,
+        liveRegion: busy,
+        // While busy the loader's label describes the disabled button; the
+        // idle label would still say "Click to ...".
+        semanticsLabel: busy ? null : label,
         builder: (context, state) {
           final active = selected || state.focused;
           final border = Border.all(
@@ -88,6 +98,7 @@ class OnboardingChoiceTile extends StatelessWidget {
                   subtitle: subtitleText,
                   leadingIcon: leadingIcon,
                   preview: preview,
+                  busyLabel: busyLabel,
                 )
               : _rowContent(
                   context,
@@ -95,6 +106,7 @@ class OnboardingChoiceTile extends StatelessWidget {
                   title: title,
                   subtitle: subtitleText,
                   preview: preview,
+                  busyLabel: busyLabel,
                 );
           return DecoratedBox(
             position: DecorationPosition.foreground,
@@ -116,6 +128,7 @@ class OnboardingChoiceTile extends StatelessWidget {
     required String? subtitle,
     required IconData? leadingIcon,
     required Widget? preview,
+    required String busyLabel,
   }) {
     final theme = context.theme;
     return Column(
@@ -154,7 +167,7 @@ class OnboardingChoiceTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                _trailing(colors),
+                _trailing(colors, busyLabel),
               ],
             ),
           ),
@@ -169,6 +182,7 @@ class OnboardingChoiceTile extends StatelessWidget {
     required String title,
     required String? subtitle,
     required Widget? preview,
+    required String busyLabel,
   }) {
     final theme = context.theme;
     return Row(
@@ -199,7 +213,7 @@ class OnboardingChoiceTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                _trailing(colors),
+                _trailing(colors, busyLabel),
               ],
             ),
           ),
@@ -208,9 +222,9 @@ class OnboardingChoiceTile extends StatelessWidget {
     );
   }
 
-  Widget _trailing(MixarColors colors) {
+  Widget _trailing(MixarColors colors, String busyLabel) {
     if (busy) {
-      return MLoader(color: colors.primary);
+      return MLoader(color: colors.primary, semanticsLabel: busyLabel);
     }
     if (selected) {
       return Icon(LucideIcons.check, size: 20, color: colors.primary);

@@ -3,7 +3,7 @@ import 'package:gui_flutter/src/rust/api/settings.dart';
 
 /// In-memory settings host for widget tests that boot the setup flow.
 class FakeSettingsTransport implements SettingsTransport {
-  new(this.stored, {this.saveError, this.ready});
+  new(this.stored, {this.saveError, this.ready, this.saveGate});
 
   AppSettings stored;
 
@@ -13,6 +13,10 @@ class FakeSettingsTransport implements SettingsTransport {
   /// When set, the first [getSettings] waits for it, so a test can watch a
   /// launch on its unresolved-settings fallback before the read lands.
   Future<void>? ready;
+
+  /// When set, [saveSettings] waits for it, so a test can inspect the page
+  /// while a save is in flight.
+  Future<void>? saveGate;
 
   @override
   void dispose() {}
@@ -38,6 +42,10 @@ class FakeSettingsTransport implements SettingsTransport {
 
   @override
   Future<AppSettings> saveSettings({required AppSettings settings}) async {
+    final gate = saveGate;
+    if (gate != null) {
+      await gate;
+    }
     final error = saveError;
     if (error != null) {
       throw error;

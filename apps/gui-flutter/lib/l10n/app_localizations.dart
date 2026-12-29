@@ -429,7 +429,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPrivacyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Anonymous app usage data.'**
+  /// **'App launches and error reports.'**
   String get settingsPrivacyDescription;
 
   /// No description provided for @settingsLayoutDescription.
@@ -990,6 +990,12 @@ abstract class AppLocalizations {
   /// **'Could not add that folder'**
   String get onboardingLibraryFolderFailed;
 
+  /// No description provided for @onboardingLibraryAddingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding folder…'**
+  String get onboardingLibraryAddingFolder;
+
   /// No description provided for @onboardingPrivacyTitle.
   ///
   /// In en, this message translates to:
@@ -1037,12 +1043,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set up your controller'**
   String get onboardingControllersTitle;
-
-  /// No description provided for @onboardingControllersTrusted.
-  ///
-  /// In en, this message translates to:
-  /// **'Trusted devices connect automatically next launch.'**
-  String get onboardingControllersTrusted;
 
   /// No description provided for @onboardingControllersMappings.
   ///
@@ -1133,18 +1133,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{One controller found. Trust it, and it connects by itself next time.} other{{count} controllers found. Trust the ones that should connect by themselves next time.}}'**
   String onboardingControllersDetected(int count);
-
-  /// No description provided for @onboardingControllersMapping.
-  ///
-  /// In en, this message translates to:
-  /// **'Mapping: {name}'**
-  String onboardingControllersMapping(String name);
-
-  /// No description provided for @onboardingControllersTrust.
-  ///
-  /// In en, this message translates to:
-  /// **'Trust'**
-  String get onboardingControllersTrust;
 
   /// No description provided for @onboardingFloatDecks.
   ///
@@ -3061,13 +3049,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAnalyticsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Share anonymous app data.'**
+  /// **'Share app launches and error reports.'**
   String get settingsAnalyticsSubtitle;
 
   /// No description provided for @settingsAnalyticsToggle.
   ///
   /// In en, this message translates to:
-  /// **'Send anonymous usage data'**
+  /// **'Send app launches and error reports'**
   String get settingsAnalyticsToggle;
 
   /// No description provided for @settingsLibraryVisibleFields.

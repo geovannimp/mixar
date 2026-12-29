@@ -79,6 +79,7 @@ void main() {
     DirectoryPicker? directoryPicker,
     Size size = const Size(1280, 800),
     bool audioAccessGranted = true,
+    Locale locale = const Locale('en'),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -125,6 +126,7 @@ void main() {
         container: container,
         child: mixarTestMaterialApp(
           theme: MixarThemeData.dark(),
+          locale: locale,
           home: MediaQuery(
             data: const MediaQueryData(disableAnimations: true),
             child: Scaffold(
@@ -333,6 +335,7 @@ void main() {
   testWidgets(
     'importing a found library confirms, shows busy and marks it done',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final import = Completer<MixxxImportReport>();
       var pickerCalls = 0;
       final transport = FakeLibraryTransport(
@@ -366,6 +369,23 @@ void main() {
 
       expect(transport.importMixxxCalls, [_mixxxPath]);
       expect(find.byType(MLoader), findsOneWidget);
+      expect(find.bySemanticsLabel('Mixxx. Importing…'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          'Mixxx. Found on this computer. Click to import.',
+        ),
+        findsNothing,
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Mixxx. Importing…')),
+        isSemantics(
+          label: 'Mixxx. Importing…',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: false,
+          isLiveRegion: true,
+        ),
+      );
 
       // Only one library/folder action at a time: tapping the folder pill while
       // the import is running must not open the picker or start a dialog.
@@ -409,6 +429,7 @@ void main() {
       );
       expect(tile.selected, isTrue);
       expect(tile.busy, isFalse);
+      semantics.dispose();
     },
   );
 
@@ -602,6 +623,7 @@ void main() {
   testWidgets('choosing a folder shows busy, names it and marks it done', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     final add = Completer<AddFolderCollectionResult>();
     var title = '';
     final transport = FakeLibraryTransport(
@@ -624,6 +646,23 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(MLoader), findsOneWidget);
+    expect(find.bySemanticsLabel('Adding folder…'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        'Choose a music folder. Mixar reads the files where they are.',
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Adding folder…')),
+      isSemantics(
+        label: 'Adding folder…',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        isLiveRegion: true,
+      ),
+    );
     expect(title, 'Choose a music folder');
     expect(transport.addFolderCollectionCalls, hasLength(1));
     expect(
@@ -658,17 +697,54 @@ void main() {
       find.byType(OnboardingChoiceTile),
     );
     expect(tile.selected, isTrue);
+    semantics.dispose();
   });
 
-  testWidgets('folder success in found state names the added folder', (
+  testWidgets('folder busy semantics are localized in Portuguese', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
+    final add = Completer<AddFolderCollectionResult>();
     final transport = FakeLibraryTransport(
       addFolderCollectionHandler: ({
         required folderPath,
         required scanFolderTree,
         name,
-      }) async => _folderResult('Club'),
+      }) => add.future,
+    );
+    await pumpLibrary(
+      tester,
+      locale: const Locale('pt', 'BR'),
+      transport: transport,
+      directoryPicker: ({dialogTitle}) async => '/home/me/Música',
+    );
+
+    await tester.tap(find.text('Escolher uma pasta de música'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Adicionando pasta…'), findsOneWidget);
+    expect(find.bySemanticsLabel('Loading…'), findsNothing);
+    expect(find.bySemanticsLabel('Carregando…'), findsNothing);
+
+    add.complete(_folderResult('Música'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(MLoader), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('folder success in found state names the added folder', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final add = Completer<AddFolderCollectionResult>();
+    final transport = FakeLibraryTransport(
+      addFolderCollectionHandler: ({
+        required folderPath,
+        required scanFolderTree,
+        name,
+      }) => add.future,
     );
     await pumpLibrary(
       tester,
@@ -678,6 +754,28 @@ void main() {
     );
 
     await tester.tap(find.text('Choose a music folder'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Adding folder…'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Choose a music folder'),
+      findsNothing,
+      reason: 'the busy button drops the idle action label',
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Adding folder…')),
+      isSemantics(
+        label: 'Adding folder…',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        isLiveRegion: true,
+      ),
+    );
+
+    add.complete(_folderResult('Club'));
+    await tester.pump();
     await tester.pumpAndSettle();
 
     expect(
@@ -685,6 +783,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Folder added'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('empty folder reverts with an error toast', (tester) async {

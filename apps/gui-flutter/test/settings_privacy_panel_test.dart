@@ -36,9 +36,9 @@ void main() {
     await pumpPanel(tester);
     // The section title lives in the page's pinned header, not in the panel.
     expect(find.text('Privacy'), findsNothing);
-    expect(find.text('Anonymous app usage data.'), findsNothing);
+    expect(find.text('App launches and error reports.'), findsNothing);
     expect(find.text('Analytics'), findsOneWidget);
-    expect(find.text('Share anonymous app data.'), findsOneWidget);
+    expect(find.text('Share app launches and error reports.'), findsOneWidget);
   }, semanticsEnabled: false);
 
   testWidgets('analytics setting is off by default and enables opt-in', (
@@ -50,7 +50,7 @@ void main() {
       draft: defaultAppSettings(),
       onChanged: (settings) => changed = settings,
     );
-    final toggle = find.bySemanticsLabel('Send anonymous usage data');
+    final toggle = find.bySemanticsLabel('Send app launches and error reports');
     expect(toggle, findsOneWidget);
     expect(
       tester.getSemantics(toggle).hasFlag(SemanticsFlag.hasToggledState),
