@@ -3,6 +3,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'package:gui_flutter/widgets/onboarding/onboarding_folder_picture.dart';
+export 'package:gui_flutter/widgets/onboarding/onboarding_icon_picture.dart';
 export 'package:gui_flutter/widgets/onboarding/onboarding_library_picture.dart';
 export 'package:gui_flutter/widgets/onboarding/onboarding_privacy_share_picture.dart';
 export 'package:gui_flutter/widgets/onboarding/onboarding_privacy_shield_picture.dart';

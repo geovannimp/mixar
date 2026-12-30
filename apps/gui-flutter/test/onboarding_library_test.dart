@@ -178,7 +178,7 @@ void main() {
         .widgetList<OnboardingChoiceTile>(find.byType(OnboardingChoiceTile))
         .toList();
     expect(tiles, hasLength(2));
-    expect(tiles.every((tile) => tile.width == 460), isTrue);
+    expect(tiles.every((tile) => tile.width == null), isTrue);
     expect(
       tester.getSize(find.byType(OnboardingChoiceTile).first),
       const Size(460, 288),
@@ -272,6 +272,38 @@ void main() {
     expect(find.text(_genericMissing), findsNothing);
   });
 
+  testWidgets(
+    'one found library shows while the other probe still looks or errors',
+    (tester) async {
+      final pending = Completer<String?>();
+      await pumpLibrary(
+        tester,
+        mixxxProbe: () async => _mixxxPath,
+        rekordboxProbe: () => pending.future,
+      );
+      expect(find.text('Bring your library'), findsOneWidget);
+      expect(find.text('Mixxx'), findsOneWidget);
+      expect(find.text('Rekordbox'), findsNothing);
+      expect(find.byType(OnboardingLibraryPicture), findsOneWidget);
+      expect(find.text(_genericMissing), findsNothing);
+      expect(find.text('Choose a music folder'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpLibrary(
+        tester,
+        mixxxProbe: () async => _mixxxPath,
+        rekordboxProbe: () async => throw StateError('bridge unavailable'),
+      );
+      expect(find.text('Bring your library'), findsOneWidget);
+      expect(find.text('Mixxx'), findsOneWidget);
+      expect(find.text('Rekordbox'), findsNothing);
+      expect(find.byType(OnboardingLibraryPicture), findsOneWidget);
+      expect(find.text(_genericMissing), findsNothing);
+      expect(find.text('Choose a music folder'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('wide import cards stay side by side and shrink to fit', (
     tester,
   ) async {
@@ -358,7 +390,41 @@ void main() {
     expect(tile, findsOneWidget);
     expect(tester.getSize(tile), const Size(552, 88));
     expect(tester.getTopLeft(tile).dx, 24);
-    expect(tester.widget<OnboardingChoiceTile>(tile).width, 460);
+    expect(tester.widget<OnboardingChoiceTile>(tile).width, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('short library rows fill available width without fixed 460', (
+    tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      size: const Size(932, 430),
+      mixxxProbe: () async => _mixxxPath,
+      rekordboxProbe: () async => _rekordboxPath,
+    );
+    var tiles = find.byType(OnboardingChoiceTile);
+    expect(tiles, findsNWidgets(2));
+    for (var index = 0; index < 2; index++) {
+      expect(tester.getSize(tiles.at(index)), const Size(436, 88));
+      expect(
+        tester.widget<OnboardingChoiceTile>(tiles.at(index)).width,
+        isNull,
+      );
+    }
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpLibrary(
+      tester,
+      size: const Size(932, 430),
+      mixxxProbe: () async => _mixxxPath,
+      rekordboxProbe: () async => null,
+    );
+    tiles = find.byType(OnboardingChoiceTile);
+    expect(tiles, findsOneWidget);
+    expect(tester.getSize(tiles.first), const Size(460, 88));
+    expect(tester.widget<OnboardingChoiceTile>(tiles.first).width, isNull);
     expect(tester.takeException(), isNull);
   });
 
@@ -814,6 +880,41 @@ void main() {
     );
     expect(find.text('Folder added'), findsOneWidget);
     semantics.dispose();
+  });
+
+  testWidgets('skipped-only folder scan counts as added', (tester) async {
+    final transport = FakeLibraryTransport(
+      addFolderCollectionHandler: ({
+        required folderPath,
+        required scanFolderTree,
+        name,
+      }) async => _folderResult('Duplicates', added: 0, skipped: 2),
+    );
+    await pumpLibrary(
+      tester,
+      transport: transport,
+      directoryPicker: ({dialogTitle}) async => '/home/me/Duplicates',
+    );
+    await tester.tap(find.text('Choose a music folder'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Folder added'), findsOneWidget);
+    expect(find.text('Could not add that folder'), findsNothing);
+    expect(
+      find.text('Added “Duplicates”. Pick another folder if you want more.'),
+      findsOneWidget,
+    );
+    final tile = tester.widget<OnboardingChoiceTile>(
+      find.byType(OnboardingChoiceTile),
+    );
+    expect(tile.selected, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(OnboardingChoiceTile),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('empty folder reverts with an error toast', (tester) async {

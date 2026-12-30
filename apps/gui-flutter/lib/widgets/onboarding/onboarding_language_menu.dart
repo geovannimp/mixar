@@ -147,50 +147,63 @@ class _LanguageOptionRow extends StatelessWidget {
       focusNode: focusNode,
       semanticsLabel: label,
       builder: (context, state) {
-        final paint = state.hovered || state.pressed
+        final focused = state.focused;
+        final paint = focused
+            ? colors.primaryTint
+            : state.hovered || state.pressed
             ? colors.secondary
             : colors.secondary.withValues(alpha: 0);
         return ExcludeSemantics(
-          child: ColoredBox(
-            color: paint,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kMixarMenuRowHeight),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: focused
+                  ? Border.all(color: colors.primary, width: 2)
+                  : null,
+            ),
+            child: ColoredBox(
+              color: paint,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: kMixarMenuRowHeight,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        heightFactor: 1,
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.body.sm.copyWith(
-                            color: selected
-                                ? colors.primary
-                                : colors.foreground,
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w400,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          heightFactor: 1,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.typography.body.sm.copyWith(
+                              color: selected
+                                  ? colors.primary
+                                  : colors.foreground,
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    if (selected)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12),
-                        child: Icon(
-                          LucideIcons.check,
-                          size: 14,
-                          color: colors.primary,
+                      if (selected)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 12),
+                          child: Icon(
+                            LucideIcons.check,
+                            size: 14,
+                            color: colors.primary,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

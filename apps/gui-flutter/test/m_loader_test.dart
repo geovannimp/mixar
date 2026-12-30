@@ -33,4 +33,53 @@ void main() {
       expect(icon.size, theme.typography.body.md.fontSize);
     },
   );
+
+  testWidgets(
+    'stays still under reduced motion and resumes when motion returns',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final base = MixarThemeData.dark();
+      Widget host({required bool disableAnimations}) => MaterialApp(
+        theme: materialUiThemeFromMixar(base),
+        builder: mixarMaterialAppBuilder(base),
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: disableAnimations),
+          child: const Scaffold(
+            body: Center(child: MLoader(semanticsLabel: 'Loading…')),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(host(disableAnimations: true));
+      await tester.pump();
+      expect(find.byIcon(LucideIcons.loaderCircle), findsOneWidget);
+      expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
+      final turns = tester
+          .widget<RotationTransition>(
+            find.descendant(
+              of: find.byType(MLoader),
+              matching: find.byType(RotationTransition),
+            ),
+          )
+          .turns;
+      expect(turns.value, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(turns.value, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      await tester.pumpWidget(host(disableAnimations: false));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(turns.value, greaterThan(0));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+
+      await tester.pumpWidget(host(disableAnimations: true));
+      await tester.pump();
+      expect(turns.value, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(find.byIcon(LucideIcons.loaderCircle), findsOneWidget);
+      expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
+      semantics.dispose();
+    },
+  );
 }

@@ -24,7 +24,7 @@ That is five steps, or six with a controller. Sound is not part of setup.
 - **Centred.** Headline, one line of text, then the choices as cards with a picture. Back, progress and Continue are at the bottom.
 - **Cards.** Up to 372 wide, picture 200 high, 24 apart. Wide-window card rows stay side by side and shrink equally to fit the available width, capped at their design width and centered. The picked card has the accent outline, the tint and a check mark.
 - **Narrow windows and phones (5.8 to 5.14).** Each card becomes a row, 88 high, with a small picture on the left. The rows are stacked.
-- **Short windows, such as a phone on its side (5.15).** The same rows, next to each other.
+- **Short windows, such as a phone on its side (5.15).** The same rows, next to each other — for windows at least 720 px wide and under 560 px tall; narrower short windows stay stacked.
 - If the content is still too tall, it scrolls. The title bar and the bottom buttons stay in place.
 
 ## Progress
@@ -57,7 +57,7 @@ That is five steps, or six with a controller. Sound is not part of setup.
 - **Library, something found (5.4):** the found libraries are the main choice, as two large cards, 460 wide. With only one found, it is one card in the middle. The folder is a smaller button below them, and it opens the folder picker. Clicking a library card starts today's import, with the same confirmation. A card is busy while it works, then gets the check mark. The folder button does the same and then names the folder it added. If something fails, it goes back to how it was and a toast says why.
 - **Library, nothing found (5.5):** only the folder card, with a generic line that says no other mixing software library was found and it can be checked in Settings. The same generic line shows when one library is found and the other is missing; when both are found no missing line shows.
 - **Library, still looking:** only the folder card, without the "not found" line.
-- **Privacy:** "Share nothing" is picked at first, as today. The copy states what is sent: app launches and error reports, never music, with absolute file paths removed from error reports (checked against `crates/analytics`).
+- **Privacy:** "Share nothing" is picked at first, as today. The copy states what is sent: app launches and error reports, and that your music files are never uploaded, with absolute file paths removed from error reports (checked against `crates/analytics`).
 - **Ready:** the tips are plain text with an icon: no card, no outline, no hover. They must not look like the cards you can click. "Skip setup" is hidden here.
 - **Skip setup, Enter and the left arrow key** work as they do today.
 - **Motion:** the words on Welcome drift, and steps fade as today. With reduced motion, both stand still.
@@ -66,7 +66,7 @@ That is five steps, or six with a controller. Sound is not part of setup.
 
 - Library headline is "Bring your library" when a library is found, and "Bring your music" when not.
 - Privacy headline: "Your data stays here" is now "Your data, your choice", because the old one is not true for someone who picks sharing.
-- Privacy now says why Mixar asks and what is really sent: app launches and error reports, never your music, with absolute file paths removed from error reports. It no longer claims personal information is never included. The persistent random identifier is a product/legal follow-up, and the shipped "Share anonymous data" tile title is unchanged.
+- Privacy now says why Mixar asks and what is really sent: app launches and error reports, with your music files never uploaded and absolute file paths removed from error reports. It no longer claims personal information is never included or calls the option anonymous: the tile is "Share app data" because an opted-in install persists a random identifier (`distinct_id`) across launches. The persistent identifier itself remains a product/legal follow-up.
 - `docs/design/design.op` frames 5.6 and 5.13 still carry the earlier drawn privacy copy pending a design workflow update.
 - Every new text needs a Portuguese version.
 

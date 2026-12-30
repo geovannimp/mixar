@@ -728,22 +728,20 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel(
-        'Share anonymous data. App launches and error reports.',
-      ),
+      find.bySemanticsLabel('Share app data. App launches and error reports.'),
       findsOneWidget,
     );
     expect(find.text('Your data, your choice'), findsOneWidget);
     expect(
       find.text(
-        'Your music is never uploaded, and absolute file paths are removed '
-        'from error reports. You can change this in Settings.',
+        'Your music files are never uploaded, and absolute file paths are '
+        'removed from error reports. You can change this in Settings.',
       ),
       findsOneWidget,
     );
     expect(find.byType(MixarSwitch), findsNothing);
 
-    await tester.tap(find.text('Share anonymous data'));
+    await tester.tap(find.text('Share app data'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
@@ -753,7 +751,7 @@ void main() {
   testWidgets('sharing picked in setup is what Finish saves', (tester) async {
     final settings = await pumpApp(tester);
     await tapNextTimes(tester, 3); // Privacy.
-    await tester.tap(find.text('Share anonymous data'));
+    await tester.tap(find.text('Share app data'));
     await tester.pumpAndSettle();
 
     await tapNext(tester); // Ready.

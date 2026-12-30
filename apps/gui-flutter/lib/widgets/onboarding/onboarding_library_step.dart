@@ -114,11 +114,12 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       // On a replay the mixer's providers are already alive, so the sidebar
       // would keep showing the old counts without this.
       refreshCollectionViews(ref);
-      // Only a folder that brought tracks in counts as added: calling an empty
-      // or unreadable folder "added" would report failure as success.
+      // A folder scan that matched tracks counts as added, including one whose
+      // files were all skipped as duplicates; only a truly empty or unreadable
+      // scan is a failure.
       final currentL10n = AppLocalizations.of(context)!;
       final notice = folderImportNotice(currentL10n, result);
-      final imported = result.added + result.updated > 0;
+      final imported = folderImportFoundTracks(result);
       if (imported) {
         ref
             .read(onboardingLibraryProgressProvider.notifier)
@@ -168,25 +169,29 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
     final theme = context.theme;
     final layout = context.onboardingLayout;
     final libraryProgress = ref.watch(onboardingLibraryProgressProvider);
-    // Probe both libraries as settings does. A probe that is still running or
-    // failed knows nothing yet, so never claim a library is missing then.
+    // Probe both libraries as settings does. Evaluate each independently so one
+    // found library is usable while the other probe is still running or failed;
+    // a probe that is still running or failed knows nothing yet, so never claim
+    // a library is missing then.
     final mixxxProbe = ref.watch(mixxxDatabasePathProvider);
     final rekordboxProbe = ref.watch(rekordboxDatabasePathProvider);
-    final resolved =
-        mixxxProbe.hasValue &&
-        !mixxxProbe.isLoading &&
-        !mixxxProbe.hasError &&
+    final mixxxResolved =
+        mixxxProbe.hasValue && !mixxxProbe.isLoading && !mixxxProbe.hasError;
+    final rekordboxResolved =
         rekordboxProbe.hasValue &&
         !rekordboxProbe.isLoading &&
         !rekordboxProbe.hasError;
-    final mixxx = resolved ? mixxxProbe.asData?.value : null;
-    final rekordbox = resolved ? rekordboxProbe.asData?.value : null;
-    final found = resolved && (mixxx != null || rekordbox != null);
+    final mixxx = mixxxResolved ? mixxxProbe.asData?.value : null;
+    final rekordbox = rekordboxResolved ? rekordboxProbe.asData?.value : null;
+    final found = mixxx != null || rekordbox != null;
     final busy = _busy;
 
-    final missingCopy = !resolved || (mixxx != null && rekordbox != null)
-        ? null
-        : l10n.onboardingLibraryNotFound;
+    // Only show the generic "not found" line once both probes settled cleanly
+    // and at least one of them found nothing.
+    final bothResolved = mixxxResolved && rekordboxResolved;
+    final missingCopy = bothResolved && (mixxx == null || rekordbox == null)
+        ? l10n.onboardingLibraryNotFound
+        : null;
     final missingNote = missingCopy == null
         ? null
         : ConstrainedBox(
@@ -366,7 +371,6 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       selected: selected,
       busy: _busyTarget == target,
       busySemanticsLabel: '$name. $importing',
-      width: 460,
       onPress: busy ? null : () => _runImport(target, dbPath),
     );
   }

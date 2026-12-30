@@ -517,7 +517,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'Sharing helps us find problems and improve Mixar. It sends app launches and error reports, never your music.';
+      'Sharing helps us find problems and improve Mixar. It sends app launches and error reports. Your music files are never uploaded.';
 
   @override
   String get onboardingPrivacyShareNothingTitle => 'Share nothing';
@@ -527,7 +527,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'No usage data or error reports are sent.';
 
   @override
-  String get onboardingPrivacyShareAnonymousTitle => 'Share anonymous data';
+  String get onboardingPrivacyShareAnonymousTitle => 'Share app data';
 
   @override
   String get onboardingPrivacyShareAnonymousSubtitle =>
@@ -535,7 +535,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyFootnote =>
-      'Your music is never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.';
+      'Your music files are never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.';
 
   @override
   String get onboardingControllersTitle => 'Set up your controller';

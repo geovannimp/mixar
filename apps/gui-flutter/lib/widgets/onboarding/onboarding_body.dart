@@ -12,7 +12,7 @@ class OnboardingBody extends StatelessWidget {
   const new({
     required this.title,
     required this.description,
-    required this.child,
+    this.child,
     this.emphasis = false,
     this.footnote,
     super.key,
@@ -20,7 +20,10 @@ class OnboardingBody extends StatelessWidget {
 
   final String title;
   final String description;
-  final Widget child;
+
+  /// Step-specific content between the headline and [footnote]. Omit it on
+  /// steps that only have copy (Welcome), so no phantom gap shifts the block.
+  final Widget? child;
 
   /// Renders the title at the Welcome size (64 desktop / 36 narrow).
   final bool emphasis;
@@ -91,7 +94,7 @@ class OnboardingBody extends StatelessWidget {
                   spacing: gap,
                   children: [
                     headline,
-                    child,
+                    if (child case final content?) content,
                     if (footnote case final note?) Center(child: note),
                   ],
                 ),

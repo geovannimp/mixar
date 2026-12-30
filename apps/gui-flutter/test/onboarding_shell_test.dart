@@ -12,8 +12,8 @@ import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/screens/onboarding_page.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
-import 'package:gui_flutter/widgets/onboarding/onboarding_floating_hero.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_welcome_step.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
@@ -162,6 +162,38 @@ void main() {
     );
   });
 
+  testWidgets('welcome copy is vertically centered with no phantom child gap', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      mixarTestMaterialApp(
+        theme: MixarThemeData.dark(),
+        home: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: OnboardingLayoutScope(
+              mode: OnboardingLayoutMode.wide,
+              child: OnboardingWelcomeStep(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final body = tester.widget<OnboardingBody>(find.byType(OnboardingBody));
+    expect(body.child, isNull);
+    final title = tester.getRect(find.text('Welcome to Mixar'));
+    final description = tester.getRect(
+      find.text('Just a few steps to get Mixar in your style.'),
+    );
+    expect((title.top + description.bottom) / 2, closeTo(300, 0.5));
+    expect(find.text('Welcome to Mixar'), findsOneWidget);
+  });
+
   testWidgets('the backdrop is static and colors its glow from the palette', (
     tester,
   ) async {
@@ -274,6 +306,35 @@ void main() {
     expect(tester.getSize(find.byKey(kOnboardingLanguageButtonKey)).height, 36);
   });
 
+  testWidgets('short welcome uses the compact cloud inside the window', (
+    tester,
+  ) async {
+    await pumpSetup(tester, size: const Size(932, 430));
+    expect(
+      tester
+          .widget<OnboardingLayoutScope>(find.byType(OnboardingLayoutScope))
+          .mode,
+      OnboardingLayoutMode.short,
+    );
+    final texts = find.descendant(
+      of: find.byType(OnboardingFloatingHero),
+      matching: find.byType(Text),
+    );
+    expect(texts, findsNWidgets(11));
+    expect(find.text('Analyze'), findsNothing);
+    expect(find.text('BPM'), findsNothing);
+    expect(find.text('Cue'), findsNothing);
+    expect(find.text('Two decks'), findsOneWidget);
+    for (var index = 0; index < 11; index++) {
+      final rect = tester.getRect(texts.at(index));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(932));
+      expect(rect.bottom, lessThanOrEqualTo(430));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('short windows use horizontal footer spacing and a 28 title', (
     tester,
   ) async {
@@ -353,6 +414,59 @@ void main() {
 
     expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
     expect(find.bySemanticsLabel('Language, English'), findsOneWidget);
+  });
+
+  testWidgets('keyboard focus paints a visible outline on language rows', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    await pumpSetup(tester);
+    await tester.tap(find.byKey(kOnboardingLanguageButtonKey));
+    await tester.pumpAndSettle();
+
+    Border? rowBorder(Finder row) {
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: row, matching: find.byType(DecoratedBox)),
+      )) {
+        final decoration = box.decoration;
+        if (decoration is BoxDecoration && decoration.border != null) {
+          return decoration.border! as Border;
+        }
+      }
+      return null;
+    }
+
+    Color rowFill(Finder row) => tester
+        .widgetList<ColoredBox>(
+          find.descendant(of: row, matching: find.byType(ColoredBox)),
+        )
+        .first
+        .color;
+
+    final systemRow = find.byKey(
+      kOnboardingLanguageOptionKey(UiLanguageSetting.system),
+    );
+    final englishRow = find.byKey(
+      kOnboardingLanguageOptionKey(UiLanguageSetting.en),
+    );
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'onboarding-language-system',
+    );
+    expect(rowBorder(systemRow)?.top.color, theme.colors.primary);
+    expect(rowBorder(systemRow)?.top.width, 2);
+    expect(rowFill(systemRow), theme.colors.primaryTint);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'onboarding-language-en',
+    );
+    expect(rowBorder(systemRow), isNull);
+    expect(rowBorder(englishRow)?.top.color, theme.colors.primary);
+    expect(rowBorder(englishRow)?.top.width, 2);
+    expect(rowFill(englishRow), theme.colors.primaryTint);
   });
 
   testWidgets('language menu rows expose one exact label and selected state', (

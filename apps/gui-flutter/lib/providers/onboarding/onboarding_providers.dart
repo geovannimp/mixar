@@ -54,36 +54,41 @@ enum OnboardingLibraryImport { mixxx, rekordbox }
 /// What the setup Library step has already brought in, kept outside the step
 /// state so stepping forward to Privacy and back does not hide the result.
 class OnboardingLibraryProgress {
-  const new({this.imported = const {}, this.addedFolder});
+  new({Iterable<OnboardingLibraryImport> imported = const [], this.addedFolder})
+    : imported = Set.unmodifiable(imported);
 
+  /// Sources already brought in. Unmodifiable so only the notifier can change
+  /// progress (a caller mutating a shared set would bypass ref listeners).
   final Set<OnboardingLibraryImport> imported;
   final String? addedFolder;
+
+  OnboardingLibraryProgress copyWith({
+    Iterable<OnboardingLibraryImport>? imported,
+    String? addedFolder,
+  }) => OnboardingLibraryProgress(
+    imported: imported ?? this.imported,
+    addedFolder: addedFolder ?? this.addedFolder,
+  );
 }
 
 class OnboardingLibraryProgressNotifier
     extends Notifier<OnboardingLibraryProgress> {
   @override
-  OnboardingLibraryProgress build() => const OnboardingLibraryProgress();
+  OnboardingLibraryProgress build() => OnboardingLibraryProgress();
 
   void markImported(OnboardingLibraryImport source) {
     if (state.imported.contains(source)) {
       return;
     }
-    state = OnboardingLibraryProgress(
-      imported: {...state.imported, source},
-      addedFolder: state.addedFolder,
-    );
+    state = state.copyWith(imported: {...state.imported, source});
   }
 
   void markAddedFolder(String name) {
-    state = OnboardingLibraryProgress(
-      imported: state.imported,
-      addedFolder: name,
-    );
+    state = state.copyWith(addedFolder: name);
   }
 
   void reset() {
-    state = const OnboardingLibraryProgress();
+    state = OnboardingLibraryProgress();
   }
 }
 

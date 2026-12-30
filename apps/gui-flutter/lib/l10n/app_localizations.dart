@@ -1005,7 +1005,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPrivacyBody.
   ///
   /// In en, this message translates to:
-  /// **'Sharing helps us find problems and improve Mixar. It sends app launches and error reports, never your music.'**
+  /// **'Sharing helps us find problems and improve Mixar. It sends app launches and error reports. Your music files are never uploaded.'**
   String get onboardingPrivacyBody;
 
   /// No description provided for @onboardingPrivacyShareNothingTitle.
@@ -1023,7 +1023,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPrivacyShareAnonymousTitle.
   ///
   /// In en, this message translates to:
-  /// **'Share anonymous data'**
+  /// **'Share app data'**
   String get onboardingPrivacyShareAnonymousTitle;
 
   /// No description provided for @onboardingPrivacyShareAnonymousSubtitle.
@@ -1035,7 +1035,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPrivacyFootnote.
   ///
   /// In en, this message translates to:
-  /// **'Your music is never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.'**
+  /// **'Your music files are never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.'**
   String get onboardingPrivacyFootnote;
 
   /// No description provided for @onboardingControllersTitle.

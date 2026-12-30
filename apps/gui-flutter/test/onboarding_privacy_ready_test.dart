@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
@@ -13,6 +16,33 @@ import 'package:material_ui/material_ui.dart';
 import 'support/mixar_material_app.dart';
 
 void main() {
+  Future<Uint8List> rasterizePainter(
+    WidgetTester tester,
+    CustomPainter painter,
+    Size size,
+  ) async {
+    final bytes = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      painter.paint(ui.Canvas(recorder), size);
+      final picture = recorder.endRecording();
+      try {
+        final image = await picture.toImage(
+          size.width.round(),
+          size.height.round(),
+        );
+        try {
+          final data = await image.toByteData();
+          return data!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        picture.dispose();
+      }
+    });
+    return bytes!;
+  }
+
   Future<void> pumpStep(
     WidgetTester tester,
     Widget child, {
@@ -58,7 +88,8 @@ void main() {
       expect(
         find.text(
           'Sharing helps us find problems and improve Mixar. '
-          'It sends app launches and error reports, never your music.',
+          'It sends app launches and error reports. '
+          'Your music files are never uploaded.',
         ),
         findsOneWidget,
       );
@@ -67,12 +98,12 @@ void main() {
         find.text('No usage data or error reports are sent.'),
         findsOneWidget,
       );
-      expect(find.text('Share anonymous data'), findsOneWidget);
+      expect(find.text('Share app data'), findsOneWidget);
       expect(find.text('App launches and error reports.'), findsOneWidget);
       expect(
         find.text(
-          'Your music is never uploaded, and absolute file paths are removed '
-          'from error reports. You can change this in Settings.',
+          'Your music files are never uploaded, and absolute file paths are '
+          'removed from error reports. You can change this in Settings.',
         ),
         findsOneWidget,
       );
@@ -106,11 +137,11 @@ void main() {
       expect(
         tester.getSemantics(
           find.bySemanticsLabel(
-            'Share anonymous data. App launches and error reports.',
+            'Share app data. App launches and error reports.',
           ),
         ),
         isSemantics(
-          label: 'Share anonymous data. App launches and error reports.',
+          label: 'Share app data. App launches and error reports.',
           isButton: true,
           isSelected: false,
         ),
@@ -140,7 +171,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Share anonymous data'));
+      await tester.tap(find.text('Share app data'));
       await tester.pumpAndSettle();
       expect(changes.last.analyticsEnabled, isTrue);
       var tiles = tester
@@ -391,9 +422,21 @@ void main() {
         size: const Size(400, 200),
       );
 
+      const rowScale = 134 / 372;
       final shield = tester.widget<Icon>(find.byIcon(LucideIcons.shieldCheck));
       expect(shield.size, 88);
       expect(shield.color, theme.colors.primary);
+      final shieldRect = tester.getRect(find.byIcon(LucideIcons.shieldCheck));
+      expect(shieldRect.width, closeTo(88 * rowScale, 0.01));
+      expect(shieldRect.height, closeTo(88 * rowScale, 0.01));
+      final shieldBox = tester.getRect(
+        find.byType(OnboardingPrivacyShieldPicture),
+      );
+      expect(shieldBox.size, const Size(134, 88));
+      expect(shieldRect.left, greaterThanOrEqualTo(shieldBox.left));
+      expect(shieldRect.right, lessThanOrEqualTo(shieldBox.right));
+      expect(shieldRect.top, greaterThanOrEqualTo(shieldBox.top));
+      expect(shieldRect.bottom, lessThanOrEqualTo(shieldBox.bottom));
       expect(
         find.descendant(
           of: find.byType(OnboardingPrivacyShieldPicture),
@@ -419,6 +462,31 @@ void main() {
                   .painter!
               as OnboardingPrivacySharePicturePainter;
       expect(share.primary, theme.colors.primary);
+
+      // Rasterized at row size, the bars and baseline must occupy the scaled
+      // 372 x 200 frame (letterboxed top/bottom), not clip at canonical size.
+      final bytes = await rasterizePainter(tester, share, const Size(134, 88));
+      var minX = 134;
+      var maxX = -1;
+      var minY = 88;
+      var maxY = -1;
+      for (var y = 0; y < 88; y++) {
+        for (var x = 0; x < 134; x++) {
+          if (bytes[(y * 134 + x) * 4 + 3] > 0) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      final rowDy = (88 - 200 * rowScale) / 2;
+      expect(minX, closeTo(90 * rowScale, 2));
+      expect(maxX, closeTo(282 * rowScale, 2));
+      expect(minY, closeTo((154 - 108) * rowScale + rowDy, 2));
+      expect(maxY, closeTo(161 * rowScale + rowDy, 2));
+      expect(bytes[(2 * 134 + 67) * 4 + 3], 0);
+      expect(bytes[(85 * 134 + 67) * 4 + 3], 0);
       expect(tester.takeException(), isNull);
     });
 
@@ -461,9 +529,19 @@ void main() {
         ),
         findsWidgets,
       );
+      const rowScale = 134 / 372;
       final folder = tester.widget<Icon>(find.byIcon(LucideIcons.folderOpen));
       expect(folder.size, 96);
       expect(folder.color, MixarThemeData.dark().colors.primary);
+      final folderRect = tester.getRect(find.byIcon(LucideIcons.folderOpen));
+      expect(folderRect.width, closeTo(96 * rowScale, 0.01));
+      expect(folderRect.height, closeTo(96 * rowScale, 0.01));
+      final folderBox = tester.getRect(find.byType(OnboardingFolderPicture));
+      expect(folderBox.size, const Size(134, 88));
+      expect(folderRect.left, greaterThanOrEqualTo(folderBox.left));
+      expect(folderRect.right, lessThanOrEqualTo(folderBox.right));
+      expect(folderRect.top, greaterThanOrEqualTo(folderBox.top));
+      expect(folderRect.bottom, lessThanOrEqualTo(folderBox.bottom));
       expect(tester.takeException(), isNull);
     });
   });

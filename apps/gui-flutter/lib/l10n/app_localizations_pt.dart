@@ -463,7 +463,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingAppearanceBody =>
-      'Escolha um tema e uma cor de destaque. O app inteiro muda conforme você escolhe.';
+      'Escolha um tema e uma cor de destaque. A aplicação inteira muda à medida que escolhe.';
 
   @override
   String get onboardingThemeSystem => 'Sistema';
@@ -491,11 +491,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingLibraryBody =>
-      'Escolha uma pasta de faixas. Seus arquivos nunca são movidos.';
+      'Escolha uma pasta de faixas. Os seus ficheiros nunca são movidos.';
 
   @override
   String get onboardingLibraryBodyFound =>
-      'O Mixar encontrou música de outros apps de DJ. Importe para manter suas playlists. Nenhum arquivo é movido.';
+      'O Mixar encontrou música de outras aplicações de DJ. Importe-a para manter as suas playlists. Nenhum ficheiro é movido.';
 
   @override
   String get onboardingLibraryChooseFolder => 'Escolher uma pasta de música';
@@ -506,7 +506,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingLibraryFolderAlternative =>
-      'Sua música está em outro lugar?';
+      'A sua música está noutro local?';
 
   @override
   String get onboardingLibraryFolderAdded => 'Pasta adicionada';
@@ -516,51 +516,51 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não foi possível adicionar essa pasta';
 
   @override
-  String get onboardingLibraryAddingFolder => 'Adicionando pasta…';
+  String get onboardingLibraryAddingFolder => 'A adicionar pasta…';
 
   @override
-  String get onboardingPrivacyTitle => 'Seus dados, sua escolha';
+  String get onboardingPrivacyTitle => 'Os seus dados, a sua escolha';
 
   @override
   String get onboardingPrivacyBody =>
-      'Compartilhar ajuda a encontrar problemas e melhorar o Mixar. Envia inicializações do app e relatórios de erro, nunca a sua música.';
+      'Partilhar ajuda-nos a encontrar problemas e a melhorar o Mixar. Envia inicializações da aplicação e relatórios de erro. Os seus ficheiros de música nunca são enviados.';
 
   @override
-  String get onboardingPrivacyShareNothingTitle => 'Não compartilhar nada';
+  String get onboardingPrivacyShareNothingTitle => 'Não partilhar nada';
 
   @override
   String get onboardingPrivacyShareNothingSubtitle =>
-      'Nenhum dado de uso ou relatório de erro é enviado.';
+      'Não são enviados dados de utilização nem relatórios de erro.';
 
   @override
   String get onboardingPrivacyShareAnonymousTitle =>
-      'Compartilhar dados anônimos';
+      'Partilhar dados da aplicação';
 
   @override
   String get onboardingPrivacyShareAnonymousSubtitle =>
-      'Inicializações do app e relatórios de erro.';
+      'Inicializações da aplicação e relatórios de erro.';
 
   @override
   String get onboardingPrivacyFootnote =>
-      'Sua música nunca é enviada, e caminhos absolutos de arquivos são removidos dos relatórios de erro. Você pode mudar isso em Configurações.';
+      'Os seus ficheiros de música nunca são enviados e os caminhos absolutos dos ficheiros são removidos dos relatórios de erro. Pode alterar isto nas Configurações.';
 
   @override
   String get onboardingControllersTitle => 'Configure o seu controlador';
 
   @override
   String get onboardingControllersMappings =>
-      'Os mapeamentos dos botões ficam em Configurações, em Controladores.';
+      'Os mapeamentos dos botões estão nas Configurações, em Controladores.';
 
   @override
   String get onboardingControllersTrustedSubtitle =>
-      'De confiança. Conecta sozinho.';
+      'De confiança. Liga-se sozinho.';
 
   @override
   String get onboardingControllersUntrustedSubtitle => 'Clique para confiar.';
 
   @override
   String get onboardingLibraryFolderHint =>
-      'O Mixar lê os arquivos onde eles estão.';
+      'O Mixar lê os ficheiros onde estão.';
 
   @override
   String onboardingLibraryFolderReady(String name) {
@@ -569,11 +569,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get libraryAudioAccessDenied =>
-      'O Mixar precisa de acesso aos seus arquivos de áudio para ler uma pasta. Permita o acesso à música para o Mixar nas configurações do sistema e tente novamente.';
+      'O Mixar precisa de acesso aos seus ficheiros de áudio para ler uma pasta. Permita o acesso à música para o Mixar nas definições do sistema e tente novamente.';
 
   @override
   String libraryFolderImportEmpty(String name) {
-    return 'Nenhum arquivo de áudio encontrado em “$name”.';
+    return 'Nenhum ficheiro de áudio encontrado em “$name”.';
   }
 
   @override
@@ -581,8 +581,8 @@ class AppLocalizationsPt extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Não foi possível ler $count arquivos em “$name”.',
-      one: 'Não foi possível ler 1 arquivo em “$name”.',
+      other: 'Não foi possível ler $count ficheiros em “$name”.',
+      one: 'Não foi possível ler 1 ficheiro em “$name”.',
     );
     return '$_temp0';
   }
@@ -592,7 +592,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingReadyBody =>
-      'Três coisas para saber antes da sua primeira mixagem.';
+      'Três coisas a saber antes da sua primeira mixagem.';
 
   @override
   String get onboardingStart => 'Começar a mixar';
@@ -602,21 +602,21 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingTipLoadBody =>
-      'Arraste-a para um deck ou dê um duplo clique nela.';
+      'Arraste-a para um deck ou faça duplo clique nela.';
 
   @override
   String get onboardingTipAnalyzeTitle => 'A análise corre sozinha';
 
   @override
   String get onboardingTipAnalyzeBody =>
-      'Batida, tonalidade e BPM são detectados para você.';
+      'A batida, a tonalidade e o BPM são detetados por si.';
 
   @override
   String get onboardingTipSettingsTitle => 'Ajuste depois';
 
   @override
   String get onboardingTipSettingsBody =>
-      'Tudo o que você escolheu aqui também está em Configurações.';
+      'Tudo o que escolheu aqui também está nas Configurações.';
 
   @override
   String onboardingControllersDetected(int count) {
@@ -624,8 +624,8 @@ class AppLocalizationsPt extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count controladores encontrados. Confie nos que devem se conectar sozinhos da próxima vez.',
-      one: 'Um controlador encontrado. Confie nele e ele se conecta sozinho da próxima vez.',
+          '$count controladores encontrados. Confie nos que se devem ligar sozinhos da próxima vez.',
+      one: 'Um controlador encontrado. Confie nele e ele liga-se sozinho da próxima vez.',
     );
     return '$_temp0';
   }
@@ -1943,7 +1943,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onboardingLibraryNotFound =>
-      'Nenhuma outra biblioteca de software de mixagem foi encontrada neste computador. Você pode verificar isso em Configurações.';
+      'Nenhuma outra biblioteca de software de mixagem foi encontrada neste computador. Pode verificar isto nas Configurações.';
 
   @override
   String get settingsSectionCurves => 'Curvas';
@@ -2309,6 +2309,154 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'Mostrar os passos de boas-vindas na próxima vez que o Mixar abrir.';
 
   @override
+  String get onboardingLanguage => 'Idioma';
+
+  @override
+  String get onboardingLanguageSystem => 'Idioma do sistema';
+
+  @override
+  String get onboardingAppearanceBody =>
+      'Escolha um tema e uma cor de destaque. O app inteiro muda conforme você escolhe.';
+
+  @override
+  String get onboardingThemeSystem => 'Sistema';
+
+  @override
+  String get onboardingThemeSystemSubtitle => 'Segue o seu computador';
+
+  @override
+  String get onboardingThemeLight => 'Claro';
+
+  @override
+  String get onboardingThemeLightSubtitle => 'Para ambientes claros';
+
+  @override
+  String get onboardingThemeDark => 'Escuro';
+
+  @override
+  String get onboardingThemeDarkSubtitle => 'Para cabines escuras';
+
+  @override
+  String get onboardingLibraryTitleFound => 'Traga a sua biblioteca';
+
+  @override
+  String get onboardingLibraryBody =>
+      'Escolha uma pasta de faixas. Seus arquivos nunca são movidos.';
+
+  @override
+  String get onboardingLibraryBodyFound =>
+      'O Mixar encontrou música de outros apps de DJ. Importe para manter suas playlists. Nenhum arquivo é movido.';
+
+  @override
+  String get onboardingLibraryChooseFolder => 'Escolher uma pasta de música';
+
+  @override
+  String get onboardingLibraryImportSubtitle =>
+      'Encontrada neste computador. Clique para importar.';
+
+  @override
+  String get onboardingLibraryFolderAlternative =>
+      'Sua música está em outro lugar?';
+
+  @override
+  String get onboardingLibraryAddingFolder => 'Adicionando pasta…';
+
+  @override
+  String get onboardingPrivacyTitle => 'Seus dados, sua escolha';
+
+  @override
+  String get onboardingPrivacyBody =>
+      'Compartilhar ajuda a encontrar problemas e melhorar o Mixar. Envia inicializações do app e relatórios de erro. Seus arquivos de música nunca são enviados.';
+
+  @override
+  String get onboardingPrivacyShareNothingTitle => 'Não compartilhar nada';
+
+  @override
+  String get onboardingPrivacyShareNothingSubtitle =>
+      'Nenhum dado de uso ou relatório de erro é enviado.';
+
+  @override
+  String get onboardingPrivacyShareAnonymousTitle =>
+      'Compartilhar dados do aplicativo';
+
+  @override
+  String get onboardingPrivacyShareAnonymousSubtitle =>
+      'Inicializações do app e relatórios de erro.';
+
+  @override
+  String get onboardingPrivacyFootnote =>
+      'Seus arquivos de música nunca são enviados, e caminhos absolutos de arquivos são removidos dos relatórios de erro. Você pode mudar isso em Configurações.';
+
+  @override
+  String get onboardingControllersMappings =>
+      'Os mapeamentos dos botões ficam em Configurações, em Controladores.';
+
+  @override
+  String get onboardingControllersTrustedSubtitle =>
+      'De confiança. Conecta sozinho.';
+
+  @override
+  String get onboardingControllersUntrustedSubtitle => 'Clique para confiar.';
+
+  @override
+  String get onboardingLibraryFolderHint =>
+      'O Mixar lê os arquivos onde eles estão.';
+
+  @override
+  String get libraryAudioAccessDenied =>
+      'O Mixar precisa de acesso aos seus arquivos de áudio para ler uma pasta. Permita o acesso à música para o Mixar nas configurações do sistema e tente novamente.';
+
+  @override
+  String libraryFolderImportEmpty(String name) {
+    return 'Nenhum arquivo de áudio encontrado em “$name”.';
+  }
+
+  @override
+  String libraryFolderImportUnreadable(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Não foi possível ler $count arquivos em “$name”.',
+      one: 'Não foi possível ler 1 arquivo em “$name”.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get onboardingReadyTitle => 'Está tudo pronto';
+
+  @override
+  String get onboardingReadyBody =>
+      'Três coisas para saber antes da sua primeira mixagem.';
+
+  @override
+  String get onboardingTipLoadTitle => 'Carregue uma faixa';
+
+  @override
+  String get onboardingTipLoadBody =>
+      'Arraste-a para um deck ou dê um duplo clique nela.';
+
+  @override
+  String get onboardingTipAnalyzeBody =>
+      'Batida, tonalidade e BPM são detectados para você.';
+
+  @override
+  String get onboardingTipSettingsBody =>
+      'Tudo o que você escolheu aqui também está em Configurações.';
+
+  @override
+  String onboardingControllersDetected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count controladores encontrados. Confie nos que devem se conectar sozinhos da próxima vez.',
+      one: 'Um controlador encontrado. Confie nele e ele se conecta sozinho da próxima vez.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get settingsDeckVinylBrakePause => 'Freio de vinil no pause';
 
   @override
@@ -2420,6 +2568,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get settingsAnalyticsToggle =>
       'Enviar inicializações do app e relatórios de erro';
+
+  @override
+  String get onboardingLibraryNotFound =>
+      'Nenhuma outra biblioteca de software de mixagem foi encontrada neste computador. Você pode verificar isso em Configurações.';
 
   @override
   String get settingsShowTooltipsDescription =>

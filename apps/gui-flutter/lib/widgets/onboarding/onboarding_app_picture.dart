@@ -151,47 +151,9 @@ class OnboardingAppPicturePainter extends CustomPainter {
     _block(canvas, 196, 118, 13, 6, colors.primary, radius: 2);
     _block(canvas, 166, 144, 40, 3, glyph, radius: 1);
 
-    // Left deck.
-    _block(canvas, 8, 80, 140, 72, colors.card, radius: 4);
-    _block(canvas, 14, 86, 14, 14, glyph, radius: 2);
-    _block(canvas, 33, 88, 44, 4, colors.foreground, radius: 2);
-    _block(canvas, 33, 95, 28, 3, faint, radius: 2);
-    for (var row = 0; row < 2; row++) {
-      for (var column = 0; column < 4; column++) {
-        _block(
-          canvas,
-          14 + column * 32.5,
-          106 + row * 14,
-          29,
-          11,
-          glyph,
-          radius: 2,
-        );
-      }
-    }
-    _block(canvas, 14, 137, 62, 10, colors.secondary, radius: 5);
-    _block(canvas, 80, 137, 62, 10, colors.primary, radius: 5);
-
-    // Right deck.
-    _block(canvas, 224, 80, 140, 72, colors.card, radius: 4);
-    _block(canvas, 230, 86, 14, 14, glyph, radius: 2);
-    _block(canvas, 249, 88, 44, 4, colors.foreground, radius: 2);
-    _block(canvas, 249, 95, 28, 3, faint, radius: 2);
-    for (var row = 0; row < 2; row++) {
-      for (var column = 0; column < 4; column++) {
-        _block(
-          canvas,
-          230 + column * 32.5,
-          106 + row * 14,
-          29,
-          11,
-          glyph,
-          radius: 2,
-        );
-      }
-    }
-    _block(canvas, 230, 137, 62, 10, colors.secondary, radius: 5);
-    _block(canvas, 296, 137, 62, 10, colors.primary, radius: 5);
+    // Decks.
+    _deck(canvas, 8, theme, glyph, faint);
+    _deck(canvas, 224, theme, glyph, faint);
 
     // Two waveform strips.
     _waves(canvas, _topWave, 32, glyph);
@@ -201,6 +163,35 @@ class OnboardingAppPicturePainter extends CustomPainter {
     _block(canvas, 0, 0, _width, 14, colors.card);
     _block(canvas, 330, 4, 24, 6, colors.primary, radius: 3);
     _block(canvas, 168, 5, 36, 4, faint, radius: 2);
+  }
+
+  void _deck(
+    Canvas canvas,
+    double x,
+    MixarThemeData theme,
+    Color glyph,
+    Color faint,
+  ) {
+    final colors = theme.colors;
+    _block(canvas, x, 80, 140, 72, colors.card, radius: 4);
+    _block(canvas, x + 6, 86, 14, 14, glyph, radius: 2);
+    _block(canvas, x + 25, 88, 44, 4, colors.foreground, radius: 2);
+    _block(canvas, x + 25, 95, 28, 3, faint, radius: 2);
+    for (var row = 0; row < 2; row++) {
+      for (var column = 0; column < 4; column++) {
+        _block(
+          canvas,
+          x + 6 + column * 32.5,
+          106 + row * 14,
+          29,
+          11,
+          glyph,
+          radius: 2,
+        );
+      }
+    }
+    _block(canvas, x + 6, 137, 62, 10, colors.secondary, radius: 5);
+    _block(canvas, x + 72, 137, 62, 10, colors.primary, radius: 5);
   }
 
   void _waves(

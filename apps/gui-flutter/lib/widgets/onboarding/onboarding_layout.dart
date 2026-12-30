@@ -14,6 +14,10 @@ enum OnboardingLayoutMode { wide, narrow, short }
 
 /// Picks the setup layout from the window size.
 ///
+/// Width is checked before height: a short window narrower than 720 px stays
+/// stacked (`narrow`), not `short`, so the short horizontal layout only applies
+/// to windows at least 720 px wide and under 560 px tall.
+///
 /// Determined once at the page root and shared with every step, so shared
 /// choice tiles and the shell agree on the same breakpoint.
 OnboardingLayoutMode onboardingLayoutModeFor(Size size) {

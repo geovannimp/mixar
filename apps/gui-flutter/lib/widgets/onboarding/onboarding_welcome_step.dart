@@ -22,7 +22,6 @@ class OnboardingWelcomeStep extends StatelessWidget {
           emphasis: true,
           title: l10n.onboardingWelcomeTitle,
           description: l10n.onboardingWelcomeBody,
-          child: const SizedBox.shrink(),
         ),
       ],
     );

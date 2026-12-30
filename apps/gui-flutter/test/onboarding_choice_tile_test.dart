@@ -727,5 +727,25 @@ void main() {
       tester.getSize(find.byType(OnboardingControllerPicture)),
       const Size(134, 88),
     );
+    const rowScale = 134 / 372;
+    final discs = find.byIcon(LucideIcons.disc3);
+    final discRects = [
+      tester.getRect(discs.at(0)),
+      tester.getRect(discs.at(1)),
+    ];
+    for (final rect in discRects) {
+      expect(rect.width, closeTo(72 * rowScale, 0.01));
+      expect(rect.height, closeTo(72 * rowScale, 0.01));
+    }
+    final slidersRect = tester.getRect(
+      find.byIcon(LucideIcons.slidersVertical),
+    );
+    expect(slidersRect.width, closeTo(64 * rowScale, 0.01));
+    expect(slidersRect.height, closeTo(64 * rowScale, 0.01));
+    final box = tester.getRect(find.byType(OnboardingControllerPicture));
+    expect(discRects[0].left, greaterThanOrEqualTo(box.left));
+    expect(discRects[1].right, lessThanOrEqualTo(box.right));
+    expect(discRects[0].top, greaterThanOrEqualTo(box.top));
+    expect(discRects[0].bottom, lessThanOrEqualTo(box.bottom));
   });
 }
