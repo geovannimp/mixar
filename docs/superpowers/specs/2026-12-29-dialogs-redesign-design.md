@@ -121,7 +121,7 @@ Title is the question, and the buttons name the two outcomes. A question that de
 **Export to CDJ USB** has four states in the same dialog:
 
 1. **Ready:** collection and track count, destination with Browse, "Override files already on the drive".
-2. **Working:** a progress line, and the fields are dimmed. Cancel is dimmed too, because an export can't be stopped today.
+2. **Working:** a progress line, and the fields are dimmed. Cancel and the close button are dimmed too, because an export can't be stopped today. Esc and a press outside do nothing until it is done or has failed.
 3. **Done:** what was written and copied, with warnings in a list that scrolls. One button: Done. Each warning looks like the rows in "Delete collection": an icon, a small heading with what it is about (a track or the drive), and the text under it. The app sends warnings as plain text today, so it must also say what each one is about.
 4. **Failed:** the reason, with "Try again" and Close.
 

@@ -47,7 +47,7 @@
 - Produces:
   - `enum MixarDialogSize { question, small, large }`
   - `showMixarDialog<T>({required BuildContext context, required WidgetBuilder builder, MixarDialogSize size = MixarDialogSize.small})`; `showMixarConfirm` always uses `question`
-  - `MixarDialog({String? title, String? description, Widget? child, List<Widget> actions, Widget? error, bool closeEnabled = true, VoidCallback? onSubmit, EdgeInsetsGeometry? contentPadding})`. `onSubmit` is what Enter does: the main button's action, or null while that button is off. `error` sits above the buttons. `closeEnabled: false` dims the close button and makes `PopScope.canPop` false.
+  - `MixarDialog({String? title, String? description, Widget? child, List<Widget> actions, Widget? error, bool closeEnabled = true, VoidCallback? onSubmit, EdgeInsetsGeometry? contentPadding})`. `onSubmit` is what Enter does: the main button's action, or null while that button is off. `error` sits above the buttons. `closeEnabled: false` dims the close button and makes `PopScope.canPop` false, and follows changes while the dialog is open. `PopScope` stops only `maybePop`, which the scrim and Esc use. The close button calls `pop()` today, which would pass it, so it changes to `maybePop()`.
   - `kMixarDialogScrimColor` stays `Color(0x80000000)` and is the only scrim value in `lib/widgets`
   - `const List<BoxShadow> kMixarFloatingShadow` = one shadow, black at 25%, blur 24, offset (0, 8)
 
@@ -144,7 +144,7 @@ Unchosen radios use `mutedForeground` for their outline, which is at least 3 to 
 ### Task 3: Questions
 
 **Files:**
-- Modify: `apps/gui-flutter/lib/widgets/shell/mixar_dialog.dart` (`showMixarConfirm`), and its callers: `core/utils/collection_actions.dart`, `screens/settings_page.dart`, `widgets/settings/{settings_storage_panel,rekordbox_import_panel,mixxx_import_panel,settings_curves_panel}.dart`, `widgets/library/{history_restore_bridge,history_detail_pane}.dart`, `widgets/mixer/deck_cover.dart`, `lib/l10n/app_{en,pt}.arb`
+- Modify: `apps/gui-flutter/lib/widgets/shell/mixar_dialog.dart` (`showMixarConfirm`), and its callers: `apps/gui-flutter/lib/core/utils/collection_actions.dart`, `apps/gui-flutter/lib/screens/settings_page.dart`, `apps/gui-flutter/lib/widgets/settings/{settings_storage_panel,rekordbox_import_panel,mixxx_import_panel,settings_curves_panel}.dart`, `apps/gui-flutter/lib/widgets/library/{history_restore_bridge,history_detail_pane}.dart`, `apps/gui-flutter/lib/widgets/mixer/deck_cover.dart`, `apps/gui-flutter/lib/l10n/app_{en,pt}.arb`
 - Test: `apps/gui-flutter/test/mixar_dialog_test.dart` and the callers' existing tests
 
 **Interfaces:**
@@ -185,8 +185,8 @@ testWidgets('deleting a collection names it and says Delete collection', ...); /
 ### Task 4: Small dialogs
 
 **Files:**
-- Modify: `apps/gui-flutter/lib/widgets/library/{create_collection_dialog,analyze_collection_dialog,collection_actions_menu,history_detail_pane}.dart`, `widgets/mixer/deck_pads_panel.dart`, `widgets/curves/{curve_dialogs,curve_import_export_dialog}.dart`, `lib/l10n/app_{en,pt}.arb`, `crates/config-adapters/src/virtualdj/mod.rs` (error texts)
-- Test: `crates/config-adapters/src/virtualdj/tests.rs`, `apps/gui-flutter/test/{analyze_collection_dialog,collection_actions_menu,history_detail_pane,deck_pads_panel}_test.dart`; create `test/create_collection_dialog_test.dart` and `test/curve_import_dialog_test.dart`
+- Modify: `apps/gui-flutter/lib/widgets/library/{create_collection_dialog,analyze_collection_dialog,collection_actions_menu,history_detail_pane}.dart`, `apps/gui-flutter/lib/widgets/mixer/deck_pads_panel.dart`, `apps/gui-flutter/lib/widgets/curves/{curve_dialogs,curve_import_export_dialog}.dart`, `apps/gui-flutter/lib/l10n/app_{en,pt}.arb`, `crates/config-adapters/src/virtualdj/mod.rs` (error texts)
+- Test: `crates/config-adapters/src/virtualdj/tests.rs`, `apps/gui-flutter/test/{analyze_collection_dialog,collection_actions_menu,history_detail_pane,deck_pads_panel}_test.dart`; create `apps/gui-flutter/test/create_collection_dialog_test.dart` and `apps/gui-flutter/test/curve_import_dialog_test.dart`
 
 **Interfaces:**
 - Consumes: `MixarChoiceList`, `MixarChoiceTiles`, `SettingsCheckbox.description`, `MixarIconRow`.
@@ -272,7 +272,7 @@ Exact messages:
 ### Task 6: CDJ export stays open until it is done
 
 **Files:**
-- Modify: `apps/gui-flutter/lib/widgets/library/export_cdj_usb_dialog.dart`, `lib/l10n/app_{en,pt}.arb`
+- Modify: `apps/gui-flutter/lib/widgets/library/export_cdj_usb_dialog.dart`, `apps/gui-flutter/lib/l10n/app_{en,pt}.arb`
 - Test: `apps/gui-flutter/test/export_cdj_usb_dialog_test.dart`
 
 **Interfaces:**
@@ -285,7 +285,8 @@ States: ready, working, done, failed (frames 6.11 to 6.14). Titles: "Exported", 
 
 ```dart
 testWidgets('working: fields, Cancel, close and Export are off; one "Exporting…"', ...);
-testWidgets('working: Esc and a press outside do not close it', ...);
+testWidgets('working: Esc, the close button and a press outside do not close it', ...);
+testWidgets('working ends: it can be closed again', ...);
 testWidgets('done: summary, warnings with headings, one Done button, no toast', ...);
 testWidgets('done: 40 warnings scroll and Done stays visible', ...);
 testWidgets('one warning reads "Exported with 1 warning"', ...);
