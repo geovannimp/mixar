@@ -82,31 +82,106 @@ void main() {
     }
   });
 
-  testWidgets('choice list: pressing a row and arrow keys change the value', (
+  testWidgets(
+    'choice list: pressing a row and keyboard activation change the value',
+    (tester) async {
+      var value = 'csv';
+      await pumpPart(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) => choiceListHarness(
+            initial: value,
+            onChanged: (next) => setState(() => value = next),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('M3U8'));
+      await tester.pump();
+      expect(value, 'm3u8');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(value, 'text');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(value, 'm3u8');
+
+      // Tab moves focus to the next row without changing the value; Enter
+      // activates that focused row.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(value, 'm3u8');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(value, 'text');
+
+      // Shift+Tab moves back to the previous row; Space activates it.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(value, 'text');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(value, 'm3u8');
+    },
+  );
+
+  testWidgets('choice list: changing choices keeps existing focus nodes', (
     tester,
   ) async {
-    var value = 'csv';
+    final count = ValueNotifier<int>(3);
+    addTearDown(count.dispose);
+    const allChoices = [
+      MixarChoice(value: 'csv', label: 'CSV'),
+      MixarChoice(value: 'm3u8', label: 'M3U8'),
+      MixarChoice(value: 'text', label: 'Plain text'),
+      MixarChoice(value: 'json', label: 'JSON'),
+    ];
     await pumpPart(
       tester,
-      StatefulBuilder(
-        builder: (context, setState) => choiceListHarness(
-          initial: value,
-          onChanged: (next) => setState(() => value = next),
+      SizedBox(
+        width: 432,
+        child: ValueListenableBuilder<int>(
+          valueListenable: count,
+          builder: (context, n, _) => MixarChoiceList<String>(
+            value: 'csv',
+            choices: allChoices.take(n).toList(),
+            onChanged: (_) {},
+          ),
         ),
       ),
     );
 
-    await tester.tap(find.text('M3U8'));
-    await tester.pump();
-    expect(value, 'm3u8');
+    List<FocusNode?> rowNodes() => tester
+        .widgetList<Focus>(
+          find.descendant(
+            of: find.byType(MixarChoiceList<String>),
+            matching: find.byType(Focus),
+          ),
+        )
+        .map((focus) => focus.focusNode)
+        .toList();
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump();
-    expect(value, 'text');
+    final initial = rowNodes();
+    expect(initial, hasLength(3));
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    count.value = 4;
     await tester.pump();
-    expect(value, 'm3u8');
+    final grown = rowNodes();
+    expect(grown, hasLength(4));
+    expect(grown[0], same(initial[0]));
+    expect(grown[1], same(initial[1]));
+    expect(grown[2], same(initial[2]));
+
+    count.value = 2;
+    await tester.pump();
+    final shrunk = rowNodes();
+    expect(shrunk, hasLength(2));
+    expect(shrunk[0], same(initial[0]));
+    expect(shrunk[1], same(initial[1]));
   });
 
   testWidgets('choice list: each row is announced as a radio with its state', (
@@ -152,6 +227,7 @@ void main() {
     tester,
   ) async {
     var value = 'folder';
+    final changed = <String>[];
     await pumpPart(
       tester,
       SizedBox(
@@ -176,7 +252,10 @@ void main() {
                 icon: LucideIcons.sparkles,
               ),
             ],
-            onChanged: (next) => setState(() => value = next),
+            onChanged: (next) {
+              changed.add(next);
+              setState(() => value = next);
+            },
           ),
         ),
       ),
@@ -198,15 +277,26 @@ void main() {
     expect(tileRects[2].height, tileRects[0].height);
 
     expect(find.byIcon(LucideIcons.check), findsOneWidget);
-    final checkRect = tester.getRect(find.byIcon(LucideIcons.check));
-    expect(tileRects[0].contains(checkRect.center), isTrue);
+    expect(tester.widget<Icon>(find.byIcon(LucideIcons.check)).size, 14);
+    final checkCenter = tester.getCenter(find.byIcon(LucideIcons.check));
+    expect(tileRects[0].contains(checkCenter), isTrue);
+    expect(checkCenter.dx, closeTo(tileRects[0].right - 17, 0.01));
+    expect(checkCenter.dy, closeTo(tileRects[0].top + 17, 0.01));
 
     await tester.tap(find.text('Playlist'));
     await tester.pump();
     expect(value, 'playlist');
+    expect(changed, ['playlist']);
     expect(find.byIcon(LucideIcons.check), findsOneWidget);
-    final movedCheck = tester.getRect(find.byIcon(LucideIcons.check));
-    expect(tileRects[1].contains(movedCheck.center), isTrue);
+    final movedCheck = tester.getCenter(find.byIcon(LucideIcons.check));
+    expect(tileRects[1].contains(movedCheck), isTrue);
+    expect(movedCheck.dx, closeTo(tileRects[1].right - 17, 0.01));
+    expect(movedCheck.dy, closeTo(tileRects[1].top + 17, 0.01));
+
+    // Pressing the chosen tile again does not emit another change.
+    await tester.tap(find.text('Playlist'));
+    await tester.pump();
+    expect(changed, ['playlist']);
   });
 
   testWidgets('icon row: icon centred on the first line without a heading', (

@@ -33,7 +33,11 @@ class MixarChoiceTiles<T> extends StatelessWidget {
               child: _MixarChoiceTile<T>(
                 choice: choice,
                 selected: choice.value == value,
-                onTap: () => onChanged(choice.value),
+                onTap: () {
+                  if (choice.value != value) {
+                    onChanged(choice.value);
+                  }
+                },
               ),
             ),
         ],
@@ -113,10 +117,16 @@ class _MixarChoiceTile<T> extends StatelessWidget {
                   PositionedDirectional(
                     top: 8,
                     end: 8,
-                    child: Icon(
-                      LucideIcons.check,
-                      size: 18,
-                      color: colors.primary,
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: Center(
+                        child: Icon(
+                          LucideIcons.check,
+                          size: 14,
+                          color: colors.primary,
+                        ),
+                      ),
                     ),
                   ),
               ],

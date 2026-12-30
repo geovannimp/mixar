@@ -48,11 +48,19 @@ class _MixarChoiceListState<T> extends State<MixarChoiceList<T>> {
   @override
   void didUpdateWidget(covariant MixarChoiceList<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.choices.length != widget.choices.length) {
-      for (final node in _focusNodes) {
-        node.dispose();
-      }
-      _focusNodes = _createFocusNodes(widget.choices.length);
+    final targetLength = widget.choices.length;
+    if (targetLength > _focusNodes.length) {
+      _focusNodes.addAll(
+        _createFocusNodes(targetLength, start: _focusNodes.length),
+      );
+    } else if (targetLength < _focusNodes.length) {
+      final removed = _focusNodes.sublist(targetLength);
+      _focusNodes.removeRange(targetLength, _focusNodes.length);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final node in removed) {
+          node.dispose();
+        }
+      });
     }
   }
 
@@ -64,8 +72,8 @@ class _MixarChoiceListState<T> extends State<MixarChoiceList<T>> {
     super.dispose();
   }
 
-  List<FocusNode> _createFocusNodes(int length) => [
-    for (var i = 0; i < length; i++)
+  List<FocusNode> _createFocusNodes(int length, {int start = 0}) => [
+    for (var i = start; i < length; i++)
       FocusNode(debugLabel: 'MixarChoiceList[$i]'),
   ];
 
@@ -85,6 +93,10 @@ class _MixarChoiceListState<T> extends State<MixarChoiceList<T>> {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
+      _selectIndex(index);
+      return KeyEventResult.handled;
+    }
     final last = widget.choices.length - 1;
     int? target;
     if (key == LogicalKeyboardKey.arrowDown ||
@@ -114,7 +126,7 @@ class _MixarChoiceListState<T> extends State<MixarChoiceList<T>> {
       children: [
         for (var i = 0; i < widget.choices.length; i++)
           _MixarChoiceRow<T>(
-            key: ValueKey<Object?>('mixar-choice-${widget.choices[i].value}'),
+            key: ObjectKey(widget.choices[i].value),
             choice: widget.choices[i],
             selected: widget.choices[i].value == widget.value,
             focusNode: _focusNodes[i],
