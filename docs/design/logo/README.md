@@ -20,7 +20,7 @@ The small files have wider gaps, so the lines between the shapes stay open.
 
 Three folders hold files that are ready to use:
 
-- `app/` goes in `apps/gui-flutter/assets/`. After replacing the icons there, run `moon run gui-flutter:icons` to make the icons for each system. The app shows PNG files, so the logo comes in four sizes for different screens.
+- `app/` goes in `apps/gui-flutter/assets/`. After replacing the icons there, run `moon run gui-flutter:icons` to make the icons for Android, macOS, Windows and the web. Linux uses `mixar-icon.png` directly. The app shows PNG files, so the logo comes in four sizes for different screens.
 - `website/` goes in `apps/website/public/`.
 - `readme/` goes in `docs/`. It is the picture at the top of the project's README.
 
