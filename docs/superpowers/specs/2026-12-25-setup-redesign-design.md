@@ -22,7 +22,7 @@ That is five steps, or six with a controller. Sound is not part of setup.
 ## Layout
 
 - **Centred.** Headline, one line of text, then the choices as cards with a picture. Back, progress and Continue are at the bottom.
-- **Cards.** 372 wide, picture 200 high, 24 apart. The picked card has the accent outline, the tint and a check mark.
+- **Cards.** Up to 372 wide, picture 200 high, 24 apart. Wide-window card rows stay side by side and shrink equally to fit the available width, capped at their design width and centered. The picked card has the accent outline, the tint and a check mark.
 - **Narrow windows and phones (5.8 to 5.14).** Each card becomes a row, 88 high, with a small picture on the left. The rows are stacked.
 - **Short windows, such as a phone on its side (5.15).** The same rows, next to each other.
 - If the content is still too tall, it scrolls. The title bar and the bottom buttons stay in place.
@@ -53,9 +53,9 @@ That is five steps, or six with a controller. Sound is not part of setup.
 ## Behaviour
 
 - **Appearance:** one choice each for theme and accent. The whole window changes at once, as today.
-- **Controllers:** one card for each controller. Clicking a card trusts it, and clicking again stops trusting it. Cards are not trusted at first; 5.3 shows one after it is picked. More than three wrap to a new line.
+- **Controllers:** one card for each controller. Clicking a card trusts it, and clicking again stops trusting it. Cards are not trusted at first; 5.3 shows one after it is picked. Up to three fit on a row, shrinking to fit; more than three wrap to a new centered row.
 - **Library, something found (5.4):** the found libraries are the main choice, as two large cards, 460 wide. With only one found, it is one card in the middle. The folder is a smaller button below them, and it opens the folder picker. Clicking a library card starts today's import, with the same confirmation. A card is busy while it works, then gets the check mark. The folder button does the same and then names the folder it added. If something fails, it goes back to how it was and a toast says why.
-- **Library, nothing found (5.5):** only the folder card, with a line that says where to import later. If just one app is missing, the line names that one.
+- **Library, nothing found (5.5):** only the folder card, with a generic line that says no other mixing software library was found and it can be checked in Settings. The same generic line shows when one library is found and the other is missing; when both are found no missing line shows.
 - **Library, still looking:** only the folder card, without the "not found" line.
 - **Privacy:** "Share nothing" is picked at first, as today. The copy states what is sent: app launches and error reports, never music, with absolute file paths removed from error reports (checked against `crates/analytics`).
 - **Ready:** the tips are plain text with an icon: no card, no outline, no hover. They must not look like the cards you can click. "Skip setup" is hidden here.

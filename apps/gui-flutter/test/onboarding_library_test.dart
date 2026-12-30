@@ -26,6 +26,9 @@ import 'support/mixar_material_app.dart';
 
 const _mixxxPath = '/home/me/.mixxx/mixxxdb.sqlite';
 const _rekordboxPath = '/home/me/Library/Pioneer/rekordbox/master.db';
+const _genericMissing =
+    'No other mixing software library was found on this computer. '
+    'You can check this in Settings.';
 
 MixxxImportPreview _mixxxPreview(String dbPath) => MixxxImportPreview(
   dbPath: dbPath,
@@ -169,7 +172,7 @@ void main() {
     expect(find.byType(OnboardingLibraryPicture), findsNWidgets(2));
     expect(find.text('Music somewhere else?'), findsOneWidget);
     expect(find.text('Choose a music folder'), findsOneWidget);
-    expect(find.textContaining('library found on this computer'), findsNothing);
+    expect(find.text(_genericMissing), findsNothing);
 
     final tiles = tester
         .widgetList<OnboardingChoiceTile>(find.byType(OnboardingChoiceTile))
@@ -183,7 +186,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('one found library gets one card and names the missing app', (
+  testWidgets('one found library gets one card and the generic missing line', (
     tester,
   ) async {
     await pumpLibrary(
@@ -195,20 +198,14 @@ void main() {
     expect(find.text('Bring your library'), findsOneWidget);
     expect(find.text('Mixxx'), findsOneWidget);
     expect(find.text('Rekordbox'), findsNothing);
-    expect(
-      find.text(
-        'No Rekordbox library found on this computer. You can import one later '
-        'in Settings, under Integrations.',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester.getSize(find.byType(OnboardingChoiceTile)),
-      const Size(460, 288),
-    );
+    expect(find.textContaining('Rekordbox'), findsNothing);
+    expect(find.text(_genericMissing), findsOneWidget);
+    final card = tester.getRect(find.byType(OnboardingChoiceTile));
+    expect(card.size, const Size(460, 288));
+    expect(card.center.dx, closeTo(640, 0.01));
   });
 
-  testWidgets('one missing Mixxx is named when only Rekordbox is found', (
+  testWidgets('one missing Mixxx shows the generic missing line', (
     tester,
   ) async {
     await pumpLibrary(
@@ -219,16 +216,11 @@ void main() {
 
     expect(find.text('Rekordbox'), findsOneWidget);
     expect(find.text('Mixxx'), findsNothing);
-    expect(
-      find.text(
-        'No Mixxx library found on this computer. You can import one later '
-        'in Settings, under Integrations.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Mixxx'), findsNothing);
+    expect(find.text(_genericMissing), findsOneWidget);
   });
 
-  testWidgets('nothing found offers only the folder card and both missing app '
+  testWidgets('nothing found offers only the folder card and generic missing '
       'line', (tester) async {
     await pumpLibrary(tester);
 
@@ -239,15 +231,9 @@ void main() {
     );
     expect(find.byType(OnboardingLibraryPicture), findsNothing);
     expect(find.byType(OnboardingFolderPicture), findsOneWidget);
-    expect(find.text('Mixxx'), findsNothing);
-    expect(find.text('Rekordbox'), findsNothing);
-    expect(
-      find.text(
-        'No Mixxx or Rekordbox library found on this computer. You can import '
-        'one later in Settings, under Integrations.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Mixxx'), findsNothing);
+    expect(find.textContaining('Rekordbox'), findsNothing);
+    expect(find.text(_genericMissing), findsOneWidget);
     final tile = tester.widget<OnboardingChoiceTile>(
       find.byType(OnboardingChoiceTile),
     );
@@ -274,7 +260,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(OnboardingChoiceTile), findsOneWidget);
-    expect(find.textContaining('library found on this computer'), findsNothing);
+    expect(find.text(_genericMissing), findsNothing);
 
     await pumpLibrary(
       tester,
@@ -283,7 +269,51 @@ void main() {
     );
     expect(find.text('Bring your music'), findsOneWidget);
     expect(find.byType(OnboardingChoiceTile), findsOneWidget);
-    expect(find.textContaining('library found on this computer'), findsNothing);
+    expect(find.text(_genericMissing), findsNothing);
+  });
+
+  testWidgets('wide import cards stay side by side and shrink to fit', (
+    tester,
+  ) async {
+    for (final (size, expectedWidth) in [
+      (const Size(1280, 800), 460.0),
+      (const Size(1024, 768), 420.0),
+    ]) {
+      await pumpLibrary(
+        tester,
+        size: size,
+        mixxxProbe: () async => _mixxxPath,
+        rekordboxProbe: () async => _rekordboxPath,
+      );
+
+      final tiles = find.byType(OnboardingChoiceTile);
+      expect(tiles, findsNWidgets(2));
+      final first = tester.getRect(tiles.at(0));
+      final second = tester.getRect(tiles.at(1));
+      expect(first.top, second.top);
+      expect(first.width, closeTo(expectedWidth, 0.01));
+      expect(second.width, closeTo(expectedWidth, 0.01));
+      expect(first.height, 288);
+      expect(second.height, 288);
+      expect(second.left - first.right, closeTo(24, 0.01));
+      expect(first.left, closeTo(size.width - second.right, 0.01));
+      expect(
+        tester.getTopLeft(find.text('Rekordbox')).dx,
+        lessThan(tester.getTopLeft(find.text('Mixxx')).dx),
+      );
+      expect(tester.takeException(), isNull);
+    }
+
+    await pumpLibrary(
+      tester,
+      size: const Size(1024, 768),
+      mixxxProbe: () async => _mixxxPath,
+      rekordboxProbe: () async => null,
+    );
+    final single = tester.getRect(find.byType(OnboardingChoiceTile));
+    expect(single.size, const Size(460, 288));
+    expect(single.center.dx, closeTo(512, 0.01));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('narrow library stacks rows and the folder action vertically', (

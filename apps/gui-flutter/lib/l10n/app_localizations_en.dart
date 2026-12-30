@@ -1894,13 +1894,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLibraryFieldKey => 'Key';
 
   @override
-  String onboardingLibraryNotFoundOne(String name) {
-    return 'No $name library found on this computer. You can import one later in Settings, under Integrations.';
-  }
-
-  @override
-  String get onboardingLibraryNotFoundBoth =>
-      'No Mixxx or Rekordbox library found on this computer. You can import one later in Settings, under Integrations.';
+  String get onboardingLibraryNotFound =>
+      'No other mixing software library was found on this computer. You can check this in Settings.';
 
   @override
   String get settingsSectionCurves => 'Curves';

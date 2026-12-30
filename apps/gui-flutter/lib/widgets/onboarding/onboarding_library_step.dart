@@ -176,14 +176,9 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
     final found = resolved && (mixxx != null || rekordbox != null);
     final busy = _busy;
 
-    final missingCopy = !resolved
+    final missingCopy = !resolved || (mixxx != null && rekordbox != null)
         ? null
-        : switch ((mixxx == null, rekordbox == null)) {
-            (true, true) => l10n.onboardingLibraryNotFoundBoth,
-            (true, false) => l10n.onboardingLibraryNotFoundOne('Mixxx'),
-            (false, true) => l10n.onboardingLibraryNotFoundOne('Rekordbox'),
-            _ => null,
-          };
+        : l10n.onboardingLibraryNotFound;
     final missingNote = missingCopy == null
         ? null
         : ConstrainedBox(
@@ -249,10 +244,9 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
         _importTile(_LibraryTarget.mixxx, 'Mixxx', mixxx, l10n, busy),
     ];
     final choices = switch (layout) {
-      OnboardingLayoutMode.wide => Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 24,
-        runSpacing: 24,
+      OnboardingLayoutMode.wide => OnboardingChoiceCardRow(
+        maxCardWidth: 460,
+        maxPerRow: 2,
         children: importTiles,
       ),
       OnboardingLayoutMode.narrow => Column(

@@ -855,15 +855,7 @@
   "settingsLibraryFieldColor": "Etiqueta de cor",
   "settingsLibraryFieldBpm": "BPM",
   "settingsLibraryFieldKey": "Tom",
-  "onboardingLibraryNotFoundOne": "Nenhuma biblioteca do {name} encontrada neste computador. Você pode importar uma depois em Configurações, em Integrações.",
-  "@onboardingLibraryNotFoundOne": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "onboardingLibraryNotFoundBoth": "Nenhuma biblioteca do Mixxx ou do Rekordbox encontrada neste computador. Você pode importar uma depois em Configurações, em Integrações.",
+  "onboardingLibraryNotFound": "Nenhuma outra biblioteca de software de mixagem foi encontrada neste computador. Você pode verificar isso em Configurações.",
   "settingsSectionCurves": "Curvas",
   "settingsCurvesDescription": "Crie curvas e conjuntos de curvas personalizados para o crossfader e importe ou exporte pelo adaptador do VirtualDJ.",
   "curvesCustomTitle": "Curvas personalizadas",

@@ -43,10 +43,9 @@ class OnboardingPrivacyStep extends StatelessWidget {
     ];
 
     final choices = switch (layout) {
-      OnboardingLayoutMode.wide => Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 24,
-        runSpacing: 24,
+      OnboardingLayoutMode.wide => OnboardingChoiceCardRow(
+        maxCardWidth: 372,
+        maxPerRow: 2,
         children: tiles,
       ),
       OnboardingLayoutMode.narrow => Column(

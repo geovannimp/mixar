@@ -3136,17 +3136,11 @@ abstract class AppLocalizations {
   /// **'Key'**
   String get settingsLibraryFieldKey;
 
-  /// No description provided for @onboardingLibraryNotFoundOne.
+  /// No description provided for @onboardingLibraryNotFound.
   ///
   /// In en, this message translates to:
-  /// **'No {name} library found on this computer. You can import one later in Settings, under Integrations.'**
-  String onboardingLibraryNotFoundOne(String name);
-
-  /// No description provided for @onboardingLibraryNotFoundBoth.
-  ///
-  /// In en, this message translates to:
-  /// **'No Mixxx or Rekordbox library found on this computer. You can import one later in Settings, under Integrations.'**
-  String get onboardingLibraryNotFoundBoth;
+  /// **'No other mixing software library was found on this computer. You can check this in Settings.'**
+  String get onboardingLibraryNotFound;
 
   /// No description provided for @settingsSectionCurves.
   ///

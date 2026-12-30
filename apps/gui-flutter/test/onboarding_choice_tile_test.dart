@@ -1,17 +1,19 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/mixar_accent.dart';
 import 'package:gui_flutter/core/theme/mixar_palette.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_appearance_step.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_controllers_step.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/mixar_material_app.dart';
 
@@ -54,6 +56,59 @@ void main() {
       ),
     );
   }
+
+  Future<void> pumpStep(
+    WidgetTester tester,
+    Widget child, {
+    required Size size,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      mixarTestMaterialApp(
+        theme: MixarThemeData.dark(),
+        home: ProviderScope(
+          child: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: OnboardingLayoutScope(
+                mode: onboardingLayoutModeFor(size),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  const controllerFixtures = [
+    DetectedController(
+      portName: 'Deck A MIDI 1',
+      mappingName: 'Pioneer DDJ-400',
+      deviceId: 'pioneer.ddj-400',
+    ),
+    DetectedController(
+      portName: 'Deck B MIDI 1',
+      mappingName: 'Pioneer DDJ-SB3',
+      deviceId: 'pioneer.ddj-sb3',
+    ),
+    DetectedController(
+      portName: 'Deck C MIDI 1',
+      mappingName: 'Pioneer DDJ-SX',
+      deviceId: 'pioneer.ddj-sx',
+    ),
+    DetectedController(
+      portName: 'Deck D MIDI 1',
+      mappingName: 'Pioneer DDJ-FLX4',
+      deviceId: 'pioneer.ddj-flx4',
+    ),
+  ];
 
   BoxDecoration? foregroundBorder(WidgetTester tester) {
     final boxes = tester.widgetList<DecoratedBox>(
@@ -364,6 +419,129 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pump();
     expect(taps, 2);
+  });
+
+  testWidgets('appearance cards stay in one row and shrink to fit on wide', (
+    tester,
+  ) async {
+    for (final (size, expectedWidth) in [
+      (const Size(1360, 800), 372.0),
+      (const Size(1280, 800), 1072 / 3),
+      (const Size(1024, 768), 272.0),
+    ]) {
+      await pumpStep(
+        tester,
+        OnboardingAppearanceStep(
+          draft: defaultAppSettings(),
+          onChanged: (_) {},
+        ),
+        size: size,
+      );
+
+      final tiles = find.byType(OnboardingChoiceTile);
+      expect(tiles, findsNWidgets(3));
+      final rects = [
+        for (var index = 0; index < 3; index++) tester.getRect(tiles.at(index)),
+      ];
+      for (var index = 0; index < 3; index++) {
+        expect(rects[index].top, rects[0].top);
+        expect(rects[index].width, closeTo(expectedWidth, 0.01));
+        expect(rects[index].height, 288);
+        if (index > 0) {
+          expect(rects[index].left - rects[index - 1].right, closeTo(24, 0.01));
+        }
+      }
+      expect(
+        tester.getTopLeft(find.text('System')).dx,
+        lessThan(tester.getTopLeft(find.text('Light')).dx),
+      );
+      expect(
+        tester.getTopLeft(find.text('Light')).dx,
+        lessThan(tester.getTopLeft(find.text('Dark')).dx),
+      );
+      expect(rects[0].left, closeTo(size.width - rects[2].right, 0.01));
+      expect(rects[0].left, greaterThanOrEqualTo(80));
+      expect(rects[2].right, lessThanOrEqualTo(size.width - 80));
+      final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+      expect(scrollable.position.maxScrollExtent, 0);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('controller cards fit up to three per row on wide windows', (
+    tester,
+  ) async {
+    for (final (size, expectedWidth) in [
+      (const Size(1280, 800), 1072 / 3),
+      (const Size(1024, 768), 272.0),
+    ]) {
+      await pumpStep(
+        tester,
+        OnboardingControllersStep(
+          draft: defaultAppSettings(),
+          controllers: controllerFixtures.take(3).toList(),
+          onChanged: (_) {},
+        ),
+        size: size,
+      );
+
+      final tiles = find.byType(OnboardingChoiceTile);
+      expect(tiles, findsNWidgets(3));
+      final rects = [
+        for (var index = 0; index < 3; index++) tester.getRect(tiles.at(index)),
+      ];
+      for (var index = 0; index < 3; index++) {
+        expect(rects[index].top, rects[0].top);
+        expect(rects[index].width, closeTo(expectedWidth, 0.01));
+        expect(rects[index].height, 288);
+        if (index > 0) {
+          expect(rects[index].left - rects[index - 1].right, closeTo(24, 0.01));
+        }
+      }
+      expect(
+        tester.getTopLeft(find.text('Pioneer DDJ-400')).dx,
+        lessThan(tester.getTopLeft(find.text('Pioneer DDJ-SB3')).dx),
+      );
+      expect(
+        tester.getTopLeft(find.text('Pioneer DDJ-SB3')).dx,
+        lessThan(tester.getTopLeft(find.text('Pioneer DDJ-SX')).dx),
+      );
+      expect(rects[0].left, closeTo(size.width - rects[2].right, 0.01));
+      expect(rects[0].left, greaterThanOrEqualTo(80));
+      expect(rects[2].right, lessThanOrEqualTo(size.width - 80));
+      final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+      expect(scrollable.position.maxScrollExtent, 0);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('more than three controller cards wrap onto a centered row', (
+    tester,
+  ) async {
+    await pumpStep(
+      tester,
+      OnboardingControllersStep(
+        draft: defaultAppSettings(),
+        controllers: controllerFixtures,
+        onChanged: (_) {},
+      ),
+      size: const Size(1280, 800),
+    );
+
+    final tiles = find.byType(OnboardingChoiceTile);
+    expect(tiles, findsNWidgets(4));
+    final rects = [
+      for (var index = 0; index < 4; index++) tester.getRect(tiles.at(index)),
+    ];
+    expect(rects[1].top, rects[0].top);
+    expect(rects[2].top, rects[0].top);
+    expect(rects[0].width, closeTo(1072 / 3, 0.01));
+    expect(rects[1].width, closeTo(rects[0].width, 0.01));
+    expect(rects[2].width, closeTo(rects[0].width, 0.01));
+    expect(rects[3].top - rects[0].bottom, closeTo(24, 0.01));
+    expect(rects[3].width, 372);
+    expect(rects[3].center.dx, closeTo(640, 0.01));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('controller without a device id renders disabled', (

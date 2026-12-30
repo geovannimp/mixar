@@ -160,6 +160,38 @@ void main() {
       expect(tiles[1].selected, isFalse);
     });
 
+    testWidgets('privacy cards stay side by side and shrink to fit on wide', (
+      tester,
+    ) async {
+      for (final (size, expectedWidth) in [
+        (const Size(1280, 800), 372.0),
+        (const Size(1024, 768), 372.0),
+        (const Size(800, 800), 308.0),
+      ]) {
+        await pumpStep(
+          tester,
+          OnboardingPrivacyStep(draft: defaultAppSettings(), onChanged: (_) {}),
+          size: size,
+        );
+
+        final tiles = find.byType(OnboardingChoiceTile);
+        expect(tiles, findsNWidgets(2));
+        final first = tester.getRect(tiles.at(0));
+        final second = tester.getRect(tiles.at(1));
+        expect(first.top, second.top);
+        expect(first.width, closeTo(expectedWidth, 0.01));
+        expect(second.width, closeTo(expectedWidth, 0.01));
+        expect(first.height, 288);
+        expect(second.left - first.right, closeTo(24, 0.01));
+        expect(first.left, closeTo(size.width - second.right, 0.01));
+        final scrollable = tester.state<ScrollableState>(
+          find.byType(Scrollable),
+        );
+        expect(scrollable.position.maxScrollExtent, 0);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets('privacy cards become stacked rows on a phone', (tester) async {
       await pumpStep(
         tester,

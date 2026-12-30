@@ -1,5 +1,6 @@
 export 'package:gui_flutter/widgets/onboarding/onboarding_app_picture.dart';
 export 'package:gui_flutter/widgets/onboarding/onboarding_body.dart';
+export 'package:gui_flutter/widgets/onboarding/onboarding_card_row.dart';
 export 'package:gui_flutter/widgets/onboarding/onboarding_choice_tile.dart';
 export 'package:gui_flutter/widgets/onboarding/onboarding_language_button.dart';
 export 'package:gui_flutter/widgets/onboarding/onboarding_language_menu.dart';

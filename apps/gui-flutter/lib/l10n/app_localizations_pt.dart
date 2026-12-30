@@ -1922,13 +1922,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsLibraryFieldKey => 'Tom';
 
   @override
-  String onboardingLibraryNotFoundOne(String name) {
-    return 'Nenhuma biblioteca do $name encontrada neste computador. Você pode importar uma depois em Configurações, em Integrações.';
-  }
-
-  @override
-  String get onboardingLibraryNotFoundBoth =>
-      'Nenhuma biblioteca do Mixxx ou do Rekordbox encontrada neste computador. Você pode importar uma depois em Configurações, em Integrações.';
+  String get onboardingLibraryNotFound =>
+      'Nenhuma outra biblioteca de software de mixagem foi encontrada neste computador. Você pode verificar isso em Configurações.';
 
   @override
   String get settingsSectionCurves => 'Curvas';

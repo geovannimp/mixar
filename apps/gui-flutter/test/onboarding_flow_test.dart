@@ -468,12 +468,19 @@ void main() {
     await tapNext(tester); // Controller setup.
     expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
 
-    final tops = [
-      for (final controller in controllers)
-        tester.getTopLeft(find.text(controller.mappingName!)).dy,
+    final tiles = find.byType(OnboardingChoiceTile);
+    expect(tiles, findsNWidgets(controllers.length));
+    final rects = [
+      for (var index = 0; index < controllers.length; index++)
+        tester.getRect(tiles.at(index)),
     ];
-    expect(tops[2], greaterThan(tops[0]));
-    expect(tops[2], greaterThan(tops[1]));
+    expect(rects[1].top, rects[0].top);
+    expect(rects[2].top, rects[0].top);
+    expect(rects[2].width, closeTo(rects[0].width, 0.01));
+    expect(rects[0].width, lessThan(372));
+    expect(rects[3].top - rects[0].bottom, closeTo(24, 0.01));
+    expect(rects[3].width, 372);
+    expect(rects[3].center.dx, closeTo(640, 0.01));
     expect(tester.takeException(), isNull);
   });
 
@@ -514,8 +521,15 @@ void main() {
     );
     expect(
       find.textContaining('Rekordbox'),
+      findsNothing,
+      reason: 'the missing library is not named',
+    );
+    expect(
+      find.text(
+        'No other mixing software library was found on this computer. '
+        'You can check this in Settings.',
+      ),
       findsOneWidget,
-      reason: 'the missing library is named once, under the folder action',
     );
   });
 
