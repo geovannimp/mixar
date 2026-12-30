@@ -116,6 +116,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     if (!mounted) {
       return;
     }
+    // A fresh setup starts with no library result carried over from a previous
+    // run in the same process.
+    ref.read(onboardingLibraryProgressProvider.notifier).reset();
     // Probe fresh: a provider read before this page opened keeps its first
     // answer, and the hardware may have changed since.
     ref.invalidate(onboardingControllersProvider);
@@ -334,6 +337,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     if (mounted) {
       setState(() => _busy = false);
     }
+    container.read(onboardingLibraryProgressProvider.notifier).reset();
     return result;
   }
 

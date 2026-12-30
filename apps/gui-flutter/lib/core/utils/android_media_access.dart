@@ -13,12 +13,6 @@ const androidEnsureAudioReadMethod = 'ensureAudioReadPermission';
 
 const _channel = MethodChannel(androidMediaAccessChannel);
 
-/// Shown when the runtime permission is refused, so the folder import stops
-/// with a reason instead of landing as an empty collection.
-const audioReadDeniedMessage =
-    'Mixar needs access to your audio files to read a folder. Allow music '
-    'access for Mixar in system settings, then try again.';
-
 /// Whether the app may read audio files at their on-disk path.
 ///
 /// Android scoped storage hides other apps' media from the raw `std::fs` reads

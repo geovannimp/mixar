@@ -7,9 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/mixar_accent.dart';
+import 'package:gui_flutter/core/utils/android_media_access.dart';
 import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
+import 'package:gui_flutter/core/utils/library_import_actions.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/onboarding/onboarding_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
@@ -17,6 +20,7 @@ import 'package:gui_flutter/screens/app_shell.dart';
 import 'package:gui_flutter/screens/application.dart';
 import 'package:gui_flutter/screens/onboarding_page.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
+import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_floating_hero.dart';
@@ -35,6 +39,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'support/fake_library_transport.dart';
 import 'support/fake_settings_transport.dart';
 import 'support/mixar_material_app.dart';
 
@@ -222,6 +227,7 @@ void main() {
     List<DetectedController> controllers = const [],
     String? mixxxPath,
     String? rekordboxPath,
+    List<Override> extraOverrides = const [],
   }) async {
     configureTestSurface(tester, motion: motion);
     final settings = FakeSettingsTransport(
@@ -235,7 +241,7 @@ void main() {
       controllers: controllers,
       mixxxPath: mixxxPath,
       rekordboxPath: rekordboxPath,
-    );
+    )..addAll(extraOverrides);
     final container = ProviderContainer(overrides: overrides);
     addTearDown(container.dispose);
     await preloadAppSettings(container);
@@ -772,6 +778,120 @@ void main() {
     expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
     expect(find.byType(OnboardingPage), findsNothing);
     expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('Skip closes an open import confirmation dialog', (tester) async {
+    final settings = await pumpApp(
+      tester,
+      mixxxPath: '/home/me/.mixxx/mixxxdb.sqlite',
+      extraOverrides: [
+        mixxxImportPreviewProvider.overrideWithValue(
+          ({required dbPath}) async => MixxxImportPreview(
+            dbPath: dbPath,
+            trackCount: 3,
+            missingFileCount: 0,
+            playlistCount: 1,
+            crateCount: 0,
+            folderCount: 0,
+          ),
+        ),
+      ],
+    );
+    await tapNext(tester); // Appearance.
+    await tapNext(tester); // Library.
+    await tester.tap(find.byType(OnboardingChoiceTile));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Import from Mixxx?'), findsOneWidget);
+
+    // The dialog route's barrier starts below the title bar, so Skip stays
+    // clickable and must pop the dialog before leaving setup.
+    await tester.tap(find.byKey(kOnboardingSkipKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Import from Mixxx?'), findsNothing);
+    expect(find.byType(OnboardingPage), findsNothing);
+    expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('library success survives stepping to Privacy and back', (
+    tester,
+  ) async {
+    const mediaChannel = MethodChannel(androidMediaAccessChannel);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(mediaChannel, (_) async => true);
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(mediaChannel, null),
+    );
+    final transport = FakeLibraryTransport(
+      addFolderCollectionHandler:
+          ({required folderPath, required scanFolderTree, name}) async =>
+              AddFolderCollectionResult(
+                collection: LibraryCollectionSummary(
+                  id: 'collection-1',
+                  name: 'Summer Mix',
+                  kind: 'folder',
+                  path: folderPath,
+                  trackCount: 5,
+                ),
+                added: 5,
+                updated: 0,
+                skipped: 0,
+                failed: 0,
+              ),
+    );
+    addTearDown(transport.dispose);
+    await pumpApp(
+      tester,
+      extraOverrides: [
+        libraryTransportProvider.overrideWith((_) async => transport),
+        directoryPickerProvider.overrideWithValue(
+          ({dialogTitle}) async => '/home/me/Music',
+        ),
+      ],
+    );
+    await tapNext(tester); // Appearance.
+    await tapNext(tester); // Library.
+    await tester.tap(find.text('Choose a music folder'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Added “Summer Mix”. Pick another folder if you want more.'),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(OnboardingChoiceTile),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
+    // Let the success toast clear so it cannot cover the footer action.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+
+    await tapNext(tester); // Privacy.
+    expect(find.text('Your data, your choice'), findsOneWidget);
+    await tester.tap(find.byKey(kOnboardingBackKey));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Added “Summer Mix”. Pick another folder if you want more.'),
+      findsOneWidget,
+    );
+    final tile = tester.widget<OnboardingChoiceTile>(
+      find.byType(OnboardingChoiceTile),
+    );
+    expect(tile.selected, isTrue);
+    expect(tile.busy, isFalse);
+    expect(
+      find.descendant(
+        of: find.byType(OnboardingChoiceTile),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(transport.addFolderCollectionCalls, hasLength(1));
   });
 
   testWidgets('the language trigger is disabled while Start is saving', (

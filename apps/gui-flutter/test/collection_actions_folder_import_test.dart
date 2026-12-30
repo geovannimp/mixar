@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/android_media_access.dart';
 import 'package:gui_flutter/core/utils/collection_actions.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/shell/app_notice.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
@@ -59,6 +60,7 @@ class _RefProbe extends ConsumerWidget {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  final l10n = lookupAppLocalizations(const Locale('en'));
   const channel = MethodChannel(androidMediaAccessChannel);
   const request = CreateCollectionResult(
     name: 'Music',
@@ -123,7 +125,7 @@ void main() {
           child: _RefProbe(onRef: (probe) => ref = probe),
         ),
       );
-      return await createCollection(ref, request);
+      return await createCollection(ref, request, l10n: l10n);
     } finally {
       // Cleared before the binding's end-of-test invariant check runs; a
       // tearDown is too late for that check.
@@ -138,7 +140,7 @@ void main() {
 
     expect(collection, isNull);
     expect(transport.folderCalls, 0);
-    expectErrorNotice(tester, audioReadDeniedMessage);
+    expectErrorNotice(tester, l10n.libraryAudioAccessDenied);
   });
 
   testWidgets('granted permission imports the folder', (tester) async {
@@ -155,7 +157,7 @@ void main() {
 
     expect(collection, isNull);
     expect(notice(tester)?.kind, AppNoticeKind.notice);
-    expect(notice(tester)?.message, 'No audio files found in “Music”.');
+    expect(notice(tester)?.message, l10n.libraryFolderImportEmpty('Music'));
   });
 
   testWidgets('skipped files are not reported as an empty folder', (
@@ -173,7 +175,7 @@ void main() {
     final collection = await importFolder(tester, added: 0, failed: 1);
 
     expect(collection, isNull);
-    expectErrorNotice(tester, 'Could not read 1 file in “Music”.');
+    expectErrorNotice(tester, l10n.libraryFolderImportUnreadable(1, 'Music'));
   });
 
   testWidgets('a partial import still names the unreadable files', (
@@ -182,7 +184,7 @@ void main() {
     final collection = await importFolder(tester, added: 2, failed: 2);
 
     expect(collection, isNotNull);
-    expectErrorNotice(tester, 'Could not read 2 files in “Music”.');
+    expectErrorNotice(tester, l10n.libraryFolderImportUnreadable(2, 'Music'));
   });
 
   testWidgets('desktop does not ask for the Android permission', (

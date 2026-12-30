@@ -1074,6 +1074,24 @@ abstract class AppLocalizations {
   /// **'Added “{name}”. Pick another folder if you want more.'**
   String onboardingLibraryFolderReady(String name);
 
+  /// Shown when the system refuses the media permission needed to scan an imported folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixar needs access to your audio files to read a folder. Allow music access for Mixar in system settings, then try again.'**
+  String get libraryAudioAccessDenied;
+
+  /// No description provided for @libraryFolderImportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No audio files found in “{name}”.'**
+  String libraryFolderImportEmpty(String name);
+
+  /// No description provided for @libraryFolderImportUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Could not read 1 file in “{name}”.} other{Could not read {count} files in “{name}”.}}'**
+  String libraryFolderImportUnreadable(int count, String name);
+
   /// No description provided for @onboardingReadyTitle.
   ///
   /// In en, this message translates to:

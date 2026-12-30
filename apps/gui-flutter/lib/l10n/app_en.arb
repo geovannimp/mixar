@@ -263,6 +263,29 @@
       }
     }
   },
+  "libraryAudioAccessDenied": "Mixar needs access to your audio files to read a folder. Allow music access for Mixar in system settings, then try again.",
+  "@libraryAudioAccessDenied": {
+    "description": "Shown when the system refuses the media permission needed to scan an imported folder."
+  },
+  "libraryFolderImportEmpty": "No audio files found in “{name}”.",
+  "@libraryFolderImportEmpty": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryFolderImportUnreadable": "{count, plural, =1{Could not read 1 file in “{name}”.} other{Could not read {count} files in “{name}”.}}",
+  "@libraryFolderImportUnreadable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "onboardingReadyTitle": "You’re all set",
   "onboardingReadyBody": "Three things to know before your first mix.",
   "onboardingStart": "Start mixing",

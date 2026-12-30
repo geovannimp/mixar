@@ -6,6 +6,7 @@ import 'package:gui_flutter/core/utils/collection_actions.dart';
 import 'package:gui_flutter/core/utils/library_import_actions.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
+import 'package:gui_flutter/providers/onboarding/onboarding_providers.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
@@ -30,8 +31,6 @@ class OnboardingLibraryStep extends ConsumerStatefulWidget {
 
 class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
   _LibraryTarget? _busyTarget;
-  final Set<_LibraryTarget> _imported = {};
-  String? _addedFolder;
 
   bool get _busy => _busyTarget != null;
 
@@ -64,7 +63,13 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
         return;
       }
       if (outcome == LibraryImportOutcome.completed) {
-        setState(() => _imported.add(target));
+        ref
+            .read(onboardingLibraryProgressProvider.notifier)
+            .markImported(
+              target == _LibraryTarget.mixxx
+                  ? OnboardingLibraryImport.mixxx
+                  : OnboardingLibraryImport.rekordbox,
+            );
       }
     } finally {
       if (mounted) {
@@ -85,7 +90,7 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       // Ask before the picker: without the Android media permission the host
       // scan cannot see the files, so the folder would import as empty.
       if (!await ensureAudioReadAccess()) {
-        _showAddFolderFailure(const Text(audioReadDeniedMessage));
+        _showAddFolderFailure(Text(l10n.libraryAudioAccessDenied));
         return;
       }
       final picker = ref.read(directoryPickerProvider);
@@ -111,12 +116,14 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       refreshCollectionViews(ref);
       // Only a folder that brought tracks in counts as added: calling an empty
       // or unreadable folder "added" would report failure as success.
-      final notice = folderImportNotice(result);
+      final currentL10n = AppLocalizations.of(context)!;
+      final notice = folderImportNotice(currentL10n, result);
       final imported = result.added + result.updated > 0;
       if (imported) {
-        setState(() => _addedFolder = result.collection.name);
+        ref
+            .read(onboardingLibraryProgressProvider.notifier)
+            .markAddedFolder(result.collection.name);
       }
-      final currentL10n = AppLocalizations.of(context)!;
       showMixarToast(
         context: context,
         title: Text(
@@ -160,6 +167,7 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
     final l10n = AppLocalizations.of(context)!;
     final theme = context.theme;
     final layout = context.onboardingLayout;
+    final libraryProgress = ref.watch(onboardingLibraryProgressProvider);
     // Probe both libraries as settings does. A probe that is still running or
     // failed knows nothing yet, so never claim a library is missing then.
     final mixxxProbe = ref.watch(mixxxDatabasePathProvider);
@@ -201,14 +209,15 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
         : l10n.onboardingLibraryBody;
 
     if (!found) {
+      final addedFolder = libraryProgress.addedFolder;
       final folderTile = OnboardingChoiceTile(
         title: l10n.onboardingLibraryChooseFolder,
-        subtitle: _addedFolder == null
+        subtitle: addedFolder == null
             ? l10n.onboardingLibraryFolderHint
-            : l10n.onboardingLibraryFolderReady(_addedFolder!),
+            : l10n.onboardingLibraryFolderReady(addedFolder),
         leadingIcon: LucideIcons.folderOpen,
         preview: const OnboardingFolderPicture(),
-        selected: _addedFolder != null,
+        selected: addedFolder != null,
         busy: _busyTarget == _LibraryTarget.folder,
         busySemanticsLabel: l10n.onboardingLibraryAddingFolder,
         onPress: busy ? null : _chooseFolder,
@@ -239,9 +248,21 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
           rekordbox,
           l10n,
           busy,
+          selected: libraryProgress.imported.contains(
+            OnboardingLibraryImport.rekordbox,
+          ),
         ),
       if (mixxx != null)
-        _importTile(_LibraryTarget.mixxx, 'Mixxx', mixxx, l10n, busy),
+        _importTile(
+          _LibraryTarget.mixxx,
+          'Mixxx',
+          mixxx,
+          l10n,
+          busy,
+          selected: libraryProgress.imported.contains(
+            OnboardingLibraryImport.mixxx,
+          ),
+        ),
     ];
     final choices = switch (layout) {
       OnboardingLayoutMode.wide => OnboardingChoiceCardRow(
@@ -298,7 +319,7 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       spacing: 12,
       children: [
         folderRow,
-        if (_addedFolder case final name?)
+        if (libraryProgress.addedFolder case final name?)
           Text(
             l10n.onboardingLibraryFolderReady(name),
             textAlign: TextAlign.center,
@@ -331,8 +352,9 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
     String name,
     String dbPath,
     AppLocalizations l10n,
-    bool busy,
-  ) {
+    bool busy, {
+    required bool selected,
+  }) {
     final importing = target == _LibraryTarget.mixxx
         ? l10n.mixxxImporting
         : l10n.rekordboxImporting;
@@ -341,7 +363,7 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       subtitle: l10n.onboardingLibraryImportSubtitle,
       leadingIcon: LucideIcons.library,
       preview: const OnboardingLibraryPicture(),
-      selected: _imported.contains(target),
+      selected: selected,
       busy: _busyTarget == target,
       busySemanticsLabel: '$name. $importing',
       width: 460,

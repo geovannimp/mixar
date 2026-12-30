@@ -917,7 +917,13 @@ void main() {
       expect(pickerCalls, 0);
       expect(transport.addFolderCollectionCalls, isEmpty);
       expect(find.text('Could not add that folder'), findsOneWidget);
-      expect(find.text(audioReadDeniedMessage), findsOneWidget);
+      expect(
+        find.text(
+          'Mixar needs access to your audio files to read a folder. Allow '
+          'music access for Mixar in system settings, then try again.',
+        ),
+        findsOneWidget,
+      );
       final tile = tester.widget<OnboardingChoiceTile>(
         find.byType(OnboardingChoiceTile),
       );
@@ -927,4 +933,101 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets(
+    'Android media permission refusal toast is localized in Portuguese',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        await pumpLibrary(
+          tester,
+          locale: const Locale('pt', 'BR'),
+          audioAccessGranted: false,
+          directoryPicker: ({dialogTitle}) async => '/home/me/Música',
+        );
+
+        await tester.tap(find.text('Escolher uma pasta de música'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Não foi possível adicionar essa pasta'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'O Mixar precisa de acesso aos seus arquivos de áudio para '
+            'ler uma pasta. Permita o acesso à música para o Mixar nas '
+            'configurações do sistema e tente novamente.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Mixar needs access to your audio files'),
+          findsNothing,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  testWidgets('empty folder notice is localized in Portuguese', (tester) async {
+    final transport = FakeLibraryTransport(
+      addFolderCollectionHandler: ({
+        required folderPath,
+        required scanFolderTree,
+        name,
+      }) async => _folderResult('Vazia', added: 0),
+    );
+    await pumpLibrary(
+      tester,
+      locale: const Locale('pt', 'BR'),
+      transport: transport,
+      directoryPicker: ({dialogTitle}) async => '/home/me/Vazia',
+    );
+
+    await tester.tap(find.text('Escolher uma pasta de música'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Não foi possível adicionar essa pasta'), findsOneWidget);
+    expect(
+      find.text('Nenhum arquivo de áudio encontrado em “Vazia”.'),
+      findsOneWidget,
+    );
+    expect(find.text('No audio files found in “Vazia”.'), findsNothing);
+  });
+
+  testWidgets(
+    'unreadable folder notice is localized in Portuguese with plural',
+    (tester) async {
+      final transport = FakeLibraryTransport(
+        addFolderCollectionHandler: ({
+          required folderPath,
+          required scanFolderTree,
+          name,
+        }) async => _folderResult('Música', added: 0, failed: 2),
+      );
+      await pumpLibrary(
+        tester,
+        locale: const Locale('pt', 'BR'),
+        transport: transport,
+        directoryPicker: ({dialogTitle}) async => '/home/me/Música',
+      );
+
+      await tester.tap(find.text('Escolher uma pasta de música'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Não foi possível adicionar essa pasta'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Não foi possível ler 2 arquivos em “Música”.'),
+        findsOneWidget,
+      );
+      expect(find.text('Could not read 2 files in “Música”.'), findsNothing);
+    },
+  );
 }

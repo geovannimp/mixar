@@ -139,70 +139,77 @@ Future<LibraryImportOutcome> _runLibraryImport<TPreview, TReport>({
   VoidCallback? onImporting,
 }) async {
   final l10n = AppLocalizations.of(context)!;
-  final TPreview previewValue;
   try {
-    previewValue = await preview();
-  } on Object catch (error) {
-    if (context.mounted) {
-      _toastError(context, readFailedTitle, error);
-    }
-    return LibraryImportOutcome.failed;
-  }
-  if (!context.mounted) {
-    return LibraryImportOutcome.cancelled;
-  }
-
-  final confirmed = await showMixarConfirm<bool>(
-    context: context,
-    title: confirmTitle,
-    body: confirmBody(previewValue),
-    actions: [
-      MixarDialogAction(
-        label: l10n.settingsCancel,
-        value: false,
-        variant: MixarButtonVariant.outline,
-      ),
-      MixarDialogAction(label: l10n.commonImport, value: true),
-    ],
-  );
-  if (confirmed != true || !context.mounted) {
-    return LibraryImportOutcome.cancelled;
-  }
-  onImporting?.call();
-
-  try {
-    final transport = await ref.read(libraryTransportProvider.future);
-    final report = await importLibrary(transport);
-    if (!context.mounted) {
+    final TPreview previewValue;
+    try {
+      previewValue = await preview();
+    } on Object catch (error) {
+      if (context.mounted) {
+        _toastError(context, readFailedTitle, error);
+      }
       return LibraryImportOutcome.failed;
     }
-    ref
-      ..invalidate(collectionsProvider)
-      ..invalidate(collectionTracksProvider);
-    // The import wrote cues and loops behind any track already on a deck.
-    await refreshLoadedDeckTracks(ref);
     if (!context.mounted) {
-      return LibraryImportOutcome.failed;
+      return LibraryImportOutcome.cancelled;
     }
-    final failed = failedCount(report);
-    final summaryText = summary(report);
-    final errorDetails = errors(report);
-    if (failed > 0) {
-      final details = errorDetails.take(3).join('\n');
+
+    final confirmed = await showMixarConfirm<bool>(
+      context: context,
+      title: confirmTitle,
+      body: confirmBody(previewValue),
+      actions: [
+        MixarDialogAction(
+          label: l10n.settingsCancel,
+          value: false,
+          variant: MixarButtonVariant.outline,
+        ),
+        MixarDialogAction(label: l10n.commonImport, value: true),
+      ],
+    );
+    if (confirmed != true || !context.mounted) {
+      return LibraryImportOutcome.cancelled;
+    }
+    onImporting?.call();
+
+    try {
+      final transport = await ref.read(libraryTransportProvider.future);
+      final report = await importLibrary(transport);
+      if (!context.mounted) {
+        return LibraryImportOutcome.failed;
+      }
+      ref
+        ..invalidate(collectionsProvider)
+        ..invalidate(collectionTracksProvider);
+      // The import wrote cues and loops behind any track already on a deck.
+      await refreshLoadedDeckTracks(ref);
+      if (!context.mounted) {
+        return LibraryImportOutcome.failed;
+      }
+      final failed = failedCount(report);
+      final summaryText = summary(report);
+      final errorDetails = errors(report);
+      if (failed > 0) {
+        final details = errorDetails.take(3).join('\n');
+        showMixarToast(
+          context: context,
+          title: Text(finishedWithErrorsTitle(failed)),
+          description: Text(details.isEmpty ? summaryText : details),
+          variant: MixarToastVariant.destructive,
+        );
+        return LibraryImportOutcome.failed;
+      }
       showMixarToast(
         context: context,
-        title: Text(finishedWithErrorsTitle(failed)),
-        description: Text(details.isEmpty ? summaryText : details),
-        variant: MixarToastVariant.destructive,
+        title: Text(summaryText),
+        variant: MixarToastVariant.success,
       );
+      return LibraryImportOutcome.completed;
+    } on Object catch (error) {
+      if (context.mounted) {
+        _toastError(context, importFailedTitle, error);
+      }
       return LibraryImportOutcome.failed;
     }
-    showMixarToast(
-      context: context,
-      title: Text(summaryText),
-      variant: MixarToastVariant.success,
-    );
-    return LibraryImportOutcome.completed;
   } on Object catch (error) {
     if (context.mounted) {
       _toastError(context, importFailedTitle, error);

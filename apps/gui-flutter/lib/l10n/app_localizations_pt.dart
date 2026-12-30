@@ -568,6 +568,26 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get libraryAudioAccessDenied =>
+      'O Mixar precisa de acesso aos seus arquivos de áudio para ler uma pasta. Permita o acesso à música para o Mixar nas configurações do sistema e tente novamente.';
+
+  @override
+  String libraryFolderImportEmpty(String name) {
+    return 'Nenhum arquivo de áudio encontrado em “$name”.';
+  }
+
+  @override
+  String libraryFolderImportUnreadable(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Não foi possível ler $count arquivos em “$name”.',
+      one: 'Não foi possível ler 1 arquivo em “$name”.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get onboardingReadyTitle => 'Está tudo pronto';
 
   @override

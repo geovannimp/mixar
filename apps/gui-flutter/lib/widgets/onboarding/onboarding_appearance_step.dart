@@ -3,11 +3,9 @@ import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
+import 'package:gui_flutter/widgets/settings/accent_palette_target.dart';
 import 'package:gui_flutter/widgets/settings/settings_labels.dart';
-import 'package:gui_flutter/widgets/shell/app_tooltip.dart';
-import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
-import 'package:hint_kit/hint_kit.dart' show HintTrigger;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Step 2: theme and accent, chosen on live previews.
@@ -21,14 +19,6 @@ class OnboardingAppearanceStep extends StatelessWidget {
 
   final AppSettings draft;
   final ValueChanged<AppSettings> onChanged;
-
-  static const _accentOptions = <AccentPaletteSetting>[
-    AccentPaletteSetting.teal,
-    AccentPaletteSetting.blue,
-    AccentPaletteSetting.violet,
-    AccentPaletteSetting.orange,
-    AccentPaletteSetting.pink,
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -102,10 +92,12 @@ class OnboardingAppearanceStep extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
       children: [
-        for (final palette in _accentOptions)
-          _AccentTarget(
+        for (final palette in accentPaletteOptions)
+          AccentPaletteTarget(
             palette: palette,
             label: accentPaletteLabel(l10n, palette),
+            size: 44,
+            dotSize: 34,
             selected: draft.accentPalette == palette,
             onPress: () =>
                 onChanged(copyAppSettings(draft, accentPalette: palette)),
@@ -137,69 +129,6 @@ class OnboardingAppearanceStep extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: gap,
         children: [choices, accent],
-      ),
-    );
-  }
-}
-
-class _AccentTarget extends StatelessWidget {
-  const new({
-    required this.palette,
-    required this.label,
-    required this.selected,
-    required this.onPress,
-  });
-
-  final AccentPaletteSetting palette;
-  final String label;
-  final bool selected;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final color = accentPaletteFromSettings(palette).scale.s500;
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: AppTooltip(
-        tip: label,
-        excludeFromSemantics: true,
-        triggers: const {HintTrigger.hover, HintTrigger.focus},
-        child: MTappable(
-          onPress: onPress,
-          selected: selected,
-          semanticsLabel: label,
-          builder: (context, state) {
-            final ringColor = selected
-                ? theme.colors.foreground
-                : state.focused
-                ? theme.colors.primary
-                : null;
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: state.hovered || state.pressed
-                    ? theme.hoverWash
-                    : theme.hoverWash.withValues(alpha: 0),
-                border: ringColor == null
-                    ? null
-                    : Border.all(color: ringColor, width: 2),
-              ),
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 34,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
       ),
     );
   }
