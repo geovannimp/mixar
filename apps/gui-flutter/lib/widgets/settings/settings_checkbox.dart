@@ -11,11 +11,15 @@ class SettingsCheckbox extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.description,
     this.enabled = true,
     super.key,
   });
 
   final String label;
+
+  /// Optional muted line under [label] explaining what the option does.
+  final String? description;
   final bool value;
   final bool enabled;
   final ValueChanged<bool> onChanged;
@@ -23,6 +27,14 @@ class SettingsCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final labelText = Text(
+      label,
+      style: theme.typography.body.sm.copyWith(
+        color: theme.colors.foreground,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final description = this.description;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: settingsControlHeight()),
       child: GestureDetector(
@@ -35,13 +47,23 @@ class SettingsCheckbox extends StatelessWidget {
             value: value,
             enabled: enabled,
             onChanged: onChanged,
-            label: Text(
-              label,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.foreground,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            label: description == null
+                ? labelText
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      labelText,
+                      Text(
+                        description,
+                        style: theme.typography.body.sm.copyWith(
+                          color: theme.colors.mutedForeground,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
