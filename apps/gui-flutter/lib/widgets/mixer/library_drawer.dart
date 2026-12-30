@@ -7,15 +7,13 @@ import 'package:gui_flutter/providers/library/drawer_providers.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/mixer/library_panel.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// How long the drawer takes to slide in, slide out, and tuck away for a drag.
 const _slideDuration = Duration(milliseconds: 250);
 
-/// Backdrop behind the panel: the same 50% black the track edit drawer's
-/// default dialog barrier paints, so both drawers read alike.
-const _scrimColor = Color(0x80000000);
-
+/// Backdrop behind the panel: the shared 50% black scrim.
 /// Shows the library drawer from [side] as an edge panel over the mixer.
 ///
 /// A route, so the panel overlays the mixer without reflowing it. Deliberately
@@ -311,7 +309,7 @@ class _LibraryDrawerPanelState extends ConsumerState<_LibraryDrawerPanel> {
                       curve: Curves.easeOutCubic,
                       child: FadeTransition(
                         opacity: routeAnimation,
-                        child: const ColoredBox(color: _scrimColor),
+                        child: const ColoredBox(color: kMixarDialogScrimColor),
                       ),
                     ),
                   ),

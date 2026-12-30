@@ -1,30 +1,60 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
-import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+export 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart'
+    show kMixarDialogScrimColor;
+
 /// Narrow width → bottom-anchored sheet; otherwise centered dialog.
 const mixarDialogBreakpoint = 768.0;
 
-/// Dimming behind every Mixar dialog, on the body only.
-///
-/// The same 50% black the drawers paint. It stops at [kAppHeaderHeight] so the
-/// titlebar keeps its normal card colour while a dialog is open; the dialog
-/// still gets a transparent full-window barrier for outside presses.
-const kMixarDialogScrimColor = Color(0x80000000);
+/// Floating surface shadow shared by dialogs and toasts.
+const List<BoxShadow> kMixarFloatingShadow = [
+  BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8)),
+];
 
 /// End inset shared by the dialog's close button and its action footer.
 ///
-/// The close control is a circular 32px [MixarSize.sm] button (the default
-/// size) around a 20px glyph: the glyph sits 6px inside the circle, so
-/// positioning the circle 10px from the card edge puts the icon box 16px from
-/// it. The action footer uses the same 16 so its pills end on the close
-/// button's column instead of a wider one of their own.
-const mixarDialogCloseInset = 16.0;
+/// The close control is a circular 36px [MixarSize.md] button around a 20px
+/// glyph: the glyph sits 8px inside the circle, so positioning the circle 16px
+/// from the card edge puts the icon box 24px from it. The action footer uses
+/// the same 24 so its pills end on the close button's column instead of a
+/// wider one of their own.
+const mixarDialogCloseInset = 24.0;
+
+/// Dialog width tiers.
+enum MixarDialogSize { question, small, large }
+
+/// Top edge of the active compact (bottom sheet) dialog, if any.
+///
+/// The toast host sits above every route; on a phone it moves clear of an open
+/// sheet so the sheet's buttons stay reachable.
+final ValueNotifier<double?> mixarActiveCompactSheetTop =
+    ValueNotifier<double?>(null);
+
+final Map<_MixarDialogState, double> _compactSheetTops = {};
+
+void _publishCompactSheetTop(_MixarDialogState state, double? top) {
+  if (top == null) {
+    _compactSheetTops.remove(state);
+  } else {
+    _compactSheetTops[state] = top;
+  }
+  final next = _compactSheetTops.isEmpty
+      ? null
+      : _compactSheetTops.values.reduce(math.min);
+  if (mixarActiveCompactSheetTop.value != next) {
+    mixarActiveCompactSheetTop.value = next;
+  }
+}
 
 class MixarDialogAction<T> {
   const new({
@@ -64,27 +94,19 @@ List<Widget> mixarDialogActions({
 /// Bodies compose this widget instead of drawing their own titles, padding or
 /// frames, so every dialog in the app shares the same chrome. Content is padded
 /// by [contentPadding]; pass [EdgeInsets.zero] for full-bleed section lists.
-/// Action buttons sit in a footer below a rule and are trailing-aligned, ending
-/// on [mixarDialogCloseInset] like the close button above them.
-class MixarDialog extends StatelessWidget {
+/// Action buttons sit in a fixed footer below a rule and are trailing-aligned,
+/// ending on [mixarDialogCloseInset] like the close button above them.
+class MixarDialog extends StatefulWidget {
   const new({
     this.title,
     super.key,
     this.description,
     this.child,
     this.actions = const [],
-    this.contentPadding = const EdgeInsets.symmetric(
-      horizontal: 24,
-      vertical: 16,
-    ),
-    this.actionsPadding = const EdgeInsetsDirectional.fromSTEB(
-      // Start matches the content column; end sits on the close button's
-      // column so the last pill lines up with the X.
-      24,
-      12,
-      mixarDialogCloseInset,
-      16,
-    ),
+    this.error,
+    this.closeEnabled = true,
+    this.onSubmit,
+    this.contentPadding,
   });
 
   final String? title;
@@ -96,139 +118,438 @@ class MixarDialog extends StatelessWidget {
   final Widget? child;
 
   final List<Widget> actions;
-  final EdgeInsetsGeometry contentPadding;
-  final EdgeInsetsGeometry actionsPadding;
+
+  /// Error shown above the action buttons, with no field of its own.
+  final Widget? error;
+
+  /// Whether the close button and Escape/scrim dismissal work.
+  final bool closeEnabled;
+
+  /// What Enter does: the main button's action, or null while it is off.
+  final VoidCallback? onSubmit;
+
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  State<MixarDialog> createState() => _MixarDialogState();
+}
+
+class _MixarDialogMetrics extends InheritedWidget {
+  const new({
+    required this.compact,
+    required this.windowHeight,
+    required super.child,
+  });
+
+  final bool compact;
+  final double windowHeight;
+
+  static _MixarDialogMetrics? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_MixarDialogMetrics>();
+  }
+
+  @override
+  bool updateShouldNotify(_MixarDialogMetrics oldWidget) =>
+      compact != oldWidget.compact || windowHeight != oldWidget.windowHeight;
+}
+
+class _MixarDialogState extends State<MixarDialog> {
+  final _scrollController = ScrollController();
+  final _focusScopeNode = FocusScopeNode(debugLabel: 'MixarDialog');
+  final _cardKey = GlobalKey();
+  double _extentAfter = 0;
+  bool _metricsScheduled = false;
+  bool _compact = false;
+  double _windowHeight = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusScopeNode.traversalEdgeBehavior = TraversalEdgeBehavior.closedLoop;
+    _scrollController.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Runs after any autofocus child has claimed focus; only grab focus for
+      // a bare dialog so Escape and Tab have somewhere to start.
+      scheduleMicrotask(() {
+        if (!mounted) {
+          return;
+        }
+        if (!_focusScopeNode.hasFocus) {
+          _focusScopeNode.requestFocus();
+        }
+      });
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant MixarDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scheduleMetricsUpdate();
+  }
+
+  @override
+  void dispose() {
+    scheduleMicrotask(() => _publishCompactSheetTop(this, null));
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    _focusScopeNode.dispose();
+    super.dispose();
+  }
+
+  void _reportSheetTop() {
+    if (!mounted) {
+      return;
+    }
+    if (!_compact) {
+      _publishCompactSheetTop(this, null);
+      return;
+    }
+    final box = _cardKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) {
+      return;
+    }
+    _publishCompactSheetTop(this, _windowHeight - box.size.height);
+  }
+
+  void _onScroll() {
+    final after = _scrollController.hasClients
+        ? _scrollController.position.extentAfter
+        : 0.0;
+    _setExtentAfter(after);
+  }
+
+  void _setExtentAfter(double after) {
+    if (!mounted) {
+      return;
+    }
+    final next = after > 0 ? after : 0.0;
+    if (next == _extentAfter) {
+      return;
+    }
+    setState(() => _extentAfter = next);
+  }
+
+  void _scheduleMetricsUpdate() {
+    if (_metricsScheduled) {
+      return;
+    }
+    _metricsScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _metricsScheduled = false;
+      if (!mounted || !_scrollController.hasClients) {
+        return;
+      }
+      _setExtentAfter(_scrollController.position.extentAfter);
+    });
+  }
+
+  bool _isMultilineFieldFocused() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) {
+      return false;
+    }
+    final editable =
+        focusContext.findAncestorWidgetOfExactType<EditableText>() ??
+        (focusContext.widget is EditableText
+            ? focusContext.widget as EditableText
+            : null);
+    if (editable == null) {
+      return false;
+    }
+    return editable.maxLines != 1;
+  }
+
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.enter &&
+        event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    final submit = widget.onSubmit;
+    if (submit == null || _isMultilineFieldFocused()) {
+      return KeyEventResult.ignored;
+    }
+    submit();
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    // Shared with the shell so header and footer rules cannot paint over the
-    // rounded card.
-    final radius = theme.style.borderRadius.dialog;
+    final metrics = _MixarDialogMetrics.maybeOf(context);
+    final compact =
+        metrics?.compact ??
+        MediaQuery.sizeOf(context).width < mixarDialogBreakpoint;
+    _windowHeight = metrics?.windowHeight ?? MediaQuery.sizeOf(context).height;
+    final side = compact ? 16.0 : 24.0;
+    _compact = compact;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _reportSheetTop();
+      }
+    });
+    final radius = compact
+        ? const BorderRadius.vertical(top: Radius.circular(12))
+        : theme.style.borderRadius.dialog;
+    final borderWidth = theme.style.borderWidth;
 
-    Widget rule() => SizedBox(
+    final closeSize = compact
+        ? theme.style.sizes.height(MixarSize.xl)
+        : theme.style.sizes.height(MixarSize.md);
+    const closeIconSize = 20.0;
+    // Title is vertically centred on the 24px first line (20px * 1.2).
+    const titleCenter = 24.0 + 12.0;
+    final closeTop = titleCenter - closeSize / 2;
+    final closeEndInset = side - (closeSize - closeIconSize) / 2;
+    final titleEndReserve = closeEndInset + closeSize + (compact ? 24 : 16);
+
+    final hasTitleBand = widget.title != null || widget.description != null;
+    final hasChild = widget.child != null;
+    final hasActions = widget.actions.isNotEmpty;
+    final hasError = widget.error != null;
+    final showFooterRule = hasActions && _extentAfter > 0;
+    final bodyPadding =
+        widget.contentPadding ??
+        EdgeInsets.fromLTRB(side, 16, side, (hasActions || hasError) ? 0 : 24);
+
+    if (hasChild) {
+      _scheduleMetricsUpdate();
+    }
+
+    Widget rule({Key? key}) => SizedBox(
+      key: key,
       width: double.infinity,
-      height: theme.style.borderWidth,
+      height: borderWidth,
       child: ColoredBox(color: theme.colors.border),
     );
 
-    return DecoratedBox(
-      // Foreground: dialog content runs full-bleed, so the shell's border would
-      // otherwise be covered by the card bands.
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(
-          color: theme.colors.border,
-          width: theme.style.borderWidth,
+    final titleStyle = theme.typography.display.xl.copyWith(
+      fontWeight: FontWeight.w700,
+      height: 1.2,
+      color: theme.colors.foreground,
+    );
+    final descriptionStyle = theme.typography.body.sm.copyWith(
+      color: theme.colors.mutedForeground,
+    );
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+
+    final closeButton = AppButton.icon(
+      variant: MixarButtonVariant.ghost,
+      size: compact ? MixarSize.xl : MixarSize.md,
+      semanticsLabel: 'Close',
+      onPress: widget.closeEnabled
+          ? () => Navigator.of(context).maybePop()
+          : null,
+      child: const Icon(LucideIcons.x, size: closeIconSize),
+    );
+
+    final header = Stack(
+      children: [
+        if (hasTitleBand)
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              side,
+              24,
+              titleEndReserve,
+              24,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                if (widget.title case final title?)
+                  Text(
+                    title,
+                    style: titleStyle,
+                    maxLines: largeText ? 3 : null,
+                    overflow: largeText ? TextOverflow.ellipsis : null,
+                  ),
+                if (widget.description case final description?)
+                  Text(
+                    description,
+                    style: descriptionStyle,
+                    maxLines: largeText ? 4 : null,
+                    overflow: largeText ? TextOverflow.ellipsis : null,
+                  ),
+              ],
+            ),
+          )
+        else
+          // A bare dialog still leaves the close button its own top band.
+          SizedBox(height: closeTop * 2 + closeSize),
+        PositionedDirectional(
+          top: closeTop,
+          end: closeEndInset,
+          child: closeButton,
         ),
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+      ],
+    );
+
+    final actionsPadding = compact
+        ? const EdgeInsets.fromLTRB(16, 24, 16, 16)
+        : const EdgeInsets.fromLTRB(24, 24, 24, 24);
+
+    Widget dialogAction(Widget action) {
+      final fitted = action is AppButton && action.child is! Icon
+          ? AppButton(
+              key: action.key,
+              variant: action.variant,
+              size: action.size,
+              selected: action.selected,
+              mainAxisSize: MainAxisSize.min,
+              semanticsLabel: action.semanticsLabel,
+              onPress: action.onPress,
+              onSecondaryPress: action.onSecondaryPress,
+              padding: action.padding,
+              backgroundColor: action.backgroundColor,
+              borderRadius: action.borderRadius,
+              pressHeight: action.pressHeight,
+              shrinkContent: true,
+              child: action.child,
+            )
+          : action;
+      return DefaultTextStyle.merge(
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        child: fitted,
+      );
+    }
+
+    Widget buildActions() {
+      if (compact) {
+        return Row(
+          spacing: 8,
           children: [
-            // End inset leaves room for the shell's close button.
-            if (title case final title?) ...[
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 56, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.typography.body.md.copyWith(
-                        fontWeight: FontWeight.w700,
+            for (final action in widget.actions)
+              Expanded(
+                child: SizedBox(height: 48, child: dialogAction(action)),
+              ),
+          ],
+        );
+      }
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        spacing: 8,
+        children: [
+          for (final action in widget.actions)
+            Flexible(child: dialogAction(action)),
+        ],
+      );
+    }
+
+    return PopScope(
+      canPop: widget.closeEnabled,
+      child: FocusScope(
+        node: _focusScopeNode,
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _onKeyEvent,
+          child: DecoratedBox(
+            key: _cardKey,
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: theme.colors.border,
+                width: borderWidth,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  header,
+                  if (widget.child case final child?)
+                    Flexible(
+                      child: SingleChildScrollView(
+                        controller: _scrollController,
+                        child: Padding(padding: bodyPadding, child: child),
                       ),
                     ),
-                    if (description case final description?)
-                      Text(
-                        description,
-                        style: theme.typography.body.sm.copyWith(
-                          color: theme.colors.mutedForeground,
-                        ),
-                      ),
-                  ],
-                ),
+                  if (widget.error case final error?)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(side, 16, side, 0),
+                      child: error,
+                    ),
+                  if (hasActions) ...[
+                    if (showFooterRule)
+                      rule(key: const Key('dialog-footer-rule')),
+                    Padding(padding: actionsPadding, child: buildActions()),
+                  ] else if (widget.error != null)
+                    SizedBox(height: compact ? 16 : 24),
+                ],
               ),
-              rule(),
-            ],
-            if (child case final child?)
-              Padding(padding: contentPadding, child: child),
-            if (actions.isNotEmpty) ...[
-              // A message-only dialog already ends with the header rule.
-              if (child != null) rule(),
-              Padding(
-                padding: actionsPadding,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  spacing: 8,
-                  children: actions,
-                ),
-              ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-bool _isCompactDialog(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < mixarDialogBreakpoint;
+double _dialogWidth(MixarDialogSize size) => switch (size) {
+  MixarDialogSize.question => 400,
+  MixarDialogSize.small => 480,
+  MixarDialogSize.large => 880,
+};
 
-BoxConstraints _mixarDialogConstraints(BuildContext context) {
-  final size = MediaQuery.sizeOf(context);
-  if (size.width < mixarDialogBreakpoint) {
-    return BoxConstraints(minWidth: size.width, maxWidth: size.width);
+BoxConstraints _mixarDialogConstraints(Size window, MixarDialogSize size) {
+  if (window.width < mixarDialogBreakpoint) {
+    final maxHeight = math.max<double>(0, window.height - 48);
+    if (size == MixarDialogSize.large) {
+      return BoxConstraints.tightFor(width: window.width, height: maxHeight);
+    }
+    return BoxConstraints(
+      minWidth: window.width,
+      maxWidth: window.width,
+      maxHeight: maxHeight,
+    );
   }
-  return const BoxConstraints(maxWidth: 512);
+  final width = math.min(
+    _dialogWidth(size),
+    math.max<double>(0, window.width - 48),
+  );
+  return BoxConstraints(
+    minWidth: width,
+    maxWidth: width,
+    maxHeight: window.height * 0.8,
+  );
 }
 
 ShadDialog _mixarDialogShell({
   required BuildContext context,
+  required Size window,
+  required MixarDialogSize size,
   required Widget child,
 }) {
   final theme = context.theme;
-  // The shared header sits in the 16px top inset with body.md (16px / height
-  // 1.5 → 24). Center the larger close button on that title band.
-  const titleInset = 16.0;
-  const titleLineHeight = 24.0;
-  final closeSize = theme.style.sizes.height(MixarSize.sm);
-  const closeIconSize = 20.0;
-  final closeTop = titleInset + titleLineHeight / 2 - closeSize / 2;
+  final compact = window.width < mixarDialogBreakpoint;
+  final radius = compact
+      ? const BorderRadius.vertical(top: Radius.circular(12))
+      : theme.style.borderRadius.dialog;
+  final constraints = _mixarDialogConstraints(window, size);
   return ShadDialog(
     padding: EdgeInsets.zero,
-    // Tall form/picker bodies (collections, pads, selects) must scroll.
-    scrollable: true,
+    scrollable: false,
     backgroundColor: theme.colors.card,
-    radius: theme.style.borderRadius.dialog,
+    radius: radius,
     border: Border.all(
       color: theme.colors.border,
       width: theme.style.borderWidth,
     ),
-    shadows: const [],
-    constraints: _mixarDialogConstraints(context),
-    alignment: _isCompactDialog(context)
-        ? Alignment.bottomCenter
-        : Alignment.center,
+    shadows: kMixarFloatingShadow,
+    constraints: constraints,
+    alignment: compact ? Alignment.bottomCenter : Alignment.center,
     removeBorderRadiusWhenTiny: false,
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    closeIcon: AppButton.icon(
-      variant: MixarButtonVariant.ghost,
-      size: MixarSize.sm,
-      semanticsLabel: 'Close',
-      onPress: () => Navigator.of(context).pop(),
-      child: const Icon(LucideIcons.x, size: closeIconSize),
-    ),
-    closeIconPosition: ShadPosition.directional(
-      top: closeTop,
-      end: mixarDialogCloseInset - (closeSize - closeIconSize) / 2,
-      textDirection: Directionality.of(context),
-    ),
-    child: child,
+    closeIcon: const SizedBox.shrink(),
+    child: ConstrainedBox(constraints: constraints, child: child),
   );
 }
 
@@ -255,6 +576,43 @@ class _MixarDialogBackdrop extends StatelessWidget {
   }
 }
 
+class _MixarDialogPage extends StatelessWidget {
+  const new({required this.builder, required this.size});
+
+  final WidgetBuilder builder;
+  final MixarDialogSize size;
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          Navigator.of(context).maybePop();
+        },
+      },
+      child: _MixarDialogBackdrop(
+        onDismiss: () => Navigator.of(context).maybePop(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final window = constraints.biggest;
+            final compact = window.width < mixarDialogBreakpoint;
+            return _MixarDialogMetrics(
+              compact: compact,
+              windowHeight: window.height,
+              child: _mixarDialogShell(
+                context: context,
+                window: window,
+                size: size,
+                child: builder(context),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 Widget _mixarDialogTransition(
   BuildContext context,
   Animation<double> animation,
@@ -262,27 +620,46 @@ Widget _mixarDialogTransition(
   Widget child,
 ) {
   final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-  return FadeTransition(
-    opacity: curved,
-    child: ScaleTransition(
-      scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
-      child: child,
-    ),
+  final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      if (reduceMotion) {
+        return FadeTransition(opacity: curved, child: child);
+      }
+      if (constraints.maxWidth < mixarDialogBreakpoint) {
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 1),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      }
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
 }
 
 Future<T?> _pushMixarDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  required MixarDialogSize size,
 }) {
   return Navigator.of(context, rootNavigator: true).push<T>(
     HeaderSafeDialogRoute<T>(
       barrierLabel: 'Close dialog',
       transitionBuilder: _mixarDialogTransition,
-      pageBuilder: (modalContext, _, _) => _MixarDialogBackdrop(
-        onDismiss: () => Navigator.of(modalContext).maybePop(),
-        child: builder(modalContext),
-      ),
+      pageBuilder: (modalContext, _, _) =>
+          _MixarDialogPage(builder: builder, size: size),
     ),
   );
 }
@@ -295,23 +672,35 @@ Future<T?> showMixarConfirm<T>({
   String? body,
 }) {
   assert(actions.isNotEmpty, 'showMixarConfirm requires at least one action');
+  final mainAction = () {
+    for (final action in actions) {
+      if (action.variant == MixarButtonVariant.primary) {
+        return action;
+      }
+    }
+    for (final action in actions) {
+      if (action.variant == MixarButtonVariant.destructive) {
+        return action;
+      }
+    }
+    return actions.last;
+  }();
   return _pushMixarDialog<T>(
     context: context,
-    builder: (modalContext) => _mixarDialogShell(
-      context: modalContext,
-      child: MixarDialog(
-        title: title,
-        description: body,
-        actions: [
-          for (final action in actions)
-            AppButton(
-              mainAxisSize: MainAxisSize.min,
-              variant: action.variant,
-              onPress: () => Navigator.of(modalContext).pop(action.value),
-              child: Text(action.label),
-            ),
-        ],
-      ),
+    size: MixarDialogSize.question,
+    builder: (modalContext) => MixarDialog(
+      title: title,
+      description: body,
+      onSubmit: () => Navigator.of(modalContext).pop(mainAction.value),
+      actions: [
+        for (final action in actions)
+          AppButton(
+            mainAxisSize: MainAxisSize.min,
+            variant: action.variant,
+            onPress: () => Navigator.of(modalContext).pop(action.value),
+            child: Text(action.label),
+          ),
+      ],
     ),
   );
 }
@@ -320,10 +709,7 @@ Future<T?> showMixarConfirm<T>({
 Future<T?> showMixarDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  MixarDialogSize size = MixarDialogSize.small,
 }) {
-  return _pushMixarDialog<T>(
-    context: context,
-    builder: (modalContext) =>
-        _mixarDialogShell(context: modalContext, child: builder(modalContext)),
-  );
+  return _pushMixarDialog<T>(context: context, size: size, builder: builder);
 }

@@ -28,12 +28,6 @@ const trackEditDrawerWidth = 420.0;
 /// Square cover tile in the drawer header, matching the deck's cover size.
 const _editCoverSize = 64.0;
 
-/// Dimming behind the track edit drawer, on the body only.
-///
-/// Like the library and pages drawers, it stops at the titlebar so the chrome
-/// keeps its normal card colour while the drawer is open.
-const kTrackEditDrawerScrimColor = Color(0x80000000);
-
 /// Fields of the track edit drawer, in form order.
 ///
 /// Validators live in the schema so each field owns its rule. Only fields

@@ -1,6 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 
+/// Dimming behind every Mixar dialog and drawer, on the body only.
+///
+/// The same 50% black everywhere. It stops at [kAppHeaderHeight] so the
+/// titlebar keeps its normal card colour while an overlay is open.
+const kMixarDialogScrimColor = Color(0x80000000);
+
 /// A modal route that leaves the app titlebar clickable.
 ///
 /// A normal [PopupRoute] installs a full-window [ModalBarrier]; that barrier
@@ -32,7 +38,7 @@ class HeaderSafeDialogRoute<T> extends RawDialogRoute<T> {
 class HeaderSafeBarrier extends StatelessWidget {
   const new({
     required this.onDismiss,
-    this.color = const Color(0x80000000),
+    this.color = kMixarDialogScrimColor,
     this.label = 'Close',
     super.key,
   });

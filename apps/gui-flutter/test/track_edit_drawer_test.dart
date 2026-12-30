@@ -12,6 +12,7 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/library/track_edit_drawer.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
+import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -475,7 +476,7 @@ void main() {
     // The visible dim stops at the header, so the titlebar stays bright.
     final barrier = tester
         .widgetList<ModalBarrier>(find.byType(ModalBarrier))
-        .firstWhere((b) => b.color == kTrackEditDrawerScrimColor);
+        .firstWhere((b) => b.color == kMixarDialogScrimColor);
     expect(tester.getRect(find.byWidget(barrier)).top, kAppHeaderHeight);
 
     // A titlebar press must not dismiss the drawer.
