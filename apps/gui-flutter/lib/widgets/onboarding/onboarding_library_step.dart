@@ -1,17 +1,22 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/android_media_access.dart';
 import 'package:gui_flutter/core/utils/collection_actions.dart';
+import 'package:gui_flutter/core/utils/library_import_actions.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
+import 'package:gui_flutter/providers/onboarding/onboarding_providers.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
+import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+enum _LibraryTarget { mixxx, rekordbox, folder }
 
 /// Step 4: point Mixar at music, or import a library another DJ app already
 /// built. Everything goes through the library transport, so it works before
@@ -25,8 +30,53 @@ class OnboardingLibraryStep extends ConsumerStatefulWidget {
 }
 
 class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
-  bool _busy = false;
-  String? _added;
+  _LibraryTarget? _busyTarget;
+
+  bool get _busy => _busyTarget != null;
+
+  Future<void> _runImport(_LibraryTarget target, String dbPath) async {
+    if (_busy) {
+      return;
+    }
+    setState(() => _busyTarget = target);
+    try {
+      if (!mounted) {
+        return;
+      }
+      final LibraryImportOutcome outcome;
+      if (target == _LibraryTarget.mixxx) {
+        outcome = await runMixxxLibraryImport(
+          context: context,
+          ref: ref,
+          dbPath: dbPath,
+        );
+      } else if (target == _LibraryTarget.rekordbox) {
+        outcome = await runRekordboxLibraryImport(
+          context: context,
+          ref: ref,
+          dbPath: dbPath,
+        );
+      } else {
+        outcome = LibraryImportOutcome.failed;
+      }
+      if (!mounted) {
+        return;
+      }
+      if (outcome == LibraryImportOutcome.completed) {
+        ref
+            .read(onboardingLibraryProgressProvider.notifier)
+            .markImported(
+              target == _LibraryTarget.mixxx
+                  ? OnboardingLibraryImport.mixxx
+                  : OnboardingLibraryImport.rekordbox,
+            );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busyTarget = null);
+      }
+    }
+  }
 
   Future<void> _chooseFolder() async {
     // One import at a time: permission prompt and picker are both async, and a
@@ -34,16 +84,17 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
     if (_busy) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() => _busyTarget = _LibraryTarget.folder);
     final l10n = AppLocalizations.of(context)!;
     try {
       // Ask before the picker: without the Android media permission the host
       // scan cannot see the files, so the folder would import as empty.
       if (!await ensureAudioReadAccess()) {
-        _showAddFolderFailure(const Text(audioReadDeniedMessage));
+        _showAddFolderFailure(Text(l10n.libraryAudioAccessDenied));
         return;
       }
-      final path = await FilePicker.getDirectoryPath(
+      final picker = ref.read(directoryPickerProvider);
+      final path = await picker(
         dialogTitle: l10n.onboardingLibraryChooseFolder,
       );
       if (path == null || !mounted) {
@@ -63,19 +114,23 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       // On a replay the mixer's providers are already alive, so the sidebar
       // would keep showing the old counts without this.
       refreshCollectionViews(ref);
-      // Only a folder that brought tracks in counts as added: calling an empty
-      // or unreadable folder "added" would report failure as success.
-      final notice = folderImportNotice(result);
-      final imported = result.added + result.updated > 0;
+      // A folder scan that matched tracks counts as added, including one whose
+      // files were all skipped as duplicates; only a truly empty or unreadable
+      // scan is a failure.
+      final currentL10n = AppLocalizations.of(context)!;
+      final notice = folderImportNotice(currentL10n, result);
+      final imported = folderImportFoundTracks(result);
       if (imported) {
-        setState(() => _added = result.collection.name);
+        ref
+            .read(onboardingLibraryProgressProvider.notifier)
+            .markAddedFolder(result.collection.name);
       }
       showMixarToast(
         context: context,
         title: Text(
           imported
-              ? l10n.onboardingLibraryFolderAdded
-              : l10n.onboardingLibraryFolderFailed,
+              ? currentL10n.onboardingLibraryFolderAdded
+              : currentL10n.onboardingLibraryFolderFailed,
         ),
         description: notice == null ? null : Text(notice.message),
         // Unreadable files are an error even when the rest of the folder
@@ -90,7 +145,7 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
       _showAddFolderFailure(Text('$e'));
     } finally {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() => _busyTarget = null);
       }
     }
   }
@@ -112,146 +167,287 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = context.theme;
-    // Only libraries that exist on this machine get a row; the rest are named
-    // once underneath, so there are no dead buttons to wonder about.
+    final layout = context.onboardingLayout;
+    final libraryProgress = ref.watch(onboardingLibraryProgressProvider);
+    // Probe both libraries as settings does. Evaluate each independently so one
+    // found library is usable while the other probe is still running or failed;
+    // a probe that is still running or failed knows nothing yet, so never claim
+    // a library is missing then.
     final mixxxProbe = ref.watch(mixxxDatabasePathProvider);
     final rekordboxProbe = ref.watch(rekordboxDatabasePathProvider);
-    // A probe that is still running, or that failed, knows nothing: claiming
-    // "not found" then would be wrong, and the panels say the same thing.
-    final resolved =
-        mixxxProbe.hasValue &&
-        rekordboxProbe.hasValue &&
-        !mixxxProbe.isLoading &&
-        !rekordboxProbe.isLoading;
-    final mixxx = mixxxProbe.asData?.value;
-    final rekordbox = rekordboxProbe.asData?.value;
-    // Which library is missing decides the sentence. The brand names live next
-    // to the copy that renders them, in one call each.
-    final missingCopy = !resolved
-        ? null
-        : switch ((mixxx == null, rekordbox == null)) {
-            (true, true) => l10n.onboardingLibraryNotFoundBoth,
-            (true, false) => l10n.onboardingLibraryNotFoundOne('Mixxx'),
-            (false, true) => l10n.onboardingLibraryNotFoundOne('Rekordbox'),
-            _ => null,
-          };
+    bool resolved(AsyncValue<String?> probe) =>
+        probe.hasValue && !probe.isLoading && !probe.hasError;
+    final mixxxResolved = resolved(mixxxProbe);
+    final rekordboxResolved = resolved(rekordboxProbe);
+    final mixxx = mixxxResolved ? mixxxProbe.asData?.value : null;
+    final rekordbox = rekordboxResolved ? rekordboxProbe.asData?.value : null;
+    final found = mixxx != null || rekordbox != null;
+    final busy = _busy;
 
-    return OnboardingBody(
-      eyebrow: l10n.onboardingKickerLibrary,
-      icon: LucideIcons.library,
-      title: l10n.onboardingLibraryTitle,
-      description: l10n.onboardingLibraryBody,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 24,
-        children: [
-          _FolderCard(
-            busy: _busy,
-            added: _added,
-            onPress: _busy ? null : _chooseFolder,
+    // Only show the generic "not found" line once both probes settled cleanly
+    // and at least one of them found nothing.
+    final bothResolved = mixxxResolved && rekordboxResolved;
+    final missingCopy = bothResolved && (mixxx == null || rekordbox == null)
+        ? l10n.onboardingLibraryNotFound
+        : null;
+    final missingNote = missingCopy == null
+        ? null
+        : ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Text(
+              missingCopy,
+              textAlign: TextAlign.center,
+              style: theme.typography.body.sm.copyWith(
+                color: theme.colors.mutedForeground,
+                height: 1.5,
+              ),
+            ),
+          );
+
+    final title = found
+        ? l10n.onboardingLibraryTitleFound
+        : l10n.onboardingLibraryTitle;
+    final description = found
+        ? l10n.onboardingLibraryBodyFound
+        : l10n.onboardingLibraryBody;
+
+    if (!found) {
+      final addedFolder = libraryProgress.addedFolder;
+      final folderTile = OnboardingChoiceTile(
+        title: l10n.onboardingLibraryChooseFolder,
+        subtitle: addedFolder == null
+            ? l10n.onboardingLibraryFolderHint
+            : l10n.onboardingLibraryFolderReady(addedFolder),
+        leadingIcon: LucideIcons.folderOpen,
+        preview: const OnboardingFolderPicture(),
+        selected: addedFolder != null,
+        busy: _busyTarget == _LibraryTarget.folder,
+        busySemanticsLabel: l10n.onboardingLibraryAddingFolder,
+        onPress: busy ? null : _chooseFolder,
+      );
+      final child = switch (layout) {
+        OnboardingLayoutMode.wide => Center(child: folderTile),
+        OnboardingLayoutMode.narrow => folderTile,
+        OnboardingLayoutMode.short => Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 372),
+            child: folderTile,
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              OnboardingGroupLabel(label: l10n.onboardingLibraryImportLabel),
-              if (mixxx != null) const MixxxImportPanel(decorated: false),
-              if (rekordbox != null)
-                const RekordboxImportPanel(decorated: false),
-              if (missingCopy case final missing?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    missing,
-                    style: theme.typography.body.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                      height: 1.45,
-                    ),
-                  ),
-                ),
-            ],
+        ),
+      };
+      return OnboardingBody(
+        title: title,
+        description: description,
+        footnote: missingNote,
+        child: child,
+      );
+    }
+
+    final importTiles = <Widget>[
+      if (rekordbox != null)
+        _importTile(
+          _LibraryTarget.rekordbox,
+          'Rekordbox',
+          rekordbox,
+          l10n,
+          busy,
+          selected: libraryProgress.imported.contains(
+            OnboardingLibraryImport.rekordbox,
           ),
-        ],
+        ),
+      if (mixxx != null)
+        _importTile(
+          _LibraryTarget.mixxx,
+          'Mixxx',
+          mixxx,
+          l10n,
+          busy,
+          selected: libraryProgress.imported.contains(
+            OnboardingLibraryImport.mixxx,
+          ),
+        ),
+    ];
+    final choices = switch (layout) {
+      OnboardingLayoutMode.wide => OnboardingChoiceCardRow(
+        maxCardWidth: 460,
+        maxPerRow: 2,
+        children: importTiles,
       ),
+      OnboardingLayoutMode.narrow => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: importTiles,
+      ),
+      OnboardingLayoutMode.short =>
+        importTiles.length == 1
+            ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: importTiles.single,
+                ),
+              )
+            : Row(
+                spacing: 12,
+                children: [
+                  for (final tile in importTiles) Expanded(child: tile),
+                ],
+              ),
+    };
+
+    final folderButton = _FolderActionButton(
+      busy: _busyTarget == _LibraryTarget.folder,
+      onPress: busy ? null : _chooseFolder,
+    );
+    final folderPrompt = Text(
+      l10n.onboardingLibraryFolderAlternative,
+      style: theme.typography.body.sm.copyWith(
+        color: theme.colors.mutedForeground,
+        height: 1.4,
+      ),
+    );
+    final folderRow = layout == OnboardingLayoutMode.narrow
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [folderPrompt, folderButton],
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [folderPrompt, folderButton],
+          );
+    final folderBlock = Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        folderRow,
+        if (libraryProgress.addedFolder case final name?)
+          Text(
+            l10n.onboardingLibraryFolderReady(name),
+            textAlign: TextAlign.center,
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.mutedForeground,
+              height: 1.4,
+            ),
+          ),
+      ],
+    );
+    final gap = switch (layout) {
+      OnboardingLayoutMode.wide => 40.0,
+      OnboardingLayoutMode.narrow => 28.0,
+      OnboardingLayoutMode.short => 16.0,
+    };
+    return OnboardingBody(
+      title: title,
+      description: description,
+      footnote: missingNote,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: gap,
+        children: [choices, folderBlock],
+      ),
+    );
+  }
+
+  Widget _importTile(
+    _LibraryTarget target,
+    String name,
+    String dbPath,
+    AppLocalizations l10n,
+    bool busy, {
+    required bool selected,
+  }) {
+    final importing = target == _LibraryTarget.mixxx
+        ? l10n.mixxxImporting
+        : l10n.rekordboxImporting;
+    return OnboardingChoiceTile(
+      title: name,
+      subtitle: l10n.onboardingLibraryImportSubtitle,
+      leadingIcon: LucideIcons.library,
+      preview: const OnboardingLibraryPicture(),
+      selected: selected,
+      busy: _busyTarget == target,
+      busySemanticsLabel: '$name. $importing',
+      onPress: busy ? null : () => _runImport(target, dbPath),
     );
   }
 }
 
-/// Primary action: the folder chooser, with the result kept on screen so the
-/// step does not look like nothing happened.
-class _FolderCard extends StatelessWidget {
-  const new({required this.busy, required this.added, required this.onPress});
+/// Outlined pill under the import cards: the folder alternative.
+class _FolderActionButton extends StatelessWidget {
+  const new({required this.busy, required this.onPress});
 
   final bool busy;
-  final String? added;
   final VoidCallback? onPress;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final colors = theme.colors;
     final l10n = AppLocalizations.of(context)!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colors.card,
-        borderRadius: theme.style.borderRadius.dialog,
-        border: Border.all(color: theme.colors.primary, width: 2),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 16,
-          children: [
-            Icon(LucideIcons.folderOpen, size: 22, color: theme.colors.primary),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 6,
-                children: [
-                  Text(
-                    l10n.onboardingLibraryChooseFolder,
-                    style: theme.typography.body.lg.copyWith(
-                      fontWeight: FontWeight.w600,
+    return MTappable(
+      onPress: onPress,
+      liveRegion: busy,
+      // While busy the loader's label describes the disabled button; the
+      // idle label would still say "Choose a music folder".
+      semanticsLabel: busy ? null : l10n.onboardingLibraryChooseFolder,
+      builder: (context, state) {
+        final focused = state.focused && onPress != null;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: theme.style.borderRadius.pill,
+            border: Border.all(
+              color: focused ? colors.primary : colors.border,
+              width: focused ? 2 : theme.style.borderWidth,
+            ),
+          ),
+          child: SizedBox(
+            height: theme.style.sizes.height(MixarSize.lg),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    if (busy)
+                      MLoader(
+                        size: MLoaderSize.lg,
+                        color: colors.foreground,
+                        semanticsLabel: l10n.onboardingLibraryAddingFolder,
+                      )
+                    else
+                      ExcludeSemantics(
+                        child: Icon(
+                          LucideIcons.folderOpen,
+                          size: 18,
+                          color: colors.foreground,
+                        ),
+                      ),
+                    Flexible(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          l10n.onboardingLibraryChooseFolder,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.body.sm.copyWith(
+                            color: colors.foreground,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  Text(
-                    added == null
-                        ? l10n.onboardingLibraryFolderHint
-                        : l10n.onboardingLibraryFolderReady(added!),
-                    style: theme.typography.body.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            if (busy)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: MLoader(size: MLoaderSize.sm),
-              )
-            else
-              _BrowseButton(onPress: onPress),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BrowseButton extends StatelessWidget {
-  const new({required this.onPress});
-
-  final VoidCallback? onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return OnboardingSmallButton(
-      onPress: onPress,
-      label: l10n.onboardingLibraryBrowse,
-      icon: LucideIcons.arrowRight,
+          ),
+        );
+      },
     );
   }
 }

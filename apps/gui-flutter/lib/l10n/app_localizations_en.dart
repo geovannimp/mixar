@@ -207,7 +207,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionPrivacy => 'Privacy';
 
   @override
-  String get settingsPrivacyDescription => 'Anonymous app usage data.';
+  String get settingsPrivacyDescription => 'App launches and error reports.';
 
   @override
   String get settingsLayoutDescription =>
@@ -439,6 +439,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingNext => 'Continue';
 
   @override
+  String get onboardingLanguage => 'Language';
+
+  @override
+  String get onboardingLanguageSystem => 'System language';
+
+  @override
   String get onboardingSaveFailedToast => 'Setup could not be saved';
 
   @override
@@ -453,17 +459,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingAppearanceBody =>
-      'Pick a theme and an accent color. Both repaint the app as you choose.';
+      'Pick a theme and an accent color. The whole app changes as you choose.';
+
+  @override
+  String get onboardingThemeSystem => 'System';
+
+  @override
+  String get onboardingThemeSystemSubtitle => 'Follows your computer';
+
+  @override
+  String get onboardingThemeLight => 'Light';
+
+  @override
+  String get onboardingThemeLightSubtitle => 'For bright rooms';
+
+  @override
+  String get onboardingThemeDark => 'Dark';
+
+  @override
+  String get onboardingThemeDarkSubtitle => 'For dark booths';
 
   @override
   String get onboardingLibraryTitle => 'Bring your music';
 
   @override
-  String get onboardingLibraryBody =>
-      'Point Mixar at a folder of tracks, or import a library from another DJ app. Audio files are never moved.';
+  String get onboardingLibraryTitleFound => 'Bring your library';
 
   @override
-  String get onboardingLibraryChooseFolder => 'Choose music folder';
+  String get onboardingLibraryBody =>
+      'Choose a folder of tracks. Your files are never moved.';
+
+  @override
+  String get onboardingLibraryBodyFound =>
+      'Mixar found music from other DJ apps. Import it to keep your playlists. No files are moved.';
+
+  @override
+  String get onboardingLibraryChooseFolder => 'Choose a music folder';
+
+  @override
+  String get onboardingLibraryImportSubtitle =>
+      'Found on this computer. Click to import.';
+
+  @override
+  String get onboardingLibraryFolderAlternative => 'Music somewhere else?';
 
   @override
   String get onboardingLibraryFolderAdded => 'Folder added';
@@ -472,47 +510,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingLibraryFolderFailed => 'Could not add that folder';
 
   @override
-  String get onboardingPrivacyTitle => 'Your data stays here';
+  String get onboardingLibraryAddingFolder => 'Adding folder…';
+
+  @override
+  String get onboardingPrivacyTitle => 'Your data, your choice';
 
   @override
   String get onboardingPrivacyBody =>
-      'Off by default. Sends anonymous events and error reports; file paths are redacted and your music is never uploaded.';
+      'Sharing helps us find problems and improve Mixar. It sends app launches and error reports. Your music files are never uploaded.';
+
+  @override
+  String get onboardingPrivacyShareNothingTitle => 'Share nothing';
+
+  @override
+  String get onboardingPrivacyShareNothingSubtitle =>
+      'No usage data or error reports are sent.';
+
+  @override
+  String get onboardingPrivacyShareAnonymousTitle => 'Share app data';
+
+  @override
+  String get onboardingPrivacyShareAnonymousSubtitle =>
+      'App launches and error reports.';
+
+  @override
+  String get onboardingPrivacyFootnote =>
+      'Your music files are never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.';
 
   @override
   String get onboardingControllersTitle => 'Set up your controller';
 
   @override
-  String get onboardingControllersTrusted =>
-      'Trusted devices connect automatically next launch.';
-
-  @override
   String get onboardingControllersMappings =>
-      'Mappings live in Settings → Controllers.';
+      'Button mappings are in Settings, under Controllers.';
 
   @override
-  String get onboardingKickerSetup => 'Setup';
+  String get onboardingControllersTrustedSubtitle =>
+      'Trusted. Connects by itself.';
 
   @override
-  String get onboardingKickerAppearance => 'Appearance';
-
-  @override
-  String get onboardingKickerLibrary => 'Library';
-
-  @override
-  String get onboardingKickerPrivacy => 'Privacy';
-
-  @override
-  String get onboardingKickerControllers => 'Controllers';
-
-  @override
-  String get onboardingLibraryImportLabel => 'Or import an existing library';
-
-  @override
-  String get onboardingLanguageFollowsOs => 'Follows the system language';
+  String get onboardingControllersUntrustedSubtitle => 'Click to trust it.';
 
   @override
   String get onboardingLibraryFolderHint =>
-      'Mixar reads the files where they are. Nothing is moved or copied.';
+      'Mixar reads the files where they are.';
 
   @override
   String onboardingLibraryFolderReady(String name) {
@@ -520,45 +561,55 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get onboardingLibraryBrowse => 'Browse';
+  String get libraryAudioAccessDenied =>
+      'Mixar needs access to your audio files to read a folder. Allow music access for Mixar in system settings, then try again.';
 
   @override
-  String get onboardingReadyTitle => 'You\'re all set';
+  String libraryFolderImportEmpty(String name) {
+    return 'No audio files found in “$name”.';
+  }
+
+  @override
+  String libraryFolderImportUnreadable(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Could not read $count files in “$name”.',
+      one: 'Could not read 1 file in “$name”.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get onboardingReadyTitle => 'You’re all set';
 
   @override
   String get onboardingReadyBody =>
-      'Save these choices and the mixer opens ready to play.';
-
-  @override
-  String get onboardingReadyFootnote =>
-      'Nothing here is permanent — every choice lives in Settings.';
+      'Three things to know before your first mix.';
 
   @override
   String get onboardingStart => 'Start mixing';
 
   @override
-  String get onboardingTipLoadTitle => 'Load your first track';
+  String get onboardingTipLoadTitle => 'Load a track';
 
   @override
   String get onboardingTipLoadBody =>
-      'Drag a file onto a deck, or double-click a row in the library.';
+      'Drag it onto a deck, or double-click it.';
 
   @override
   String get onboardingTipAnalyzeTitle => 'Analysis runs itself';
 
   @override
   String get onboardingTipAnalyzeBody =>
-      'Beat grid, waveform, key and BPM are written as soon as a track lands in the library.';
+      'Beats, key and BPM are found for you.';
 
   @override
   String get onboardingTipSettingsTitle => 'Tune it later';
 
   @override
   String get onboardingTipSettingsBody =>
-      'Audio, controllers, layout and waveform are all under Settings.';
-
-  @override
-  String get onboardingKickerReady => 'Ready';
+      'Every choice you made here is also in Settings.';
 
   @override
   String onboardingControllersDetected(int count) {
@@ -566,22 +617,11 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count controllers found. Trust the ones you want to connect automatically.',
-      one: 'One controller found. Trust it to connect automatically.',
+          '$count controllers found. Trust the ones that should connect by themselves next time.',
+      one: 'One controller found. Trust it, and it connects by itself next time.',
     );
     return '$_temp0';
   }
-
-  @override
-  String onboardingControllersMapping(String name) {
-    return 'Mapping: $name';
-  }
-
-  @override
-  String get onboardingControllersTrust => 'Trust';
-
-  @override
-  String get onboardingControllersTrustedAction => 'Trusted';
 
   @override
   String get onboardingFloatDecks => 'Two decks';
@@ -612,16 +652,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingFloatLibrary => 'Library';
-
-  @override
-  String get onboardingKickerLanguage => 'Language';
-
-  @override
-  String get onboardingLanguageTitle => 'Pick your language';
-
-  @override
-  String get onboardingLanguageBody =>
-      'Mixar follows the system language unless you choose one. The whole app switches as soon as you pick.';
 
   @override
   String get onboardingFloatBpm => 'BPM';
@@ -1838,10 +1868,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAnalyticsTitle => 'Analytics';
 
   @override
-  String get settingsAnalyticsSubtitle => 'Share anonymous app data.';
+  String get settingsAnalyticsSubtitle =>
+      'Share app launches and error reports.';
 
   @override
-  String get settingsAnalyticsToggle => 'Send anonymous usage data';
+  String get settingsAnalyticsToggle => 'Send app launches and error reports';
 
   @override
   String get settingsLibraryVisibleFields => 'Visible fields';
@@ -1883,13 +1914,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLibraryFieldKey => 'Key';
 
   @override
-  String onboardingLibraryNotFoundOne(String name) {
-    return 'No $name library found on this computer. You can import one later in Settings → Integrations.';
-  }
-
-  @override
-  String get onboardingLibraryNotFoundBoth =>
-      'No Mixxx or Rekordbox library found on this computer. You can import one later in Settings → Integrations.';
+  String get onboardingLibraryNotFound =>
+      'No other mixing software library was found on this computer. You can check this in Settings.';
 
   @override
   String get settingsSectionCurves => 'Curves';

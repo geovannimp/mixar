@@ -429,7 +429,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPrivacyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Anonymous app usage data.'**
+  /// **'App launches and error reports.'**
   String get settingsPrivacyDescription;
 
   /// No description provided for @settingsLayoutDescription.
@@ -858,6 +858,18 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get onboardingNext;
 
+  /// No description provided for @onboardingLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get onboardingLanguage;
+
+  /// No description provided for @onboardingLanguageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System language'**
+  String get onboardingLanguageSystem;
+
   /// No description provided for @onboardingSaveFailedToast.
   ///
   /// In en, this message translates to:
@@ -885,8 +897,44 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingAppearanceBody.
   ///
   /// In en, this message translates to:
-  /// **'Pick a theme and an accent color. Both repaint the app as you choose.'**
+  /// **'Pick a theme and an accent color. The whole app changes as you choose.'**
   String get onboardingAppearanceBody;
+
+  /// No description provided for @onboardingThemeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get onboardingThemeSystem;
+
+  /// No description provided for @onboardingThemeSystemSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Follows your computer'**
+  String get onboardingThemeSystemSubtitle;
+
+  /// No description provided for @onboardingThemeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get onboardingThemeLight;
+
+  /// No description provided for @onboardingThemeLightSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'For bright rooms'**
+  String get onboardingThemeLightSubtitle;
+
+  /// No description provided for @onboardingThemeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get onboardingThemeDark;
+
+  /// No description provided for @onboardingThemeDarkSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'For dark booths'**
+  String get onboardingThemeDarkSubtitle;
 
   /// No description provided for @onboardingLibraryTitle.
   ///
@@ -894,17 +942,41 @@ abstract class AppLocalizations {
   /// **'Bring your music'**
   String get onboardingLibraryTitle;
 
+  /// No description provided for @onboardingLibraryTitleFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring your library'**
+  String get onboardingLibraryTitleFound;
+
   /// No description provided for @onboardingLibraryBody.
   ///
   /// In en, this message translates to:
-  /// **'Point Mixar at a folder of tracks, or import a library from another DJ app. Audio files are never moved.'**
+  /// **'Choose a folder of tracks. Your files are never moved.'**
   String get onboardingLibraryBody;
+
+  /// No description provided for @onboardingLibraryBodyFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixar found music from other DJ apps. Import it to keep your playlists. No files are moved.'**
+  String get onboardingLibraryBodyFound;
 
   /// No description provided for @onboardingLibraryChooseFolder.
   ///
   /// In en, this message translates to:
-  /// **'Choose music folder'**
+  /// **'Choose a music folder'**
   String get onboardingLibraryChooseFolder;
+
+  /// No description provided for @onboardingLibraryImportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Found on this computer. Click to import.'**
+  String get onboardingLibraryImportSubtitle;
+
+  /// No description provided for @onboardingLibraryFolderAlternative.
+  ///
+  /// In en, this message translates to:
+  /// **'Music somewhere else?'**
+  String get onboardingLibraryFolderAlternative;
 
   /// No description provided for @onboardingLibraryFolderAdded.
   ///
@@ -918,17 +990,53 @@ abstract class AppLocalizations {
   /// **'Could not add that folder'**
   String get onboardingLibraryFolderFailed;
 
+  /// No description provided for @onboardingLibraryAddingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding folder…'**
+  String get onboardingLibraryAddingFolder;
+
   /// No description provided for @onboardingPrivacyTitle.
   ///
   /// In en, this message translates to:
-  /// **'Your data stays here'**
+  /// **'Your data, your choice'**
   String get onboardingPrivacyTitle;
 
   /// No description provided for @onboardingPrivacyBody.
   ///
   /// In en, this message translates to:
-  /// **'Off by default. Sends anonymous events and error reports; file paths are redacted and your music is never uploaded.'**
+  /// **'Sharing helps us find problems and improve Mixar. It sends app launches and error reports. Your music files are never uploaded.'**
   String get onboardingPrivacyBody;
+
+  /// No description provided for @onboardingPrivacyShareNothingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share nothing'**
+  String get onboardingPrivacyShareNothingTitle;
+
+  /// No description provided for @onboardingPrivacyShareNothingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage data or error reports are sent.'**
+  String get onboardingPrivacyShareNothingSubtitle;
+
+  /// No description provided for @onboardingPrivacyShareAnonymousTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share app data'**
+  String get onboardingPrivacyShareAnonymousTitle;
+
+  /// No description provided for @onboardingPrivacyShareAnonymousSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App launches and error reports.'**
+  String get onboardingPrivacyShareAnonymousSubtitle;
+
+  /// No description provided for @onboardingPrivacyFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your music files are never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.'**
+  String get onboardingPrivacyFootnote;
 
   /// No description provided for @onboardingControllersTitle.
   ///
@@ -936,64 +1044,28 @@ abstract class AppLocalizations {
   /// **'Set up your controller'**
   String get onboardingControllersTitle;
 
-  /// No description provided for @onboardingControllersTrusted.
-  ///
-  /// In en, this message translates to:
-  /// **'Trusted devices connect automatically next launch.'**
-  String get onboardingControllersTrusted;
-
   /// No description provided for @onboardingControllersMappings.
   ///
   /// In en, this message translates to:
-  /// **'Mappings live in Settings → Controllers.'**
+  /// **'Button mappings are in Settings, under Controllers.'**
   String get onboardingControllersMappings;
 
-  /// No description provided for @onboardingKickerSetup.
+  /// No description provided for @onboardingControllersTrustedSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Setup'**
-  String get onboardingKickerSetup;
+  /// **'Trusted. Connects by itself.'**
+  String get onboardingControllersTrustedSubtitle;
 
-  /// No description provided for @onboardingKickerAppearance.
+  /// No description provided for @onboardingControllersUntrustedSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Appearance'**
-  String get onboardingKickerAppearance;
-
-  /// No description provided for @onboardingKickerLibrary.
-  ///
-  /// In en, this message translates to:
-  /// **'Library'**
-  String get onboardingKickerLibrary;
-
-  /// No description provided for @onboardingKickerPrivacy.
-  ///
-  /// In en, this message translates to:
-  /// **'Privacy'**
-  String get onboardingKickerPrivacy;
-
-  /// No description provided for @onboardingKickerControllers.
-  ///
-  /// In en, this message translates to:
-  /// **'Controllers'**
-  String get onboardingKickerControllers;
-
-  /// No description provided for @onboardingLibraryImportLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Or import an existing library'**
-  String get onboardingLibraryImportLabel;
-
-  /// No description provided for @onboardingLanguageFollowsOs.
-  ///
-  /// In en, this message translates to:
-  /// **'Follows the system language'**
-  String get onboardingLanguageFollowsOs;
+  /// **'Click to trust it.'**
+  String get onboardingControllersUntrustedSubtitle;
 
   /// No description provided for @onboardingLibraryFolderHint.
   ///
   /// In en, this message translates to:
-  /// **'Mixar reads the files where they are. Nothing is moved or copied.'**
+  /// **'Mixar reads the files where they are.'**
   String get onboardingLibraryFolderHint;
 
   /// No description provided for @onboardingLibraryFolderReady.
@@ -1002,29 +1074,35 @@ abstract class AppLocalizations {
   /// **'Added “{name}”. Pick another folder if you want more.'**
   String onboardingLibraryFolderReady(String name);
 
-  /// No description provided for @onboardingLibraryBrowse.
+  /// Shown when the system refuses the media permission needed to scan an imported folder.
   ///
   /// In en, this message translates to:
-  /// **'Browse'**
-  String get onboardingLibraryBrowse;
+  /// **'Mixar needs access to your audio files to read a folder. Allow music access for Mixar in system settings, then try again.'**
+  String get libraryAudioAccessDenied;
+
+  /// No description provided for @libraryFolderImportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No audio files found in “{name}”.'**
+  String libraryFolderImportEmpty(String name);
+
+  /// No description provided for @libraryFolderImportUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Could not read 1 file in “{name}”.} other{Could not read {count} files in “{name}”.}}'**
+  String libraryFolderImportUnreadable(int count, String name);
 
   /// No description provided for @onboardingReadyTitle.
   ///
   /// In en, this message translates to:
-  /// **'You\'re all set'**
+  /// **'You’re all set'**
   String get onboardingReadyTitle;
 
   /// No description provided for @onboardingReadyBody.
   ///
   /// In en, this message translates to:
-  /// **'Save these choices and the mixer opens ready to play.'**
+  /// **'Three things to know before your first mix.'**
   String get onboardingReadyBody;
-
-  /// No description provided for @onboardingReadyFootnote.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing here is permanent — every choice lives in Settings.'**
-  String get onboardingReadyFootnote;
 
   /// No description provided for @onboardingStart.
   ///
@@ -1035,13 +1113,13 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTipLoadTitle.
   ///
   /// In en, this message translates to:
-  /// **'Load your first track'**
+  /// **'Load a track'**
   String get onboardingTipLoadTitle;
 
   /// No description provided for @onboardingTipLoadBody.
   ///
   /// In en, this message translates to:
-  /// **'Drag a file onto a deck, or double-click a row in the library.'**
+  /// **'Drag it onto a deck, or double-click it.'**
   String get onboardingTipLoadBody;
 
   /// No description provided for @onboardingTipAnalyzeTitle.
@@ -1053,7 +1131,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTipAnalyzeBody.
   ///
   /// In en, this message translates to:
-  /// **'Beat grid, waveform, key and BPM are written as soon as a track lands in the library.'**
+  /// **'Beats, key and BPM are found for you.'**
   String get onboardingTipAnalyzeBody;
 
   /// No description provided for @onboardingTipSettingsTitle.
@@ -1065,38 +1143,14 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTipSettingsBody.
   ///
   /// In en, this message translates to:
-  /// **'Audio, controllers, layout and waveform are all under Settings.'**
+  /// **'Every choice you made here is also in Settings.'**
   String get onboardingTipSettingsBody;
-
-  /// No description provided for @onboardingKickerReady.
-  ///
-  /// In en, this message translates to:
-  /// **'Ready'**
-  String get onboardingKickerReady;
 
   /// No description provided for @onboardingControllersDetected.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{One controller found. Trust it to connect automatically.} other{{count} controllers found. Trust the ones you want to connect automatically.}}'**
+  /// **'{count, plural, =1{One controller found. Trust it, and it connects by itself next time.} other{{count} controllers found. Trust the ones that should connect by themselves next time.}}'**
   String onboardingControllersDetected(int count);
-
-  /// No description provided for @onboardingControllersMapping.
-  ///
-  /// In en, this message translates to:
-  /// **'Mapping: {name}'**
-  String onboardingControllersMapping(String name);
-
-  /// No description provided for @onboardingControllersTrust.
-  ///
-  /// In en, this message translates to:
-  /// **'Trust'**
-  String get onboardingControllersTrust;
-
-  /// No description provided for @onboardingControllersTrustedAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Trusted'**
-  String get onboardingControllersTrustedAction;
 
   /// No description provided for @onboardingFloatDecks.
   ///
@@ -1157,24 +1211,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Library'**
   String get onboardingFloatLibrary;
-
-  /// No description provided for @onboardingKickerLanguage.
-  ///
-  /// In en, this message translates to:
-  /// **'Language'**
-  String get onboardingKickerLanguage;
-
-  /// No description provided for @onboardingLanguageTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick your language'**
-  String get onboardingLanguageTitle;
-
-  /// No description provided for @onboardingLanguageBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Mixar follows the system language unless you choose one. The whole app switches as soon as you pick.'**
-  String get onboardingLanguageBody;
 
   /// No description provided for @onboardingFloatBpm.
   ///
@@ -3031,13 +3067,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAnalyticsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Share anonymous app data.'**
+  /// **'Share app launches and error reports.'**
   String get settingsAnalyticsSubtitle;
 
   /// No description provided for @settingsAnalyticsToggle.
   ///
   /// In en, this message translates to:
-  /// **'Send anonymous usage data'**
+  /// **'Send app launches and error reports'**
   String get settingsAnalyticsToggle;
 
   /// No description provided for @settingsLibraryVisibleFields.
@@ -3118,17 +3154,11 @@ abstract class AppLocalizations {
   /// **'Key'**
   String get settingsLibraryFieldKey;
 
-  /// No description provided for @onboardingLibraryNotFoundOne.
+  /// No description provided for @onboardingLibraryNotFound.
   ///
   /// In en, this message translates to:
-  /// **'No {name} library found on this computer. You can import one later in Settings → Integrations.'**
-  String onboardingLibraryNotFoundOne(String name);
-
-  /// No description provided for @onboardingLibraryNotFoundBoth.
-  ///
-  /// In en, this message translates to:
-  /// **'No Mixxx or Rekordbox library found on this computer. You can import one later in Settings → Integrations.'**
-  String get onboardingLibraryNotFoundBoth;
+  /// **'No other mixing software library was found on this computer. You can check this in Settings.'**
+  String get onboardingLibraryNotFound;
 
   /// No description provided for @settingsSectionCurves.
   ///

@@ -12,6 +12,7 @@ import 'package:gui_flutter/core/utils/collection_actions.dart';
 import 'package:gui_flutter/core/utils/key_format.dart';
 import 'package:gui_flutter/core/utils/library_list_layout.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/history_providers.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
@@ -319,6 +320,7 @@ class HistoryDetailPane extends ConsumerWidget {
     final collection = await createCollection(
       ref,
       result,
+      l10n: AppLocalizations.of(context)!,
       historySessionId: sessionId,
     );
     if (collection != null) {

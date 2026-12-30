@@ -1,15 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
-/// A tip row: accent icon, title, muted body — no card chrome.
+/// A tip: accent icon, title and muted body — no card chrome and not
+/// tappable.
 ///
-/// Closing tips read as guidance rather than as settings, so they stay
-/// undecorated on the stage.
+/// Wide windows stack the three tips as centred columns ([column]); narrow and
+/// short windows read them as rows with the icon on the left.
 class OnboardingTipRow extends StatelessWidget {
   const new({
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.column = false,
     super.key,
   });
 
@@ -17,43 +19,63 @@ class OnboardingTipRow extends StatelessWidget {
   final String title;
   final String subtitle;
 
+  /// Desktop column layout: 300 wide, centred icon over centred text.
+  final bool column;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 16,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, size: 20, color: theme.colors.accent),
+    final colors = theme.colors;
+    final iconWidget = ExcludeSemantics(
+      child: Icon(icon, size: 24, color: colors.primary),
+    );
+    final texts = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: column
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(
+          title,
+          textAlign: column ? TextAlign.center : TextAlign.start,
+          style: theme.typography.body.md.copyWith(
+            color: colors.foreground,
+            fontWeight: FontWeight.w600,
+            height: 1.4,
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3,
-              children: [
-                Text(
-                  title,
-                  style: theme.typography.body.md.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: theme.typography.body.sm.copyWith(
-                    color: theme.colors.mutedForeground,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
+        ),
+        Text(
+          subtitle,
+          textAlign: column ? TextAlign.center : TextAlign.start,
+          style: theme.typography.body.sm.copyWith(
+            color: colors.mutedForeground,
+            height: 1.5,
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+
+    if (column) {
+      return SizedBox(
+        width: 300,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 16,
+          children: [
+            iconWidget,
+            SizedBox(width: double.infinity, child: texts),
+          ],
+        ),
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 16,
+      children: [
+        iconWidget,
+        Expanded(child: texts),
+      ],
     );
   }
 }

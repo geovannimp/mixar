@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/android_media_access.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/shell/app_notice.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
@@ -28,25 +29,26 @@ bool folderImportFoundTracks(AddFolderCollectionResult result) =>
 /// format problem is never swallowed; a folder whose files all matched
 /// something already scanned is not called empty.
 ({String message, bool isError})? folderImportNotice(
+  AppLocalizations l10n,
   AddFolderCollectionResult result,
 ) {
   final name = result.collection.name;
   if (result.failed > 0) {
-    final files = result.failed == 1 ? 'file' : 'files';
     return (
-      message: 'Could not read ${result.failed} $files in “$name”.',
+      message: l10n.libraryFolderImportUnreadable(result.failed, name),
       isError: true,
     );
   }
   if (folderImportFoundTracks(result)) {
     return null;
   }
-  return (message: 'No audio files found in “$name”.', isError: false);
+  return (message: l10n.libraryFolderImportEmpty(name), isError: false);
 }
 
 Future<LibraryCollectionSummary?> createCollection(
   WidgetRef ref,
   CreateCollectionResult request, {
+  required AppLocalizations l10n,
   String? historySessionId,
 }) async {
   ref.read(appNoticeProvider.notifier).clear();
@@ -63,7 +65,9 @@ Future<LibraryCollectionSummary?> createCollection(
         // permission it sees no files, so stop with a reason instead of
         // creating a collection that can only list nothing.
         if (!await ensureAudioReadAccess()) {
-          ref.read(appNoticeProvider.notifier).setError(audioReadDeniedMessage);
+          ref
+              .read(appNoticeProvider.notifier)
+              .setError(l10n.libraryAudioAccessDenied);
           return null;
         }
         final result = await transport.addFolderCollection(
@@ -73,7 +77,7 @@ Future<LibraryCollectionSummary?> createCollection(
         );
         collection = result.collection;
         imported = folderImportFoundTracks(result);
-        final notice = folderImportNotice(result);
+        final notice = folderImportNotice(l10n, result);
         if (notice != null) {
           final notices = ref.read(appNoticeProvider.notifier);
           if (notice.isError) {
@@ -120,7 +124,11 @@ Future<void> createCollectionFromFolder(
   if (result == null || !context.mounted) {
     return;
   }
-  final collection = await createCollection(ref, result);
+  final collection = await createCollection(
+    ref,
+    result,
+    l10n: AppLocalizations.of(context)!,
+  );
   if (!context.mounted || collection == null) {
     return;
   }

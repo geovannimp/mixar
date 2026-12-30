@@ -3,16 +3,17 @@ import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
-import 'package:gui_flutter/widgets/settings/settings_accent_picker.dart';
-import 'package:gui_flutter/widgets/settings/settings_segmented_choice.dart';
-import 'package:gui_flutter/widgets/settings/settings_theme_picker.dart';
+import 'package:gui_flutter/widgets/settings/accent_palette_target.dart';
+import 'package:gui_flutter/widgets/settings/settings_labels.dart';
+import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Step 3: theme and accent, chosen on live previews.
+/// Step 2: theme and accent, chosen on live previews.
 ///
 /// Every tap repaints the whole window: `Application` reads the draft, so the
-/// preview is the real app, not a mock. Both pickers are the same segmented
-/// controls Settings uses.
+/// preview is the real app, not a mock. Wide windows show the three theme
+/// cards side by side, narrow windows stack them as rows and short windows put
+/// the rows next to each other.
 class OnboardingAppearanceStep extends StatelessWidget {
   const new({required this.draft, required this.onChanged, super.key});
 
@@ -22,42 +23,112 @@ class OnboardingAppearanceStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final layout = context.onboardingLayout;
+    final accentPalette = accentPaletteFromSettings(draft.accentPalette);
+
+    final themeOptions = <(ThemeSetting, String, String, IconData)>[
+      (
+        ThemeSetting.system,
+        l10n.onboardingThemeSystem,
+        l10n.onboardingThemeSystemSubtitle,
+        LucideIcons.monitor,
+      ),
+      (
+        ThemeSetting.light,
+        l10n.onboardingThemeLight,
+        l10n.onboardingThemeLightSubtitle,
+        LucideIcons.sun,
+      ),
+      (
+        ThemeSetting.dark,
+        l10n.onboardingThemeDark,
+        l10n.onboardingThemeDarkSubtitle,
+        LucideIcons.moon,
+      ),
+    ];
+
+    final tiles = <Widget>[
+      for (final option in themeOptions)
+        OnboardingChoiceTile(
+          title: option.$2,
+          subtitle: option.$3,
+          leadingIcon: option.$4,
+          selected: draft.theme == option.$1,
+          preview: OnboardingAppPicture(
+            accentPalette: accentPalette,
+            brightness: option.$1 == ThemeSetting.light
+                ? Brightness.light
+                : Brightness.dark,
+            systemSplit: option.$1 == ThemeSetting.system,
+          ),
+          onPress: () => onChanged(copyAppSettings(draft, theme: option.$1)),
+        ),
+    ];
+
+    final choices = switch (layout) {
+      OnboardingLayoutMode.wide => OnboardingChoiceCardRow(
+        maxCardWidth: 372,
+        children: tiles,
+      ),
+      OnboardingLayoutMode.narrow => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: tiles,
+      ),
+      OnboardingLayoutMode.short => Row(
+        spacing: 12,
+        children: [for (final tile in tiles) Expanded(child: tile)],
+      ),
+    };
+
+    final label = Text(
+      l10n.settingsUiAccentColor,
+      style: context.theme.typography.body.sm.copyWith(
+        color: context.theme.colors.mutedForeground,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final dots = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        for (final palette in accentPaletteOptions)
+          AccentPaletteTarget(
+            palette: palette,
+            label: accentPaletteLabel(l10n, palette),
+            size: 44,
+            dotSize: 34,
+            selected: draft.accentPalette == palette,
+            onPress: () =>
+                onChanged(copyAppSettings(draft, accentPalette: palette)),
+          ),
+      ],
+    );
+    final accent = layout == OnboardingLayoutMode.short
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 24,
+            children: [label, dots],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: layout == OnboardingLayoutMode.wide ? 24 : 12,
+            children: [label, dots],
+          );
+
+    final gap = switch (layout) {
+      OnboardingLayoutMode.wide => 40.0,
+      OnboardingLayoutMode.narrow => 28.0,
+      OnboardingLayoutMode.short => 16.0,
+    };
+
     return OnboardingBody(
-      eyebrow: l10n.onboardingKickerAppearance,
-      icon: LucideIcons.palette,
       title: l10n.onboardingAppearanceTitle,
       description: l10n.onboardingAppearanceBody,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 28,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [
-              OnboardingGroupLabel(label: l10n.settingsUiTheme),
-              SettingsThemePicker(
-                appearance: SettingsSegmentedChoiceAppearance.outlined,
-                value: draft.theme,
-                onChanged: (theme) =>
-                    onChanged(copyAppSettings(draft, theme: theme)),
-              ),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [
-              OnboardingGroupLabel(label: l10n.settingsUiAccentColor),
-              SettingsAccentPicker(
-                layout: SettingsAccentPickerLayout.labelled,
-                value: draft.accentPalette,
-                onChanged: (accent) =>
-                    onChanged(copyAppSettings(draft, accentPalette: accent)),
-              ),
-            ],
-          ),
-        ],
+        mainAxisSize: MainAxisSize.min,
+        spacing: gap,
+        children: [choices, accent],
       ),
     );
   }

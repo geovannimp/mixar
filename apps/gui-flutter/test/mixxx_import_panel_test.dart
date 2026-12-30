@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
+import 'package:gui_flutter/core/utils/library_import_actions.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
@@ -10,6 +12,7 @@ import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_library_transport.dart';
 import 'support/mixar_material_app.dart';
 
 Future<void> _pump(
@@ -93,6 +96,59 @@ void main() {
     },
     semanticsEnabled: false,
   );
+
+  testWidgets('an error in onImporting is toasted as an import failure', (
+    tester,
+  ) async {
+    final transport = FakeLibraryTransport();
+    addTearDown(transport.dispose);
+    LibraryImportOutcome? outcome;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          libraryTransportProvider.overrideWith((_) async => transport),
+          mixxxImportPreviewProvider.overrideWithValue(
+            ({required dbPath}) async => MixxxImportPreview(
+              dbPath: dbPath,
+              trackCount: 1,
+              missingFileCount: 0,
+              playlistCount: 0,
+              crateCount: 0,
+              folderCount: 0,
+            ),
+          ),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => AppButton(
+                onPress: () async {
+                  outcome = await runMixxxLibraryImport(
+                    context: context,
+                    ref: ref,
+                    dbPath: '/home/me/.mixxx/mixxxdb.sqlite',
+                    onImporting: () => throw StateError('callback failed'),
+                  );
+                },
+                child: const Text('Start import'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Start import'));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.mixxxImportConfirmTitle), findsOneWidget);
+    await tester.tap(find.text(l10n.commonImport));
+    await tester.pumpAndSettle();
+
+    expect(outcome, LibraryImportOutcome.failed);
+    expect(find.text(l10n.mixxxImportFailed), findsOneWidget);
+    expect(find.textContaining('callback failed'), findsOneWidget);
+    expect(transport.importMixxxCalls, isEmpty);
+  }, semanticsEnabled: false);
 
   test('summary lists added, updated, and collections', () {
     const report = MixxxImportReport(

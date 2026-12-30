@@ -75,7 +75,7 @@ const posthogHost = resolvePosthogHost();
           <p class="mt-3 leading-relaxed text-muted">
             The app collects nothing unless you turn analytics on. It is off by default: no
             request leaves your machine until you flip <strong class="font-semibold text-fg">Settings
-            → UI → Analytics</strong> ("Send anonymous usage data").
+            → Privacy → Analytics</strong> ("Send app launches and error reports").
           </p>
           <p class="mt-3 leading-relaxed text-muted">
             With it on, each launch sends a single <code class="rounded-sm bg-bg-elevated px-1 py-0.5 font-mono text-[0.875rem]">app launched</code> event to the same EU-hosted PostHog project this site reports to. It carries your app
@@ -92,7 +92,7 @@ const posthogHost = resolvePosthogHost();
             file paths are replaced with
             <code class="rounded-sm bg-bg-elevated px-1 py-0.5 font-mono text-[0.875rem]">&lt;path&gt;</code> before anything is queued, so a report about a
             damaged file can name that file at most, never where it lives. A relative path written
-            by the failing code stays as written. Both events share the same anonymous identifier as
+            by the failing code stays as written. Both events share the same random identifier as
             the launch event.
           </p>
           <p class="mt-3 leading-relaxed text-muted">

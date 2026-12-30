@@ -1,17 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/settings_section.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
+import 'package:gui_flutter/core/utils/library_import_actions.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
-import 'package:gui_flutter/providers/library/deck_import_refresh.dart';
-import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/settings/settings_panel.dart';
 import 'package:gui_flutter/widgets/settings/settings_searchable_card.dart';
-import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
-import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
+
+export 'package:gui_flutter/core/utils/library_import_actions.dart'
+    show rekordboxImportSummary;
 
 /// Path to the user's Rekordbox `master.db`, or `null` when none is found.
 ///
@@ -49,68 +48,16 @@ class _RekordboxImportPanelState extends ConsumerState<RekordboxImportPanel> {
   Future<void> _run(String path) async {
     setState(() => _busy = true);
     try {
-      final RekordboxImportPreview preview;
-      try {
-        preview = await rekordboxImportPreview(dbPath: path);
-      } on Object catch (e) {
-        if (mounted) {
-          _toastError(
-            AppLocalizations.of(context)!.rekordboxImportReadFailed,
-            e,
-          );
-        }
-        return;
-      }
-      if (!mounted) {
-        return;
-      }
-
-      final l10n = AppLocalizations.of(context)!;
-      final confirmed = await showMixarConfirm<bool>(
+      await runRekordboxLibraryImport(
         context: context,
-        title: l10n.rekordboxImportConfirmTitle,
-        body: l10n.rekordboxImportConfirmBody(
-          path,
-          preview.trackCount,
-          preview.missingFileCount,
-          preview.playlistCount,
-          preview.smartPlaylistCount,
-          preview.folderCount,
-          preview.hotCueCount,
-          preview.loopCount,
-        ),
-        actions: [
-          MixarDialogAction(
-            label: l10n.settingsCancel,
-            value: false,
-            variant: MixarButtonVariant.outline,
-          ),
-          MixarDialogAction(label: l10n.commonImport, value: true),
-        ],
+        ref: ref,
+        dbPath: path,
+        onImporting: () {
+          if (mounted) {
+            setState(() => _importing = true);
+          }
+        },
       );
-      if (confirmed != true || !mounted) {
-        return;
-      }
-      setState(() => _importing = true);
-
-      final transport = await ref.read(libraryTransportProvider.future);
-      final report = await transport.importRekordboxLibrary(dbPath: path);
-      if (!mounted) {
-        return;
-      }
-      ref
-        ..invalidate(collectionsProvider)
-        ..invalidate(collectionTracksProvider);
-      // The import wrote cues and loops behind any track already on a deck.
-      await refreshLoadedDeckTracks(ref);
-      if (!mounted) {
-        return;
-      }
-      _toastReport(report);
-    } on Object catch (e) {
-      if (mounted) {
-        _toastError(AppLocalizations.of(context)!.rekordboxImportFailed, e);
-      }
     } finally {
       if (mounted) {
         setState(() {
@@ -119,36 +66,6 @@ class _RekordboxImportPanelState extends ConsumerState<RekordboxImportPanel> {
         });
       }
     }
-  }
-
-  void _toastReport(RekordboxImportReport report) {
-    final l10n = AppLocalizations.of(context)!;
-    if (report.failed > 0) {
-      final details = report.errors.take(3).join('\n');
-      showMixarToast(
-        context: context,
-        title: Text(l10n.rekordboxImportFinishedWithErrors(report.failed)),
-        description: Text(
-          details.isEmpty ? rekordboxImportSummary(l10n, report) : details,
-        ),
-        variant: MixarToastVariant.destructive,
-      );
-      return;
-    }
-    showMixarToast(
-      context: context,
-      title: Text(rekordboxImportSummary(l10n, report)),
-      variant: MixarToastVariant.success,
-    );
-  }
-
-  void _toastError(String title, Object error) {
-    showMixarToast(
-      context: context,
-      title: Text(title),
-      description: Text('$error'),
-      variant: MixarToastVariant.destructive,
-    );
   }
 
   @override
@@ -236,37 +153,4 @@ class _RekordboxImportPanelState extends ConsumerState<RekordboxImportPanel> {
       ],
     );
   }
-}
-
-/// One-line result of a Rekordbox import, shown in the completion toast.
-String rekordboxImportSummary(
-  AppLocalizations l10n,
-  RekordboxImportReport report,
-) {
-  final imported = report.tracksAdded + report.playlistsImported;
-  final missing = report.tracksMissingFiles > 0
-      ? l10n.rekordboxImportMissingSuffix(report.tracksMissingFiles)
-      : '';
-  final cues = report.hotCuesImported + report.loopsImported;
-  if (imported == 0 && cues == 0) {
-    if (report.tracksUpdated == 0) {
-      return report.collectionsSkipped > 0
-          ? l10n.rekordboxImportAlreadyImported
-          : l10n.rekordboxImportNothing;
-    }
-    final updated = l10n.rekordboxCountUpdated(report.tracksUpdated);
-    return l10n.rekordboxImportUpdated(updated, missing);
-  }
-  final parts = [
-    if (report.tracksAdded > 0) l10n.rekordboxCountTracks(report.tracksAdded),
-    if (report.tracksUpdated > 0)
-      l10n.rekordboxCountUpdated(report.tracksUpdated),
-    if (report.playlistsImported > 0)
-      l10n.rekordboxCountPlaylists(report.playlistsImported),
-    if (report.hotCuesImported > 0)
-      l10n.rekordboxCountHotCues(report.hotCuesImported),
-    if (report.loopsImported > 0)
-      l10n.rekordboxCountLoops(report.loopsImported),
-  ];
-  return l10n.rekordboxImportImported(parts.join(', '), missing);
 }

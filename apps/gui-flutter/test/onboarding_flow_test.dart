@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/mixar_accent.dart';
+import 'package:gui_flutter/core/utils/android_media_access.dart';
 import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
+import 'package:gui_flutter/core/utils/library_import_actions.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
+import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/onboarding/onboarding_providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
@@ -14,22 +20,26 @@ import 'package:gui_flutter/screens/app_shell.dart';
 import 'package:gui_flutter/screens/application.dart';
 import 'package:gui_flutter/screens/onboarding_page.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
+import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_backdrop.dart';
-import 'package:gui_flutter/widgets/onboarding/onboarding_language_step.dart';
+import 'package:gui_flutter/widgets/onboarding/onboarding_floating_hero.dart';
 import 'package:gui_flutter/widgets/onboarding/onboarding_ui.dart';
-import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
-import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
+import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart'
+    show mixxxDatabasePathProvider;
+import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart'
+    show rekordboxDatabasePathProvider;
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
-import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_switch.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'support/fake_library_transport.dart';
 import 'support/fake_settings_transport.dart';
 import 'support/mixar_material_app.dart';
 
@@ -217,6 +227,7 @@ void main() {
     List<DetectedController> controllers = const [],
     String? mixxxPath,
     String? rekordboxPath,
+    List<Override> extraOverrides = const [],
   }) async {
     configureTestSurface(tester, motion: motion);
     final settings = FakeSettingsTransport(
@@ -230,7 +241,7 @@ void main() {
       controllers: controllers,
       mixxxPath: mixxxPath,
       rekordboxPath: rekordboxPath,
-    );
+    )..addAll(extraOverrides);
     final container = ProviderContainer(overrides: overrides);
     addTearDown(container.dispose);
     await preloadAppSettings(container);
@@ -262,17 +273,17 @@ void main() {
   /// Walk to the appearance step and pick Violet: the step order lives here,
   /// not in every test that needs a non-default accent.
   Future<void> pickVioletAccent(WidgetTester tester) async {
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
-    await tester.tap(find.bySemanticsLabel('Violet'));
+    final violet = find.bySemanticsLabel('Violet');
+    await tester.ensureVisible(violet);
+    await tester.pumpAndSettle();
+    await tester.tap(violet);
     await tester.pumpAndSettle();
   }
 
-  /// Open the language select and choose its option row.
-  Future<void> pickLanguage(WidgetTester tester, String label) async {
-    await tester.tap(find.byKey(kOnboardingLanguageSelectKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(label));
+  /// Open the title-bar language menu.
+  Future<void> openLanguageMenu(WidgetTester tester) async {
+    await tester.tap(find.byKey(kOnboardingLanguageButtonKey));
     await tester.pumpAndSettle();
   }
 
@@ -284,25 +295,44 @@ void main() {
     }
   }
 
-  testWidgets('the stage animates unless motion is reduced', (tester) async {
+  testWidgets('the welcome words drift unless motion is reduced', (
+    tester,
+  ) async {
     await pumpApp(tester, motion: true);
 
+    expect(find.byType(OnboardingBackdrop), findsOneWidget);
+    expect(find.byType(OnboardingFloatingHero), findsOneWidget);
+    final moving = tester.getTopLeft(find.text('Two decks'));
+    await tester.pump(const Duration(seconds: 2));
     expect(
-      tester
-          .widget<OnboardingBackdrop>(find.byType(OnboardingBackdrop))
-          .animate,
-      isTrue,
+      tester.getTopLeft(find.text('Two decks')),
+      isNot(moving),
+      reason: 'the welcome cloud drifts on a normal boot',
     );
-    // A scheduled frame without any input means the ambient stage is ticking.
+    // A scheduled frame without any input means the cloud is still ticking.
     expect(
       tester.binding.hasScheduledFrame,
       isTrue,
-      reason: 'the backdrop animates on a normal boot',
+      reason: 'the welcome words animate on a normal boot',
     );
 
     // Drop the animated tree so the test ends with no live ticker.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+
+    await pumpApp(tester);
+    final still = tester.getTopLeft(find.text('Two decks'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(
+      tester.getTopLeft(find.text('Two decks')),
+      still,
+      reason: 'reduced motion leaves the words still',
+    );
+    expect(
+      tester.binding.hasScheduledFrame,
+      isFalse,
+      reason: 'reduced motion leaves no stage ticker running',
+    );
   });
 
   testWidgets('a fresh install opens setup instead of the mixer', (
@@ -315,41 +345,47 @@ void main() {
     expect(find.text('Welcome to Mixar'), findsOneWidget);
   });
 
-  testWidgets('the progress rail keeps its place while pages change', (
+  testWidgets('the progress dots keep their place while pages change', (
     tester,
   ) async {
     await pumpApp(tester);
-    final lane = find.byType(OnboardingProgressLane);
-    final first = tester.getRect(lane);
+    final dots = find.byType(OnboardingProgressDots);
+    final first = tester.getRect(dots);
+    expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
 
     await tapNext(tester);
     await tapNext(tester);
     expect(
-      tester.getRect(lane),
+      tester.getRect(dots),
       first,
-      reason: 'the rail lives outside the step switcher, so it cannot move',
+      reason: 'the dots live outside the step switcher, so they cannot move',
     );
-    // It still tracks the step it is on.
-    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
+    // They still track the step they are on.
+    expect(find.bySemanticsLabel('Step 3 of 5'), findsOneWidget);
   });
 
-  testWidgets('without a controller the run is six steps and Start mixing '
+  testWidgets('without a controller the run is five steps and Start mixing '
       'opens the mixer', (tester) async {
     final settings = await pumpApp(tester);
 
-    for (var step = 1; step <= 6; step++) {
+    for (var step = 1; step <= 5; step++) {
       expect(
-        find.bySemanticsLabel('Step $step of 6'),
+        find.bySemanticsLabel('Step $step of 5'),
         findsOneWidget,
         reason: 'step $step of the controller-less run',
       );
-      if (step < 6) {
+      if (step < 5) {
         await tapNext(tester);
       }
     }
     // The last page is the "ready" one, not a controller page.
-    expect(find.text("You're all set"), findsOneWidget);
+    expect(find.text('You’re all set'), findsOneWidget);
     expect(find.text('Start mixing'), findsOneWidget);
+    expect(
+      find.byKey(kOnboardingSkipKey),
+      findsNothing,
+      reason: 'Skip is hidden on the last step',
+    );
 
     await tapNext(tester);
     await tester.pumpAndSettle();
@@ -364,20 +400,41 @@ void main() {
   ) async {
     final settings = await pumpApp(tester, controllers: const [_ddj]);
 
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Controller setup.
-    expect(find.bySemanticsLabel('Step 4 of 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
     expect(find.text(_ddjMappingName), findsOneWidget);
     expect(
       find.textContaining('MIDI 1'),
       findsNothing,
       reason: 'the raw ALSA port name is not shown',
     );
+    expect(find.text('Trust'), findsNothing);
+    expect(find.text('Click to trust it.'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('$_ddjMappingName. Click to trust it.'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(LucideIcons.check), findsNothing);
 
-    await tester.tap(find.text('Trust'));
+    await tester.tap(find.text(_ddjMappingName));
     await tester.pumpAndSettle();
-    expect(find.text('Trusted'), findsOneWidget);
+    expect(find.text('Trusted. Connects by itself.'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('$_ddjMappingName. Trusted. Connects by itself.'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(LucideIcons.check), findsOneWidget);
+
+    // A second tap stops trusting the controller again.
+    await tester.tap(find.text(_ddjMappingName));
+    await tester.pumpAndSettle();
+    expect(find.text('Click to trust it.'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.check), findsNothing);
+
+    await tester.tap(find.text(_ddjMappingName));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.check), findsOneWidget);
 
     // Walk to the end and finish: 4 → … → 7, then the finish tap.
     await tapNextTimes(tester, 4);
@@ -385,6 +442,52 @@ void main() {
 
     expect(settings.stored.trustedControllerDeviceIds, [_ddjDeviceId]);
     expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('more than three controllers wrap onto the next line', (
+    tester,
+  ) async {
+    const controllers = [
+      DetectedController(
+        portName: 'Deck A MIDI 1',
+        mappingName: 'Pioneer DDJ-400',
+        deviceId: 'pioneer.ddj-400',
+      ),
+      DetectedController(
+        portName: 'Deck B MIDI 1',
+        mappingName: 'Pioneer DDJ-SB3',
+        deviceId: 'pioneer.ddj-sb3',
+      ),
+      DetectedController(
+        portName: 'Deck C MIDI 1',
+        mappingName: 'Pioneer DDJ-SX',
+        deviceId: 'pioneer.ddj-sx',
+      ),
+      DetectedController(
+        portName: 'Deck D MIDI 1',
+        mappingName: 'Pioneer DDJ-FLX4',
+        deviceId: 'pioneer.ddj-flx4',
+      ),
+    ];
+    await pumpApp(tester, controllers: controllers);
+    await tapNext(tester); // Appearance.
+    await tapNext(tester); // Controller setup.
+    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
+
+    final tiles = find.byType(OnboardingChoiceTile);
+    expect(tiles, findsNWidgets(controllers.length));
+    final rects = [
+      for (var index = 0; index < controllers.length; index++)
+        tester.getRect(tiles.at(index)),
+    ];
+    expect(rects[1].top, rects[0].top);
+    expect(rects[2].top, rects[0].top);
+    expect(rects[2].width, closeTo(rects[0].width, 0.01));
+    expect(rects[0].width, lessThan(372));
+    expect(rects[3].top - rects[0].bottom, closeTo(24, 0.01));
+    expect(rects[3].width, 372);
+    expect(rects[3].center.dx, closeTo(640, 0.01));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a port without a mapping does not create the controller step', (
@@ -397,33 +500,42 @@ void main() {
       ],
     );
 
-    // Six steps, and the controller page is not one of them.
-    expect(find.bySemanticsLabel('Step 1 of 6'), findsOneWidget);
-    await tapNext(tester); // Language.
+    // Five steps, and the controller page is not one of them.
+    expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Straight to the library.
     expect(find.textContaining('Midi Through'), findsNothing);
   });
 
-  testWidgets('only libraries found on this machine get an import row', (
+  testWidgets('only libraries found on this machine get an import card', (
     tester,
   ) async {
     await pumpApp(tester, mixxxPath: '/home/someone/.mixxx/mixxxdb.sqlite');
 
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Library.
 
-    expect(find.byType(MixxxImportPanel), findsOneWidget);
+    expect(find.text('Bring your library'), findsOneWidget);
     expect(
-      find.byType(RekordboxImportPanel),
+      find.bySemanticsLabel('Mixxx. Found on this computer. Click to import.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Rekordbox'),
       findsNothing,
-      reason: 'a library that is not on disk gets no row',
+      reason: 'a library that is not on disk gets no import card',
     );
     expect(
       find.textContaining('Rekordbox'),
+      findsNothing,
+      reason: 'the missing library is not named',
+    );
+    expect(
+      find.text(
+        'No other mixing software library was found on this computer. '
+        'You can check this in Settings.',
+      ),
       findsOneWidget,
-      reason: 'the missing library is named once, under the rows',
     );
   });
 
@@ -439,7 +551,6 @@ void main() {
       ],
     );
 
-    await tapNext(tester); // Language.
     await tapNext(tester); // Appearance.
     await tapNext(tester); // Controller setup.
 
@@ -460,26 +571,36 @@ void main() {
     );
   });
 
-  testWidgets('the language step sits before appearance and saves its pick', (
+  testWidgets('the title-bar language menu switches live and Finish saves it', (
     tester,
   ) async {
     final settings = await pumpApp(tester);
+    expect(find.bySemanticsLabel('Language, System language'), findsOneWidget);
 
-    await tapNext(tester); // Welcome → language.
-    expect(find.bySemanticsLabel('Step 2 of 6'), findsOneWidget);
-    expect(find.text('Pick your language'), findsOneWidget);
+    await openLanguageMenu(tester);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(kOnboardingLanguageMenuKey),
+        matching: find.text('System language'),
+      ),
+      findsOneWidget,
+    );
 
-    await pickLanguage(tester, 'Português (Brasil)');
+    await tester.tap(
+      find.byKey(kOnboardingLanguageOptionKey(UiLanguageSetting.ptBr)),
+    );
+    await tester.pumpAndSettle();
     // The draft drives the app: the page itself switches language immediately.
-    expect(find.text('Escolha o seu idioma'), findsOneWidget);
-    expect(find.text('Pick your language'), findsNothing);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
+    expect(find.text('Bem-vindo ao Mixar'), findsOneWidget);
+    expect(find.text('Welcome to Mixar'), findsNothing);
+    expect(find.bySemanticsLabel('Idioma, Português (Brasil)'), findsOneWidget);
+    // Accessibility copy is localized too: the dots announce Portuguese.
+    expect(find.bySemanticsLabel('Passo 1 de 5'), findsOneWidget);
 
-    await tapNext(tester); // Language → appearance.
-    // Accessibility copy is localized too: the rail now announces Portuguese.
-    expect(find.bySemanticsLabel('Passo 3 de 6'), findsOneWidget);
-
-    // Walk to the end and finish with the language saved (3 → … → 6).
-    await tapNextTimes(tester, 4);
+    // Walk to the end and finish with the language saved (1 → … → 5, finish).
+    await tapNextTimes(tester, 5);
     await tester.pumpAndSettle();
     expect(settings.stored.uiLanguage, UiLanguageSetting.ptBr);
   });
@@ -488,47 +609,89 @@ void main() {
     tester,
   ) async {
     final settings = await pumpApp(tester);
+    final semantics = tester.ensureSemantics();
 
     await pickVioletAccent(tester);
 
-    // Two taps put us on appearance; four more reach the ready page and finish.
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Violet')),
+      isSemantics(label: 'Violet', isButton: true, isSelected: true),
+    );
+    expect(
+      find.text(
+        'Pick a theme and an accent color. '
+        'The whole app changes as you choose.',
+      ),
+      findsOneWidget,
+    );
+    final pictures = tester.widgetList<OnboardingAppPicture>(
+      find.byType(OnboardingAppPicture),
+    );
+    expect(pictures, isNotEmpty);
+    expect(
+      pictures.every(
+        (picture) => picture.accentPalette == MixarAccentPalette.violet,
+      ),
+      isTrue,
+      reason: 'the theme previews rebuild with the chosen accent',
+    );
+
+    // The first tap reaches appearance; four more reach ready and finish.
     await tapNextTimes(tester, 4);
     await tester.pumpAndSettle();
 
     expect(settings.stored.accentPalette, AccentPaletteSetting.violet);
     expect(settings.stored.onboardingCompleted, isTrue);
+    semantics.dispose();
   });
 
   testWidgets('Enter advances the flow and the theme segment previews live', (
     tester,
   ) async {
     final settings = await pumpApp(tester);
+    final semantics = tester.ensureSemantics();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 2 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 2 of 5'), findsOneWidget);
+    expect(
+      tester.getSemantics(
+        find.bySemanticsLabel('System. Follows your computer'),
+      ),
+      isSemantics(
+        label: 'System. Follows your computer',
+        isButton: true,
+        isSelected: true,
+      ),
+    );
 
-    await tapNext(tester); // Language → appearance.
-    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Dark'));
+    await tester.tap(find.bySemanticsLabel('Dark. For dark booths'));
     await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Dark. For dark booths')),
+      isSemantics(
+        label: 'Dark. For dark booths',
+        isButton: true,
+        isSelected: true,
+      ),
+    );
     // The draft, not the saved file, drives the window: it is already dark.
     expect(
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.dark,
     );
 
-    await tapNext(tester);
-    expect(find.bySemanticsLabel('Step 4 of 6'), findsOneWidget);
+    await tapNext(tester); // Appearance → library.
+    expect(find.bySemanticsLabel('Step 3 of 5'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 3 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 2 of 5'), findsOneWidget);
 
     await tapNextTimes(tester, 4);
     await tester.pumpAndSettle();
     expect(find.byType(AppShell), findsOneWidget);
     expect(settings.stored.theme, ThemeSetting.dark);
+    semantics.dispose();
   });
 
   testWidgets('Skip marks setup done and drops the step edits', (tester) async {
@@ -550,41 +713,223 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
   });
 
-  testWidgets('the analytics switch keeps the wizard shortcuts alive', (
+  testWidgets('the privacy choice defaults to private and keeps shortcuts', (
     tester,
   ) async {
     await pumpApp(tester);
-    // Welcome → language → appearance → library → privacy.
-    await tapNextTimes(tester, 4);
-    expect(find.bySemanticsLabel('Step 5 of 6'), findsOneWidget);
+    // Welcome → appearance → library → privacy.
+    await tapNextTimes(tester, 3);
+    expect(find.bySemanticsLabel('Step 4 of 5'), findsOneWidget);
 
-    // ShadSwitch drops the window focus on a pointer press; the wizard has to
-    // take it back, or Enter and the arrows stop navigating.
-    await tester.tap(find.byType(MixarSwitch));
+    expect(
+      find.bySemanticsLabel(
+        'Share nothing. No usage data or error reports are sent.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Share app data. App launches and error reports.'),
+      findsOneWidget,
+    );
+    expect(find.text('Your data, your choice'), findsOneWidget);
+    expect(
+      find.text(
+        'Your music files are never uploaded, and absolute file paths are '
+        'removed from error reports. You can change this in Settings.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(MixarSwitch), findsNothing);
+
+    await tester.tap(find.text('Share app data'));
     await tester.pumpAndSettle();
-
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 6 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 5 of 5'), findsOneWidget);
   });
 
-  testWidgets('Skip closes an open picker before leaving setup', (
+  testWidgets('sharing picked in setup is what Finish saves', (tester) async {
+    final settings = await pumpApp(tester);
+    await tapNextTimes(tester, 3); // Privacy.
+    await tester.tap(find.text('Share app data'));
+    await tester.pumpAndSettle();
+
+    await tapNext(tester); // Ready.
+    await tapNext(tester); // Start mixing.
+
+    expect(settings.stored.analyticsEnabled, isTrue);
+    expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('Skip closes the language menu before leaving setup', (
     tester,
   ) async {
     final settings = await pumpApp(tester);
-    await tapNext(tester); // Language.
-    await tester.tap(find.byKey(kOnboardingLanguageSelectKey));
-    await tester.pumpAndSettle();
-    expect(find.byType(MixarDialog), findsOneWidget);
+    await openLanguageMenu(tester);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsOneWidget);
 
-    // The title bar sits above the dialog scrim, so Skip is still clickable
-    // and must not leave the picker hanging over the mixer.
+    // Skip stays reachable in the title bar while the menu is open and must
+    // not leave the menu hanging over the mixer.
     await tester.tap(find.byKey(kOnboardingSkipKey));
     await tester.pumpAndSettle();
 
-    expect(find.byType(MixarDialog), findsNothing);
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
     expect(find.byType(OnboardingPage), findsNothing);
     expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('Skip closes an open import confirmation dialog', (tester) async {
+    final settings = await pumpApp(
+      tester,
+      mixxxPath: '/home/me/.mixxx/mixxxdb.sqlite',
+      extraOverrides: [
+        mixxxImportPreviewProvider.overrideWithValue(
+          ({required dbPath}) async => MixxxImportPreview(
+            dbPath: dbPath,
+            trackCount: 3,
+            missingFileCount: 0,
+            playlistCount: 1,
+            crateCount: 0,
+            folderCount: 0,
+          ),
+        ),
+      ],
+    );
+    await tapNext(tester); // Appearance.
+    await tapNext(tester); // Library.
+    await tester.tap(find.byType(OnboardingChoiceTile));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Import from Mixxx?'), findsOneWidget);
+
+    // The dialog route's barrier starts below the title bar, so Skip stays
+    // clickable and must pop the dialog before leaving setup.
+    await tester.tap(find.byKey(kOnboardingSkipKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Import from Mixxx?'), findsNothing);
+    expect(find.byType(OnboardingPage), findsNothing);
+    expect(settings.stored.onboardingCompleted, isTrue);
+  });
+
+  testWidgets('library success survives stepping to Privacy and back', (
+    tester,
+  ) async {
+    const mediaChannel = MethodChannel(androidMediaAccessChannel);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(mediaChannel, (_) async => true);
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(mediaChannel, null),
+    );
+    final transport = FakeLibraryTransport(
+      addFolderCollectionHandler:
+          ({required folderPath, required scanFolderTree, name}) async =>
+              AddFolderCollectionResult(
+                collection: LibraryCollectionSummary(
+                  id: 'collection-1',
+                  name: 'Summer Mix',
+                  kind: 'folder',
+                  path: folderPath,
+                  trackCount: 5,
+                ),
+                added: 5,
+                updated: 0,
+                skipped: 0,
+                failed: 0,
+              ),
+    );
+    addTearDown(transport.dispose);
+    await pumpApp(
+      tester,
+      extraOverrides: [
+        libraryTransportProvider.overrideWith((_) async => transport),
+        directoryPickerProvider.overrideWithValue(
+          ({dialogTitle}) async => '/home/me/Music',
+        ),
+      ],
+    );
+    await tapNext(tester); // Appearance.
+    await tapNext(tester); // Library.
+    await tester.tap(find.text('Choose a music folder'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Added “Summer Mix”. Pick another folder if you want more.'),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(OnboardingChoiceTile),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
+    // Let the success toast clear so it cannot cover the footer action.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+
+    await tapNext(tester); // Privacy.
+    expect(find.text('Your data, your choice'), findsOneWidget);
+    await tester.tap(find.byKey(kOnboardingBackKey));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Added “Summer Mix”. Pick another folder if you want more.'),
+      findsOneWidget,
+    );
+    final tile = tester.widget<OnboardingChoiceTile>(
+      find.byType(OnboardingChoiceTile),
+    );
+    expect(tile.selected, isTrue);
+    expect(tile.busy, isFalse);
+    expect(
+      find.descendant(
+        of: find.byType(OnboardingChoiceTile),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(transport.addFolderCollectionCalls, hasLength(1));
+  });
+
+  testWidgets('the language trigger is disabled while Start is saving', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final settings = FakeSettingsTransport(
+      defaultAppSettings(),
+      saveGate: gate.future,
+    );
+    await pumpSetup(tester, settings: settings);
+    await tapNextTimes(tester, 4);
+    expect(find.text('Start mixing'), findsOneWidget);
+
+    final semantics = tester.ensureSemantics();
+    await tester.tap(find.byKey(kOnboardingNextKey));
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Language, System language')),
+      isSemantics(
+        label: 'Language, System language',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+      ),
+    );
+    await tester.tap(
+      find.byKey(kOnboardingLanguageButtonKey),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(find.byKey(kOnboardingLanguageMenuKey), findsNothing);
+    expect(find.text('Welcome to Mixar'), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(settings.stored.onboardingCompleted, isTrue);
+    semantics.dispose();
   });
 
   testWidgets('An unreadable settings file still starts setup', (tester) async {
@@ -621,7 +966,7 @@ void main() {
     );
 
     // Walk to the last step and press Finish; the save throws.
-    await tapNextTimes(tester, 6);
+    await tapNextTimes(tester, 5);
     await tester.pumpAndSettle();
 
     expect(find.byType(OnboardingPage), findsOneWidget);
@@ -634,7 +979,7 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Step 5 of 6'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 4 of 5'), findsOneWidget);
   });
 
   testWidgets('Finishing leaves no preview draft behind', (tester) async {
@@ -646,7 +991,7 @@ void main() {
       onContainer: (value) => container = value,
     );
 
-    await tapNextTimes(tester, 6);
+    await tapNextTimes(tester, 5);
     await tester.pumpAndSettle();
 
     expect(settings.stored.onboardingCompleted, isTrue);
@@ -690,7 +1035,7 @@ void main() {
         }
         expect(
           tester.getSize(find.byType(MacOSTitleBarChrome)).height,
-          64,
+          48,
           reason: 'the top bar keeps its height',
         );
         expect(
@@ -737,7 +1082,7 @@ void main() {
           expect(find.byType(WindowTitleBarControls), findsOneWidget);
           expect(find.byType(WindowCaptionButton), findsNWidgets(3));
           expect(previewLights(), findsNothing);
-          expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 64);
+          expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 48);
           expect(find.byType(DragToMoveArea), findsNWidgets(2));
           expect(tester.takeException(), isNull);
 
@@ -763,7 +1108,7 @@ void main() {
         expect(find.byType(WindowTitleBarControls), findsNothing);
         expect(find.byType(WindowCaptionButton), findsNothing);
         expect(previewLights(), findsOneWidget);
-        expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 64);
+        expect(tester.getSize(find.byType(MacOSTitleBarChrome)).height, 48);
         expect(
           find.byKey(kOnboardingSkipKey),
           findsOneWidget,

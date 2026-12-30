@@ -41,25 +41,28 @@ To build Mixar yourself, follow the Quick start in the repository README: [githu
 
 ## First launch
 
-Setup is six full-window steps, or seven when Mixar detects a supported, mapped controller. They point Mixar at your music and set the app up the way you like it. Each step is its own stage: headline on the left, the choice on the right, and a numbered track beside the headline showing where you are.
+Setup is five steps, or six when Mixar detects a supported, mapped controller. They point Mixar at your music and set the app up the way you like it. The layout is centred: a headline, one line of text, then the choices as cards with a picture. On desktop the cards stay side by side and shrink to fit the window; narrow windows and phones turn each card into a stacked row, and short landscape windows at least 720 px wide and under 560 px tall place the rows next to each other. Narrower short windows stay stacked. If a step is taller than its window it scrolls, while the title bar and bottom controls stay in place.
 
 | Step | What it asks for |
 | --- | --- |
 | Welcome | Nothing: what the app is and what the steps cover |
-| Language | The interface language, switched live as you pick |
 | Appearance | Theme and accent color, previewed live as you pick |
 | Controllers | Only shown when Mixar detects a supported, mapped MIDI controller: trust it to connect on its own |
-| Library | A folder of tracks, plus an import row for any Mixxx or Rekordbox library found on this machine |
-| Privacy | Whether Mixar may send anonymous usage data, off by default |
+| Library | A folder of tracks, or a Mixxx or Rekordbox library found on this machine; when libraries are found they are the large cards and the folder is a smaller button below. When one or both libraries are absent, a generic note says no other mixing software library was found and that you can check this in Settings |
+| Privacy | Whether Mixar may send app launches and error reports, off by default |
 | Ready | Three tips, then into the mixer |
+
+Language is not a step. A **Language** button in the title bar on every step opens a menu with System language, English, and Português (Brasil); picking one repaints the app immediately. Language, theme, accent, controller trust, and privacy are draft edits until **Start mixing** saves them; **Skip setup** drops them. **Skip setup** is hidden on the Ready step.
 
 **Start mixing** saves the settings draft and opens the mixer. **Skip setup** marks the flow as done while keeping what is already saved. It discards draft edits such as language, theme, accent, controller trust, and privacy, but a folder you added or a library you imported in the Library step has already happened and stays. Nothing is destructive either way, because every option is in [Settings](/docs/users/settings) afterwards.
 
+Progress is shown by dots only, one for each step and with no names or numbers. The current dot is longer, and finished and current dots use the accent color. The dots are not buttons: use **Back** to return to an earlier step. Screen readers hear "Step N of total".
+
 Audio is not part of setup: the engine starts on your system default output when the mixer opens. Change the device in [Audio settings](/docs/users/settings/audio).
 
-The appearance step is a real preview: picking a theme, accent color, or language repaints the window immediately, so you see the app before finishing. `Enter` moves forward and `←` steps back; the mouse is optional.
+The appearance step is a real preview: picking a theme or accent color, or choosing a language from the title-bar menu, repaints the window immediately, so you see the app before finishing. `Enter` moves forward and `←` steps back; the mouse is optional.
 
-Setup reduces to a single column when the window is narrow, and the background animation stops if your system asks for reduced motion.
+The Welcome words drift and the progress dots animate between steps; if your system asks for reduced motion, both stand still.
 
 To see the steps again, turn on **Settings → UI → First-run setup → Show onboarding next run**, Save, and open Mixar again.
 

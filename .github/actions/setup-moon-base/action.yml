@@ -19,3 +19,9 @@ runs:
 
         # remote = compare against MOON_BASE / default branch (not local dirty state)
         echo "MOON_AFFECTED=remote" >> "$GITHUB_ENV"
+
+        # Pin built-in moon/proto plugins to the titon registry: 2.6.2 still
+        # defaults to ghcr.io/moonrepo, which returns "Not authorized" after
+        # the namespace move. Remove once moon defaults move to titon.
+        echo "MOON_BUILTIN_REGISTRY_NAMESPACE=titon" >> "$GITHUB_ENV"
+        echo "PROTO_BUILTIN_REGISTRY_NAMESPACE=titon" >> "$GITHUB_ENV"

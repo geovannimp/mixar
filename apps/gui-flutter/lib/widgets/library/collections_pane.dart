@@ -6,6 +6,7 @@ import 'package:gui_flutter/core/utils/collection_actions.dart';
 import 'package:gui_flutter/core/utils/scroll_physics.dart';
 import 'package:gui_flutter/core/utils/silky_scroll_glide.dart';
 import 'package:gui_flutter/core/utils/track_drag.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/library/create_collection_dialog.dart';
@@ -38,7 +39,11 @@ class _CollectionsPaneState extends ConsumerState<CollectionsPane> {
       return;
     }
     setState(() => _adding = true);
-    final collection = await createCollection(ref, result);
+    final collection = await createCollection(
+      ref,
+      result,
+      l10n: AppLocalizations.of(context)!,
+    );
     if (!mounted) {
       return;
     }

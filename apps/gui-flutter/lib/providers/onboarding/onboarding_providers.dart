@@ -47,3 +47,53 @@ final onboardingDraftProvider = NotifierProvider<OnboardingDraft, AppSettings?>(
 final onboardingControllersProvider = FutureProvider<List<DetectedController>>(
   (ref) => detectControllers(),
 );
+
+/// A library source offered during setup.
+enum OnboardingLibraryImport { mixxx, rekordbox }
+
+/// What the setup Library step has already brought in, kept outside the step
+/// state so stepping forward to Privacy and back does not hide the result.
+class OnboardingLibraryProgress {
+  new({Iterable<OnboardingLibraryImport> imported = const [], this.addedFolder})
+    : imported = Set.unmodifiable(imported);
+
+  /// Sources already brought in. Unmodifiable so only the notifier can change
+  /// progress (a caller mutating a shared set would bypass ref listeners).
+  final Set<OnboardingLibraryImport> imported;
+  final String? addedFolder;
+
+  OnboardingLibraryProgress copyWith({
+    Iterable<OnboardingLibraryImport>? imported,
+    String? addedFolder,
+  }) => OnboardingLibraryProgress(
+    imported: imported ?? this.imported,
+    addedFolder: addedFolder ?? this.addedFolder,
+  );
+}
+
+class OnboardingLibraryProgressNotifier
+    extends Notifier<OnboardingLibraryProgress> {
+  @override
+  OnboardingLibraryProgress build() => OnboardingLibraryProgress();
+
+  void markImported(OnboardingLibraryImport source) {
+    if (state.imported.contains(source)) {
+      return;
+    }
+    state = state.copyWith(imported: {...state.imported, source});
+  }
+
+  void markAddedFolder(String name) {
+    state = state.copyWith(addedFolder: name);
+  }
+
+  void reset() {
+    state = OnboardingLibraryProgress();
+  }
+}
+
+final onboardingLibraryProgressProvider =
+    NotifierProvider<
+      OnboardingLibraryProgressNotifier,
+      OnboardingLibraryProgress
+    >(OnboardingLibraryProgressNotifier.new);

@@ -138,7 +138,7 @@
   "settingsSectionSession": "Session",
   "settingsSectionControllers": "Controllers",
   "settingsSectionPrivacy": "Privacy",
-  "settingsPrivacyDescription": "Anonymous app usage data.",
+  "settingsPrivacyDescription": "App launches and error reports.",
   "settingsLayoutDescription": "Which panels the mixer shows, where the waveform sits, and how the library opens.",
   "settingsLayoutPresetTitle": "Presets",
   "settingsLayoutPresetDescription": "Sets the options below. You can still change each one.",
@@ -220,29 +220,41 @@
   "onboardingSkip": "Skip setup",
   "onboardingBack": "Back",
   "onboardingNext": "Continue",
+  "onboardingLanguage": "Language",
+  "onboardingLanguageSystem": "System language",
   "onboardingSaveFailedToast": "Setup could not be saved",
   "onboardingWelcomeTitle": "Welcome to Mixar",
   "onboardingWelcomeBody": "Just a few steps to get Mixar in your style.",
   "onboardingAppearanceTitle": "Make it yours",
-  "onboardingAppearanceBody": "Pick a theme and an accent color. Both repaint the app as you choose.",
+  "onboardingAppearanceBody": "Pick a theme and an accent color. The whole app changes as you choose.",
+  "onboardingThemeSystem": "System",
+  "onboardingThemeSystemSubtitle": "Follows your computer",
+  "onboardingThemeLight": "Light",
+  "onboardingThemeLightSubtitle": "For bright rooms",
+  "onboardingThemeDark": "Dark",
+  "onboardingThemeDarkSubtitle": "For dark booths",
   "onboardingLibraryTitle": "Bring your music",
-  "onboardingLibraryBody": "Point Mixar at a folder of tracks, or import a library from another DJ app. Audio files are never moved.",
-  "onboardingLibraryChooseFolder": "Choose music folder",
+  "onboardingLibraryTitleFound": "Bring your library",
+  "onboardingLibraryBody": "Choose a folder of tracks. Your files are never moved.",
+  "onboardingLibraryBodyFound": "Mixar found music from other DJ apps. Import it to keep your playlists. No files are moved.",
+  "onboardingLibraryChooseFolder": "Choose a music folder",
+  "onboardingLibraryImportSubtitle": "Found on this computer. Click to import.",
+  "onboardingLibraryFolderAlternative": "Music somewhere else?",
   "onboardingLibraryFolderAdded": "Folder added",
   "onboardingLibraryFolderFailed": "Could not add that folder",
-  "onboardingPrivacyTitle": "Your data stays here",
-  "onboardingPrivacyBody": "Off by default. Sends anonymous events and error reports; file paths are redacted and your music is never uploaded.",
+  "onboardingLibraryAddingFolder": "Adding folder…",
+  "onboardingPrivacyTitle": "Your data, your choice",
+  "onboardingPrivacyBody": "Sharing helps us find problems and improve Mixar. It sends app launches and error reports. Your music files are never uploaded.",
+  "onboardingPrivacyShareNothingTitle": "Share nothing",
+  "onboardingPrivacyShareNothingSubtitle": "No usage data or error reports are sent.",
+  "onboardingPrivacyShareAnonymousTitle": "Share app data",
+  "onboardingPrivacyShareAnonymousSubtitle": "App launches and error reports.",
+  "onboardingPrivacyFootnote": "Your music files are never uploaded, and absolute file paths are removed from error reports. You can change this in Settings.",
   "onboardingControllersTitle": "Set up your controller",
-  "onboardingControllersTrusted": "Trusted devices connect automatically next launch.",
-  "onboardingControllersMappings": "Mappings live in Settings → Controllers.",
-  "onboardingKickerSetup": "Setup",
-  "onboardingKickerAppearance": "Appearance",
-  "onboardingKickerLibrary": "Library",
-  "onboardingKickerPrivacy": "Privacy",
-  "onboardingKickerControllers": "Controllers",
-  "onboardingLibraryImportLabel": "Or import an existing library",
-  "onboardingLanguageFollowsOs": "Follows the system language",
-  "onboardingLibraryFolderHint": "Mixar reads the files where they are. Nothing is moved or copied.",
+  "onboardingControllersMappings": "Button mappings are in Settings, under Controllers.",
+  "onboardingControllersTrustedSubtitle": "Trusted. Connects by itself.",
+  "onboardingControllersUntrustedSubtitle": "Click to trust it.",
+  "onboardingLibraryFolderHint": "Mixar reads the files where they are.",
   "onboardingLibraryFolderReady": "Added “{name}”. Pick another folder if you want more.",
   "@onboardingLibraryFolderReady": {
     "placeholders": {
@@ -251,19 +263,39 @@
       }
     }
   },
-  "onboardingLibraryBrowse": "Browse",
-  "onboardingReadyTitle": "You're all set",
-  "onboardingReadyBody": "Save these choices and the mixer opens ready to play.",
-  "onboardingReadyFootnote": "Nothing here is permanent — every choice lives in Settings.",
+  "libraryAudioAccessDenied": "Mixar needs access to your audio files to read a folder. Allow music access for Mixar in system settings, then try again.",
+  "@libraryAudioAccessDenied": {
+    "description": "Shown when the system refuses the media permission needed to scan an imported folder."
+  },
+  "libraryFolderImportEmpty": "No audio files found in “{name}”.",
+  "@libraryFolderImportEmpty": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryFolderImportUnreadable": "{count, plural, =1{Could not read 1 file in “{name}”.} other{Could not read {count} files in “{name}”.}}",
+  "@libraryFolderImportUnreadable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingReadyTitle": "You’re all set",
+  "onboardingReadyBody": "Three things to know before your first mix.",
   "onboardingStart": "Start mixing",
-  "onboardingTipLoadTitle": "Load your first track",
-  "onboardingTipLoadBody": "Drag a file onto a deck, or double-click a row in the library.",
+  "onboardingTipLoadTitle": "Load a track",
+  "onboardingTipLoadBody": "Drag it onto a deck, or double-click it.",
   "onboardingTipAnalyzeTitle": "Analysis runs itself",
-  "onboardingTipAnalyzeBody": "Beat grid, waveform, key and BPM are written as soon as a track lands in the library.",
+  "onboardingTipAnalyzeBody": "Beats, key and BPM are found for you.",
   "onboardingTipSettingsTitle": "Tune it later",
-  "onboardingTipSettingsBody": "Audio, controllers, layout and waveform are all under Settings.",
-  "onboardingKickerReady": "Ready",
-  "onboardingControllersDetected": "{count, plural, =1{One controller found. Trust it to connect automatically.} other{{count} controllers found. Trust the ones you want to connect automatically.}}",
+  "onboardingTipSettingsBody": "Every choice you made here is also in Settings.",
+  "onboardingControllersDetected": "{count, plural, =1{One controller found. Trust it, and it connects by itself next time.} other{{count} controllers found. Trust the ones that should connect by themselves next time.}}",
   "@onboardingControllersDetected": {
     "placeholders": {
       "count": {
@@ -271,16 +303,6 @@
       }
     }
   },
-  "onboardingControllersMapping": "Mapping: {name}",
-  "@onboardingControllersMapping": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "onboardingControllersTrust": "Trust",
-  "onboardingControllersTrustedAction": "Trusted",
   "onboardingFloatDecks": "Two decks",
   "onboardingFloatWaveform": "Waveform",
   "onboardingFloatStems": "Stems",
@@ -291,9 +313,6 @@
   "onboardingFloatLoop": "Loop",
   "onboardingFloatFx": "FX",
   "onboardingFloatLibrary": "Library",
-  "onboardingKickerLanguage": "Language",
-  "onboardingLanguageTitle": "Pick your language",
-  "onboardingLanguageBody": "Mixar follows the system language unless you choose one. The whole app switches as soon as you pick.",
   "onboardingFloatBpm": "BPM",
   "onboardingFloatKeys": "Keys",
   "onboardingFloatCues": "Hot cues",
@@ -1033,8 +1052,8 @@
     }
   },
   "settingsAnalyticsTitle": "Analytics",
-  "settingsAnalyticsSubtitle": "Share anonymous app data.",
-  "settingsAnalyticsToggle": "Send anonymous usage data",
+  "settingsAnalyticsSubtitle": "Share app launches and error reports.",
+  "settingsAnalyticsToggle": "Send app launches and error reports",
   "settingsLibraryVisibleFields": "Visible fields",
   "settingsLibraryFieldAlbum": "Album",
   "settingsLibraryFieldGenre": "Genre",
@@ -1048,15 +1067,7 @@
   "settingsLibraryFieldColor": "Color label",
   "settingsLibraryFieldBpm": "BPM",
   "settingsLibraryFieldKey": "Key",
-  "onboardingLibraryNotFoundOne": "No {name} library found on this computer. You can import one later in Settings → Integrations.",
-  "@onboardingLibraryNotFoundOne": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "onboardingLibraryNotFoundBoth": "No Mixxx or Rekordbox library found on this computer. You can import one later in Settings → Integrations.",
+  "onboardingLibraryNotFound": "No other mixing software library was found on this computer. You can check this in Settings.",
   "settingsSectionCurves": "Curves",
   "settingsCurvesDescription": "Build custom crossfader curves and curve sets, then import or export them through the VirtualDJ adapter.",
   "curvesCustomTitle": "Custom curves",
