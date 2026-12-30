@@ -104,33 +104,37 @@ class _CurveGroupDialogBodyState extends State<_CurveGroupDialogBody> {
     setState(() {});
   }
 
+  void _submit() {
+    if (!_canCreate) {
+      return;
+    }
+    Navigator.of(context).pop(
+      newCurveGroup(
+        id: _id.text.trim(),
+        displayName: _name.text.trim(),
+        channels: _control == _abControl ? 2 : 1,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return MixarDialog(
       title: l10n.curvesCreateTitle,
+      onSubmit: _canCreate ? _submit : null,
       actions: mixarDialogActions(
         context: context,
         cancelLabel: l10n.curvesCancel,
         confirm: AppButton(
-          onPress: _canCreate
-              ? () {
-                  Navigator.of(context).pop(
-                    newCurveGroup(
-                      id: _id.text.trim(),
-                      displayName: _name.text.trim(),
-                      channels: _control == _abControl ? 2 : 1,
-                    ),
-                  );
-                }
-              : null,
-          child: Text(l10n.curvesCreate),
+          onPress: _canCreate ? _submit : null,
+          child: Text(l10n.curvesCreateCurve),
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 16,
         children: [
           SettingsField(
             label: l10n.curvesName,
@@ -205,32 +209,32 @@ class _CurveSetDialogBodyState extends State<_CurveSetDialogBody> {
     setState(() {});
   }
 
+  void _submit() {
+    if (!_canCreate) {
+      return;
+    }
+    Navigator.of(context)
+        .pop(newCurveSet(id: _id.text.trim(), displayName: _name.text.trim()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return MixarDialog(
       title: l10n.curvesCreateSetTitle,
+      onSubmit: _canCreate ? _submit : null,
       actions: mixarDialogActions(
         context: context,
         cancelLabel: l10n.curvesCancel,
         confirm: AppButton(
-          onPress: _canCreate
-              ? () {
-                  Navigator.of(context).pop(
-                    newCurveSet(
-                      id: _id.text.trim(),
-                      displayName: _name.text.trim(),
-                    ),
-                  );
-                }
-              : null,
-          child: Text(l10n.curvesCreate),
+          onPress: _canCreate ? _submit : null,
+          child: Text(l10n.curvesCreateSet),
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 16,
         children: [
           SettingsField(
             label: l10n.curvesName,
@@ -271,31 +275,57 @@ class _RenameDialogBodyState extends State<_RenameDialogBody> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    _selectAll();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _selectAll());
+  }
+
+  void _selectAll() {
+    if (!mounted) {
+      return;
+    }
+    _name.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _name.text.length,
+    );
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  String get _trimmed => _name.text.trim();
+
+  void _submit() {
+    if (_trimmed.isEmpty) {
+      return;
+    }
+    Navigator.of(context).pop(_trimmed);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
+    final canSubmit = _trimmed.isNotEmpty;
     return MixarDialog(
       title: widget.title,
+      onSubmit: canSubmit ? _submit : null,
       actions: mixarDialogActions(
         context: context,
         cancelLabel: l10n.curvesCancel,
         confirm: AppButton(
-          onPress: _name.text.trim().isEmpty
-              ? null
-              : () => Navigator.of(context).pop(_name.text.trim()),
-          child: Text(l10n.curvesSave),
+          onPress: canSubmit ? _submit : null,
+          child: Text(l10n.curvesRename),
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 16,
         children: [
           SettingsField(
             label: l10n.curvesName,

@@ -3538,11 +3538,17 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get curvesCancel;
 
-  /// No description provided for @curvesCreate.
+  /// No description provided for @curvesCreateCurve.
   ///
   /// In en, this message translates to:
-  /// **'Create'**
-  String get curvesCreate;
+  /// **'Create curve'**
+  String get curvesCreateCurve;
+
+  /// No description provided for @curvesCreateSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Create set'**
+  String get curvesCreateSet;
 
   /// No description provided for @curvesSave.
   ///
@@ -3555,6 +3561,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Import VirtualDJ'**
   String get curvesImport;
+
+  /// No description provided for @curvesImportCurve.
+  ///
+  /// In en, this message translates to:
+  /// **'Import curve'**
+  String get curvesImportCurve;
 
   /// No description provided for @curvesImporting.
   ///

@@ -1,15 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/models/bus_enums.dart';
 import 'package:gui_flutter/core/models/pad_modes.dart';
-import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/utils/track_drag.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
+import 'package:gui_flutter/providers/settings/settings_providers.dart';
 import 'package:gui_flutter/providers/shell/mixar_overlay_controller.dart';
+import 'package:gui_flutter/src/rust/api/settings.dart'
+    show SamplerPlayModeSetting;
 import 'package:gui_flutter/widgets/mixer/layout/deck_layout.dart';
 import 'package:gui_flutter/widgets/mixer/layout/mixer_slot.dart';
-import 'package:gui_flutter/widgets/mixer/mixer_button.dart';
 import 'package:gui_flutter/widgets/mixer/pads/beat_jump_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/hot_cue_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/key_shift_pads.dart';
@@ -19,6 +21,7 @@ import 'package:gui_flutter/widgets/mixer/pads/sampler_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/stems_pads.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_choice_list.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
@@ -31,7 +34,7 @@ import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Presentational deck pads panel (mode select + per-mode grids).
-class DeckPadsPanel extends StatelessWidget {
+class DeckPadsPanel extends ConsumerWidget {
   const new({
     required this.padMode,
     required this.onPadMode,
@@ -137,9 +140,15 @@ class DeckPadsPanel extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context);
+    final samplerPlayMode = ref.watch(
+      appSettingsProvider.select(
+        (settings) =>
+            settings.value?.samplerPlayMode ?? SamplerPlayModeSetting.oneshot,
+      ),
+    );
     final layout =
         DeckLayoutScope.maybeOf(context) ??
         const DeckLayout(wide: true, tall: true);
@@ -172,7 +181,7 @@ class DeckPadsPanel extends StatelessWidget {
           if (_showsConfig)
             SizedBox.square(
               dimension: selectHeight,
-              child: _configButton(context, selectHeight),
+              child: _configButton(context, selectHeight, samplerPlayMode),
             ),
         ],
       ),
@@ -366,13 +375,17 @@ class DeckPadsPanel extends StatelessWidget {
     );
   }
 
-  Widget _configButton(BuildContext context, double dimension) {
+  Widget _configButton(
+    BuildContext context,
+    double dimension,
+    SamplerPlayModeSetting samplerPlayMode,
+  ) {
     return MixarMenuAnchor(
       dialogTitle: '${padModeShortLabel(padMode)} settings',
       minWidth: 220,
       enabled: !disabled,
       menuBuilder: (menuContext, controller) =>
-          _configMenu(context, menuContext, controller),
+          _configMenu(context, menuContext, controller, samplerPlayMode),
       childBuilder: (context, controller) => SizedBox.expand(
         child: ListenableBuilder(
           listenable: controller,
@@ -431,6 +444,7 @@ class DeckPadsPanel extends StatelessWidget {
     BuildContext hostContext,
     BuildContext menuContext,
     MixarOverlayController controller,
+    SamplerPlayModeSetting samplerPlayMode,
   ) {
     final theme = menuContext.theme;
     final groups = <Widget>[];
@@ -475,7 +489,9 @@ class DeckPadsPanel extends StatelessWidget {
               onPress: () {
                 controller.hide();
                 if (hostContext.mounted) {
-                  unawaited(_showBankDialog(hostContext, null));
+                  unawaited(
+                    _showBankDialog(hostContext, null, samplerPlayMode),
+                  );
                 }
               },
             ),
@@ -485,7 +501,9 @@ class DeckPadsPanel extends StatelessWidget {
                 onPress: () {
                   controller.hide();
                   if (hostContext.mounted) {
-                    unawaited(_showBankDialog(hostContext, active));
+                    unawaited(
+                      _showBankDialog(hostContext, active, samplerPlayMode),
+                    );
                   }
                 },
               ),
@@ -566,17 +584,58 @@ class DeckPadsPanel extends StatelessWidget {
     return name != null && name.isNotEmpty ? name : 'Hot cue ${cue.slot + 1}';
   }
 
-  Future<void> _showBankDialog(BuildContext context, SamplerBank? bank) async {
+  Future<void> _showBankDialog(
+    BuildContext context,
+    SamplerBank? bank,
+    SamplerPlayModeSetting samplerPlayMode,
+  ) async {
     var name = bank?.name ?? 'Bank ${samplerBanks.length + 1}';
     var modeValue = bank?.playMode ?? 'default';
+    String currentModeLabel(SamplerPlayModeSetting mode) => switch (mode) {
+      SamplerPlayModeSetting.oneshot => 'Oneshot',
+      SamplerPlayModeSetting.hold => 'Hold',
+      SamplerPlayModeSetting.loop => 'Loop',
+    };
+    final choices = [
+      MixarChoice(
+        value: 'default',
+        label: 'Default',
+        description:
+            'Follows Settings, now ${currentModeLabel(samplerPlayMode)}',
+      ),
+      const MixarChoice(
+        value: kSamplerPlayModeOneshot,
+        label: 'Oneshot',
+        description: 'Press once. Plays to the end',
+      ),
+      const MixarChoice(
+        value: kSamplerPlayModeHold,
+        label: 'Hold',
+        description: 'Plays while you hold the pad',
+      ),
+      const MixarChoice(
+        value: kSamplerPlayModeLoop,
+        label: 'Loop',
+        description: 'Repeats while you hold the pad',
+      ),
+    ];
     final result = await showMixarDialog<(String, String?)?>(
       context: context,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setLocal) {
             final theme = context.theme;
+            void submit() {
+              if (name.trim().isEmpty) {
+                return;
+              }
+              final playMode = modeValue == 'default' ? null : modeValue;
+              Navigator.of(context).pop((name, playMode));
+            }
+
             return MixarDialog(
               title: bank == null ? 'New bank' : 'Bank settings',
+              onSubmit: name.trim().isEmpty ? null : submit,
               actions: [
                 AppButton(
                   variant: .outline,
@@ -584,15 +643,8 @@ class DeckPadsPanel extends StatelessWidget {
                   child: const Text('Cancel'),
                 ),
                 AppButton(
-                  onPress: name.trim().isEmpty
-                      ? null
-                      : () {
-                          final playMode = modeValue == 'default'
-                              ? null
-                              : modeValue;
-                          Navigator.of(context).pop((name, playMode));
-                        },
-                  child: Text(bank == null ? 'Create' : 'Save'),
+                  onPress: name.trim().isEmpty ? null : submit,
+                  child: Text(bank == null ? 'Create bank' : 'Save bank'),
                 ),
               ],
               child: Column(
@@ -607,22 +659,13 @@ class DeckPadsPanel extends StatelessWidget {
                       setLocal(() {});
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   Text('Play mode', style: theme.typography.body.sm),
                   const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final opt in kSamplerPlayModeOptions)
-                        MixerButton(
-                          variant: modeValue == opt
-                              ? MixarButtonVariant.primary
-                              : MixarButtonVariant.secondary,
-                          onPress: () => setLocal(() => modeValue = opt),
-                          child: Text(opt),
-                        ),
-                    ],
+                  MixarChoiceList<String>(
+                    value: modeValue,
+                    choices: choices,
+                    onChanged: (value) => setLocal(() => modeValue = value),
                   ),
                 ],
               ),

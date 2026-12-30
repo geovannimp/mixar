@@ -73,8 +73,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename'));
     await tester.pumpAndSettle();
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.focusNode.hasFocus, isTrue);
+    expect(editable.controller.text, 'Warmup');
+    expect(editable.controller.selection.baseOffset, 0);
+    expect(editable.controller.selection.extentOffset, 'Warmup'.length);
     await tester.enterText(find.byType(EditableText), 'Warmup 2');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Rename'));
     await tester.pumpAndSettle();
 
     expect(transport.renameCollectionCalls, [

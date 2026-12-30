@@ -67,27 +67,10 @@ class CollectionActionsMenu extends ConsumerWidget {
     if (!context.mounted) {
       return;
     }
-    var title = collection.name;
     final next = await showMixarDialog<String?>(
       context: context,
-      builder: (context) => MixarDialog(
-        title: 'Rename collection',
-        actions: [
-          AppButton(
-            variant: .outline,
-            onPress: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          AppButton(
-            onPress: () => Navigator.of(context).pop(title.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-        child: MixarInput(
-          initialValue: title,
-          onChanged: (value) => title = value,
-        ),
-      ),
+      builder: (context) =>
+          _RenameCollectionDialogBody(initialName: collection.name),
     );
     if (next == null || next.isEmpty || !context.mounted) {
       return;
@@ -186,6 +169,75 @@ class CollectionActionsMenu extends ConsumerWidget {
         pressWidth: 36,
         onPress: controller.toggle,
       ),
+    );
+  }
+}
+
+class _RenameCollectionDialogBody extends StatefulWidget {
+  const new({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_RenameCollectionDialogBody> createState() =>
+      _RenameCollectionDialogBodyState();
+}
+
+class _RenameCollectionDialogBodyState
+    extends State<_RenameCollectionDialogBody> {
+  late final TextEditingController _name;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.initialName);
+    _selectAll();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _selectAll());
+  }
+
+  void _selectAll() {
+    if (!mounted) {
+      return;
+    }
+    _name.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _name.text.length,
+    );
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  String get _trimmed => _name.text.trim();
+
+  void _submit() {
+    if (_trimmed.isEmpty) {
+      return;
+    }
+    Navigator.of(context).pop(_trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canSubmit = _trimmed.isNotEmpty;
+    return MixarDialog(
+      title: 'Rename collection',
+      onSubmit: canSubmit ? _submit : null,
+      actions: [
+        AppButton(
+          variant: .outline,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        AppButton(
+          onPress: canSubmit ? _submit : null,
+          child: const Text('Rename'),
+        ),
+      ],
+      child: MixarInput(controller: _name, onChanged: (_) => setState(() {})),
     );
   }
 }

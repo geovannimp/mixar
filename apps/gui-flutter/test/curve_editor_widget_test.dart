@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/models/curve_editor.dart';
@@ -61,7 +62,7 @@ void main() {
     expect(find.text('New curve'), findsWidgets);
     await tester.enterText(find.byType(MixarInput).first, 'My Curve');
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, 'Create'));
+    await tester.tap(find.widgetWithText(AppButton, 'Create curve'));
     await tester.pumpAndSettle();
 
     expect(find.text('My Curve'), findsOneWidget);
@@ -72,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(MixarInput).first, 'Renamed Curve');
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, 'Save'));
+    await tester.tap(find.widgetWithText(AppButton, 'Rename'));
     await tester.pumpAndSettle();
     expect(find.text('Renamed Curve'), findsOneWidget);
     expect(find.text('my_curve'), findsOneWidget);
@@ -83,6 +84,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No custom curves yet.'), findsOneWidget);
   }, semanticsEnabled: false);
+
+  testWidgets(
+    'create curve and rename: first field focused, Enter submits, rename selects all',
+    (tester) async {
+      await tester.pumpWidget(const _Harness());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('New curve'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppButton, 'Create curve'), findsOneWidget);
+      var editable = tester.widget<EditableText>(
+        find.byType(EditableText).first,
+      );
+      expect(editable.focusNode.hasFocus, isTrue);
+
+      await tester.enterText(find.byType(EditableText).first, 'My Curve');
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('My Curve'), findsOneWidget);
+      expect(find.widgetWithText(AppButton, 'Create curve'), findsNothing);
+
+      await tester.tap(find.byIcon(LucideIcons.pencil).first);
+      await tester.pumpAndSettle();
+      editable = tester.widget<EditableText>(find.byType(EditableText).first);
+      expect(editable.focusNode.hasFocus, isTrue);
+      expect(editable.controller.text, 'My Curve');
+      expect(editable.controller.selection.baseOffset, 0);
+      expect(editable.controller.selection.extentOffset, 'My Curve'.length);
+      expect(find.widgetWithText(AppButton, 'Rename'), findsOneWidget);
+
+      await tester.enterText(find.byType(EditableText).first, '   ');
+      await tester.pump();
+      expect(
+        tester
+            .widget<AppButton>(find.widgetWithText(AppButton, 'Rename'))
+            .onPress,
+        isNull,
+      );
+
+      await tester.enterText(find.byType(EditableText).first, 'Second Name');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Second Name'), findsOneWidget);
+    },
+    semanticsEnabled: false,
+  );
 
   testWidgets('adds and removes a point from the selected curve', (
     tester,
@@ -160,7 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(MixarInput).first, 'Custom');
     await tester.enterText(find.byType(MixarInput).at(1), '0=[1,0]/1=[0,1]');
-    await tester.tap(find.widgetWithText(AppButton, 'Import VirtualDJ').last);
+    await tester.tap(find.widgetWithText(AppButton, 'Import curve'));
     await tester.pumpAndSettle();
     expect(find.text('VirtualDJ custom'), findsOneWidget);
 

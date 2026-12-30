@@ -117,19 +117,19 @@ pub enum VirtualDjError {
     )]
     InvalidCurve { value: String },
 
-    #[error("VirtualDJ crossfader amount {value} is outside 0..=1")]
+    #[error("VirtualDJ `crossfaderCurve` amount {value} is outside 0..=1")]
     AmountOutOfRange { value: f32 },
 
     #[error("VirtualDJ `crossfaderCurve` is `custom` but `crossfaderCustom` is empty")]
     MissingCustomCurve,
 
-    #[error("malformed VirtualDJ crossfader point near `{near}`: {reason}")]
+    #[error("malformed VirtualDJ `crossfaderCustom` point near `{near}`: {reason}")]
     MalformedPoint { near: String, reason: &'static str },
 
-    #[error("VirtualDJ crossfader position x={x} is outside 0..=1")]
+    #[error("VirtualDJ `crossfaderCustom` position x={x} is outside 0..=1")]
     PositionOutOfRange { x: f32 },
 
-    #[error("VirtualDJ crossfader gain {value} is outside 0..=1")]
+    #[error("VirtualDJ `crossfaderCustom` gain {value} is outside 0..=1")]
     GainOutOfRange { value: f32 },
 
     #[error("VirtualDJ `crossfaderCustom` needs at least two points, got {count}")]
@@ -141,7 +141,9 @@ pub enum VirtualDjError {
     #[error("VirtualDJ `crossfaderCustom` must end at x=1, got x={x}")]
     MissingEnd { x: f32 },
 
-    #[error("VirtualDJ crossfader point x={x} does not follow x={previous} in increasing order")]
+    #[error(
+        "VirtualDJ `crossfaderCustom` point x={x} does not follow x={previous} in increasing order"
+    )]
     NonIncreasingPosition { x: f32, previous: f32 },
 
     #[error("VirtualDJ crossfader fade length {value} must be in (0, 1]")]

@@ -3,15 +3,13 @@ import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/settings/settings_checkbox.dart';
 import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_choice_tiles.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
-import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum CreateCollectionType { folder, playlist }
-
-const _typeFolder = 'folder';
-const _typePlaylist = 'playlist';
 
 class CreateCollectionInput {
   const new({
@@ -73,9 +71,9 @@ class _CreateCollectionDialogBodyState
     extends State<_CreateCollectionDialogBody> {
   late final TextEditingController _nameController;
   late final TextEditingController _folderPathController;
-  late String _typeKey = widget.input.historySessionId == null
-      ? _typeFor(widget.input.initialType)
-      : _typePlaylist;
+  late CreateCollectionType _type = widget.input.historySessionId == null
+      ? widget.input.initialType
+      : CreateCollectionType.playlist;
   late bool _scanSubfolders = widget.input.initialScanSubfolders;
   late bool _sortable = widget.input.initialSortable;
 
@@ -99,9 +97,6 @@ class _CreateCollectionDialogBodyState
 
   bool get _fromHistory => widget.input.historySessionId != null;
 
-  CreateCollectionType get _type =>
-      _typeKey == _typeFolder ? CreateCollectionType.folder : .playlist;
-
   bool get _canCreate {
     if (_nameController.text.trim().isEmpty) {
       return false;
@@ -110,13 +105,6 @@ class _CreateCollectionDialogBodyState
       CreateCollectionType.folder =>
         _folderPathController.text.trim().isNotEmpty,
       CreateCollectionType.playlist => true,
-    };
-  }
-
-  static String _typeFor(CreateCollectionType type) {
-    return switch (type) {
-      CreateCollectionType.folder => _typeFolder,
-      CreateCollectionType.playlist => _typePlaylist,
     };
   }
 
@@ -152,11 +140,29 @@ class _CreateCollectionDialogBodyState
     _applyBrowsedFolder(path);
   }
 
+  void _submit() {
+    if (!_canCreate) {
+      return;
+    }
+    Navigator.of(context).pop(
+      CreateCollectionResult(
+        name: _nameController.text.trim(),
+        type: _type,
+        folderPath: _type == CreateCollectionType.folder
+            ? _folderPathController.text.trim()
+            : null,
+        scanSubfolders: _scanSubfolders,
+        sortable: _sortable,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     return MixarDialog(
       title: 'Create collection',
+      onSubmit: _canCreate ? _submit : null,
       actions: [
         AppButton(
           variant: .outline,
@@ -164,27 +170,14 @@ class _CreateCollectionDialogBodyState
           child: const Text('Cancel'),
         ),
         AppButton(
-          onPress: _canCreate
-              ? () {
-                  Navigator.of(context).pop(
-                    CreateCollectionResult(
-                      name: _nameController.text.trim(),
-                      type: _type,
-                      folderPath: _type == CreateCollectionType.folder
-                          ? _folderPathController.text.trim()
-                          : null,
-                      scanSubfolders: _scanSubfolders,
-                      sortable: _sortable,
-                    ),
-                  );
-                }
-              : null,
-          child: const Text('Create'),
+          onPress: _canCreate ? _submit : null,
+          child: const Text('Create collection'),
         ),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
         children: [
           SettingsField(
             label: 'Name',
@@ -193,27 +186,26 @@ class _CreateCollectionDialogBodyState
               onChanged: (_) => setState(() {}),
             ),
           ),
-          if (!_fromHistory) ...[
-            const SizedBox(height: 12),
+          if (!_fromHistory)
             SettingsField(
               label: 'Type',
-              child: MixarSelect<String>(
-                dialogTitle: 'Type',
-                value: _typeKey,
-                options: const [_typeFolder, _typePlaylist],
-                labelBuilder: (value) => switch (value) {
-                  _typeFolder => 'Folder',
-                  _ => 'Playlist',
-                },
-                subtitleBuilder: (value) => switch (value) {
-                  _typeFolder => 'Import audio files from a directory on disk.',
-                  _ => 'A manual track list in your library collections.',
-                },
-                onChanged: (value) => setState(() => _typeKey = value),
+              child: MixarChoiceTiles<CreateCollectionType>(
+                value: _type,
+                choices: const [
+                  MixarChoice(
+                    value: CreateCollectionType.folder,
+                    label: 'Folder',
+                    icon: LucideIcons.folder,
+                  ),
+                  MixarChoice(
+                    value: CreateCollectionType.playlist,
+                    label: 'Playlist',
+                    icon: LucideIcons.listMusic,
+                  ),
+                ],
+                onChanged: (value) => setState(() => _type = value),
               ),
             ),
-          ],
-          const SizedBox(height: 12),
           DecoratedBox(
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: theme.colors.border)),
@@ -254,13 +246,12 @@ class _CreateCollectionDialogBodyState
                       onChanged: (value) =>
                           setState(() => _scanSubfolders = value),
                     ),
-                  ] else ...[
+                  ] else
                     SettingsCheckbox(
                       label: 'Sortable',
                       value: _sortable,
                       onChanged: (value) => setState(() => _sortable = value),
                     ),
-                  ],
                 ],
               ),
             ),

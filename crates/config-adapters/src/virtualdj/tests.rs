@@ -264,6 +264,27 @@ fn rejects_amount_out_of_range() {
 }
 
 #[test]
+fn import_errors_name_their_option() {
+    let cases = [
+        (options("1.5", ""), "`crossfaderCurve`"),
+        (options("Custom", "0=[1,0]/bad"), "`crossfaderCustom`"),
+        (options("Custom", "0=[1,0]/1.5=[0,1]"), "`crossfaderCustom`"),
+        (options("Custom", "0=[1,0]/1=[0,2]"), "`crossfaderCustom`"),
+        (
+            options("Custom", "0=[1,0]/0.75=[0.5,0.5]/0.25=[0.5,0.5]/1=[0,1]"),
+            "`crossfaderCustom`",
+        ),
+    ];
+    for (config, expected) in cases {
+        let error = import_crossfader(&config).expect_err("the option must be rejected");
+        let message = error.to_string();
+        assert!(
+            message.contains(expected),
+            "error `{message}` must name {expected}"
+        );
+    }
+}
+#[test]
 fn rejects_unknown_curve_name() {
     assert!(matches!(
         import_crossfader(&options("Wobble", "")),

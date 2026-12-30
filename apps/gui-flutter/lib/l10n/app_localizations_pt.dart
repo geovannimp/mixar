@@ -2159,13 +2159,19 @@ class AppLocalizationsPt extends AppLocalizations {
   String get curvesCancel => 'Cancelar';
 
   @override
-  String get curvesCreate => 'Criar';
+  String get curvesCreateCurve => 'Criar curva';
+
+  @override
+  String get curvesCreateSet => 'Criar conjunto';
 
   @override
   String get curvesSave => 'Guardar';
 
   @override
   String get curvesImport => 'Importar do VirtualDJ';
+
+  @override
+  String get curvesImportCurve => 'Importar curva';
 
   @override
   String get curvesImporting => 'A importar…';
