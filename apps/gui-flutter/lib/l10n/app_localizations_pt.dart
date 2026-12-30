@@ -151,6 +151,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get commonNone => 'Nenhum';
 
   @override
+  String get dialogRemoved => 'Removido';
+
+  @override
+  String get dialogStays => 'Mantido';
+
+  @override
   String get settingsSectionAudio => 'Áudio';
 
   @override
@@ -1380,6 +1386,9 @@ class AppLocalizationsPt extends AppLocalizations {
       'Remove arquivos de stem que não estão no banco da biblioteca e apaga linhas do banco cujos arquivos faltam. Arquivos de cache referenciados e o áudio original são mantidos.';
 
   @override
+  String get settingsStorageSyncStemConfirm => 'Sincronizar cache de stems';
+
+  @override
   String get settingsStorageSyncFailed => 'Falha na sincronização';
 
   @override
@@ -1393,6 +1402,9 @@ class AppLocalizationsPt extends AppLocalizations {
       'Apaga arquivos de stem gerados de todas as faixas. O áudio original da biblioteca não é alterado.';
 
   @override
+  String get settingsStorageClearStemConfirm => 'Limpar cache de stems';
+
+  @override
   String get settingsStorageClearStemOk => 'Cache de stems limpo';
 
   @override
@@ -1404,6 +1416,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Apaga modelos de separação de stems baixados. Eles serão baixados de novo quando necessário.';
 
   @override
+  String get settingsStorageClearModelConfirm =>
+      'Limpar cache de modelos de stem';
+
+  @override
   String get settingsStorageClearModelOk => 'Modelo de stems limpo';
 
   @override
@@ -1413,6 +1429,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get settingsStorageClearWaveformBody =>
       'Apaga overviews de forma de onda em cache. Eles são regenerados ao abrir uma faixa.';
+
+  @override
+  String get settingsStorageClearWaveformConfirm =>
+      'Limpar cache de formas de onda';
 
   @override
   String get settingsStorageClearWaveformOk => 'Cache de formas de onda limpo';
@@ -2219,9 +2239,16 @@ class AppLocalizationsPt extends AppLocalizations {
   String get curvesDeleteSetConfirmTitle => 'Eliminar conjunto de curvas?';
 
   @override
-  String curvesDeleteConfirmBody(String name) {
-    return '“$name” será removida da sua biblioteca.';
-  }
+  String get curvesDeleteStays => 'Suas outras curvas';
+
+  @override
+  String get curvesDeleteSetStays => 'As curvas do conjunto';
+
+  @override
+  String get curvesDeleteCurve => 'Eliminar curva';
+
+  @override
+  String get curvesDeleteSet => 'Eliminar conjunto';
 
   @override
   String get settingsShowTooltipsDescription =>

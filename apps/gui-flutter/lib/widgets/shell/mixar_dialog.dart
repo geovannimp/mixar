@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
+import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
+import 'package:gui_flutter/widgets/shell/mixar_icon_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -724,14 +726,18 @@ Future<T?> _pushMixarDialog<T>({
   );
 }
 
-/// Confirmation with title, optional body and in-flow actions.
+/// Confirmation with title, optional body or Removed/Stays rows, and in-flow
+/// actions.
 Future<T?> showMixarConfirm<T>({
   required BuildContext context,
   required String title,
   required List<MixarDialogAction<T>> actions,
   String? body,
+  String? removed,
+  String? stays,
 }) {
   assert(actions.isNotEmpty, 'showMixarConfirm requires at least one action');
+  final l10n = AppLocalizations.of(context)!;
   final mainAction = () {
     for (final action in actions) {
       if (action.variant == MixarButtonVariant.primary) {
@@ -757,13 +763,30 @@ Future<T?> showMixarConfirm<T>({
         (action) => action.variant != MixarButtonVariant.destructive,
       );
     }
+  } else {
+    autofocusIndex = actions.indexOf(mainAction);
   }
+  final outcomeRows = <Widget>[
+    if (removed != null)
+      MixarIconRow(
+        icon: LucideIcons.trash2,
+        heading: l10n.dialogRemoved,
+        text: removed,
+      ),
+    if (stays != null)
+      MixarIconRow(
+        icon: LucideIcons.shieldCheck,
+        heading: l10n.dialogStays,
+        text: stays,
+      ),
+  ];
+  final hasOutcomeRows = outcomeRows.isNotEmpty;
   return _pushMixarDialog<T>(
     context: context,
     size: MixarDialogSize.question,
     builder: (modalContext) => MixarDialog(
       title: title,
-      description: body,
+      description: hasOutcomeRows ? null : body,
       onSubmit: () => Navigator.of(modalContext).pop(mainAction.value),
       actions: [
         for (final (index, action) in actions.indexed)
@@ -775,6 +798,13 @@ Future<T?> showMixarConfirm<T>({
             child: Text(action.label),
           ),
       ],
+      child: hasOutcomeRows
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 16,
+              children: outcomeRows,
+            )
+          : null,
     ),
   );
 }

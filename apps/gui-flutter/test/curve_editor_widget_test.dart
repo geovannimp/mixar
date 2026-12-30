@@ -79,7 +79,7 @@ void main() {
 
     await tester.tap(find.byIcon(LucideIcons.trash2).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, 'Delete'));
+    await tester.tap(find.widgetWithText(AppButton, 'Delete curve'));
     await tester.pumpAndSettle();
     expect(find.text('No custom curves yet.'), findsOneWidget);
   }, semanticsEnabled: false);

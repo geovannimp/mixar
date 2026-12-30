@@ -150,6 +150,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonNone => 'None';
 
   @override
+  String get dialogRemoved => 'Removed';
+
+  @override
+  String get dialogStays => 'Stays';
+
+  @override
   String get settingsSectionAudio => 'Audio';
 
   @override
@@ -1361,6 +1367,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Removes stem files that are not listed in the library database, and drops DB rows whose files are missing. Referenced cache files and original audio are kept.';
 
   @override
+  String get settingsStorageSyncStemConfirm => 'Sync stem cache';
+
+  @override
   String get settingsStorageSyncFailed => 'Sync failed';
 
   @override
@@ -1374,6 +1383,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Deletes generated stem files for all tracks. Original library audio is not touched.';
 
   @override
+  String get settingsStorageClearStemConfirm => 'Clear stem cache';
+
+  @override
   String get settingsStorageClearStemOk => 'Stem cache cleared';
 
   @override
@@ -1384,6 +1396,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Deletes downloaded stem separation models. They will re-download when needed.';
 
   @override
+  String get settingsStorageClearModelConfirm => 'Clear stem model cache';
+
+  @override
   String get settingsStorageClearModelOk => 'Stem model cleared';
 
   @override
@@ -1392,6 +1407,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsStorageClearWaveformBody =>
       'Deletes cached waveform overviews. They regenerate when you open a track.';
+
+  @override
+  String get settingsStorageClearWaveformConfirm => 'Clear waveform cache';
 
   @override
   String get settingsStorageClearWaveformOk => 'Waveform cache cleared';
@@ -2190,9 +2208,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get curvesDeleteSetConfirmTitle => 'Delete curve set?';
 
   @override
-  String curvesDeleteConfirmBody(String name) {
-    return '“$name” will be removed from your library.';
-  }
+  String get curvesDeleteStays => 'Your other curves';
+
+  @override
+  String get curvesDeleteSetStays => 'The curves in it';
+
+  @override
+  String get curvesDeleteCurve => 'Delete curve';
+
+  @override
+  String get curvesDeleteSet => 'Delete set';
 
   @override
   String get settingsShowTooltipsDescription =>

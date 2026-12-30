@@ -4,6 +4,7 @@ import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/shell/app_notice.dart';
 import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/library/collection_actions_menu.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -83,7 +84,7 @@ void main() {
     expect(collections.single.name, 'Warmup 2');
   }, semanticsEnabled: false);
 
-  testWidgets('delete asks for confirmation then deletes the collection', (
+  testWidgets('deleting a collection names it and says Delete collection', (
     tester,
   ) async {
     final transport = _newTransport();
@@ -92,17 +93,17 @@ void main() {
 
     await _openDeleteConfirm(tester);
     expect(find.text('Delete this collection?'), findsOneWidget);
-    final bodyText = tester
-        .widget<Text>(find.textContaining('Original audio files on disk'))
-        .data!;
-    expect('• '.allMatches(bodyText).length, 2);
+    expect(find.text('Removed'), findsOneWidget);
+    expect(find.text('Warmup and tracks only it uses'), findsOneWidget);
+    expect(find.text('Stays'), findsOneWidget);
     expect(
-      bodyText,
-      contains('Tracks only used by this collection are removed too.'),
+      find.text('Other collections and original audio files on disk'),
+      findsOneWidget,
     );
+    expect(find.widgetWithText(AppButton, 'Delete collection'), findsOneWidget);
     expect(transport.deleteCollectionCalls, isEmpty);
 
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('Delete collection'));
     await tester.pumpAndSettle();
 
     expect(find.text('Delete this collection?'), findsNothing);
@@ -122,7 +123,7 @@ void main() {
     final loadsBeforeDelete = transport.listCollectionsCalls;
 
     await _openDeleteConfirm(tester);
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('Delete collection'));
     await tester.pumpAndSettle();
 
     expect(transport.deleteCollectionCalls, [_playlist.id]);

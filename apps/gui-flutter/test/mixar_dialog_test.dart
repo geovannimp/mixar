@@ -6,6 +6,7 @@ import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
+import 'package:gui_flutter/widgets/shell/mixar_icon_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +34,8 @@ void main() {
       MaterialApp(
         key: UniqueKey(),
         locale: locale,
+        localizationsDelegates: mixarTestLocalizationsDelegates,
+        supportedLocales: mixarTestSupportedLocales,
         theme: materialUiThemeFromMixar(theme),
         builder: (context, child) {
           final content = Directionality(
@@ -160,6 +163,48 @@ void main() {
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(result, 'delete');
+  });
+
+  testWidgets('confirm shows Removed and Stays rows', (tester) async {
+    await pumpHome(
+      tester,
+      openOnTap(
+        (context) => showMixarConfirm<bool>(
+          context: context,
+          title: 'Delete this collection?',
+          body: 'Replaced by the outcome rows.',
+          removed: 'Warmup and tracks only it uses',
+          stays: 'Other collections and original audio files on disk',
+          actions: const [
+            MixarDialogAction(
+              label: 'Cancel',
+              value: false,
+              variant: MixarButtonVariant.outline,
+            ),
+            MixarDialogAction(
+              label: 'Delete collection',
+              value: true,
+              variant: MixarButtonVariant.destructive,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Removed'), findsOneWidget);
+    expect(find.text('Warmup and tracks only it uses'), findsOneWidget);
+    expect(find.text('Stays'), findsOneWidget);
+    expect(
+      find.text('Other collections and original audio files on disk'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(LucideIcons.trash2), findsOneWidget);
+    expect(find.byIcon(LucideIcons.shieldCheck), findsOneWidget);
+    expect(find.byType(MixarIconRow), findsNWidgets(2));
+    expect(find.text('Replaced by the outcome rows.'), findsNothing);
   });
 
   testWidgets('showMixarConfirm actions sit below body text', (tester) async {
@@ -916,7 +961,41 @@ void main() {
     expect(submitted, 1);
   });
 
-  testWidgets('destructive confirm autofocuses Cancel and Enter cancels', (
+  testWidgets('a normal question starts with focus on the main button', (
+    tester,
+  ) async {
+    String? result;
+    await pumpHome(
+      tester,
+      openOnTap((context) async {
+        result = await showMixarConfirm<String>(
+          context: context,
+          title: 'Restart audio?',
+          body: 'Changing the deck count restarts audio.',
+          actions: const [
+            MixarDialogAction(
+              label: 'Cancel',
+              value: 'cancel',
+              variant: MixarButtonVariant.outline,
+            ),
+            MixarDialogAction(label: 'Restart and apply', value: 'apply'),
+          ],
+        );
+      }),
+      surfaceSize: const Size(1280, 800),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(
+      Focus.of(tester.element(find.text('Restart and apply'))).hasFocus,
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(result, 'apply');
+  });
+
+  testWidgets('a destructive question starts with focus on Cancel', (
     tester,
   ) async {
     String? result;

@@ -318,6 +318,18 @@ abstract class AppLocalizations {
   /// **'None'**
   String get commonNone;
 
+  /// No description provided for @dialogRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get dialogRemoved;
+
+  /// No description provided for @dialogStays.
+  ///
+  /// In en, this message translates to:
+  /// **'Stays'**
+  String get dialogStays;
+
   /// No description provided for @settingsSectionAudio.
   ///
   /// In en, this message translates to:
@@ -2454,6 +2466,12 @@ abstract class AppLocalizations {
   /// **'Removes stem files that are not listed in the library database, and drops DB rows whose files are missing. Referenced cache files and original audio are kept.'**
   String get settingsStorageSyncStemBody;
 
+  /// No description provided for @settingsStorageSyncStemConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync stem cache'**
+  String get settingsStorageSyncStemConfirm;
+
   /// No description provided for @settingsStorageSyncFailed.
   ///
   /// In en, this message translates to:
@@ -2478,6 +2496,12 @@ abstract class AppLocalizations {
   /// **'Deletes generated stem files for all tracks. Original library audio is not touched.'**
   String get settingsStorageClearStemBody;
 
+  /// No description provided for @settingsStorageClearStemConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear stem cache'**
+  String get settingsStorageClearStemConfirm;
+
   /// No description provided for @settingsStorageClearStemOk.
   ///
   /// In en, this message translates to:
@@ -2496,6 +2520,12 @@ abstract class AppLocalizations {
   /// **'Deletes downloaded stem separation models. They will re-download when needed.'**
   String get settingsStorageClearModelBody;
 
+  /// No description provided for @settingsStorageClearModelConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear stem model cache'**
+  String get settingsStorageClearModelConfirm;
+
   /// No description provided for @settingsStorageClearModelOk.
   ///
   /// In en, this message translates to:
@@ -2513,6 +2543,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deletes cached waveform overviews. They regenerate when you open a track.'**
   String get settingsStorageClearWaveformBody;
+
+  /// No description provided for @settingsStorageClearWaveformConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear waveform cache'**
+  String get settingsStorageClearWaveformConfirm;
 
   /// No description provided for @settingsStorageClearWaveformOk.
   ///
@@ -3646,11 +3682,29 @@ abstract class AppLocalizations {
   /// **'Delete curve set?'**
   String get curvesDeleteSetConfirmTitle;
 
-  /// No description provided for @curvesDeleteConfirmBody.
+  /// No description provided for @curvesDeleteStays.
   ///
   /// In en, this message translates to:
-  /// **'“{name}” will be removed from your library.'**
-  String curvesDeleteConfirmBody(String name);
+  /// **'Your other curves'**
+  String get curvesDeleteStays;
+
+  /// No description provided for @curvesDeleteSetStays.
+  ///
+  /// In en, this message translates to:
+  /// **'The curves in it'**
+  String get curvesDeleteSetStays;
+
+  /// No description provided for @curvesDeleteCurve.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete curve'**
+  String get curvesDeleteCurve;
+
+  /// No description provided for @curvesDeleteSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete set'**
+  String get curvesDeleteSet;
 
   /// No description provided for @settingsShowTooltipsDescription.
   ///

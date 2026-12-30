@@ -37,6 +37,8 @@
   "commonUpdate": "Atualizar",
   "commonImport": "Importar",
   "commonNone": "Nenhum",
+  "dialogRemoved": "Removido",
+  "dialogStays": "Mantido",
   "settingsSectionAudio": "Áudio",
   "settingsSectionMixer": "Mixer",
   "settingsSectionWaveform": "Forma de onda",
@@ -454,16 +456,20 @@
   "settingsStorageClearCacheTerm": "Limpar cache",
   "settingsStorageSyncStemTitle": "Sincronizar cache de stems?",
   "settingsStorageSyncStemBody": "Remove arquivos de stem que não estão no banco da biblioteca e apaga linhas do banco cujos arquivos faltam. Arquivos de cache referenciados e o áudio original são mantidos.",
+  "settingsStorageSyncStemConfirm": "Sincronizar cache de stems",
   "settingsStorageSyncFailed": "Falha na sincronização",
   "settingsStorageClearFailed": "Falha ao limpar",
   "settingsStorageClearStemTitle": "Limpar cache de stems?",
   "settingsStorageClearStemBody": "Apaga arquivos de stem gerados de todas as faixas. O áudio original da biblioteca não é alterado.",
+  "settingsStorageClearStemConfirm": "Limpar cache de stems",
   "settingsStorageClearStemOk": "Cache de stems limpo",
   "settingsStorageClearModelTitle": "Limpar cache de modelos de stem?",
   "settingsStorageClearModelBody": "Apaga modelos de separação de stems baixados. Eles serão baixados de novo quando necessário.",
+  "settingsStorageClearModelConfirm": "Limpar cache de modelos de stem",
   "settingsStorageClearModelOk": "Modelo de stems limpo",
   "settingsStorageClearWaveformTitle": "Limpar cache de formas de onda?",
   "settingsStorageClearWaveformBody": "Apaga overviews de forma de onda em cache. Eles são regenerados ao abrir uma faixa.",
+  "settingsStorageClearWaveformConfirm": "Limpar cache de formas de onda",
   "settingsStorageClearWaveformOk": "Cache de formas de onda limpo",
   "settingsControllersDescription": "Mapeamentos MIDI e hardware conectado. Confie em um dispositivo para ativá-lo automaticamente ao conectar depois de Salvar.",
   "settingsControllersMappingsTitle": "Mapeamentos",
@@ -989,14 +995,10 @@
   },
   "curvesDeleteConfirmTitle": "Eliminar curva?",
   "curvesDeleteSetConfirmTitle": "Eliminar conjunto de curvas?",
-  "curvesDeleteConfirmBody": "“{name}” será removida da sua biblioteca.",
-  "@curvesDeleteConfirmBody": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
+  "curvesDeleteStays": "Suas outras curvas",
+  "curvesDeleteSetStays": "As curvas do conjunto",
+  "curvesDeleteCurve": "Eliminar curva",
+  "curvesDeleteSet": "Eliminar conjunto",
   "settingsShowTooltipsDescription": "Ajuda curta ao passar o cursor sobre um controlo.",
   "settingsLayoutLibraryDocked": "Fixa",
   "settingsLayoutLibraryInDrawer": "Numa gaveta",

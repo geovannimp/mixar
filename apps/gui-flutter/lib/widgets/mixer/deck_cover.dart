@@ -71,7 +71,7 @@ class _DeckCoverState extends ConsumerState<DeckCover> {
             variant: MixarButtonVariant.outline,
           ),
           MixarDialogAction(
-            label: 'Unload',
+            label: 'Unload deck',
             value: true,
             variant: MixarButtonVariant.destructive,
           ),

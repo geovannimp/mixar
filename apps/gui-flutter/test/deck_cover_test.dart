@@ -254,7 +254,7 @@ void main() {
     expect(find.text('Unload Deck A?'), findsOneWidget);
     expect(engine.unloads, isEmpty);
 
-    await tester.tap(find.text('Unload'));
+    await tester.tap(find.text('Unload deck'));
     await tester.pumpAndSettle();
 
     expect(engine.unloads, [_deckId]);
@@ -291,7 +291,7 @@ void main() {
         .set(_deckId, true);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Unload'));
+    await tester.tap(find.text('Unload deck'));
     await tester.pumpAndSettle();
 
     expect(engine.unloads, isEmpty);

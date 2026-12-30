@@ -120,6 +120,8 @@
   "commonUpdate": "Update",
   "commonImport": "Import",
   "commonNone": "None",
+  "dialogRemoved": "Removed",
+  "dialogStays": "Stays",
   "settingsSectionAudio": "Audio",
   "settingsSectionMixer": "Mixer",
   "settingsSectionWaveform": "Waveform",
@@ -663,16 +665,20 @@
   },
   "settingsStorageSyncStemTitle": "Sync stem cache?",
   "settingsStorageSyncStemBody": "Removes stem files that are not listed in the library database, and drops DB rows whose files are missing. Referenced cache files and original audio are kept.",
+  "settingsStorageSyncStemConfirm": "Sync stem cache",
   "settingsStorageSyncFailed": "Sync failed",
   "settingsStorageClearFailed": "Clear failed",
   "settingsStorageClearStemTitle": "Clear stem cache?",
   "settingsStorageClearStemBody": "Deletes generated stem files for all tracks. Original library audio is not touched.",
+  "settingsStorageClearStemConfirm": "Clear stem cache",
   "settingsStorageClearStemOk": "Stem cache cleared",
   "settingsStorageClearModelTitle": "Clear stem model cache?",
   "settingsStorageClearModelBody": "Deletes downloaded stem separation models. They will re-download when needed.",
+  "settingsStorageClearModelConfirm": "Clear stem model cache",
   "settingsStorageClearModelOk": "Stem model cleared",
   "settingsStorageClearWaveformTitle": "Clear waveform cache?",
   "settingsStorageClearWaveformBody": "Deletes cached waveform overviews. They regenerate when you open a track.",
+  "settingsStorageClearWaveformConfirm": "Clear waveform cache",
   "settingsStorageClearWaveformOk": "Waveform cache cleared",
   "settingsControllersDescription": "MIDI mappings and connected hardware. Trust a device to auto-enable it on connect after Save.",
   "settingsControllersMappingsTitle": "Mappings",
@@ -1198,14 +1204,10 @@
   },
   "curvesDeleteConfirmTitle": "Delete curve?",
   "curvesDeleteSetConfirmTitle": "Delete curve set?",
-  "curvesDeleteConfirmBody": "“{name}” will be removed from your library.",
-  "@curvesDeleteConfirmBody": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
+  "curvesDeleteStays": "Your other curves",
+  "curvesDeleteSetStays": "The curves in it",
+  "curvesDeleteCurve": "Delete curve",
+  "curvesDeleteSet": "Delete set",
   "settingsShowTooltipsDescription": "Short help when you hover over a control.",
   "settingsLayoutLibraryDocked": "Docked",
   "settingsLayoutLibraryInDrawer": "In a drawer",

@@ -336,7 +336,8 @@ class HistoryDetailPane extends ConsumerWidget {
     final confirmed = await showMixarConfirm<bool>(
       context: context,
       title: 'Delete this session?',
-      body: 'Removes the XSPF file and index row.',
+      removed: 'The session and its file',
+      stays: 'Your tracks and collections',
       actions: const [
         MixarDialogAction(
           label: 'Cancel',
@@ -344,7 +345,7 @@ class HistoryDetailPane extends ConsumerWidget {
           variant: MixarButtonVariant.outline,
         ),
         MixarDialogAction(
-          label: 'Delete',
+          label: 'Delete session',
           value: true,
           variant: MixarButtonVariant.destructive,
         ),

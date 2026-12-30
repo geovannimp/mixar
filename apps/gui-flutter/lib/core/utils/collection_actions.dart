@@ -229,11 +229,8 @@ Future<void> deleteCollectionAction(
   final confirmed = await showMixarConfirm<bool>(
     context: context,
     title: 'Delete this collection?',
-    body:
-        'Removes “${collection.name}” from your library. \n'
-        '\n'
-        '• Tracks only used by this collection are removed too.\n'
-        '• Original audio files on disk are preserved.\n',
+    removed: '${collection.name} and tracks only it uses',
+    stays: 'Other collections and original audio files on disk',
     actions: const [
       MixarDialogAction(
         label: 'Cancel',
@@ -241,7 +238,7 @@ Future<void> deleteCollectionAction(
         variant: MixarButtonVariant.outline,
       ),
       MixarDialogAction(
-        label: 'Delete',
+        label: 'Delete collection',
         value: true,
         variant: MixarButtonVariant.destructive,
       ),
