@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
-import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_wash_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -141,45 +140,30 @@ class _MixarToastHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return ValueListenableBuilder<double?>(
-          valueListenable: mixarActiveCompactSheetTop,
-          builder: (context, sheetTop, _) {
-            final bottom = sheetTop == null
-                ? _toastBottom + insets.bottom
-                : math.max(
-                    _toastBottom + insets.bottom,
-                    constraints.maxHeight - sheetTop + _toastGap,
-                  );
-            return Stack(
-              children: [
-                Positioned(
-                  right: _toastRight + insets.right,
-                  bottom: bottom,
-                  child: AnimatedBuilder(
-                    animation: queue,
-                    builder: (context, _) {
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          for (final spec in queue.specs)
-                            _MixarToastSlot(
-                              key: ValueKey(spec.id),
-                              spec: spec,
-                              queue: queue,
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+    return Stack(
+      children: [
+        Positioned(
+          right: _toastRight + insets.right,
+          bottom: _toastBottom + insets.bottom,
+          child: AnimatedBuilder(
+            animation: queue,
+            builder: (context, _) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final spec in queue.specs)
+                    _MixarToastSlot(
+                      key: ValueKey(spec.id),
+                      spec: spec,
+                      queue: queue,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

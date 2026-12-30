@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,9 +10,11 @@ import 'package:gui_flutter/l10n/app_localizations.dart';
 import 'package:gui_flutter/providers/library/history_providers.dart';
 import 'package:gui_flutter/providers/library/providers.dart';
 import 'package:gui_flutter/providers/settings/settings_providers.dart';
+import 'package:gui_flutter/providers/shell/bus_providers.dart';
 import 'package:gui_flutter/providers/shell/controller_providers.dart';
 import 'package:gui_flutter/screens/app_shell.dart';
 import 'package:gui_flutter/screens/settings_page.dart';
+import 'package:gui_flutter/src/rust/api/bus.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/settings/mixxx_import_panel.dart';
 import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart';
@@ -52,6 +56,12 @@ Future<FakeSettingsTransport> _pumpNarrowShell(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // No Rust library in widget tests; keep the bus pending so its
+        // bootstrap does not raise a startup error toast over the phone
+        // bottom sheet.
+        busTransportProvider.overrideWith(
+          (_) => Completer<BusTransport>().future,
+        ),
         settingsTransportProvider.overrideWith((_) async => transport),
         audioDevicesProvider.overrideWith((_) async => const []),
         samplerBanksProvider.overrideWith((_) async => const []),

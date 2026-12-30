@@ -2,13 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'support/mixar_material_app.dart';
 
@@ -352,6 +353,7 @@ void main() {
     String title = 'Dialog',
     String? description,
     Widget? child,
+    Widget? error,
     List<Widget> Function(BuildContext dialogContext)? actions,
     VoidCallback? onSubmit,
   }) {
@@ -362,6 +364,7 @@ void main() {
         builder: (dialogContext) => MixarDialog(
           title: title,
           description: description,
+          error: error,
           onSubmit: onSubmit,
           actions: actions?.call(dialogContext) ?? const [],
           child: child,
@@ -541,10 +544,21 @@ void main() {
           .first,
     );
     final radius = clip.borderRadius as BorderRadius;
-    expect(radius.topLeft, const Radius.circular(12));
-    expect(radius.topRight, const Radius.circular(12));
+    final expected = Radius.circular(
+      const MixarBorderRadius().dialog.topLeft.x,
+    );
+    expect(radius.topLeft, expected);
+    expect(radius.topRight, expected);
     expect(radius.bottomLeft, Radius.zero);
     expect(radius.bottomRight, Radius.zero);
+
+    final shellRadius = tester
+        .widget<ShadDialog>(find.byType(ShadDialog))
+        .radius!;
+    expect(shellRadius.topLeft, expected);
+    expect(shellRadius.topRight, expected);
+    expect(shellRadius.bottomLeft, Radius.zero);
+    expect(shellRadius.bottomRight, Radius.zero);
   });
 
   testWidgets('Enter in a one-line field calls onSubmit; null does nothing', (
@@ -852,6 +866,196 @@ void main() {
       find.ancestor(
         of: find.byType(MixarDialog),
         matching: find.byType(FadeTransition),
+      ),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('initial focus lands on the first field', (tester) async {
+    await pumpHome(
+      tester,
+      titledDialogOpener(
+        size: MixarDialogSize.small,
+        title: 'Edit',
+        child: const MixarInput(initialValue: ''),
+        actions: (dialogContext) => [
+          AppButton(
+            variant: MixarButtonVariant.outline,
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          AppButton(
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+      surfaceSize: const Size(1280, 800),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets('initial focus reaches onSubmit without a field', (tester) async {
+    var submitted = 0;
+    await pumpHome(
+      tester,
+      titledDialogOpener(
+        size: MixarDialogSize.small,
+        title: 'Message',
+        onSubmit: () => submitted++,
+      ),
+      surfaceSize: const Size(1280, 800),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(submitted, 1);
+  });
+
+  testWidgets('destructive confirm autofocuses Cancel and Enter cancels', (
+    tester,
+  ) async {
+    String? result;
+    await pumpHome(
+      tester,
+      openOnTap((context) async {
+        result = await showMixarConfirm<String>(
+          context: context,
+          title: 'Delete collection?',
+          body: 'This removes it from the library.',
+          actions: const [
+            MixarDialogAction(
+              label: 'Cancel',
+              value: 'cancel',
+              variant: MixarButtonVariant.outline,
+            ),
+            MixarDialogAction(
+              label: 'Delete collection',
+              value: 'delete',
+              variant: MixarButtonVariant.destructive,
+            ),
+          ],
+        );
+      }),
+      surfaceSize: const Size(1280, 800),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(find.text('Cancel'))).hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(result, 'cancel');
+    expect(find.byType(MixarDialog), findsNothing);
+  });
+
+  testWidgets('long title and error keep buttons visible at normal scale', (
+    tester,
+  ) async {
+    await pumpHome(
+      tester,
+      titledDialogOpener(
+        size: MixarDialogSize.small,
+        title: List.filled(
+          12,
+          'A very long dialog title that keeps going',
+        ).join(' '),
+        description: List.filled(
+          12,
+          'A very long description that keeps going',
+        ).join(' '),
+        error: Text(List.filled(30, 'A long error detail line').join('\n')),
+        child: const Text('Body'),
+        actions: (dialogContext) => [
+          AppButton(
+            variant: MixarButtonVariant.outline,
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          AppButton(
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+      surfaceSize: const Size(390, 844),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final dialog = tester.getRect(find.byType(MixarDialog));
+    final cancel = tester.getRect(find.widgetWithText(AppButton, 'Cancel'));
+    final save = tester.getRect(find.widgetWithText(AppButton, 'Save'));
+    expect(cancel.bottom, lessThanOrEqualTo(dialog.bottom));
+    expect(save.bottom, lessThanOrEqualTo(dialog.bottom));
+    expect(cancel.top, greaterThanOrEqualTo(dialog.top));
+    expect(save.top, greaterThanOrEqualTo(dialog.top));
+  });
+
+  testWidgets('phone large short content pins the footer to the bottom', (
+    tester,
+  ) async {
+    await pumpHome(
+      tester,
+      titledDialogOpener(
+        size: MixarDialogSize.large,
+        title: 'Smart playlist',
+        child: const Text('Short body'),
+        actions: (dialogContext) => [
+          AppButton(
+            variant: MixarButtonVariant.outline,
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          AppButton(
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Save playlist'),
+          ),
+        ],
+      ),
+      surfaceSize: const Size(390, 844),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final dialog = tester.getRect(find.byType(MixarDialog));
+    expect(dialog.top, 48.0);
+    expect(dialog.bottom, 844.0);
+    final cancel = tester.getRect(find.widgetWithText(AppButton, 'Cancel'));
+    expect(cancel.bottom, moreOrLessEquals(828, epsilon: 1));
+  });
+
+  testWidgets('a sheet slides while the barrier only fades', (tester) async {
+    await pumpHome(
+      tester,
+      titledDialogOpener(
+        size: MixarDialogSize.small,
+        title: 'Sheet motion',
+        child: const Text('Body'),
+      ),
+      surfaceSize: const Size(390, 844),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final barrier = find.byWidgetPredicate(
+      (widget) =>
+          widget is ModalBarrier && widget.color == kMixarDialogScrimColor,
+    );
+    expect(barrier, findsOneWidget);
+    expect(
+      find.ancestor(of: barrier, matching: find.byType(SlideTransition)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(of: barrier, matching: find.byType(ScaleTransition)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(
+        of: find.byType(MixarDialog),
+        matching: find.byType(SlideTransition),
       ),
       findsWidgets,
     );
