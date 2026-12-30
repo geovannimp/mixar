@@ -1,15 +1,23 @@
 # https://moonrepo.dev/docs/config/toolchain
 $schema: 'https://moonrepo.dev/schemas/toolchains.json'
 
-rust: {}
+# Pin WASM toolchain plugins to the titon registry: moon 2.6.2 still
+# defaults to ghcr.io/moonrepo, which returns "Not authorized" after the
+# namespace move. Remove these `plugin` entries once moon defaults move
+# to titon.
+rust:
+  plugin: 'registry://ghcr.io/titon/rust_toolchain:1.0.12'
 
-javascript: {}
+javascript:
+  plugin: 'registry://ghcr.io/titon/javascript_toolchain:1.3.2'
 
 node:
+  plugin: 'registry://ghcr.io/titon/node_toolchain:1.0.5'
   # Node 24 LTS; keep this in sync with .node-version.
   # Astro 7.4 requires >=22.23.4.
   # Oxfmt/Oxlint TS configs need Node ^20.19 || >=22.18
   version: '24.22.2'
   packageManager: 'npm'
 
-npm: {}
+npm:
+  plugin: 'registry://ghcr.io/titon/node_depman_toolchain:1.1.1'
