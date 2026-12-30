@@ -175,12 +175,10 @@ class _OnboardingLibraryStepState extends ConsumerState<OnboardingLibraryStep> {
     // a library is missing then.
     final mixxxProbe = ref.watch(mixxxDatabasePathProvider);
     final rekordboxProbe = ref.watch(rekordboxDatabasePathProvider);
-    final mixxxResolved =
-        mixxxProbe.hasValue && !mixxxProbe.isLoading && !mixxxProbe.hasError;
-    final rekordboxResolved =
-        rekordboxProbe.hasValue &&
-        !rekordboxProbe.isLoading &&
-        !rekordboxProbe.hasError;
+    bool resolved(AsyncValue<String?> probe) =>
+        probe.hasValue && !probe.isLoading && !probe.hasError;
+    final mixxxResolved = resolved(mixxxProbe);
+    final rekordboxResolved = resolved(rekordboxProbe);
     final mixxx = mixxxResolved ? mixxxProbe.asData?.value : null;
     final rekordbox = rekordboxResolved ? rekordboxProbe.asData?.value : null;
     final found = mixxx != null || rekordbox != null;

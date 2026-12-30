@@ -43,6 +43,13 @@ void main() {
     return bytes!;
   }
 
+  void expectContained(Rect inner, Rect outer) {
+    expect(inner.left, greaterThanOrEqualTo(outer.left));
+    expect(inner.right, lessThanOrEqualTo(outer.right));
+    expect(inner.top, greaterThanOrEqualTo(outer.top));
+    expect(inner.bottom, lessThanOrEqualTo(outer.bottom));
+  }
+
   Future<void> pumpStep(
     WidgetTester tester,
     Widget child, {
@@ -433,10 +440,7 @@ void main() {
         find.byType(OnboardingPrivacyShieldPicture),
       );
       expect(shieldBox.size, const Size(134, 88));
-      expect(shieldRect.left, greaterThanOrEqualTo(shieldBox.left));
-      expect(shieldRect.right, lessThanOrEqualTo(shieldBox.right));
-      expect(shieldRect.top, greaterThanOrEqualTo(shieldBox.top));
-      expect(shieldRect.bottom, lessThanOrEqualTo(shieldBox.bottom));
+      expectContained(shieldRect, shieldBox);
       expect(
         find.descendant(
           of: find.byType(OnboardingPrivacyShieldPicture),
@@ -538,10 +542,7 @@ void main() {
       expect(folderRect.height, closeTo(96 * rowScale, 0.01));
       final folderBox = tester.getRect(find.byType(OnboardingFolderPicture));
       expect(folderBox.size, const Size(134, 88));
-      expect(folderRect.left, greaterThanOrEqualTo(folderBox.left));
-      expect(folderRect.right, lessThanOrEqualTo(folderBox.right));
-      expect(folderRect.top, greaterThanOrEqualTo(folderBox.top));
-      expect(folderRect.bottom, lessThanOrEqualTo(folderBox.bottom));
+      expectContained(folderRect, folderBox);
       expect(tester.takeException(), isNull);
     });
   });

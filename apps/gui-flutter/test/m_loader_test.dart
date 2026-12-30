@@ -50,10 +50,14 @@ void main() {
         ),
       );
 
+      void expectLoaderVisible() {
+        expect(find.byIcon(LucideIcons.loaderCircle), findsOneWidget);
+        expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
+      }
+
       await tester.pumpWidget(host(disableAnimations: true));
       await tester.pump();
-      expect(find.byIcon(LucideIcons.loaderCircle), findsOneWidget);
-      expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
+      expectLoaderVisible();
       final turns = tester
           .widget<RotationTransition>(
             find.descendant(
@@ -77,8 +81,7 @@ void main() {
       await tester.pump();
       expect(turns.value, 0);
       expect(tester.binding.hasScheduledFrame, isFalse);
-      expect(find.byIcon(LucideIcons.loaderCircle), findsOneWidget);
-      expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
+      expectLoaderVisible();
       semantics.dispose();
     },
   );

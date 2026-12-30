@@ -73,6 +73,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder expectCompactHero() {
+    final texts = find.descendant(
+      of: find.byType(OnboardingFloatingHero),
+      matching: find.byType(Text),
+    );
+    expect(texts, findsNWidgets(11));
+    expect(find.text('Analyze'), findsNothing);
+    expect(find.text('BPM'), findsNothing);
+    expect(find.text('Cue'), findsNothing);
+    expect(find.text('Two decks'), findsOneWidget);
+    return texts;
+  }
+
   test('the step model drops language and adds controllers when found', () {
     expect(OnboardingStep.values.map((step) => step.name), [
       'welcome',
@@ -278,17 +291,7 @@ void main() {
           .mode,
       OnboardingLayoutMode.narrow,
     );
-    expect(
-      find.descendant(
-        of: find.byType(OnboardingFloatingHero),
-        matching: find.byType(Text),
-      ),
-      findsNWidgets(11),
-    );
-    expect(find.text('Analyze'), findsNothing);
-    expect(find.text('BPM'), findsNothing);
-    expect(find.text('Cue'), findsNothing);
-    expect(find.text('Two decks'), findsOneWidget);
+    expectCompactHero();
     expect(
       tester.widget<Text>(find.text('Welcome to Mixar')).style!.fontSize,
       36,
@@ -316,15 +319,7 @@ void main() {
           .mode,
       OnboardingLayoutMode.short,
     );
-    final texts = find.descendant(
-      of: find.byType(OnboardingFloatingHero),
-      matching: find.byType(Text),
-    );
-    expect(texts, findsNWidgets(11));
-    expect(find.text('Analyze'), findsNothing);
-    expect(find.text('BPM'), findsNothing);
-    expect(find.text('Cue'), findsNothing);
-    expect(find.text('Two decks'), findsOneWidget);
+    final texts = expectCompactHero();
     for (var index = 0; index < 11; index++) {
       final rect = tester.getRect(texts.at(index));
       expect(rect.left, greaterThanOrEqualTo(0));
