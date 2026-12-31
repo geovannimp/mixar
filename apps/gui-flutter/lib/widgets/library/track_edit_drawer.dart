@@ -324,10 +324,13 @@ class _TrackEditHostState extends State<_TrackEditHost> {
     super.dispose();
   }
 
-  /// Whether this host still owns the current drawer route.
+  /// Whether this host still owns an open drawer route.
   ///
   /// A route being popped keeps its state mounted through the reverse
-  /// transition, so `mounted` alone is not enough to reuse it.
+  /// transition, so `mounted` alone is not enough to reuse it. A route that
+  /// is merely covered by a modal dialog (its own discard confirmation) is
+  /// still active and must keep owning the drawer instead of stacking a new
+  /// one.
   bool get acceptsTrackRequests {
     if (!mounted) {
       return false;
@@ -336,8 +339,10 @@ class _TrackEditHostState extends State<_TrackEditHost> {
     if (route == null) {
       return true;
     }
-    return route.isCurrent &&
-        route.animation?.status != AnimationStatus.reverse;
+    final status = route.animation?.status;
+    return route.isActive &&
+        status != AnimationStatus.reverse &&
+        status != AnimationStatus.dismissed;
   }
 
   void _reportState({required bool dirty, required bool saving}) {

@@ -66,6 +66,7 @@ struct ArtSource {
     collection: CollectionId,
     artwork: Option<Vec<u8>>,
     title: Option<String>,
+    analysis: bool,
 }
 
 impl ArtSource {
@@ -83,6 +84,7 @@ impl ArtSource {
             collection: CollectionId::new("pl-1"),
             artwork,
             title: None,
+            analysis: true,
         }
     }
 
@@ -91,6 +93,11 @@ impl ArtSource {
             title: Some(title.to_string()),
             ..Self::new(dir, files, None)
         }
+    }
+
+    fn without_analysis(mut self) -> Self {
+        self.analysis = false;
+        self
     }
 
     fn metadata(&self) -> TrackMetadata {
@@ -169,6 +176,9 @@ impl Library for ArtSource {
 
 impl ExportSource for ArtSource {
     fn export_data(&self, _id: &TrackId) -> Result<Option<TrackExportData>> {
+        if !self.analysis {
+            return Ok(None);
+        }
         Ok(Some(TrackExportData {
             artwork: self.artwork.clone().map(|jpeg| ExportArtwork { jpeg }),
             ..TrackExportData::default()
@@ -285,6 +295,35 @@ fn warning_about_a_track_names_the_track() {
         }]
     );
     assert_eq!(report.tracks, 0);
+}
+
+#[test]
+fn no_analysis_warning_uses_the_track_title_or_file_name() {
+    let dir = tempfile::tempdir().expect("temp dir");
+
+    let titled = ArtSource::titled(dir.path(), &["song.wav"], "Song Title").without_analysis();
+    let titled_drive = dir.path().join("titled-drive");
+    let report = CdjExporter
+        .export(&titled, &titled_drive, &titled.options())
+        .expect("export titled track");
+    let titled_warning = report
+        .warnings
+        .iter()
+        .find(|warning| warning.message.starts_with("No analysis data"))
+        .expect("no-analysis warning for titled track");
+    assert_eq!(titled_warning.subject.as_deref(), Some("Song Title"));
+
+    let untitled = ArtSource::new(dir.path(), &["other.wav"], None).without_analysis();
+    let untitled_drive = dir.path().join("untitled-drive");
+    let report = CdjExporter
+        .export(&untitled, &untitled_drive, &untitled.options())
+        .expect("export untitled track");
+    let untitled_warning = report
+        .warnings
+        .iter()
+        .find(|warning| warning.message.starts_with("No analysis data"))
+        .expect("no-analysis warning for untitled track");
+    assert_eq!(untitled_warning.subject.as_deref(), Some("other.wav"));
 }
 
 #[test]

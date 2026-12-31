@@ -406,7 +406,7 @@ fn write_analysis_files(
 
     let Some(data) = data else {
         report.warnings.push(ExportWarning {
-            subject: Some(path_label(&track.source_path)),
+            subject: Some(track_label(track)),
             message: "No analysis data. The player analyzes it on first load".to_string(),
         });
         return Ok(());

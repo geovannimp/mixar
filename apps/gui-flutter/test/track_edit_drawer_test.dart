@@ -1529,6 +1529,36 @@ void main() {
     expect(saveEnabled(tester), isFalse, reason: 'the new form is clean');
   });
 
+  testWidgets(
+    'a request while the discard confirmation is open does not stack drawers',
+    (tester) async {
+      final fake = switchingFake();
+      await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
+      await tester.tap(find.byKey(const Key('open-t1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(fieldFor('Title'), 'Typed');
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('edit-t2')));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+
+      final context = tester.element(find.byKey(const Key('edit-t2')));
+      final container = ProviderScope.containerOf(context, listen: false);
+      unawaited(showTrackEditDrawer(context, container, trackId: 't2'));
+      await tester.pumpAndSettle();
+
+      expect(surface(), findsOneWidget, reason: 'no second drawer stacked');
+      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(titleText(tester), 'Typed');
+
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(titleText(tester), 'Second');
+      expect(surface(), findsOneWidget, reason: 'still one drawer');
+    },
+  );
+
   testWidgets('edit on the same track keeps the text', (tester) async {
     final fake = switchingFake();
     await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
