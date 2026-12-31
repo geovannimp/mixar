@@ -42,12 +42,9 @@ void main() {
             .descendant(of: pagesMenuButton(), matching: find.byType(RichText))
             .first,
       );
-      // The dot on the "i" fills the top of the artwork, so the drawn letter
-      // body sits low. The 6 px bottom inset lifts the image 3 px in the
-      // centred row, optically centring the wordmark on the text line.
       expect(
         logo.center.dy,
-        closeTo(text.center.dy - 3, 0.5),
+        closeTo(text.center.dy - kMixarLogoBottomInset / 2, 0.5),
         reason: 'desktop: $desktop',
       );
     }
