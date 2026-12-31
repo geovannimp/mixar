@@ -87,6 +87,7 @@ class MixarDialog extends StatefulWidget {
     this.closeEnabled = true,
     this.onSubmit,
     this.contentPadding,
+    this.autofocusClose = false,
   });
 
   final String? title;
@@ -109,6 +110,11 @@ class MixarDialog extends StatefulWidget {
   final VoidCallback? onSubmit;
 
   final EdgeInsetsGeometry? contentPadding;
+
+  /// Whether initial focus goes to the close button instead of the first
+  /// focusable control. Used when no safe (non-destructive) action may take
+  /// initial focus.
+  final bool autofocusClose;
 
   @override
   State<MixarDialog> createState() => _MixarDialogState();
@@ -182,6 +188,14 @@ class _MixarDialogState extends State<MixarDialog> {
 
   void _requestInitialFocus() {
     if (!mounted || _focusScopeNode.hasFocus) {
+      return;
+    }
+    if (widget.autofocusClose) {
+      if (widget.closeEnabled) {
+        _closeFocusNode.requestFocus();
+      } else {
+        _keyFocusNode.requestFocus();
+      }
       return;
     }
     final candidates = _focusScopeNode.traversalDescendants
@@ -761,10 +775,11 @@ Future<T?> showMixarConfirm<T>({
     }
     return actions.last;
   }();
-  var autofocusIndex = -1;
-  if (actions.any(
+  final hasDestructive = actions.any(
     (action) => action.variant == MixarButtonVariant.destructive,
-  )) {
+  );
+  var autofocusIndex = -1;
+  if (hasDestructive) {
     autofocusIndex = actions.indexWhere(
       (action) => action.variant == MixarButtonVariant.outline,
     );
@@ -802,6 +817,9 @@ Future<T?> showMixarConfirm<T>({
       onSubmit: mainAction.variant == MixarButtonVariant.destructive
           ? null
           : () => Navigator.of(modalContext).pop(mainAction.value),
+      // With no non-destructive action to focus, fall back to the close
+      // control rather than letting initial focus land on a destructive one.
+      autofocusClose: hasDestructive && autofocusIndex < 0,
       actions: [
         for (final (index, action) in actions.indexed)
           AppButton(

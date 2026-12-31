@@ -184,8 +184,15 @@ Future<void> showTrackEditDrawer(
     }
     final host = _openTrackEditHost;
     if (host != null && host.mounted) {
-      await host.requestTrack(track);
-      return;
+      if (host.acceptsTrackRequests) {
+        await host.requestTrack(track);
+        return;
+      }
+      // The host can still be mounted while its route animates out. Drop the
+      // stale reference so the new request pushes a fresh drawer.
+      if (identical(_openTrackEditHost, host)) {
+        _openTrackEditHost = null;
+      }
     }
     await Navigator.of(context, rootNavigator: true).push<void>(
       HeaderSafeDialogRoute<void>(
@@ -315,6 +322,22 @@ class _TrackEditHostState extends State<_TrackEditHost> {
       _openTrackEditHost = null;
     }
     super.dispose();
+  }
+
+  /// Whether this host still owns the current drawer route.
+  ///
+  /// A route being popped keeps its state mounted through the reverse
+  /// transition, so `mounted` alone is not enough to reuse it.
+  bool get acceptsTrackRequests {
+    if (!mounted) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    if (route == null) {
+      return true;
+    }
+    return route.isCurrent &&
+        route.animation?.status != AnimationStatus.reverse;
   }
 
   void _reportState({required bool dirty, required bool saving}) {
@@ -731,6 +754,12 @@ class _TrackEditPanel extends HookConsumerWidget {
     }, [hasChanges, saving.value]);
 
     Future<void> askDiscard() async {
+      if (saving.value) {
+        // A save in flight owns dismissal: on success it closes the drawer,
+        // and on failure it keeps the drawer open with the error. Asking to
+        // discard here would race the write and leave a stale dirty baseline.
+        return;
+      }
       if (askingDiscard.value || !context.mounted) {
         return;
       }

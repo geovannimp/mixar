@@ -1134,6 +1134,52 @@ void main() {
     expect(find.byType(MixarDialog), findsNothing);
   });
 
+  testWidgets(
+    'destructive-only confirm focuses close and Enter never confirms',
+    (tester) async {
+      String? result = 'unset';
+      await pumpHome(
+        tester,
+        openOnTap((context) async {
+          result = await showMixarConfirm<String>(
+            context: context,
+            title: 'Delete everything?',
+            body: 'There is no other action.',
+            actions: const [
+              MixarDialogAction(
+                label: 'Delete everything',
+                value: 'delete',
+                variant: MixarButtonVariant.destructive,
+              ),
+            ],
+          );
+        }),
+        surfaceSize: const Size(1280, 800),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final dialog = tester.widget<MixarDialog>(find.byType(MixarDialog));
+      expect(dialog.onSubmit, isNull);
+      expect(
+        Focus.of(tester.element(find.byIcon(LucideIcons.x))).hasFocus,
+        isTrue,
+        reason: 'the close control takes the fallback focus',
+      );
+      expect(
+        Focus.of(tester.element(find.text('Delete everything'))).hasFocus,
+        isFalse,
+        reason: 'the destructive button is not the Enter fallback',
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(result, isNot('delete'));
+      expect(result, isNull, reason: 'Enter closes without confirming');
+      expect(find.byType(MixarDialog), findsNothing);
+    },
+  );
+
   testWidgets('long title and error keep buttons visible at normal scale', (
     tester,
   ) async {

@@ -814,7 +814,7 @@ void main() {
     expect(fake.updateTrackMetadataCalls, isEmpty);
   });
 
-  testWidgets('Keep editing after a save finishes still guards later edits', (
+  testWidgets('closing while a save runs waits for it and closes cleanly', (
     tester,
   ) async {
     var reads = 0;
@@ -836,28 +836,57 @@ void main() {
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsOneWidget);
 
-    // The save finishes while the question is still on top.
+    expect(
+      find.text('Discard changes?'),
+      findsNothing,
+      reason: 'a save in flight owns dismissal instead of asking to discard',
+    );
+    expect(find.text('Save track'), findsOneWidget, reason: 'waits for save');
+
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsOneWidget);
-    await tester.tap(find.text('Keep editing'));
-    await tester.pumpAndSettle();
-    expect(find.text('Save track'), findsOneWidget, reason: 'drawer stays');
+    expect(find.text('Save track'), findsNothing, reason: 'closed after save');
     expect(fake.updateTrackMetadataCalls, hasLength(1));
+  });
 
-    await tester.enterText(fieldFor('Title'), 'Another edit');
+  testWidgets('a failed save after a close attempt keeps the edits and error', (
+    tester,
+  ) async {
+    var reads = 0;
+    final gate = Completer<void>();
+    final fake =
+        FakeLibraryTransport(
+            getTrackHandler: (id) async {
+              reads++;
+              if (reads == 2) {
+                await gate.future;
+              }
+              return _track;
+            },
+          )
+          ..updateTrackMetadataHandler = (call) async =>
+              throw StateError('backend down');
+    await pumpDrawer(tester, fake);
+
+    await tester.enterText(fieldFor('Title'), 'Edited');
+    await tester.pump();
+    await tester.tap(find.text('Save track'));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Close'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Discard changes?'),
-      findsOneWidget,
-      reason: 'the allowed pop from the finished save is not left armed',
-    );
-    await tester.tap(find.text('Keep editing'));
+    expect(find.text('Discard changes?'), findsNothing);
+
+    gate.complete();
     await tester.pumpAndSettle();
+    expect(find.text('Save track'), findsOneWidget, reason: 'drawer stays');
+    expect(
+      tester.widget<EditableText>(fieldFor('Title')).controller.text,
+      'Edited',
+      reason: 'unsaved edits are preserved',
+    );
+    expect(find.textContaining('backend down'), findsOneWidget);
+    expect(saveEnabled(tester), isTrue, reason: 'retry possible');
   });
 
   testWidgets('closing without changes does not ask', (tester) async {
@@ -1087,9 +1116,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Save track'));
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('Close'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard'));
+    // Force the route away while the save is in flight, as an external
+    // dismissal would; the normal interactive path waits for the save.
+    Navigator.of(tester.element(find.text('Save track'))).pop();
     await tester.pumpAndSettle();
     expect(find.text('Save track'), findsNothing, reason: 'drawer closed');
 
@@ -1188,9 +1217,9 @@ void main() {
     await tester.pump(); // Save is in flight, blocked on the gate
     expect(fake.updateTrackMetadataCalls, isEmpty);
 
-    await tester.tap(find.bySemanticsLabel('Close'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard'));
+    // Force the route away while the save is in flight, as an external
+    // dismissal would; the normal interactive path waits for the save.
+    Navigator.of(tester.element(find.text('Save track'))).pop();
     // Finish the pop transition so the panel is disposed and `dismissed` is
     // true when the re-read resumes.
     await tester.pumpAndSettle();
@@ -1426,6 +1455,30 @@ void main() {
     await tester.pump();
     expect(deckTaps.value, 1, reason: 'the deck button received the press');
     expect(surface(), findsOneWidget, reason: 'the drawer stayed open');
+  });
+
+  testWidgets('reopening during the close transition opens a fresh drawer', (
+    tester,
+  ) async {
+    final fake = switchingFake();
+    await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
+
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    expect(titleText(tester), 'Track');
+
+    // Close starts the reverse transition; the host is still mounted while
+    // the route animates out, but it must not absorb the next Edit request.
+    await tester.tap(find.bySemanticsLabel('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byKey(const Key('edit-t2')));
+    await tester.pumpAndSettle();
+
+    expect(titleText(tester), 'Second');
+    expect(surface(), findsOneWidget, reason: 'fresh drawer is open');
+    expect(find.text('Save track'), findsOneWidget);
+    expect(saveEnabled(tester), isFalse, reason: 'the new form is clean');
   });
 
   testWidgets('edit on another track shows that track in the same drawer', (
