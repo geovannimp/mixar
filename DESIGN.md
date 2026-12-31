@@ -114,7 +114,7 @@ components:
 
 `docs/design/design.op` is the design file: every colour, component, app screen and website page, in dark and light mode. Edit it in OP Studio through the `mixar-design` skill. This document holds the rules behind it. **If the two disagree, the file wins**, and this document gets fixed.
 
-**What is built.** In the app: the colours, the top bar, decks and mixer, library, the settings menu and settings page content, and first-run setup. Not yet: the whole website, which still shows the earlier look (square buttons, the tablet hero, the ticker). For those, build to this document, not to what is on screen today.
+**What is built.** In the app: the colours, the top bar, decks and mixer, library, the settings menu and settings page content, first-run setup, dialogs, the track editor and toasts. Not yet: the whole website, which still shows the earlier look (square buttons, the tablet hero, the ticker). For those, build to this document, not to what is on screen today.
 
 ## Overview
 
@@ -291,17 +291,17 @@ In `design.op`, colours, fonts, some text sizes, gaps, radius and some padding u
 
 ## Elevation & Depth
 
-Depth comes from the three surface layers and 1px lines. Shadows appear only under the app's floating parts and the decks on the home page, and under menus and dialogs that float over the app. Cards and panels never have one.
+Depth comes from the three surface layers and 1px lines. Shadows appear only under the app's floating parts and the decks on the home page, and under menus, dialogs and toasts that float over the app. Cards and panels never have one.
 
 ## Shapes
 
-| Radius    | Where                                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------------------------ |
-| Full pill | Buttons, fields, selects, switches, joined choices, deck toggles, Cue and Play, fader tracks, tags           |
-| 12        | Dialogs, pop-up menus, setup cards, the top corners of an undecorated Linux window (0 when maximized)        |
-| 6         | Website cards and pictures                                                                                   |
-| 4         | Performance pads, fader grips, waveform deck labels                                                          |
-| 0         | Everything else in the app: decks, panels, settings groups, library rows and cards, covers, toasts, tooltips |
+| Radius    | Where                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| Full pill | Buttons, fields, selects, switches, joined choices, deck toggles, Cue and Play, fader tracks, tags            |
+| 12        | Dialogs, toasts, pop-up menus, setup cards, the top corners of an undecorated Linux window (0 when maximized) |
+| 6         | Website cards and pictures                                                                                    |
+| 4         | Performance pads, fader grips, waveform deck labels                                                           |
+| 0         | Everything else in the app: decks, panels, settings groups, library rows and cards, covers, tooltips          |
 
 Lines are 1px. In the app the radii come from `MixarBorderRadius` in `lib/core/theme/mixar_style.dart`. Icons are Lucide on both surfaces.
 
@@ -361,12 +361,29 @@ How the built booth and library measure today. Where `design.op` now uses a step
 - **Control faces:** Dark theme uses `MixarZinc.s700` for the rotary and fader grip faces; light theme uses the warm `theme.rotaryFace` blend for rotary knobs and zinc-400 for the fader grip plate
 - **Deck options menu:** The narrow deck options menu is its own 290px panel with dialog-token corners (`theme.style.borderRadius.dialog`, 12px), a `secondary` fill and six 48px rows (Master, Quantize, Slip, Stem EQ, FX, Key lock) with check marks; it stays open while options change, moves keyboard focus into its first row, supports arrow/Tab navigation and Enter/Space activation, and closes on Escape returning focus to the options button
 
+### Dialogs
+
+Four shapes. The question, small dialog and large dialog are drawn by `MixarDialog` and its shell; the side drawer is its own route and panel that shares the surface, chrome and behaviour rules below:
+
+| Shape | For | Computer | Phone (window under 768, `mixarDialogBreakpoint`) |
+| --- | --- | --- | --- |
+| Question | Yes or no, delete, unsaved changes | 400 wide | Bottom sheet |
+| Small dialog | One to five fields or choices | 480 wide | Bottom sheet |
+| Large dialog | Smart playlist | 880 wide, at most 80% of the window's height; under 928 it keeps 24 at the sides | Full-height sheet that stops 48 under the top |
+| Side drawer | Track editor | 400 wide on the right, from the top bar to the bottom | The same full-height sheet, coming from the bottom |
+
+- **Surface:** `card`, 1px `border`, radius 12 and the soft shadow that floats over the app. A sheet rounds only its top corners. The drawer has square corners and one line on its left.
+- **Scrim:** dialogs dim the app behind them with 50% black in both modes, not over the top bar (`dialog-scrim` in `design.op`, `kMixarDialogScrimColor` in the app; no token because only the app uses it). Behind the drawer there is nothing: the library stays usable.
+- **Chrome:** title Space Grotesk 20, an optional muted 14 line under it, and a 36 close button at the right. Side padding is 24, or 16 on a phone; fields are 16 apart with their label above. The middle scrolls; top and bottom stay in place, and a line appears above the buttons only when there is more to scroll.
+- **Buttons:** 36 high, right-aligned, 8 apart; on a phone 48 high and sharing the full width. The main button is a verb and its object, never "OK", "Yes" or "Submit". Only a button that deletes or replaces is `destructive`.
+- **Behaviour:** focus starts in the first field, or on Cancel in a question that deletes; Tab stays inside, Enter presses the main button, Esc closes and focus returns. The track editor and a dialog with changes ask "Discard changes?" with "Keep editing" and "Discard"; small dialogs just close. Nothing in a dialog stops the decks, and controller input keeps working. With reduced motion, dialogs, sheets and the drawer only fade.
+
 ### Menus and messages
 
 - **Menus:** anchored dropdowns, the mobile dialog and select menus share one row height, 44 (`kMixarMenuRowHeight`), with lines between choices. A dropdown never grows past 80% of the window; it scrolls instead.
 - **Select menus:** Closed controls wear the full pill. Opening joins the trigger and list into one card — the trigger keeps the closed pill on its outer end and squares off at the join, the menu's side strokes align with the trigger's, and the menu rounds only its outer end on the 12px dialog token (`selectTheme` / `popoverTheme`, flush anchor, no stroke at the join; the trigger's join-side border draws the divider). Choices are the shared 44px menu band with hairlines and a dark-grey hover; the active choice keeps the card and takes accent ink on its label and trailing check, not a filled row. The list reveals by clipping from the join edge with a short fade — a downward menu reveals downward, an upward menu reveals upward (`selectTheme.effects` in `shadThemeFromMixar`)
 - **Tooltips:** `AppTooltip`, square, `card` fill, 1px `border`.
-- **Toasts:** `showMixarToast`, square, for short messages and errors.
+- **Toasts:** `showMixarToast`: `card` cards in the bottom-right corner, 1px `border`, 12 radius and the dialog shadow, 300 to 420 wide (full width with 16 at the sides on a phone). A round icon in the kind's colour (message, success, warning, error), the title, an optional line under it and a close button; only the icon has colour, with no wash. A question is the same card with its buttons at the bottom right and **Remember** on its own line above them, and a warning is plain text with an icon. They close after 5 seconds, wait while the pointer is on them, and a question stays until it is answered; new ones appear nearest the corner and push the others up. With the track editor open they move left of the drawer, and on a phone above a sheet's buttons. Errors stay in an open dialog or drawer; a toast is for work with no open dialog.
 
 ### Website cards
 

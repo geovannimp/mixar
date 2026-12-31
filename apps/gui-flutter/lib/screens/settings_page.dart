@@ -956,7 +956,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         MixarDialogAction(
           label: l10n.settingsDiscard,
           value: _CloseChoice.discard,
-          variant: MixarButtonVariant.destructive,
+          variant: MixarButtonVariant.outline,
         ),
         MixarDialogAction(label: l10n.settingsSave, value: _CloseChoice.save),
       ],

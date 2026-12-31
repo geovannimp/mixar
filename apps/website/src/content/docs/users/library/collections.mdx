@@ -11,14 +11,14 @@ A collection is a named list in your library, and it comes in two kinds. A **fol
 
 1. In the Collections sidebar, press **+** (**Create collection**).
 2. Fill in the dialog.
-3. Press **Create**. It stays disabled until the name is filled and, for a folder, a path is set.
+3. Press **Create collection**. It stays disabled until the name is filled and, for a folder, a path is set.
 
 ### Dialog fields
 
 | Field | Applies to | Meaning |
 | --- | --- | --- |
 | **Name** | Both | What the sidebar shows. Browsing a folder fills it in from the directory name. |
-| **Type** | Both | **Folder** (*Import audio files from a directory on disk*) or **Playlist** (*A manual track list in your library collections*). |
+| **Type** | Both | **Folder** or **Playlist**, as two choice tiles. |
 | **Folder path** + **Browse…** | Folder | The directory to import, hinted **Choose a folder on disk**. |
 | **Scan subfolders** | Folder | On by default. Off imports only the top level. |
 | **Sortable** | Playlist | On by default. Off makes the list an unordered set. |
@@ -53,10 +53,11 @@ Analysis is not automatic. A new collection sits with empty BPM and key columns 
 
 ## Collection actions
 
-The three-dot menu in the list header acts on the collection you have open. Folder collections get **Browse in Drive**, then **Analyze tracks…**, **Export to CDJ USB…**, and **Delete**. Playlists get the same menu minus **Browse in Drive**.
+The three-dot menu in the list header acts on the collection you have open. Every collection gets **Rename**, **Analyze tracks…**, **Export to CDJ USB…**, and **Delete**. Folder collections also get **Browse in Drive** after **Rename**.
 
 | Action | Effect |
 | --- | --- |
+| **Rename** | Opens **Rename collection** with the current name selected; press **Rename** to save it. |
 | **Browse in Drive** | Switches to the Drive tab at the collection's directory. |
 | **Analyze tracks…** | Queues analysis for the collection. See [Analysis](/docs/users/library/analysis). |
 | **Export to CDJ USB…** | Writes the collection to a USB drive Pioneer players read. See [Export to a CDJ USB drive](/docs/users/library/export-to-cdj-usb). |
@@ -64,9 +65,9 @@ The three-dot menu in the list header acts on the collection you have open. Fold
 
 ## Delete a collection
 
-Deleting asks **Delete this collection?** and spells out the scope:
+Deleting asks **Delete this collection?** with two rows:
 
-- *Tracks only used by this collection are removed too*
-- *Original audio files on disk are preserved*
+- **Removed**: the collection and the tracks only it uses.
+- **Stays**: other collections and the original audio files on disk.
 
-A track that also belongs to another collection stays in the library.
+Press **Delete collection** to confirm or **Cancel** to keep it. A track that also belongs to another collection stays in the library.

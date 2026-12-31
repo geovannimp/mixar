@@ -9,7 +9,7 @@ import 'bus.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `collection_summary`, `count_u32`, `from_manager`, `history_entry_info`, `library_arc`, `missing_track_summary`, `open_at`, `pack_peaks`, `reveal_path_in_file_manager`, `track_display_name`, `track_summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `bus`, `library_buses`
 
 /// Default Mixxx database path for the current OS, when it exists.
@@ -485,7 +485,7 @@ class CdjExportReport {
   final int folders;
   final BigInt bytesCopied;
   final List<String> errors;
-  final List<String> warnings;
+  final List<CdjExportWarning> warnings;
 
   const CdjExportReport({
     required this.tracks,
@@ -519,6 +519,27 @@ class CdjExportReport {
           bytesCopied == other.bytesCopied &&
           errors == other.errors &&
           warnings == other.warnings;
+}
+
+/// One non-fatal CDJ export note, with what it is about.
+///
+/// `subject` is `None` for the drive itself and names the item otherwise.
+class CdjExportWarning {
+  final String? subject;
+  final String message;
+
+  const CdjExportWarning({this.subject, required this.message});
+
+  @override
+  int get hashCode => subject.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CdjExportWarning &&
+          runtimeType == other.runtimeType &&
+          subject == other.subject &&
+          message == other.message;
 }
 
 /// One committed play in a history session.

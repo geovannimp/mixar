@@ -33,6 +33,7 @@ import 'package:gui_flutter/widgets/library/track_list_view.dart';
 import 'package:gui_flutter/widgets/library/track_meta_column.dart';
 import 'package:gui_flutter/widgets/library/track_row_meta.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_choice_list.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -180,26 +181,10 @@ class HistoryDetailPane extends ConsumerWidget {
     WidgetRef ref,
     HistorySessionSummary session,
   ) async {
-    var title = session.title;
     final next = await showMixarDialog<String?>(
       context: context,
-      builder: (context) {
-        return MixarDialog(
-          title: 'Rename session',
-          actions: [
-            AppButton(
-              variant: .outline,
-              onPress: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            AppButton(
-              onPress: () => Navigator.of(context).pop(title.trim()),
-              child: const Text('Save'),
-            ),
-          ],
-          child: MixarInput(initialValue: title, onChanged: (v) => title = v),
-        );
-      },
+      builder: (context) =>
+          _RenameSessionDialogBody(initialTitle: session.title),
     );
     if (next == null || next.isEmpty || !context.mounted) {
       return;
@@ -226,33 +211,8 @@ class HistoryDetailPane extends ConsumerWidget {
       if (!context.mounted) return;
       final format = await showMixarDialog<HistoryExportFormatSetting?>(
         context: context,
-        builder: (context) {
-          return MixarDialog(
-            title: 'Export history session',
-            description: sessionTitle != null && sessionTitle.trim().isNotEmpty
-                ? sessionTitle
-                : null,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (label, value) in [
-                  ('CSV', HistoryExportFormatSetting.csv),
-                  ('M3U8', HistoryExportFormatSetting.m3U8),
-                  ('Plain text', HistoryExportFormatSetting.txt),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: AppButton(
-                      variant: .outline,
-                      onPress: () => Navigator.of(context).pop(value),
-                      child: Text(label),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
+        builder: (context) =>
+            _ExportHistorySessionDialogBody(sessionTitle: sessionTitle),
       );
       if (format == null || !context.mounted) {
         return;
@@ -336,7 +296,8 @@ class HistoryDetailPane extends ConsumerWidget {
     final confirmed = await showMixarConfirm<bool>(
       context: context,
       title: 'Delete this session?',
-      body: 'Removes the XSPF file and index row.',
+      removed: 'The session and its file',
+      stays: 'Your tracks and collections',
       actions: const [
         MixarDialogAction(
           label: 'Cancel',
@@ -344,7 +305,7 @@ class HistoryDetailPane extends ConsumerWidget {
           variant: MixarButtonVariant.outline,
         ),
         MixarDialogAction(
-          label: 'Delete',
+          label: 'Delete session',
           value: true,
           variant: MixarButtonVariant.destructive,
         ),
@@ -451,6 +412,134 @@ class _CompactEntryRow extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _RenameSessionDialogBody extends StatefulWidget {
+  const new({required this.initialTitle});
+
+  final String initialTitle;
+
+  @override
+  State<_RenameSessionDialogBody> createState() =>
+      _RenameSessionDialogBodyState();
+}
+
+class _RenameSessionDialogBodyState extends State<_RenameSessionDialogBody> {
+  late final TextEditingController _title;
+
+  @override
+  void initState() {
+    super.initState();
+    _title = TextEditingController(text: widget.initialTitle);
+    _selectAll();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _selectAll());
+  }
+
+  void _selectAll() {
+    if (!mounted) {
+      return;
+    }
+    _title.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _title.text.length,
+    );
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  String get _trimmed => _title.text.trim();
+
+  void _submit() {
+    if (_trimmed.isEmpty) {
+      return;
+    }
+    Navigator.of(context).pop(_trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canSubmit = _trimmed.isNotEmpty;
+    return MixarDialog(
+      title: 'Rename session',
+      onSubmit: canSubmit ? _submit : null,
+      actions: [
+        AppButton(
+          variant: .outline,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        AppButton(
+          onPress: canSubmit ? _submit : null,
+          child: const Text('Rename'),
+        ),
+      ],
+      child: MixarInput(controller: _title, onChanged: (_) => setState(() {})),
+    );
+  }
+}
+
+class _ExportHistorySessionDialogBody extends StatefulWidget {
+  const new({this.sessionTitle});
+
+  final String? sessionTitle;
+
+  @override
+  State<_ExportHistorySessionDialogBody> createState() =>
+      _ExportHistorySessionDialogBodyState();
+}
+
+class _ExportHistorySessionDialogBodyState
+    extends State<_ExportHistorySessionDialogBody> {
+  static const _choices = [
+    MixarChoice(
+      value: HistoryExportFormatSetting.csv,
+      label: 'CSV',
+      description: 'Track, artist, time and deck in a spreadsheet.',
+    ),
+    MixarChoice(
+      value: HistoryExportFormatSetting.m3U8,
+      label: 'M3U8',
+      description: 'A playlist file for players and DJ apps.',
+    ),
+    MixarChoice(
+      value: HistoryExportFormatSetting.txt,
+      label: 'Plain text',
+      description: 'A readable list for sharing or printing.',
+    ),
+  ];
+
+  var _format = HistoryExportFormatSetting.csv;
+
+  void _submit() {
+    Navigator.of(context).pop(_format);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.sessionTitle?.trim();
+    return MixarDialog(
+      title: 'Export history session',
+      description: title != null && title.isNotEmpty ? title : null,
+      onSubmit: _submit,
+      actions: [
+        AppButton(
+          variant: .outline,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        AppButton(onPress: _submit, child: const Text('Export session')),
+      ],
+      child: MixarChoiceList<HistoryExportFormatSetting>(
+        value: _format,
+        choices: _choices,
+        onChanged: (value) => setState(() => _format = value),
+      ),
     );
   }
 }

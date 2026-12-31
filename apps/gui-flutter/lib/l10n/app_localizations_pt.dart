@@ -136,6 +136,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get commonLoading => 'Carregando…';
 
   @override
+  String get commonTryAgain => 'Tentar novamente';
+
+  @override
   String get commonSync => 'Sincronizar';
 
   @override
@@ -149,6 +152,12 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get commonNone => 'Nenhum';
+
+  @override
+  String get dialogRemoved => 'Removido';
+
+  @override
+  String get dialogStays => 'Mantido';
 
   @override
   String get settingsSectionAudio => 'Áudio';
@@ -1380,6 +1389,9 @@ class AppLocalizationsPt extends AppLocalizations {
       'Remove arquivos de stem que não estão no banco da biblioteca e apaga linhas do banco cujos arquivos faltam. Arquivos de cache referenciados e o áudio original são mantidos.';
 
   @override
+  String get settingsStorageSyncStemConfirm => 'Sincronizar cache de stems';
+
+  @override
   String get settingsStorageSyncFailed => 'Falha na sincronização';
 
   @override
@@ -1393,6 +1405,9 @@ class AppLocalizationsPt extends AppLocalizations {
       'Apaga arquivos de stem gerados de todas as faixas. O áudio original da biblioteca não é alterado.';
 
   @override
+  String get settingsStorageClearStemConfirm => 'Limpar cache de stems';
+
+  @override
   String get settingsStorageClearStemOk => 'Cache de stems limpo';
 
   @override
@@ -1404,6 +1419,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Apaga modelos de separação de stems baixados. Eles serão baixados de novo quando necessário.';
 
   @override
+  String get settingsStorageClearModelConfirm =>
+      'Limpar cache de modelos de stem';
+
+  @override
   String get settingsStorageClearModelOk => 'Modelo de stems limpo';
 
   @override
@@ -1413,6 +1432,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get settingsStorageClearWaveformBody =>
       'Apaga overviews de forma de onda em cache. Eles são regenerados ao abrir uma faixa.';
+
+  @override
+  String get settingsStorageClearWaveformConfirm =>
+      'Limpar cache de formas de onda';
 
   @override
   String get settingsStorageClearWaveformOk => 'Cache de formas de onda limpo';
@@ -1816,14 +1839,41 @@ class AppLocalizationsPt extends AppLocalizations {
   String get cdjExportFailed => 'Falha na exportação para CDJ USB';
 
   @override
-  String cdjExportFinishedWithErrors(int count) {
-    return 'Exportação para CDJ USB terminou com $count erro(s)';
+  String get cdjExportDoneTitle => 'Exportado';
+
+  @override
+  String cdjExportDoneWithWarnings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exportado com $count avisos',
+      one: 'Exportado com 1 aviso',
+    );
+    return '$_temp0';
   }
 
   @override
-  String cdjExportFinishedWithWarnings(int count) {
-    return 'Exportação para CDJ USB terminou com $count aviso(s)';
+  String cdjExportDoneWithErrors(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exportado com $count erros',
+      one: 'Exportado com 1 erro',
+    );
+    return '$_temp0';
   }
+
+  @override
+  String get cdjExportDoneAction => 'Concluído';
+
+  @override
+  String get cdjExportTryAgain => 'Tentar novamente';
+
+  @override
+  String get cdjExportClose => 'Fechar';
+
+  @override
+  String get cdjExportUsbDrive => 'Pendrive USB';
 
   @override
   String cdjExportExported(String parts) {
@@ -2139,13 +2189,19 @@ class AppLocalizationsPt extends AppLocalizations {
   String get curvesCancel => 'Cancelar';
 
   @override
-  String get curvesCreate => 'Criar';
+  String get curvesCreateCurve => 'Criar curva';
+
+  @override
+  String get curvesCreateSet => 'Criar conjunto';
 
   @override
   String get curvesSave => 'Guardar';
 
   @override
   String get curvesImport => 'Importar do VirtualDJ';
+
+  @override
+  String get curvesImportCurve => 'Importar curva';
 
   @override
   String get curvesImporting => 'A importar…';
@@ -2219,9 +2275,16 @@ class AppLocalizationsPt extends AppLocalizations {
   String get curvesDeleteSetConfirmTitle => 'Eliminar conjunto de curvas?';
 
   @override
-  String curvesDeleteConfirmBody(String name) {
-    return '“$name” será removida da sua biblioteca.';
-  }
+  String get curvesDeleteStays => 'Suas outras curvas';
+
+  @override
+  String get curvesDeleteSetStays => 'As curvas do conjunto';
+
+  @override
+  String get curvesDeleteCurve => 'Eliminar curva';
+
+  @override
+  String get curvesDeleteSet => 'Eliminar conjunto';
 
   @override
   String get settingsShowTooltipsDescription =>

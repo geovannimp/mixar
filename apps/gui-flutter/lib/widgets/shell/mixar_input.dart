@@ -31,6 +31,7 @@ class MixarInput extends StatelessWidget {
     this.borderless = false,
     this.maxLines = 1,
     this.verticalPadding,
+    this.autofocus = false,
   });
 
   final TextEditingController? controller;
@@ -75,6 +76,10 @@ class MixarInput extends StatelessWidget {
   /// Explicit vertical inset, for compact title-bar fields whose trailing
   /// control already sets the row height.
   final double? verticalPadding;
+
+  /// Whether the field asks for focus when first built.
+  final bool autofocus;
+
   final bool borderless;
   final int? maxLines;
 
@@ -111,6 +116,7 @@ class MixarInput extends StatelessWidget {
       controller: controller,
       initialValue: controller == null ? initialValue : null,
       focusNode: focusNode,
+      autofocus: autofocus,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       enabled: enabled,

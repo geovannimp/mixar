@@ -48,6 +48,12 @@ class _AnalyzeCollectionDialogBodyState
   var _force = false;
   var _generateStems = false;
 
+  void _submit() {
+    Navigator.of(context).pop(
+      AnalyzeCollectionOptions(force: _force, generateStems: _generateStems),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MixarDialog(
@@ -55,37 +61,29 @@ class _AnalyzeCollectionDialogBodyState
       description:
           '${widget.trackCount} tracks. Tracks that already have BPM/key '
           'or were analyzed before are skipped.',
+      onSubmit: _submit,
       actions: [
         AppButton(
           variant: .outline,
           onPress: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        AppButton(
-          onPress: () {
-            Navigator.of(context).pop(
-              AnalyzeCollectionOptions(
-                force: _force,
-                generateStems: _generateStems,
-              ),
-            );
-          },
-          child: const Text('Start analysis'),
-        ),
+        AppButton(onPress: _submit, child: const Text('Start analysis')),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
         children: [
           SettingsCheckbox(
-            label:
-                'Force re-analysis — replaces existing BPM/key and beat grid',
+            label: 'Force re-analysis',
+            description: 'Replaces existing BPM/key and beat grid',
             value: _force,
             onChanged: (value) => setState(() => _force = value),
           ),
-          const SizedBox(height: 8),
           SettingsCheckbox(
             label: 'Also generate stems',
+            description: 'Queues stems for every track, one at a time',
             value: _generateStems,
             onChanged: (value) => setState(() => _generateStems = value),
           ),
@@ -120,6 +118,10 @@ class _AnalyzeTrackDialogBody extends StatefulWidget {
 class _AnalyzeTrackDialogBodyState extends State<_AnalyzeTrackDialogBody> {
   var _force = false;
 
+  void _submit() {
+    Navigator.of(context).pop(_force);
+  }
+
   @override
   Widget build(BuildContext context) {
     return MixarDialog(
@@ -127,19 +129,18 @@ class _AnalyzeTrackDialogBodyState extends State<_AnalyzeTrackDialogBody> {
       description:
           'Existing BPM/key are kept by default; analysis fills missing '
           'values only.',
+      onSubmit: _submit,
       actions: [
         AppButton(
           variant: .outline,
           onPress: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        AppButton(
-          onPress: () => Navigator.of(context).pop(_force),
-          child: const Text('Start analysis'),
-        ),
+        AppButton(onPress: _submit, child: const Text('Start analysis')),
       ],
       child: SettingsCheckbox(
-        label: 'Replace existing BPM/key and beat grid',
+        label: 'Force re-analysis',
+        description: 'Replaces existing BPM/key and beat grid',
         value: _force,
         onChanged: (value) => setState(() => _force = value),
       ),

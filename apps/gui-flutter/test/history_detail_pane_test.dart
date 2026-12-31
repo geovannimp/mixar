@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,12 +16,51 @@ import 'package:gui_flutter/src/rust/api/library.dart';
 import 'package:gui_flutter/widgets/library/history_detail_pane.dart';
 import 'package:gui_flutter/widgets/library/library_layout_scope.dart';
 import 'package:gui_flutter/widgets/library/track_list_row.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_choice_list.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_library_transport.dart';
 import 'support/mixar_material_app.dart';
 import 'support/row_drag.dart';
+
+class _RecordingHistoryTransport extends FakeLibraryTransport {
+  final renameCalls = <({String sessionId, String title})>[];
+  final renderCalls =
+      <({String sessionId, HistoryExportFormatSetting format})>[];
+  final exportCalls =
+      <
+        ({String sessionId, HistoryExportFormatSetting format, String destPath})
+      >[];
+
+  @override
+  Future<void> renameHistorySession({
+    required String sessionId,
+    required String title,
+  }) async {
+    renameCalls.add((sessionId: sessionId, title: title));
+  }
+
+  @override
+  Future<String> renderHistorySession({
+    required String sessionId,
+    required HistoryExportFormatSetting format,
+  }) async {
+    renderCalls.add((sessionId: sessionId, format: format));
+    return '';
+  }
+
+  @override
+  Future<void> exportHistorySession({
+    required String sessionId,
+    required HistoryExportFormatSetting format,
+    required String destPath,
+  }) async {
+    exportCalls.add((sessionId: sessionId, format: format, destPath: destPath));
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -470,6 +511,149 @@ void main() {
       FlutterError.onError = previous;
     }
     expect(overflows, isEmpty, reason: 'overflowed: $overflows');
+  });
+
+  Future<({Future<void> pending})> openSessionAction(
+    WidgetTester tester,
+    FakeLibraryTransport transport,
+    Future<void> Function(BuildContext context, WidgetRef ref) action,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    late Future<void> pending;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          libraryTransportProvider.overrideWith((ref) async => transport),
+        ],
+        child: mixarTestMaterialApp(
+          theme: MixarThemeData.dark(),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => Builder(
+                builder: (context) => GestureDetector(
+                  onTap: () {
+                    pending = action(context, ref);
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    return (pending: pending);
+  }
+
+  testWidgets(
+    'choosing a format does not export until Export session is pressed',
+    (tester) async {
+      final transport = _RecordingHistoryTransport();
+      addTearDown(transport.dispose);
+      final previous = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final pending = (await openSessionAction(
+          tester,
+          transport,
+          (context, ref) => HistoryDetailPane.exportSession(
+            context,
+            ref,
+            session.id,
+            sessionTitle: session.title,
+          ),
+        )).pending;
+        expect(find.text('Export history session'), findsOneWidget);
+        expect(find.text('Friday set'), findsOneWidget);
+        final listFinder = find.byType(
+          MixarChoiceList<HistoryExportFormatSetting>,
+        );
+        expect(
+          tester
+              .widget<MixarChoiceList<HistoryExportFormatSetting>>(listFinder)
+              .value,
+          HistoryExportFormatSetting.csv,
+        );
+        expect(
+          find.text('Track, artist, time and deck in a spreadsheet.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('A playlist file for players and DJ apps.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('A readable list for sharing or printing.'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(AppButton, 'Export session'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('M3U8'));
+        await tester.pumpAndSettle();
+        expect(find.text('Export history session'), findsOneWidget);
+        expect(transport.renderCalls, isEmpty);
+        expect(transport.exportCalls, isEmpty);
+        expect(
+          tester
+              .widget<MixarChoiceList<HistoryExportFormatSetting>>(listFinder)
+              .value,
+          HistoryExportFormatSetting.m3U8,
+        );
+
+        await tester.tap(find.widgetWithText(AppButton, 'Export session'));
+        await tester.pumpAndSettle();
+        await pending;
+        expect(transport.renderCalls, hasLength(1));
+        expect(
+          transport.renderCalls.single.format,
+          HistoryExportFormatSetting.m3U8,
+        );
+        expect(transport.exportCalls, isEmpty);
+        expect(find.text('Export history session'), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = previous;
+      }
+    },
+  );
+
+  testWidgets('rename: the name is selected and Enter renames; empty is off', (
+    tester,
+  ) async {
+    final transport = _RecordingHistoryTransport();
+    addTearDown(transport.dispose);
+    final pending = (await openSessionAction(
+      tester,
+      transport,
+      (context, ref) => HistoryDetailPane.renameSession(context, ref, session),
+    )).pending;
+    expect(find.text('Rename session'), findsOneWidget);
+
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.controller.text, 'Friday set');
+    expect(editable.controller.selection.baseOffset, 0);
+    expect(editable.controller.selection.extentOffset, 'Friday set'.length);
+    expect(editable.focusNode.hasFocus, isTrue);
+
+    await tester.enterText(find.byType(EditableText), '   ');
+    await tester.pump();
+    final findRename = find.widgetWithText(AppButton, 'Rename');
+    expect(tester.widget<AppButton>(findRename).onPress, isNull);
+
+    await tester.enterText(find.byType(EditableText), 'New name');
+    await tester.pump();
+    expect(tester.widget<AppButton>(findRename).onPress, isNotNull);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await pending;
+    expect(transport.renameCalls, [(sessionId: session.id, title: 'New name')]);
+    expect(find.text('Rename session'), findsNothing);
   });
 
   group('payloadFromHistoryEntry', () {

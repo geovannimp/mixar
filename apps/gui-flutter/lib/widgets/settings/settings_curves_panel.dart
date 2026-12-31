@@ -133,7 +133,8 @@ class _SettingsCurvesPanelState extends State<SettingsCurvesPanel> {
     final confirmed = await showMixarConfirm<bool>(
       context: context,
       title: l10n.curvesDeleteConfirmTitle,
-      body: l10n.curvesDeleteConfirmBody(_groupName(group)),
+      removed: _groupName(group),
+      stays: l10n.curvesDeleteStays,
       actions: [
         MixarDialogAction(
           label: l10n.curvesCancel,
@@ -141,7 +142,7 @@ class _SettingsCurvesPanelState extends State<SettingsCurvesPanel> {
           variant: MixarButtonVariant.outline,
         ),
         MixarDialogAction(
-          label: l10n.curvesDelete,
+          label: l10n.curvesDeleteCurve,
           value: true,
           variant: MixarButtonVariant.destructive,
         ),
@@ -205,7 +206,8 @@ class _SettingsCurvesPanelState extends State<SettingsCurvesPanel> {
     final confirmed = await showMixarConfirm<bool>(
       context: context,
       title: l10n.curvesDeleteSetConfirmTitle,
-      body: l10n.curvesDeleteConfirmBody(_setName(set)),
+      removed: _setName(set),
+      stays: l10n.curvesDeleteSetStays,
       actions: [
         MixarDialogAction(
           label: l10n.curvesCancel,
@@ -213,7 +215,7 @@ class _SettingsCurvesPanelState extends State<SettingsCurvesPanel> {
           variant: MixarButtonVariant.outline,
         ),
         MixarDialogAction(
-          label: l10n.curvesDelete,
+          label: l10n.curvesDeleteSet,
           value: true,
           variant: MixarButtonVariant.destructive,
         ),

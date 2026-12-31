@@ -9,8 +9,10 @@ import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
+import 'package:gui_flutter/widgets/shell/mixar_icon_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Bridge importer, injectable so widget tests skip the Rust runtime.
 typedef VirtualDjCurveImporter = Future<VirtualDjCurveImport> Function({
@@ -79,7 +81,9 @@ class _ImportVirtualDjDialogBodyState
   final _curve = TextEditingController();
   final _custom = TextEditingController();
   var _busy = false;
-  String? _error;
+  String? _curveError;
+  String? _customError;
+  String? _generalError;
 
   @override
   void dispose() {
@@ -94,7 +98,9 @@ class _ImportVirtualDjDialogBodyState
     }
     setState(() {
       _busy = true;
-      _error = null;
+      _curveError = null;
+      _customError = null;
+      _generalError = null;
     });
     try {
       final imported = await widget.importer(
@@ -111,51 +117,62 @@ class _ImportVirtualDjDialogBodyState
       if (!mounted) {
         return;
       }
+      final message = error.toString();
       setState(() {
-        _error = error.toString();
         _busy = false;
+        if (message.contains('`crossfaderCustom`')) {
+          _customError = message;
+        } else if (message.contains('`crossfaderCurve`')) {
+          _curveError = message;
+        } else {
+          _generalError = message;
+        }
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
     return MixarDialog(
       title: l10n.curvesImportTitle,
       description: l10n.curvesImportHelp,
+      onSubmit: _busy ? null : _import,
+      error: _generalError == null
+          ? null
+          : MixarIconRow(
+              icon: LucideIcons.circleAlert,
+              tone: MixarIconRowTone.destructive,
+              text: _generalError!,
+            ),
       actions: mixarDialogActions(
         context: context,
         cancelLabel: l10n.curvesCancel,
         cancelEnabled: !_busy,
         confirm: AppButton(
           onPress: _busy ? null : _import,
-          child: Text(_busy ? l10n.curvesImporting : l10n.curvesImport),
+          child: Text(_busy ? l10n.curvesImporting : l10n.curvesImportCurve),
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 16,
         children: [
           SettingsField(
             label: l10n.curvesImportCurveLabel,
             hint: l10n.curvesImportCurveHint,
-            child: MixarInput(controller: _curve),
+            child: MixarInput(controller: _curve, errorText: _curveError),
           ),
           SettingsField(
             label: l10n.curvesImportCustomLabel,
             hint: l10n.curvesImportCustomHint,
-            child: MixarInput(controller: _custom, maxLines: 4),
-          ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: theme.typography.body.xs.copyWith(
-                color: theme.colors.destructive,
-              ),
+            child: MixarInput(
+              controller: _custom,
+              maxLines: 4,
+              errorText: _customError,
             ),
+          ),
         ],
       ),
     );
@@ -179,11 +196,18 @@ class _ExportVirtualDjDialogBodyState
   String? _error;
   var _busy = true;
   var _copied = false;
+  Timer? _copiedTimer;
 
   @override
   void initState() {
     super.initState();
     unawaited(_export());
+  }
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _export() async {
@@ -194,6 +218,7 @@ class _ExportVirtualDjDialogBodyState
       }
       setState(() {
         _script = exported.crossfaderCustom;
+        _error = null;
         _busy = false;
       });
     } on Object catch (error) {
@@ -201,10 +226,23 @@ class _ExportVirtualDjDialogBodyState
         return;
       }
       setState(() {
+        _script = null;
         _error = error.toString();
         _busy = false;
       });
     }
+  }
+
+  void _retry() {
+    if (_busy) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _copied = false;
+    });
+    unawaited(_export());
   }
 
   Future<void> _copy() async {
@@ -213,51 +251,70 @@ class _ExportVirtualDjDialogBodyState
       return;
     }
     await Clipboard.setData(ClipboardData(text: script));
-    if (mounted) {
-      setState(() => _copied = true);
+    if (!mounted) {
+      return;
     }
+    _copiedTimer?.cancel();
+    setState(() => _copied = true);
+    _copiedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() => _copied = false);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
+    final actions = _busy
+        ? const <Widget>[]
+        : _script != null
+        ? mixarDialogActions(
+            context: context,
+            cancelLabel: l10n.curvesClose,
+            confirm: AppButton(
+              onPress: _copy,
+              child: Text(_copied ? l10n.curvesCopied : l10n.curvesCopy),
+            ),
+          )
+        : _error != null
+        ? mixarDialogActions(
+            context: context,
+            cancelLabel: l10n.curvesClose,
+            confirm: AppButton(
+              onPress: _retry,
+              child: Text(l10n.commonTryAgain),
+            ),
+          )
+        : const <Widget>[];
     return MixarDialog(
       title: l10n.curvesExportTitle,
-      actions: _script == null
-          ? const []
-          : [
-              AppButton(
-                size: .sm,
-                mainAxisSize: .min,
-                variant: .outline,
-                onPress: _copy,
-                child: Text(_copied ? l10n.curvesCopied : l10n.curvesCopy),
-              ),
-              AppButton(
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: () => Navigator.of(context).pop(),
-                child: Text(l10n.curvesClose),
-              ),
-            ],
+      onSubmit: _busy
+          ? null
+          : _script != null
+          ? _copy
+          : _error != null
+          ? _retry
+          : null,
+      error: _error == null
+          ? null
+          : MixarIconRow(
+              icon: LucideIcons.circleAlert,
+              tone: MixarIconRowTone.destructive,
+              text: _error!,
+            ),
+      actions: actions,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 16,
         children: [
           if (_busy)
             Text(
               l10n.curvesExporting,
               style: theme.typography.body.sm.copyWith(
                 color: theme.colors.mutedForeground,
-              ),
-            )
-          else if (_error != null)
-            Text(
-              _error!,
-              style: theme.typography.body.xs.copyWith(
-                color: theme.colors.destructive,
               ),
             )
           else if (_script != null)

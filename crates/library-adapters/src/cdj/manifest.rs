@@ -19,7 +19,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::model::{CdjArtwork, CdjPlaylist, CdjTrack};
-use library_core::ExportReport;
+use library_core::{ExportReport, ExportWarning};
 
 /// Path of the manifest inside the export root.
 pub(super) const MANIFEST_PATH: &str = "PIONEER/rekordbox/mixar-export.json";
@@ -118,40 +118,50 @@ impl Manifest {
             // playlists that cannot be read back.
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 if read_database(destination).is_some() {
-                    report.warnings.push(
-                        "device database has no Mixar export state beside it; rebuilding it from this export"
+                    report.warnings.push(ExportWarning {
+                        subject: None,
+                        message: "No Mixar export record was found, so its database was rebuilt from this export"
                             .to_string(),
-                    );
+                    });
                 }
                 return Self::default();
             }
-            Err(err) => {
-                report.warnings.push(format!(
-                    "export state unreadable, rebuilding the drive ({err})"
-                ));
+            Err(_) => {
+                report.warnings.push(ExportWarning {
+                    subject: None,
+                    message:
+                        "Its export record could not be used, so it was rebuilt from this export"
+                            .to_string(),
+                });
                 return Self::default();
             }
         };
         let manifest: Self = match serde_json::from_slice(&bytes) {
             Ok(manifest) => manifest,
-            Err(err) => {
-                report.warnings.push(format!(
-                    "export state unreadable, rebuilding the drive ({err})"
-                ));
+            Err(_) => {
+                report.warnings.push(ExportWarning {
+                    subject: None,
+                    message:
+                        "Its export record could not be used, so it was rebuilt from this export"
+                            .to_string(),
+                });
                 return Self::default();
             }
         };
         if manifest.version > MANIFEST_VERSION {
-            report.warnings.push(
-                "export state was written by a newer Mixar; rebuilding the drive".to_string(),
-            );
+            report.warnings.push(ExportWarning {
+                subject: None,
+                message: "It was written by a newer Mixar, so it was rebuilt from this export"
+                    .to_string(),
+            });
             return Self::default();
         }
         if !manifest.paths_are_inside_the_destination() {
-            report.warnings.push(
-                "export state names files outside the destination; rebuilding the drive from this export"
+            report.warnings.push(ExportWarning {
+                subject: None,
+                message: "Its export record could not be used, so it was rebuilt from this export"
                     .to_string(),
-            );
+            });
             return Self::default();
         }
 
@@ -160,18 +170,22 @@ impl Manifest {
                 if database.len() as u64 != manifest.pdb_len
                     || fingerprint(&database) != manifest.pdb_fingerprint
                 {
-                    report.warnings.push(
-                        "device database changed outside Mixar; rebuilding it from this export"
-                            .to_string(),
-                    );
+                    report.warnings.push(ExportWarning {
+                        subject: None,
+                        message:
+                            "Its database was changed outside Mixar, so it was rebuilt from this export"
+                                .to_string(),
+                    });
                     return Self::default();
                 }
                 manifest
             }
             None => {
-                report
-                    .warnings
-                    .push("device database missing; rebuilding it from this export".to_string());
+                report.warnings.push(ExportWarning {
+                    subject: None,
+                    message: "Its database was missing, so it was rebuilt from this export"
+                        .to_string(),
+                });
                 Self::default()
             }
         }
@@ -341,9 +355,10 @@ impl Manifest {
         }
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         if let Err(err) = std::fs::write(&path, bytes) {
-            report
-                .warnings
-                .push(format!("export state not written ({err})"));
+            report.warnings.push(ExportWarning {
+                subject: None,
+                message: format!("The export record could not be saved ({err})"),
+            });
             return Err(err);
         }
         Ok(())
@@ -489,7 +504,13 @@ mod tests {
         // Saved with a database that is not on the drive.
         let loaded = Manifest::load(dir.path(), &mut report);
         assert!(loaded.tracks.is_empty());
-        assert!(!report.warnings.is_empty());
+        assert_eq!(
+            report.warnings,
+            vec![ExportWarning {
+                subject: None,
+                message: "Its database was missing, so it was rebuilt from this export".into(),
+            }]
+        );
     }
 
     #[test]
@@ -508,10 +529,15 @@ mod tests {
         std::fs::write(dir.path().join(crate::cdj::PDB_PATH), b"second").unwrap();
         let loaded = Manifest::load(dir.path(), &mut report);
         assert!(loaded.tracks.is_empty());
-        assert!(report
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("changed outside Mixar")));
+        assert_eq!(
+            report.warnings,
+            vec![ExportWarning {
+                subject: None,
+                message:
+                    "Its database was changed outside Mixar, so it was rebuilt from this export"
+                        .into(),
+            }]
+        );
     }
 
     #[test]
@@ -523,7 +549,14 @@ mod tests {
         let mut report = ExportReport::default();
         let manifest = Manifest::load(dir.path(), &mut report);
         assert!(manifest.tracks.is_empty());
-        assert!(!report.warnings.is_empty());
+        assert_eq!(
+            report.warnings,
+            vec![ExportWarning {
+                subject: None,
+                message: "Its export record could not be used, so it was rebuilt from this export"
+                    .into(),
+            }]
+        );
     }
 
     #[test]
@@ -545,13 +578,14 @@ mod tests {
         let manifest = Manifest::load(dir.path(), &mut report);
 
         assert!(manifest.tracks.is_empty());
-        assert!(
-            report
-                .warnings
-                .iter()
-                .any(|warning| warning.contains("no Mixar export state")),
-            "warnings: {:?}",
-            report.warnings
+        assert_eq!(
+            report.warnings,
+            vec![ExportWarning {
+                subject: None,
+                message:
+                    "No Mixar export record was found, so its database was rebuilt from this export"
+                        .into(),
+            }]
         );
     }
 
@@ -584,15 +618,69 @@ mod tests {
                 loaded.previous_placement().is_empty(),
                 "{evil} was accepted"
             );
-            assert!(
-                report
-                    .warnings
-                    .iter()
-                    .any(|warning| warning.contains("outside the destination")),
-                "{evil}: {:?}",
-                report.warnings
+            assert_eq!(
+                report.warnings,
+                vec![ExportWarning {
+                    subject: None,
+                    message:
+                        "Its export record could not be used, so it was rebuilt from this export"
+                            .into(),
+                }],
+                "{evil}"
             );
         }
+    }
+
+    #[test]
+    fn warning_about_the_drive_has_no_subject() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("PIONEER/rekordbox")).unwrap();
+        std::fs::write(dir.path().join(MANIFEST_PATH), b"{not json").unwrap();
+
+        let mut report = ExportReport::default();
+        let manifest = Manifest::load(dir.path(), &mut report);
+        assert!(manifest.tracks.is_empty());
+        assert_eq!(report.warnings.len(), 1);
+        assert_eq!(report.warnings[0].subject, None);
+    }
+
+    #[test]
+    fn a_newer_manifest_is_discarded_with_a_drive_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("PIONEER/rekordbox")).unwrap();
+        std::fs::write(dir.path().join(crate::cdj::PDB_PATH), b"database").unwrap();
+        std::fs::write(dir.path().join(MANIFEST_PATH), b"{\"version\": 2}").unwrap();
+
+        let mut report = ExportReport::default();
+        let manifest = Manifest::load(dir.path(), &mut report);
+        assert!(manifest.tracks.is_empty());
+        assert_eq!(
+            report.warnings,
+            vec![ExportWarning {
+                subject: None,
+                message: "It was written by a newer Mixar, so it was rebuilt from this export"
+                    .into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_failed_manifest_write_is_a_drive_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(MANIFEST_PATH)).unwrap();
+
+        let mut report = ExportReport::default();
+        let result = Manifest::default().save(dir.path(), b"database", &mut report);
+        assert!(result.is_err());
+        assert_eq!(report.warnings.len(), 1);
+        assert_eq!(report.warnings[0].subject, None);
+        assert!(
+            report.warnings[0]
+                .message
+                .starts_with("The export record could not be saved ("),
+            "{:?}",
+            report.warnings[0]
+        );
     }
 
     #[test]

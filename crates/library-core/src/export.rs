@@ -64,6 +64,18 @@ impl ExportOptions {
     }
 }
 
+/// One non-fatal note from an export run: what it is about, and what happened.
+///
+/// `subject` names the item the warning concerns (drive, file, track or
+/// collection). `None` means the target drive itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExportWarning {
+    /// What the warning is about, or `None` for the target drive.
+    pub subject: Option<String>,
+    /// What happened, worded for the person reading the report.
+    pub message: String,
+}
+
 /// Result of an export run.
 ///
 /// Per-item problems never abort a run: they are recorded in [`errors`] and
@@ -89,8 +101,8 @@ pub struct ExportReport {
     /// Per-item failures (label-only paths); the run continues past them.
     pub errors: Vec<String>,
     /// Non-fatal fidelity notes: dropped data, missing analysis, clamped
-    /// values.
-    pub warnings: Vec<String>,
+    /// values, with what each one is about.
+    pub warnings: Vec<ExportWarning>,
 }
 
 /// Beat grid in export currency: beat positions in seconds plus the meter.

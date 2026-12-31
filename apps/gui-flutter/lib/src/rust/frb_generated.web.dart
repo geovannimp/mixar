@@ -363,6 +363,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CdjExportReport dco_decode_cdj_export_report(dynamic raw);
 
   @protected
+  CdjExportWarning dco_decode_cdj_export_warning(dynamic raw);
+
+  @protected
   ControllerAudioHints dco_decode_controller_audio_hints(dynamic raw);
 
   @protected
@@ -570,6 +573,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<bool> dco_decode_list_bool(dynamic raw);
+
+  @protected
+  List<CdjExportWarning> dco_decode_list_cdj_export_warning(dynamic raw);
 
   @protected
   List<ControllerDeviceInfo> dco_decode_list_controller_device_info(
@@ -1257,6 +1263,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CdjExportReport sse_decode_cdj_export_report(SseDeserializer deserializer);
 
   @protected
+  CdjExportWarning sse_decode_cdj_export_warning(SseDeserializer deserializer);
+
+  @protected
   ControllerAudioHints sse_decode_controller_audio_hints(
     SseDeserializer deserializer,
   );
@@ -1514,6 +1523,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<bool> sse_decode_list_bool(SseDeserializer deserializer);
+
+  @protected
+  List<CdjExportWarning> sse_decode_list_cdj_export_warning(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ControllerDeviceInfo> sse_decode_list_controller_device_info(
@@ -2347,6 +2361,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_cdj_export_warning(
+    CdjExportWarning self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_controller_audio_hints(
     ControllerAudioHints self,
     SseSerializer serializer,
@@ -2666,6 +2686,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_bool(List<bool> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_cdj_export_warning(
+    List<CdjExportWarning> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_controller_device_info(

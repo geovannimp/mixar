@@ -78,7 +78,10 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
           value: false,
           variant: MixarButtonVariant.outline,
         ),
-        MixarDialogAction(label: l10n.commonSync, value: true),
+        MixarDialogAction(
+          label: l10n.settingsStorageSyncStemConfirm,
+          value: true,
+        ),
       ],
     );
     if (confirmed != true || !mounted) {
@@ -122,6 +125,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
   Future<void> _confirmClear({
     required String title,
     required String body,
+    required String confirmLabel,
     required Future<void> Function(LibraryTransport) clear,
     required String okTitle,
   }) async {
@@ -137,7 +141,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
           variant: MixarButtonVariant.outline,
         ),
         MixarDialogAction(
-          label: l10n.commonClear,
+          label: confirmLabel,
           value: true,
           variant: MixarButtonVariant.destructive,
         ),
@@ -325,6 +329,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
                   : () => _confirmClear(
                       title: l10n.settingsStorageClearStemTitle,
                       body: l10n.settingsStorageClearStemBody,
+                      confirmLabel: l10n.settingsStorageClearStemConfirm,
                       clear: (t) => t.clearStemCache(),
                       okTitle: l10n.settingsStorageClearStemOk,
                     ),
@@ -338,6 +343,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
                   : () => _confirmClear(
                       title: l10n.settingsStorageClearModelTitle,
                       body: l10n.settingsStorageClearModelBody,
+                      confirmLabel: l10n.settingsStorageClearModelConfirm,
                       clear: (t) => t.clearModelCache(),
                       okTitle: l10n.settingsStorageClearModelOk,
                     ),
@@ -351,6 +357,7 @@ class _SettingsStoragePanelState extends ConsumerState<SettingsStoragePanel> {
                   : () => _confirmClear(
                       title: l10n.settingsStorageClearWaveformTitle,
                       body: l10n.settingsStorageClearWaveformBody,
+                      confirmLabel: l10n.settingsStorageClearWaveformConfirm,
                       clear: (t) => t.clearWaveformCache(),
                       okTitle: l10n.settingsStorageClearWaveformOk,
                     ),

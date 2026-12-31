@@ -24,6 +24,8 @@ class MixarButtonBody extends StatelessWidget {
     this.backgroundColor,
     this.borderRadius,
     this.pressHeight,
+    this.focusNode,
+    this.autofocus = false,
     super.key,
   });
 
@@ -49,6 +51,12 @@ class MixarButtonBody extends StatelessWidget {
   /// Optional corner override; `null` keeps the size-derived radius.
   final BorderRadius? borderRadius;
 
+  /// Optional focus node for initial focus management.
+  final FocusNode? focusNode;
+
+  /// Whether this button asks for focus when first built.
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -57,6 +65,8 @@ class MixarButtonBody extends StatelessWidget {
       onSecondaryPress: onSecondaryPress,
       selected: selected,
       semanticsLabel: semanticsLabel,
+      focusNode: focusNode,
+      autofocus: autofocus,
       builder: (context, state) {
         final look = resolveMixarButtonLook(
           theme: theme,

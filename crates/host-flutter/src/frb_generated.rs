@@ -9956,7 +9956,8 @@ impl SseDecode for crate::api::library::CdjExportReport {
         let mut var_folders = <u32>::sse_decode(deserializer);
         let mut var_bytesCopied = <u64>::sse_decode(deserializer);
         let mut var_errors = <Vec<String>>::sse_decode(deserializer);
-        let mut var_warnings = <Vec<String>>::sse_decode(deserializer);
+        let mut var_warnings =
+            <Vec<crate::api::library::CdjExportWarning>>::sse_decode(deserializer);
         return crate::api::library::CdjExportReport {
             tracks: var_tracks,
             tracks_reused: var_tracksReused,
@@ -9965,6 +9966,18 @@ impl SseDecode for crate::api::library::CdjExportReport {
             bytes_copied: var_bytesCopied,
             errors: var_errors,
             warnings: var_warnings,
+        };
+    }
+}
+
+impl SseDecode for crate::api::library::CdjExportWarning {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_subject = <Option<String>>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::library::CdjExportWarning {
+            subject: var_subject,
+            message: var_message,
         };
     }
 }
@@ -11274,6 +11287,20 @@ impl SseDecode for Vec<bool> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<bool>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::library::CdjExportWarning> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::library::CdjExportWarning>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -14128,6 +14155,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::CdjExportReport>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::library::CdjExportWarning {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.subject.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::library::CdjExportWarning
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::library::CdjExportWarning>
+    for crate::api::library::CdjExportWarning
+{
+    fn into_into_dart(self) -> crate::api::library::CdjExportWarning {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::controller::ControllerAudioHints {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -16933,7 +16981,15 @@ impl SseEncode for crate::api::library::CdjExportReport {
         <u32>::sse_encode(self.folders, serializer);
         <u64>::sse_encode(self.bytes_copied, serializer);
         <Vec<String>>::sse_encode(self.errors, serializer);
-        <Vec<String>>::sse_encode(self.warnings, serializer);
+        <Vec<crate::api::library::CdjExportWarning>>::sse_encode(self.warnings, serializer);
+    }
+}
+
+impl SseEncode for crate::api::library::CdjExportWarning {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.subject, serializer);
+        <String>::sse_encode(self.message, serializer);
     }
 }
 
@@ -17928,6 +17984,16 @@ impl SseEncode for Vec<bool> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <bool>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::library::CdjExportWarning> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::library::CdjExportWarning>::sse_encode(item, serializer);
         }
     }
 }

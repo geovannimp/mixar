@@ -20,6 +20,8 @@ class AppButton extends StatelessWidget {
     this.borderRadius,
     this.pressHeight,
     this.shrinkContent = false,
+    this.focusNode,
+    this.autofocus = false,
     super.key,
   }) : _icon = false;
 
@@ -35,6 +37,8 @@ class AppButton extends StatelessWidget {
     this.backgroundColor,
     this.pressHeight,
     this.shrinkContent = false,
+    this.focusNode,
+    this.autofocus = false,
     super.key,
   }) : _icon = true,
        borderRadius = null,
@@ -52,11 +56,18 @@ class AppButton extends StatelessWidget {
   final Color? backgroundColor;
 
   /// Optional taller press area around the visual pill (library controls use
-  /// 48 while looking 36). The visual decoration stays [size]-sized and centred.
+  /// 48 while looking 36). The visual decoration stays [size]-sized and
+  /// centred.
   final double? pressHeight;
 
   /// Allow the label to shrink inside a constrained row (settings buttons).
   final bool shrinkContent;
+
+  /// Optional focus node for initial focus management.
+  final FocusNode? focusNode;
+
+  /// Whether this button asks for focus when first built.
+  final bool autofocus;
 
   /// Overrides the shared pill radius. The shell titlebar passes the theme's
   /// square step so its chrome stays flat. Icon buttons are always circular
@@ -81,6 +92,8 @@ class AppButton extends StatelessWidget {
       borderRadius: borderRadius,
       pressHeight: pressHeight,
       shrinkContent: shrinkContent,
+      focusNode: focusNode,
+      autofocus: autofocus,
       icon: _icon,
       child: child,
     );

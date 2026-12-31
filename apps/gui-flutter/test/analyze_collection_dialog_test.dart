@@ -75,11 +75,16 @@ void main() {
     await tester.tap(find.text('Analyze tracks…'));
     await tester.pumpAndSettle();
     expect(find.text('Analyze STEMS FINAL'), findsOneWidget);
+    expect(find.text('Force re-analysis'), findsOneWidget);
     expect(
-      find.text('Force re-analysis — replaces existing BPM/key and beat grid'),
+      find.text('Replaces existing BPM/key and beat grid'),
       findsOneWidget,
     );
     expect(find.text('Also generate stems'), findsOneWidget);
+    expect(
+      find.text('Queues stems for every track, one at a time'),
+      findsOneWidget,
+    );
     expect(find.text('Start analysis'), findsOneWidget);
   });
 
@@ -115,7 +120,7 @@ void main() {
     expect(result!.generateStems, isTrue);
   });
 
-  testWidgets('single-track analysis requires explicit replacement opt-in', (
+  testWidgets('analyze a track: Force re-analysis with its line under it', (
     tester,
   ) async {
     bool? force;
@@ -141,6 +146,12 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text('Force re-analysis'), findsOneWidget);
+    expect(
+      find.text('Replaces existing BPM/key and beat grid'),
+      findsOneWidget,
+    );
+    expect(find.text('Also generate stems'), findsNothing);
     final checkbox = find.byType(MixarCheckbox);
     expect(checkbox, findsOneWidget);
     await tester.tap(checkbox);

@@ -288,6 +288,12 @@ abstract class AppLocalizations {
   /// **'Loading…'**
   String get commonLoading;
 
+  /// No description provided for @commonTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get commonTryAgain;
+
   /// No description provided for @commonSync.
   ///
   /// In en, this message translates to:
@@ -317,6 +323,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'None'**
   String get commonNone;
+
+  /// No description provided for @dialogRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get dialogRemoved;
+
+  /// No description provided for @dialogStays.
+  ///
+  /// In en, this message translates to:
+  /// **'Stays'**
+  String get dialogStays;
 
   /// No description provided for @settingsSectionAudio.
   ///
@@ -2454,6 +2472,12 @@ abstract class AppLocalizations {
   /// **'Removes stem files that are not listed in the library database, and drops DB rows whose files are missing. Referenced cache files and original audio are kept.'**
   String get settingsStorageSyncStemBody;
 
+  /// No description provided for @settingsStorageSyncStemConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync stem cache'**
+  String get settingsStorageSyncStemConfirm;
+
   /// No description provided for @settingsStorageSyncFailed.
   ///
   /// In en, this message translates to:
@@ -2478,6 +2502,12 @@ abstract class AppLocalizations {
   /// **'Deletes generated stem files for all tracks. Original library audio is not touched.'**
   String get settingsStorageClearStemBody;
 
+  /// No description provided for @settingsStorageClearStemConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear stem cache'**
+  String get settingsStorageClearStemConfirm;
+
   /// No description provided for @settingsStorageClearStemOk.
   ///
   /// In en, this message translates to:
@@ -2496,6 +2526,12 @@ abstract class AppLocalizations {
   /// **'Deletes downloaded stem separation models. They will re-download when needed.'**
   String get settingsStorageClearModelBody;
 
+  /// No description provided for @settingsStorageClearModelConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear stem model cache'**
+  String get settingsStorageClearModelConfirm;
+
   /// No description provided for @settingsStorageClearModelOk.
   ///
   /// In en, this message translates to:
@@ -2513,6 +2549,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deletes cached waveform overviews. They regenerate when you open a track.'**
   String get settingsStorageClearWaveformBody;
+
+  /// No description provided for @settingsStorageClearWaveformConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear waveform cache'**
+  String get settingsStorageClearWaveformConfirm;
 
   /// No description provided for @settingsStorageClearWaveformOk.
   ///
@@ -2992,17 +3034,47 @@ abstract class AppLocalizations {
   /// **'CDJ USB export failed'**
   String get cdjExportFailed;
 
-  /// No description provided for @cdjExportFinishedWithErrors.
+  /// No description provided for @cdjExportDoneTitle.
   ///
   /// In en, this message translates to:
-  /// **'CDJ USB export finished with {count} error(s)'**
-  String cdjExportFinishedWithErrors(int count);
+  /// **'Exported'**
+  String get cdjExportDoneTitle;
 
-  /// No description provided for @cdjExportFinishedWithWarnings.
+  /// No description provided for @cdjExportDoneWithWarnings.
   ///
   /// In en, this message translates to:
-  /// **'CDJ USB export finished with {count} warning(s)'**
-  String cdjExportFinishedWithWarnings(int count);
+  /// **'{count, plural, =1{Exported with 1 warning} other{Exported with {count} warnings}}'**
+  String cdjExportDoneWithWarnings(int count);
+
+  /// No description provided for @cdjExportDoneWithErrors.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Exported with 1 error} other{Exported with {count} errors}}'**
+  String cdjExportDoneWithErrors(int count);
+
+  /// No description provided for @cdjExportDoneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get cdjExportDoneAction;
+
+  /// No description provided for @cdjExportTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get cdjExportTryAgain;
+
+  /// No description provided for @cdjExportClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get cdjExportClose;
+
+  /// No description provided for @cdjExportUsbDrive.
+  ///
+  /// In en, this message translates to:
+  /// **'USB drive'**
+  String get cdjExportUsbDrive;
 
   /// No description provided for @cdjExportExported.
   ///
@@ -3502,11 +3574,17 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get curvesCancel;
 
-  /// No description provided for @curvesCreate.
+  /// No description provided for @curvesCreateCurve.
   ///
   /// In en, this message translates to:
-  /// **'Create'**
-  String get curvesCreate;
+  /// **'Create curve'**
+  String get curvesCreateCurve;
+
+  /// No description provided for @curvesCreateSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Create set'**
+  String get curvesCreateSet;
 
   /// No description provided for @curvesSave.
   ///
@@ -3519,6 +3597,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Import VirtualDJ'**
   String get curvesImport;
+
+  /// No description provided for @curvesImportCurve.
+  ///
+  /// In en, this message translates to:
+  /// **'Import curve'**
+  String get curvesImportCurve;
 
   /// No description provided for @curvesImporting.
   ///
@@ -3646,11 +3730,29 @@ abstract class AppLocalizations {
   /// **'Delete curve set?'**
   String get curvesDeleteSetConfirmTitle;
 
-  /// No description provided for @curvesDeleteConfirmBody.
+  /// No description provided for @curvesDeleteStays.
   ///
   /// In en, this message translates to:
-  /// **'“{name}” will be removed from your library.'**
-  String curvesDeleteConfirmBody(String name);
+  /// **'Your other curves'**
+  String get curvesDeleteStays;
+
+  /// No description provided for @curvesDeleteSetStays.
+  ///
+  /// In en, this message translates to:
+  /// **'The curves in it'**
+  String get curvesDeleteSetStays;
+
+  /// No description provided for @curvesDeleteCurve.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete curve'**
+  String get curvesDeleteCurve;
+
+  /// No description provided for @curvesDeleteSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete set'**
+  String get curvesDeleteSet;
 
   /// No description provided for @settingsShowTooltipsDescription.
   ///

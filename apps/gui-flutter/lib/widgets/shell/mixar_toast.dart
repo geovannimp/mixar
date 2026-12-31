@@ -1,32 +1,124 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
-import 'package:gui_flutter/widgets/shell/mixar_wash_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Tone of a toast. The variant colour paints the glyph, its disc and the card
-/// wash; the copy stays untinted.
+/// Tone of a toast. The variant colour paints the glyph disc; the copy stays
+/// untinted.
 enum MixarToastVariant { primary, success, warning, destructive }
 
 const _toastGap = 8.0;
 const _toastMinWidth = 300.0;
 const _toastMaxWidth = 420.0;
 
-/// Glyph slot in the title row. The disc is wider and overhangs into the card
-/// padding and gap, so the copy column keeps its indent.
+/// Disc and glyph sizes in the toast header.
 const _toastGlyphSize = 16.0;
-const _toastDiscSize = 22.0;
-const _toastGlyphGap = 12.0;
+const _toastIconSize = 14.0;
+const _toastDiscSize = 24.0;
+const _toastHeaderLeft = 16.0;
+const _toastHeaderRight = 10.0;
+const _toastHeaderVertical = 8.0;
+const _toastHeaderGap = 8.0;
 
-/// Centres the disc on its glyph slot.
-const _toastDiscOverhang = (_toastGlyphSize - _toastDiscSize) / 2;
+/// Left edge of the description line under the header.
+const _toastLineLeft = 52.0;
+const _toastSlotLeft = 16.0;
+const _toastSlotRight = 16.0;
+const _toastSlotBottom = 12.0;
 
-/// Left edge of the copy column: past the glyph slot and its gap.
-/// Description and actions share it so the card reads as one stack.
-const _toastCopyIndent = _toastGlyphSize + _toastGlyphGap;
+/// Extra edge distance requested by a mounted [MixarToastClearance].
+class MixarToastClearance extends StatefulWidget {
+  const new({required this.insets, required this.child, super.key});
+
+  /// Extra distance to keep between the toast host and the window edges.
+  final EdgeInsets insets;
+  final Widget child;
+
+  @override
+  State<MixarToastClearance> createState() => _MixarToastClearanceState();
+}
+
+class _MixarToastClearanceState extends State<MixarToastClearance> {
+  @override
+  void initState() {
+    super.initState();
+    _clearances.register(this);
+  }
+
+  @override
+  void didUpdateWidget(covariant MixarToastClearance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.insets != widget.insets) {
+      _clearances.notify();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clearances.unregister(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Largest per-side clearance across every mounted [MixarToastClearance].
+class _ToastClearanceRegistry extends ChangeNotifier {
+  final _entries = <_MixarToastClearanceState>{};
+  var _notificationScheduled = false;
+
+  void register(_MixarToastClearanceState entry) {
+    _entries.add(entry);
+    _notify();
+  }
+
+  void unregister(_MixarToastClearanceState entry) {
+    if (_entries.remove(entry)) {
+      _notify();
+    }
+  }
+
+  void notify() => _notify();
+
+  void _notify() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_notificationScheduled) {
+        return;
+      }
+      _notificationScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _notificationScheduled = false;
+        notifyListeners();
+      });
+      return;
+    }
+    notifyListeners();
+  }
+
+  EdgeInsets get maxInsets {
+    var left = 0.0;
+    var top = 0.0;
+    var right = 0.0;
+    var bottom = 0.0;
+    for (final entry in _entries) {
+      final insets = entry.widget.insets;
+      left = math.max(left, insets.left);
+      top = math.max(top, insets.top);
+      right = math.max(right, insets.right);
+      bottom = math.max(bottom, insets.bottom);
+    }
+    return EdgeInsets.fromLTRB(left, top, right, bottom);
+  }
+}
+
+final _clearances = _ToastClearanceRegistry();
 
 /// Success green for the check disc. The palette ships no green ladder, so the
 /// status colour stays local, like the library live dot and the settings
@@ -140,30 +232,51 @@ class _MixarToastHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
-    return Stack(
-      children: [
-        Positioned(
-          right: _toastRight + insets.right,
-          bottom: _toastBottom + insets.bottom,
-          child: AnimatedBuilder(
-            animation: queue,
-            builder: (context, _) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final spec in queue.specs)
-                    _MixarToastSlot(
-                      key: ValueKey(spec.id),
-                      spec: spec,
-                      queue: queue,
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        return AnimatedBuilder(
+          animation: _clearances,
+          builder: (context, _) {
+            final clearance = _clearances.maxInsets;
+            final phone = width < mixarDialogBreakpoint;
+            final baseSide = phone ? 16.0 : _toastRight;
+            final left = baseSide + insets.left + clearance.left;
+            final right = baseSide + insets.right + clearance.right;
+            final bottom = _toastBottom + insets.bottom + clearance.bottom;
+            final phoneWidth = math.max<double>(0, width - left - right);
+            return Stack(
+              children: [
+                Positioned(
+                  left: phone ? left : null,
+                  right: right,
+                  bottom: bottom,
+                  child: AnimatedBuilder(
+                    animation: queue,
+                    builder: (context, _) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final spec in queue.specs)
+                            _MixarToastSlot(
+                              key: ValueKey(spec.id),
+                              spec: spec,
+                              queue: queue,
+                              phoneWidth: phone ? phoneWidth : null,
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -262,10 +375,18 @@ class _ToastSpringCurve extends Curve {
 }
 
 class _MixarToastSlot extends StatefulWidget {
-  const new({required this.spec, required this.queue, super.key});
+  const new({
+    required this.spec,
+    required this.queue,
+    required this.phoneWidth,
+    super.key,
+  });
 
   final _MixarToastSpec spec;
   final _MixarToastQueue queue;
+
+  /// Tight card width on a phone; null keeps the desktop width range.
+  final double? phoneWidth;
 
   @override
   State<_MixarToastSlot> createState() => _MixarToastSlotState();
@@ -447,6 +568,7 @@ class _MixarToastSlotState extends State<_MixarToastSlot>
   Widget build(BuildContext context) {
     final card = _MixarToastCard(
       spec: widget.spec,
+      phoneWidth: widget.phoneWidth,
       dismiss: () => widget.spec.closing.value = true,
     );
 
@@ -489,65 +611,117 @@ class _MixarToastSlotState extends State<_MixarToastSlot>
 
 @immutable
 class _MixarToastCard extends StatelessWidget {
-  const new({required this.spec, required this.dismiss});
+  const new({
+    required this.spec,
+    required this.phoneWidth,
+    required this.dismiss,
+  });
 
   final _MixarToastSpec spec;
+  final double? phoneWidth;
   final VoidCallback dismiss;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
-    // Success and error own a colour; every other tone reads as primary. The
-    // disc is solid, so the glyph takes the theme's on-accent ink to keep
-    // contrast in both brightnesses.
-    final success = theme.colors.brightness == Brightness.dark
+    final phone = phoneWidth != null;
+    final radius = theme.style.borderRadius.dialog;
+    final borderWidth = theme.style.borderWidth;
+    // Success and error own a colour; warning uses the theme's cue colour.
+    // Every other tone reads as primary. The disc is solid, so the glyph takes
+    // the contrasting ink to keep contrast in both brightnesses.
+    final success = colors.brightness == Brightness.dark
         ? _toastSuccessDark
         : _toastSuccessLight;
     final (accent, onAccent) = switch (spec.variant) {
       MixarToastVariant.success => (success, colors.primaryForeground),
+      MixarToastVariant.warning => (colors.cueOn, colors.primaryForeground),
       MixarToastVariant.destructive => (
         colors.destructive,
         colors.destructiveForeground,
       ),
       _ => (colors.primary, colors.primaryForeground),
     };
-    final variantGlyph = switch (spec.variant) {
-      MixarToastVariant.primary => LucideIcons.info,
-      MixarToastVariant.success => LucideIcons.check,
-      MixarToastVariant.warning => LucideIcons.triangleAlert,
-      MixarToastVariant.destructive => LucideIcons.circleAlert,
-    };
     final icon = spec.icon;
     final description = spec.description;
     final suffix = spec.suffixBuilder?.call(context, dismiss);
 
+    final Widget glyph;
+    if (icon != null) {
+      glyph = ExcludeSemantics(
+        // Decorative: the title carries the message, and a fixed size keeps
+        // the glyph inside the disc at any text scale.
+        child: MediaQuery.withNoTextScaling(
+          child: IconTheme.merge(
+            data: IconThemeData(color: onAccent, size: _toastGlyphSize),
+            child: DefaultTextStyle(
+              style: theme.typography.body.sm.copyWith(
+                color: onAccent,
+                fontSize: _toastGlyphSize,
+                fontWeight: FontWeight.w700,
+                height: 1,
+              ),
+              child: icon,
+            ),
+          ),
+        ),
+      );
+    } else {
+      glyph = switch (spec.variant) {
+        MixarToastVariant.primary => _ToastTextGlyph('i', color: onAccent),
+        MixarToastVariant.success => Icon(
+          LucideIcons.check,
+          size: _toastIconSize,
+          color: onAccent,
+        ),
+        MixarToastVariant.warning => Icon(
+          LucideIcons.triangleAlert,
+          size: _toastIconSize,
+          color: onAccent,
+        ),
+        MixarToastVariant.destructive => _ToastTextGlyph('!', color: onAccent),
+      };
+    }
+
+    final constraints = phoneWidth == null
+        ? const BoxConstraints(
+            minWidth: _toastMinWidth,
+            maxWidth: _toastMaxWidth,
+          )
+        : BoxConstraints.tightFor(width: phoneWidth);
+
     return IntrinsicWidth(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minWidth: _toastMinWidth,
-          maxWidth: _toastMaxWidth,
-        ),
-        child: MixarWashCard(
-          accent: accent,
-          padding: const EdgeInsets.fromLTRB(14, 13, 8, 13),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
+        constraints: constraints,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: radius,
+            boxShadow: kMixarFloatingShadow,
+          ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(color: colors.border, width: borderWidth),
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // The disc is wider than its glyph slot and overhangs
-                  // into the card padding and gap, so the copy column
-                  // keeps its indent.
-                  SizedBox(
-                    width: _toastGlyphSize,
-                    height: _toastDiscSize,
-                    child: Stack(
-                      clipBehavior: Clip.none,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      _toastHeaderLeft,
+                      _toastHeaderVertical,
+                      _toastHeaderRight,
+                      _toastHeaderVertical,
+                    ),
+                    child: Row(
                       children: [
-                        Positioned(
-                          left: _toastDiscOverhang,
+                        SizedBox(
                           width: _toastDiscSize,
                           height: _toastDiscSize,
                           child: DecoratedBox(
@@ -555,82 +729,57 @@ class _MixarToastCard extends StatelessWidget {
                               color: accent,
                               shape: BoxShape.circle,
                             ),
-                            child: Center(
-                              child: icon == null
-                                  ? Icon(
-                                      variantGlyph,
-                                      size: _toastGlyphSize,
-                                      color: onAccent,
-                                    )
-                                  : ExcludeSemantics(
-                                      // Decorative: the title carries the
-                                      // message, and a fixed size keeps
-                                      // the glyph inside the disc at any
-                                      // text scale.
-                                      child: MediaQuery.withNoTextScaling(
-                                        child: IconTheme.merge(
-                                          data: IconThemeData(
-                                            color: onAccent,
-                                            size: _toastGlyphSize,
-                                          ),
-                                          child: DefaultTextStyle(
-                                            style: theme.typography.body.md
-                                                .copyWith(
-                                                  color: onAccent,
-                                                  fontSize: _toastGlyphSize,
-                                                  fontWeight: FontWeight.w700,
-                                                  height: 1,
-                                                ),
-                                            child: icon,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                            ),
+                            child: Center(child: glyph),
                           ),
                         ),
+                        const SizedBox(width: _toastHeaderGap),
+                        Expanded(
+                          child: DefaultTextStyle(
+                            style: theme.typography.body.sm.copyWith(
+                              color: colors.foreground,
+                              fontWeight: FontWeight.w700,
+                              height: 1.3,
+                            ),
+                            child: spec.title,
+                          ),
+                        ),
+                        const SizedBox(width: _toastHeaderGap),
+                        _ToastCloseButton(onPress: dismiss, phone: phone),
                       ],
                     ),
                   ),
-                  const SizedBox(width: _toastGlyphGap),
-                  Expanded(
-                    child: DefaultTextStyle(
-                      style: theme.typography.body.md.copyWith(
-                        color: colors.foreground,
-                        fontWeight: FontWeight.w700,
+                  if (description != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        _toastLineLeft,
+                        0,
+                        _toastSlotRight,
+                        _toastSlotBottom,
                       ),
-                      child: spec.title,
+                      child: DefaultTextStyle(
+                        style: theme.typography.body.xs.copyWith(
+                          color: colors.mutedForeground,
+                          height: 1.4,
+                        ),
+                        child: description,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  _ToastCloseButton(onPress: dismiss),
+                  if (suffix != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        _toastSlotLeft,
+                        0,
+                        _toastSlotRight,
+                        _toastSlotBottom,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: suffix,
+                      ),
+                    ),
                 ],
               ),
-              if (description != null) ...[
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.only(left: _toastCopyIndent),
-                  child: DefaultTextStyle(
-                    style: theme.typography.body.xs.copyWith(
-                      color: colors.mutedForeground,
-                      height: 1.4,
-                    ),
-                    child: description,
-                  ),
-                ),
-              ],
-              if (suffix != null) ...[
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.only(left: _toastCopyIndent),
-                  // A row that fills the width starts at the copy
-                  // column; a content-sized row (the plain
-                  // Cancel/Enable pair) keeps the corner alignment
-                  // the prompts already use.
-                  child: Align(alignment: Alignment.centerRight, child: suffix),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -638,22 +787,47 @@ class _MixarToastCard extends StatelessWidget {
   }
 }
 
+class _ToastTextGlyph extends StatelessWidget {
+  const new(this.text, {required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: theme.typography.body.sm.copyWith(
+        color: color,
+        fontSize: _toastGlyphSize,
+        fontWeight: FontWeight.w700,
+        height: 1,
+      ),
+    );
+  }
+}
+
 class _ToastCloseButton extends StatelessWidget {
-  const new({required this.onPress});
+  const new({required this.onPress, required this.phone});
 
   final VoidCallback onPress;
+  final bool phone;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
+    final size = phone ? 48.0 : 28.0;
+    final iconSize = phone ? 20.0 : 16.0;
     return MTappable(
       semanticsLabel: 'Dismiss notification',
       onPress: onPress,
       builder: (context, state) {
         return SizedBox(
-          width: 26,
-          height: 26,
+          width: size,
+          height: size,
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -662,7 +836,7 @@ class _ToastCloseButton extends StatelessWidget {
             child: Center(
               child: Icon(
                 LucideIcons.x,
-                size: 14,
+                size: iconSize,
                 color: state.hovered
                     ? colors.foreground
                     : colors.mutedForeground,

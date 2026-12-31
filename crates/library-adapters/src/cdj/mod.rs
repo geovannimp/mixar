@@ -81,8 +81,8 @@ pub use model::{AnlzInput, CdjArtwork, CdjFileType, CdjPlaylist, CdjTrack};
 pub use pdb::PdbError;
 
 use library_core::{
-    path_label, ExportCue, ExportOptions, ExportReport, ExportSource, Exportable, LibraryError,
-    Result, TrackExportData, EXPORT_WAVEFORM_ENTRIES_PER_SECOND,
+    path_label, ExportCue, ExportOptions, ExportReport, ExportSource, ExportWarning, Exportable,
+    LibraryError, Result, TrackExportData, EXPORT_WAVEFORM_ENTRIES_PER_SECOND,
 };
 
 /// Relative path of the device database inside an export root.
@@ -193,6 +193,17 @@ impl Exportable for CdjExporter {
     }
 }
 
+/// Label shown for a track in warnings: its title, or the file name when the
+/// track has no usable title.
+fn track_label(track: &plan::PlanTrack) -> String {
+    track
+        .metadata
+        .title
+        .clone()
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| path_label(&track.source_path))
+}
+
 /// Export one planned track: copy the audio file and write its analysis files.
 ///
 /// Returns `Ok(None)` for tracks the device cannot play; those are reported as
@@ -207,6 +218,7 @@ fn export_track(
     report: &mut ExportReport,
 ) -> Result<Option<CdjTrack>> {
     let label = path_label(&track.source_path);
+    let subject = track_label(track);
     let extension = track
         .source_path
         .extension()
@@ -214,9 +226,10 @@ fn export_track(
         .unwrap_or_default();
     let file_type = CdjFileType::from_extension(extension);
     if file_type == CdjFileType::Unknown {
-        report
-            .warnings
-            .push(format!("{label}: not a file type CDJ/XDJ players play"));
+        report.warnings.push(ExportWarning {
+            subject: Some(subject),
+            message: "CDJ/XDJ players can't play this file type".to_string(),
+        });
         return Ok(None);
     }
 
@@ -235,9 +248,10 @@ fn export_track(
     let data = match source.export_data(&track.track_id) {
         Ok(data) => data,
         Err(err) => {
-            report
-                .warnings
-                .push(format!("{label}: analysis unavailable ({err})"));
+            report.warnings.push(ExportWarning {
+                subject: Some(subject.clone()),
+                message: format!("Analysis could not be read ({err})"),
+            });
             None
         }
     };
@@ -260,9 +274,10 @@ fn export_track(
                         id
                     }
                     Err(err) => {
-                        report
-                            .warnings
-                            .push(format!("{label}: artwork not written ({err})"));
+                        report.warnings.push(ExportWarning {
+                            subject: Some(subject.clone()),
+                            message: format!("Cover could not be written ({err})"),
+                        });
                         0
                     }
                 }
@@ -390,10 +405,10 @@ fn write_analysis_files(
     }
 
     let Some(data) = data else {
-        report.warnings.push(format!(
-            "{}: no analysis data; the player analyzes it on first load",
-            path_label(&track.source_path)
-        ));
+        report.warnings.push(ExportWarning {
+            subject: Some(track_label(track)),
+            message: "No analysis data. The player analyzes it on first load".to_string(),
+        });
         return Ok(());
     };
 

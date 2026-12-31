@@ -4,8 +4,8 @@ use super::*;
 use fallible_iterator::FallibleIterator;
 use library_core::{
     AudioSource, Collection, CollectionConfig, CollectionEntry, CollectionId, ExportArtwork,
-    ExportCue, ExportOptions, ExportSource, FileAudioSource, Library, TrackExportData, TrackId,
-    TrackMetadata,
+    ExportCue, ExportOptions, ExportSource, ExportWarning, FileAudioSource, Library,
+    TrackExportData, TrackId, TrackMetadata,
 };
 use rekordcrate::pdb::io::Database;
 use rekordcrate::pdb::DatabaseType;
@@ -65,6 +65,8 @@ struct ArtSource {
     tracks: Vec<(TrackId, PathBuf)>,
     collection: CollectionId,
     artwork: Option<Vec<u8>>,
+    title: Option<String>,
+    analysis: bool,
 }
 
 impl ArtSource {
@@ -81,6 +83,27 @@ impl ArtSource {
             tracks,
             collection: CollectionId::new("pl-1"),
             artwork,
+            title: None,
+            analysis: true,
+        }
+    }
+
+    fn titled(dir: &Path, files: &[&str], title: &str) -> Self {
+        Self {
+            title: Some(title.to_string()),
+            ..Self::new(dir, files, None)
+        }
+    }
+
+    fn without_analysis(mut self) -> Self {
+        self.analysis = false;
+        self
+    }
+
+    fn metadata(&self) -> TrackMetadata {
+        TrackMetadata {
+            title: self.title.clone(),
+            ..TrackMetadata::default()
         }
     }
 
@@ -107,7 +130,7 @@ impl Library for ArtSource {
                 AudioSource::File(FileAudioSource::new(
                     track_id.clone(),
                     path.clone(),
-                    TrackMetadata::default(),
+                    self.metadata(),
                 ))
             }))
     }
@@ -137,7 +160,7 @@ impl Library for ArtSource {
                 Ok(AudioSource::File(FileAudioSource::new(
                     track_id.clone(),
                     path.clone(),
-                    TrackMetadata::default(),
+                    self.metadata(),
                 )))
             })
             .collect()
@@ -153,6 +176,9 @@ impl Library for ArtSource {
 
 impl ExportSource for ArtSource {
     fn export_data(&self, _id: &TrackId) -> Result<Option<TrackExportData>> {
+        if !self.analysis {
+            return Ok(None);
+        }
         Ok(Some(TrackExportData {
             artwork: self.artwork.clone().map(|jpeg| ExportArtwork { jpeg }),
             ..TrackExportData::default()
@@ -249,6 +275,55 @@ fn one_cover_is_written_and_shared_by_every_track() {
         .expect("export again");
     assert_eq!(again.bytes_copied, 0);
     assert_eq!(artwork_rows(&drive).len(), 1);
+}
+
+#[test]
+fn warning_about_a_track_names_the_track() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = ArtSource::titled(dir.path(), &["song.ogg"], "Song Title");
+    let drive = dir.path().join("drive");
+
+    let report = CdjExporter
+        .export(&source, &drive, &source.options())
+        .expect("export");
+
+    assert_eq!(
+        report.warnings,
+        vec![ExportWarning {
+            subject: Some("Song Title".to_string()),
+            message: "CDJ/XDJ players can't play this file type".to_string(),
+        }]
+    );
+    assert_eq!(report.tracks, 0);
+}
+
+#[test]
+fn no_analysis_warning_uses_the_track_title_or_file_name() {
+    let dir = tempfile::tempdir().expect("temp dir");
+
+    let titled = ArtSource::titled(dir.path(), &["song.wav"], "Song Title").without_analysis();
+    let titled_drive = dir.path().join("titled-drive");
+    let report = CdjExporter
+        .export(&titled, &titled_drive, &titled.options())
+        .expect("export titled track");
+    let titled_warning = report
+        .warnings
+        .iter()
+        .find(|warning| warning.message.starts_with("No analysis data"))
+        .expect("no-analysis warning for titled track");
+    assert_eq!(titled_warning.subject.as_deref(), Some("Song Title"));
+
+    let untitled = ArtSource::new(dir.path(), &["other.wav"], None).without_analysis();
+    let untitled_drive = dir.path().join("untitled-drive");
+    let report = CdjExporter
+        .export(&untitled, &untitled_drive, &untitled.options())
+        .expect("export untitled track");
+    let untitled_warning = report
+        .warnings
+        .iter()
+        .find(|warning| warning.message.starts_with("No analysis data"))
+        .expect("no-analysis warning for untitled track");
+    assert_eq!(untitled_warning.subject.as_deref(), Some("other.wav"));
 }
 
 #[test]

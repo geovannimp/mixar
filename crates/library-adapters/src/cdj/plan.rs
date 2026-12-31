@@ -18,7 +18,7 @@ use std::path::Path;
 
 use library_core::{
     AudioSource, Collection, CollectionId, CollectionType, ExportOptions, ExportSource,
-    FileAudioSource, Result, TrackId, TrackMetadata,
+    ExportWarning, FileAudioSource, Result, TrackId, TrackMetadata,
 };
 
 use super::layout::DevicePaths;
@@ -64,7 +64,7 @@ pub struct Plan {
     /// Folder collections that resolved and were mirrored.
     pub folders: usize,
     /// Selection problems (unknown collections, unreadable folders).
-    pub warnings: Vec<String>,
+    pub warnings: Vec<ExportWarning>,
 }
 
 /// Build the plan for `options` against `source`.
@@ -93,7 +93,10 @@ pub fn build(
     ) {
         match source.list_collection_tracks(&folder.id) {
             Ok(tracks) => folders.push((folder, tracks)),
-            Err(err) => plan.warnings.push(format!("folder {}: {err}", folder.name)),
+            Err(err) => plan.warnings.push(ExportWarning {
+                subject: Some(folder.name.clone()),
+                message: format!("{err}"),
+            }),
         }
     }
     let mut playlists: Vec<(&Collection, Vec<AudioSource>)> = Vec::new();
@@ -107,8 +110,10 @@ pub fn build(
         match source.list_collection_tracks(&playlist.id) {
             Ok(tracks) => playlists.push((playlist, tracks)),
             Err(err) => {
-                plan.warnings
-                    .push(format!("playlist {}: {err}", playlist.name));
+                plan.warnings.push(ExportWarning {
+                    subject: Some(playlist.name.clone()),
+                    message: format!("{err}"),
+                });
             }
         }
     }
@@ -242,18 +247,24 @@ fn select<'a>(
     ids: &[CollectionId],
     kind: CollectionType,
     label: &str,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<ExportWarning>,
 ) -> Vec<&'a Collection> {
     ids.iter()
         .filter_map(
             |id| match collections.iter().find(|collection| &collection.id == id) {
                 Some(collection) if collection.collection_type() == kind => Some(collection),
                 Some(_) => {
-                    warnings.push(format!("{id} is not a {label} collection"));
+                    warnings.push(ExportWarning {
+                        subject: Some(id.to_string()),
+                        message: format!("Not a {label} collection"),
+                    });
                     None
                 }
                 None => {
-                    warnings.push(format!("{label} {id} is not in the library"));
+                    warnings.push(ExportWarning {
+                        subject: Some(id.to_string()),
+                        message: "Not in the library".to_string(),
+                    });
                     None
                 }
             },
@@ -265,7 +276,8 @@ fn select<'a>(
 mod tests {
     use super::*;
     use library_core::{
-        AudioSource, CollectionConfig, CollectionEntry, Library, StreamAudioSource, StreamProvider,
+        AudioSource, CollectionConfig, CollectionEntry, ExportWarning, Library, StreamAudioSource,
+        StreamProvider,
     };
     use std::path::PathBuf;
 
@@ -273,6 +285,7 @@ mod tests {
     struct FakeLibrary {
         collections: Vec<Collection>,
         tracks: HashMap<String, Vec<AudioSource>>,
+        failing: HashSet<String>,
     }
 
     impl FakeLibrary {
@@ -280,7 +293,12 @@ mod tests {
             Self {
                 collections: Vec::new(),
                 tracks: HashMap::new(),
+                failing: HashSet::new(),
             }
+        }
+
+        fn fail(&mut self, collection_id: &str) {
+            self.failing.insert(collection_id.to_string());
         }
 
         fn folder(&mut self, id: &str, name: &str, fs_path: &str) -> Collection {
@@ -374,6 +392,12 @@ mod tests {
         }
 
         fn list_collection_tracks(&self, collection_id: &CollectionId) -> Result<Vec<AudioSource>> {
+            if self.failing.contains(collection_id.as_str()) {
+                return Err(library_core::LibraryError::Backend {
+                    backend: "fake",
+                    message: "cannot read".to_string(),
+                });
+            }
             Ok(self
                 .tracks
                 .get(collection_id.as_str())
@@ -523,15 +547,54 @@ mod tests {
         .expect("plan");
 
         assert!(plan.playlists.is_empty());
-        assert_eq!(plan.warnings.len(), 2, "{:?}", plan.warnings);
-        assert!(plan
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("not a playlist")));
-        assert!(plan
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("not in the library")));
+        assert_eq!(
+            plan.warnings,
+            vec![
+                ExportWarning {
+                    subject: Some(folder.id.to_string()),
+                    message: "Not a playlist collection".into(),
+                },
+                ExportWarning {
+                    subject: Some("missing".into()),
+                    message: "Not in the library".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn unreadable_collections_warn_with_their_name_and_reason() {
+        let mut library = FakeLibrary::new();
+        let folder = library.folder("folder-1", "House", "/music");
+        library.fail("folder-1");
+        let playlist = library.playlist("pl-1", "Warmup", true);
+        library.fail("pl-1");
+
+        let plan = build(
+            &library,
+            &ExportOptions {
+                playlists: vec![playlist.id.clone()],
+                folders: vec![folder.id.clone()],
+                refresh_files: false,
+            },
+            &HashMap::new(),
+        )
+        .expect("plan");
+
+        assert!(plan.playlists.is_empty());
+        assert_eq!(
+            plan.warnings,
+            vec![
+                ExportWarning {
+                    subject: Some("House".into()),
+                    message: "fake: cannot read".into(),
+                },
+                ExportWarning {
+                    subject: Some("Warmup".into()),
+                    message: "fake: cannot read".into(),
+                },
+            ]
+        );
     }
 
     #[test]

@@ -15,6 +15,7 @@ import 'package:gui_flutter/widgets/mixer/pads/key_shift_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/keyboard_pads.dart';
 import 'package:gui_flutter/widgets/mixer/pads/pad_button.dart';
 import 'package:gui_flutter/widgets/mixer/pads/sampler_pads.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/mixar_select.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -66,6 +67,7 @@ void main() {
       SamplerBank(id: 'bank-2', name: 'Bank 2', playMode: kSamplerPlayModeHold),
     ],
     String? activeBankId = 'bank-1',
+    SamplerPlayModeSetting? samplerPlayMode,
     bool stemsReady = false,
     bool stemsLive = false,
     bool realtimeStemsEnabled = false,
@@ -73,6 +75,8 @@ void main() {
     void Function(int slot, bool shift)? onHotCuePress,
     void Function(int slot)? onKeyboardPress,
     void Function(int slot)? onKeyShiftPress,
+    void Function(String name, String? playMode)? onCreateBank,
+    void Function(String id, String name, String? playMode)? onSaveBank,
   }) async {
     var mode = padMode;
     final cues = List<DeckHotCue>.from(hotCues);
@@ -82,8 +86,11 @@ void main() {
       ProviderScope(
         overrides: [
           appSettingsProvider.overrideWith(
-            (ref) async =>
-                copyAppSettings(defaultAppSettings(), selectStyle: selectStyle),
+            (ref) async => copyAppSettings(
+              defaultAppSettings(),
+              selectStyle: selectStyle,
+              samplerPlayMode: samplerPlayMode,
+            ),
           ),
         ],
         child: MaterialApp(
@@ -134,8 +141,10 @@ void main() {
                         onSamplerPress: (_, _) {},
                         onSamplerRelease: (_) {},
                         onSelectBank: (id) => setState(() => bankId = id),
-                        onSaveBank: (_, _, _) {},
-                        onCreateBank: (_, _) {},
+                        onSaveBank: (id, name, playMode) =>
+                            onSaveBank?.call(id, name, playMode),
+                        onCreateBank: (name, playMode) =>
+                            onCreateBank?.call(name, playMode),
                         onSelectPage: (_) {},
                         onKeyShiftPress: onKeyShiftPress ?? (_) {},
                         onKeyboardPress: onKeyboardPress ?? (_) {},
@@ -662,9 +671,94 @@ void main() {
     await tester.tap(find.text('New bank…'));
     await tester.pumpAndSettle();
     expect(find.text('New bank'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Create bank'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+  });
+
+  Future<void> openNewBankDialog(WidgetTester tester) async {
+    await tester.tap(find.byType(MixarSelect<PadMode>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sample').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Sample settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New bank…'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('play mode shows four explained rows', (tester) async {
+    await pumpPanel(tester, hasTrack: true);
+    await openNewBankDialog(tester);
+
+    for (final text in [
+      'Default',
+      'Follows Settings, now Oneshot',
+      'Oneshot',
+      'Press once. Plays to the end',
+      'Hold',
+      'Plays while you hold the pad',
+      'Loop',
+      'Repeats while you hold the pad',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+  });
+
+  testWidgets('Default names the mode that is set in Settings', (tester) async {
+    await pumpPanel(
+      tester,
+      hasTrack: true,
+      samplerPlayMode: SamplerPlayModeSetting.hold,
+    );
+    await openNewBankDialog(tester);
+
+    expect(find.text('Default'), findsOneWidget);
+    expect(find.text('Follows Settings, now Hold'), findsOneWidget);
+  });
+
+  testWidgets('saving Default still sends a null play mode', (tester) async {
+    String? createdName;
+    String? createdPlayMode = 'sentinel';
+    await pumpPanel(
+      tester,
+      hasTrack: true,
+      onCreateBank: (name, playMode) {
+        createdName = name;
+        createdPlayMode = playMode;
+      },
+    );
+    await openNewBankDialog(tester);
+
+    await tester.tap(find.text('Create bank'));
+    await tester.pumpAndSettle();
+
+    expect(createdName, 'Bank 3');
+    expect(createdPlayMode, isNull);
+  });
+
+  testWidgets('bank name has focus and Enter creates the bank', (tester) async {
+    String? createdName;
+    String? createdPlayMode = 'sentinel';
+    await pumpPanel(
+      tester,
+      hasTrack: true,
+      onCreateBank: (name, playMode) {
+        createdName = name;
+        createdPlayMode = playMode;
+      },
+    );
+    await openNewBankDialog(tester);
+
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.focusNode.hasFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(createdName, 'Bank 3');
+    expect(createdPlayMode, isNull);
+    expect(find.text('New bank'), findsNothing);
   });
 
   testWidgets('configurable modes fit the compact pane header', (tester) async {
