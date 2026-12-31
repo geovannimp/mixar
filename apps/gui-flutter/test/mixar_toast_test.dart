@@ -1,10 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/material_theme.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
-import 'package:gui_flutter/widgets/shell/mixar_wash_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -256,12 +257,29 @@ void main() {
   testWidgets('toast variant picks its glyph', (tester) async {
     await pumpToastTriggers(tester, [
       (
+        label: 'Show message',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          title: const Text('Message notice'),
+        ),
+      ),
+      (
         label: 'Show success',
         onTap: (context) => showMixarToast(
           context: context,
           duration: null,
           title: const Text('Saved'),
           variant: MixarToastVariant.success,
+        ),
+      ),
+      (
+        label: 'Show warning',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          title: const Text('Careful'),
+          variant: MixarToastVariant.warning,
         ),
       ),
       (
@@ -275,16 +293,40 @@ void main() {
       ),
     ]);
 
+    await tester.tap(find.text('Show message'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: toastCard(find.text('Message notice')),
+        matching: find.text('i'),
+      ),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Show success'));
     await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.check), findsOneWidget);
 
+    await tester.tap(find.text('Show warning'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
+
     await tester.tap(find.text('Show error'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(LucideIcons.circleAlert), findsOneWidget);
+    expect(
+      find.descendant(
+        of: toastCard(find.text('Failed')),
+        matching: find.text('!'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(LucideIcons.circleAlert), findsNothing);
+    expect(find.byIcon(LucideIcons.info), findsNothing);
   });
 
-  testWidgets('toast copy and actions share one left edge', (tester) async {
+  testWidgets('toast header, line and actions follow the frame columns', (
+    tester,
+  ) async {
     await pumpToastTriggers(tester, [
       (
         label: 'Show',
@@ -293,8 +335,8 @@ void main() {
           duration: null,
           title: const Text('Switch audio outputs to DDJ-400?'),
           description: const Text('Warning: Mixar will restart.'),
-          // A full-width row, as the controller prompt uses: the first child
-          // then measures the copy column rather than a right-aligned cluster.
+          // A full-width row, as the controller prompt uses: the first
+          // child measures the action column, not a right-aligned cluster.
           suffixBuilder: (context, dismiss) => Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             spacing: 8,
@@ -311,29 +353,32 @@ void main() {
     await tester.pumpAndSettle();
 
     final card = toastCard(find.text('Switch audio outputs to DDJ-400?'));
-    // Card padding (14) + the copy column past the variant glyph (16) and its
-    // gap (12). Measured from the card, not from the title, so a suffix that
-    // drifts right cannot satisfy the assertion by moving the title with it.
-    final copyColumnX = tester.getTopLeft(card).dx + 14 + 28;
-    void expectInCopyColumn(Finder finder, String reason) {
+    final cardLeft = tester.getTopLeft(card).dx;
+    void expectAt(Finder finder, double inset, String reason) {
       expect(
         tester.getTopLeft(finder).dx,
-        moreOrLessEquals(copyColumnX, epsilon: 0.5),
+        moreOrLessEquals(cardLeft + inset, epsilon: 0.5),
         reason: reason,
       );
     }
 
-    expectInCopyColumn(
+    // Header padding 16 + 24 disc + 8 gap.
+    expectAt(
       find.text('Switch audio outputs to DDJ-400?'),
-      'title must sit in the copy column',
+      48,
+      'title starts after the disc and its gap',
     );
-    expectInCopyColumn(
+    // Line slot padding left 52.
+    expectAt(
       find.text('Warning: Mixar will restart.'),
-      'description must sit in the title copy column',
+      52,
+      'the description line starts in the line column',
     );
-    expectInCopyColumn(
+    // Extra slot padding left 16.
+    expectAt(
       find.text('Remember'),
-      'actions must sit in the title copy column',
+      16,
+      'actions sit in the extra slot padding',
     );
   });
 
@@ -365,13 +410,12 @@ void main() {
     );
   });
 
-  testWidgets('toast paints a gradient surface and a circled glyph', (
+  testWidgets('card: card colour, radius 12, border, shadow, no wash', (
     tester,
   ) async {
     final theme = MixarThemeData.dark();
     final radius = theme.style.borderRadius.dialog;
     final borderWidth = theme.style.borderWidth;
-    final accent = theme.colors.destructive;
 
     await pumpToastTriggers(tester, [
       (
@@ -392,6 +436,28 @@ void main() {
     final card = toastCard(find.text('Rounded toast'));
     expect(card, findsOneWidget);
 
+    final surface = find.descendant(
+      of: card,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.position == DecorationPosition.background &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).color == theme.colors.card &&
+            (widget.decoration as BoxDecoration).borderRadius == radius &&
+            listEquals(
+              (widget.decoration as BoxDecoration).boxShadow,
+              kMixarFloatingShadow,
+            ),
+      ),
+    );
+    expect(
+      surface,
+      findsOneWidget,
+      reason:
+          'the card is the card colour with radius 12 and the floating shadow',
+    );
+
     final outline = find.descendant(
       of: card,
       matching: find.byWidgetPredicate(
@@ -411,7 +477,7 @@ void main() {
     expect(
       outline,
       findsOneWidget,
-      reason: 'the rounded outline must paint over the clipped card content',
+      reason: 'the 1px border paints over the clipped card content',
     );
 
     final clip = find.descendant(
@@ -425,95 +491,28 @@ void main() {
     );
     expect(clip, findsOneWidget);
 
-    final gradientBox = find.descendant(
-      of: clip,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration as BoxDecoration).gradient != null,
-      ),
-    );
-    expect(gradientBox, findsOneWidget);
-    final gradient =
-        (tester.widget<DecoratedBox>(gradientBox).decoration as BoxDecoration)
-                .gradient!
-            as LinearGradient;
-    expect(gradient.begin, Alignment.centerLeft);
-    expect(gradient.end, Alignment.centerRight);
-    expect(
-      gradient.colors.last,
-      theme.colors.card,
-      reason: 'the wash fades into the card surface',
-    );
-    expect(
-      gradient.colors.first,
-      isNot(theme.colors.card),
-      reason: 'a non-zero wash must tint the leading edge',
-    );
-    expect(
-      gradient.colors.first,
-      Color.alphaBlend(
-        accent.withValues(alpha: MixarWashCard.washAlpha),
-        theme.colors.card,
-      ),
-      reason: 'the wash is the bare variant accent over the card',
-    );
-
     expect(
       find.descendant(
-        of: clip,
+        of: card,
         matching: find.byWidgetPredicate(
-          (widget) => widget is ColoredBox && widget.color == accent,
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).gradient != null,
         ),
       ),
       findsNothing,
-      reason: 'the left rail is gone',
+      reason: 'the card wash is gone',
     );
 
-    final circle = toastDisc(clip, accent);
+    final circle = toastDisc(clip, theme.colors.destructive);
     expect(circle, findsOneWidget);
-    expect(tester.getSize(circle), const Size(22, 22));
-
-    // The disc must overhang its 16-px slot and be allowed to paint outside.
-    final slot = find.descendant(
-      of: card,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is SizedBox && widget.width == 16 && widget.height == 22,
-      ),
-    );
-    expect(slot, findsOneWidget);
-    final slotRect = tester.getRect(slot);
-    final discRect = tester.getRect(circle);
-    expect(discRect.left - slotRect.left, closeTo(-3, 0.01));
-    expect(discRect.width, greaterThan(slotRect.width));
-    expect(
-      tester
-          .widget<Stack>(
-            find.descendant(of: slot, matching: find.byType(Stack)),
-          )
-          .clipBehavior,
-      Clip.none,
-    );
-
-    final glyph = find.descendant(of: circle, matching: find.byType(Icon));
-    expect(tester.widget<Icon>(glyph).icon, LucideIcons.circleAlert);
-    expect(
-      tester.widget<Icon>(glyph).color,
-      theme.colors.destructiveForeground,
-      reason: 'the glyph uses the on-accent ink for contrast',
-    );
-    expect(
-      tester.getCenter(glyph),
-      tester.getCenter(circle),
-      reason: 'the glyph must sit centred in its disc',
-    );
+    expect(tester.getSize(circle), const Size(24, 24));
 
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('non success toasts paint in the primary colour', (tester) async {
+  testWidgets('warning has its own colour', (tester) async {
     final theme = MixarThemeData.dark();
     await pumpToastTriggers(tester, [
       (
@@ -540,27 +539,223 @@ void main() {
     await tester.tap(find.text('Warning'));
     await tester.pumpAndSettle();
 
-    for (final (title, icon) in [
-      ('Info notice', LucideIcons.info),
-      ('Warning notice', LucideIcons.triangleAlert),
-    ]) {
-      final card = toastCard(find.text(title));
-      final glyph = tester.widget<Icon>(
-        find.descendant(
-          of: card,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is Icon && widget.icon != LucideIcons.x,
-          ),
+    final infoCard = toastCard(find.text('Info notice'));
+    final warningCard = toastCard(find.text('Warning notice'));
+    expect(toastDisc(infoCard, theme.colors.primary), findsOneWidget);
+    expect(
+      toastDisc(warningCard, theme.colors.cueOn),
+      findsOneWidget,
+      reason: 'warning uses the theme cue colour',
+    );
+    expect(theme.colors.cueOn, isNot(theme.colors.primary));
+    expect(toastDisc(warningCard, theme.colors.primary), findsNothing);
+  });
+
+  testWidgets('glyph centre equals disc centre for every variant and "?"', (
+    tester,
+  ) async {
+    final theme = MixarThemeData.dark();
+    await pumpToastTriggers(tester, [
+      (
+        label: 'Message',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          title: const Text('Message centre'),
         ),
-      );
-      expect(glyph.icon, icon, reason: '$title keeps its own glyph');
-      expect(
-        glyph.color,
-        theme.colors.primaryForeground,
-        reason: '$title uses on-accent ink over the primary disc',
-      );
-      expect(toastDisc(card, theme.colors.primary), findsOneWidget);
+      ),
+      (
+        label: 'Success',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          variant: MixarToastVariant.success,
+          title: const Text('Success centre'),
+        ),
+      ),
+      (
+        label: 'Warning',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          variant: MixarToastVariant.warning,
+          title: const Text('Warning centre'),
+        ),
+      ),
+      (
+        label: 'Error',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          variant: MixarToastVariant.destructive,
+          title: const Text('Error centre'),
+        ),
+      ),
+      (
+        label: 'Question',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          title: const Text('Question centre'),
+          icon: const Text('?'),
+        ),
+      ),
+    ]);
+
+    for (final label in [
+      'Message',
+      'Success',
+      'Warning',
+      'Error',
+      'Question',
+    ]) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
     }
+
+    final cases = <(String, Color, Finder Function(Finder))>[
+      (
+        'Message centre',
+        theme.colors.primary,
+        (card) => find.descendant(of: card, matching: find.text('i')),
+      ),
+      (
+        'Success centre',
+        const Color(0xFF4ADE80),
+        (card) =>
+            find.descendant(of: card, matching: find.byIcon(LucideIcons.check)),
+      ),
+      (
+        'Warning centre',
+        theme.colors.cueOn,
+        (card) => find.descendant(
+          of: card,
+          matching: find.byIcon(LucideIcons.triangleAlert),
+        ),
+      ),
+      (
+        'Error centre',
+        theme.colors.destructive,
+        (card) => find.descendant(of: card, matching: find.text('!')),
+      ),
+      (
+        'Question centre',
+        theme.colors.primary,
+        (card) => find.descendant(of: card, matching: find.text('?')),
+      ),
+    ];
+
+    for (final (title, discColor, glyphFinder) in cases) {
+      final card = toastCard(find.text(title));
+      final disc = toastDisc(card, discColor);
+      final glyph = glyphFinder(card);
+      expect(disc, findsOneWidget, reason: '$title disc');
+      expect(glyph, findsOneWidget, reason: '$title glyph');
+      final delta = tester.getCenter(glyph) - tester.getCenter(disc);
+      expect(
+        delta.distance,
+        lessThanOrEqualTo(0.5),
+        reason: '$title glyph must sit centred in its disc',
+      );
+    }
+
+    expect(find.byIcon(LucideIcons.info), findsNothing);
+    expect(find.byIcon(LucideIcons.circleAlert), findsNothing);
+  });
+
+  testWidgets('phone: full width with 16 at the sides', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpToastTriggers(tester, [
+      (
+        label: 'Show',
+        onTap: (context) => showMixarToast(
+          context: context,
+          duration: null,
+          title: const Text('Phone toast'),
+        ),
+      ),
+    ]);
+
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
+
+    final rect = tester.getRect(toastCard(find.text('Phone toast')));
+    expect(rect.left, closeTo(16, 0.5));
+    expect(rect.width, closeTo(358, 0.5));
+    expect(rect.right, closeTo(374, 0.5));
+  });
+
+  testWidgets('clearance moves toasts and releases when removed', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final first = ValueNotifier(true);
+    final second = ValueNotifier(true);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+
+    await pumpHome(
+      tester,
+      Column(
+        children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: first,
+            builder: (context, on, _) => on
+                ? const MixarToastClearance(
+                    insets: EdgeInsets.only(right: 100),
+                    child: SizedBox.shrink(),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: second,
+            builder: (context, on, _) => on
+                ? const MixarToastClearance(
+                    insets: EdgeInsets.only(right: 400),
+                    child: SizedBox.shrink(),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          Builder(
+            builder: (context) => GestureDetector(
+              onTap: () => showMixarToast(
+                context: context,
+                duration: null,
+                title: const Text('Cleared toast'),
+              ),
+              child: const Text('Show'),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
+    final card = toastCard(find.text('Cleared toast'));
+    expect(
+      tester.getRect(card).right,
+      closeTo(800 - 20 - 400, 0.5),
+      reason: 'the largest right clearance counts',
+    );
+
+    second.value = false;
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(card).right,
+      closeTo(800 - 20 - 100, 0.5),
+      reason: 'removing the larger clearance leaves the smaller one',
+    );
+
+    first.value = false;
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(card).right,
+      closeTo(800 - 20, 0.5),
+      reason: 'removing every clearance releases the toast',
+    );
   });
 
   Future<void> expectSuccessToast(
@@ -691,7 +886,7 @@ void main() {
           widget.semanticsLabel == 'Dismiss notification',
     );
     expect(close, findsOneWidget);
-    expect(tester.getSize(close), const Size(26, 26));
+    expect(tester.getSize(close), const Size(28, 28));
 
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);

@@ -10,6 +10,7 @@ import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
 import 'package:gui_flutter/widgets/shell/mixar_icon_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 export 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart'
@@ -468,7 +469,7 @@ class _MixarDialogState extends State<MixarDialog> {
       );
     }
 
-    return PopScope(
+    final dialog = PopScope(
       canPop: widget.closeEnabled,
       child: FocusScope(
         node: _focusScopeNode,
@@ -529,6 +530,13 @@ class _MixarDialogState extends State<MixarDialog> {
         ),
       ),
     );
+    if (compact && hasActions) {
+      return MixarToastClearance(
+        insets: const EdgeInsets.only(bottom: 80),
+        child: dialog,
+      );
+    }
+    return dialog;
   }
 }
 

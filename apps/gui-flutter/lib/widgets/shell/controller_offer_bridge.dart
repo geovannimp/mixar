@@ -14,6 +14,7 @@ import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/mixar_checkbox.dart';
+import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -290,45 +291,83 @@ class _ControllerOfferBridgeState extends ConsumerState<ControllerOfferBridge> {
       duration: null,
       title: Text('Switch audio outputs to $label?'),
       icon: const Text('?'),
-      description: const _EngineRestartWarning(),
       suffixBuilder: (context, dismiss) => StatefulBuilder(
-        builder: (context, setLocal) => Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          spacing: 8,
-          children: [
-            MixarCheckbox(
-              value: alwaysSwitch,
-              label: const Text('Remember'),
-              onChanged: (value) => setLocal(() => alwaysSwitch = value),
-            ),
-            AppButton(
-              size: .sm,
-              mainAxisSize: .min,
-              variant: .outline,
-              onPress: dismiss,
-              child: const Text('Keep current'),
-            ),
-            AppButton(
-              size: .sm,
-              mainAxisSize: .min,
-              onPress: () {
-                dismiss();
-                unawaited(
-                  _switchAudioOutputs(
-                    portName: portName,
-                    mappingId: mappingId,
-                    controllerDeviceId: controllerDeviceId,
-                    label: label,
-                    hints: hints,
-                    device: device,
-                    alwaysSwitch: alwaysSwitch,
+        builder: (context, setLocal) {
+          final phone =
+              MediaQuery.sizeOf(context).width < mixarDialogBreakpoint;
+          return SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const _EngineRestartWarning(),
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: phone ? 48 : 20),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: MixarCheckbox(
+                      value: alwaysSwitch,
+                      label: const Text('Remember'),
+                      onChanged: (value) =>
+                          setLocal(() => alwaysSwitch = value),
+                    ),
                   ),
-                );
-              },
-              child: const Text('Switch outputs'),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: phone
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.end,
+                  spacing: 8,
+                  children: [
+                    Flexible(
+                      child: DefaultTextStyle.merge(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        child: AppButton(
+                          size: .sm,
+                          mainAxisSize: .min,
+                          variant: .outline,
+                          shrinkContent: true,
+                          onPress: dismiss,
+                          child: const Text('Keep current'),
+                        ),
+                      ),
+                    ),
+                    Flexible(
+                      child: DefaultTextStyle.merge(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        child: AppButton(
+                          size: .sm,
+                          mainAxisSize: .min,
+                          shrinkContent: true,
+                          onPress: () {
+                            dismiss();
+                            unawaited(
+                              _switchAudioOutputs(
+                                portName: portName,
+                                mappingId: mappingId,
+                                controllerDeviceId: controllerDeviceId,
+                                label: label,
+                                hints: hints,
+                                device: device,
+                                alwaysSwitch: alwaysSwitch,
+                              ),
+                            );
+                          },
+                          child: const Text('Switch outputs'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -611,10 +650,8 @@ class _ControllerOfferBridgeState extends ConsumerState<ControllerOfferBridge> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-/// Muted amber pill: switching outputs restarts the engine, so audio drops
-/// briefly. Light chrome uses the palette's cream `cueTint` fill; dark chrome
-/// has no pale amber surface, so it tints `cueOn` over the toast instead of
-/// filling amber-950, which reads as a solid brown block.
+/// Plain warning line with a muted icon: switching outputs restarts the engine,
+/// so audio drops briefly.
 class _EngineRestartWarning extends StatelessWidget {
   const new();
 
@@ -622,37 +659,31 @@ class _EngineRestartWarning extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
-    final dark = colors.brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: dark ? colors.cueOn.withValues(alpha: 0.12) : colors.cueTint,
-        border: Border.all(color: colors.cueOn.withValues(alpha: 0.4)),
-        borderRadius: theme.style.borderRadius.pill,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            Icon(LucideIcons.triangleAlert, size: 14, color: colors.cueOn),
-            Flexible(
-              child: Text.rich(
-                style: theme.typography.body.xs.copyWith(color: colors.cueOn),
-                const TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Warning: ',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    TextSpan(text: 'Mixar will restart the audio engine.'),
-                  ],
-                ),
-              ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 14,
+          height: 17,
+          child: Center(
+            child: Icon(
+              LucideIcons.triangleAlert,
+              size: 14,
+              color: colors.mutedForeground,
             ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'Warning: Mixar will restart the audio engine.',
+            style: theme.typography.body.xs.copyWith(
+              color: colors.foreground,
+              height: 1.4,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
