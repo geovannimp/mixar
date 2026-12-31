@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +45,17 @@ EngineUiSnapshot _restingSnapshot() => const EngineUiSnapshot(
   masterDeck: -1,
   quantize: {0: false, 1: false, 2: false, 3: false},
 );
+
+EngineUiSnapshot _loadedTrackSnapshot({bool playing = false}) =>
+    EngineUiSnapshot(
+      running: true,
+      trackPaths: const {0: '/song.wav'},
+      trackIds: const {0: 't1'},
+      durationMs: const {0: 180000},
+      playing: {0: playing},
+      masterDeck: -1,
+      quantize: const {0: false},
+    );
 
 Future<List<String>> _pumpDeck(
   WidgetTester tester, {
@@ -486,15 +498,7 @@ void main() {
     await _pumpDeck(
       tester,
       size: const Size(306, 390),
-      snapshot: const EngineUiSnapshot(
-        running: true,
-        trackPaths: {0: '/song.wav'},
-        trackIds: {0: 't1'},
-        durationMs: {0: 180000},
-        playing: {0: false},
-        masterDeck: -1,
-        quantize: {0: false},
-      ),
+      snapshot: _loadedTrackSnapshot(),
     );
 
     final cueText = tester.widget<Text>(
@@ -540,15 +544,7 @@ void main() {
     await _pumpDeck(
       tester,
       size: const Size(306, 390),
-      snapshot: const EngineUiSnapshot(
-        running: true,
-        trackPaths: {0: '/song.wav'},
-        trackIds: {0: 't1'},
-        durationMs: {0: 180000},
-        playing: {0: true},
-        masterDeck: -1,
-        quantize: {0: false},
-      ),
+      snapshot: _loadedTrackSnapshot(playing: true),
     );
     final playingSurface = tester.widget<DecoratedBox>(
       _playSurface(LucideIcons.pause),
@@ -566,6 +562,82 @@ void main() {
     );
     expect(pauseIcon.size, 22);
     expect(pauseIcon.color, theme.colors.primary);
+  });
+
+  testWidgets('play hover brightens its border and icon', (tester) async {
+    final theme = MixarThemeData.dark();
+    await _pumpDeck(
+      tester,
+      size: const Size(306, 390),
+      snapshot: _loadedTrackSnapshot(),
+    );
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(-1, -1));
+    addTearDown(mouse.removePointer);
+    final playFinder = _playSurface();
+    await mouse.moveTo(tester.getCenter(playFinder));
+    await tester.pumpAndSettle();
+
+    final hoveredDecoration =
+        tester.widget<DecoratedBox>(playFinder).decoration as BoxDecoration;
+    expect(hoveredDecoration.border!.top.color, theme.colors.primary);
+    final hoveredIcon = tester.widget<Icon>(
+      find
+          .descendant(
+            of: find.byType(DeckPanel),
+            matching: find.byIcon(LucideIcons.play),
+          )
+          .first,
+    );
+    expect(hoveredIcon.color, theme.colors.primary);
+
+    await mouse.moveTo(const Offset(-1, -1));
+    await tester.pumpAndSettle();
+    final restingDecoration =
+        tester.widget<DecoratedBox>(playFinder).decoration as BoxDecoration;
+    expect(restingDecoration.border!.top.color, theme.colors.border);
+    final restingIcon = tester.widget<Icon>(
+      find
+          .descendant(
+            of: find.byType(DeckPanel),
+            matching: find.byIcon(LucideIcons.play),
+          )
+          .first,
+    );
+    expect(restingIcon.color, theme.colors.foreground);
+  });
+
+  testWidgets('play press brightens its border and icon', (tester) async {
+    final theme = MixarThemeData.dark();
+    await _pumpDeck(
+      tester,
+      size: const Size(306, 390),
+      snapshot: _loadedTrackSnapshot(),
+    );
+
+    final playFinder = _playSurface();
+    final gesture = await tester.startGesture(tester.getCenter(playFinder));
+    await tester.pump();
+
+    final pressedDecoration =
+        tester.widget<DecoratedBox>(playFinder).decoration as BoxDecoration;
+    expect(pressedDecoration.border!.top.color, theme.colors.primary);
+    final pressedIcon = tester.widget<Icon>(
+      find
+          .descendant(
+            of: find.byType(DeckPanel),
+            matching: find.byIcon(LucideIcons.play),
+          )
+          .first,
+    );
+    expect(pressedIcon.color, theme.colors.primary);
+
+    await gesture.cancel();
+    await tester.pump();
+    final restingDecoration =
+        tester.widget<DecoratedBox>(playFinder).decoration as BoxDecoration;
+    expect(restingDecoration.border!.top.color, theme.colors.border);
   });
 
   testWidgets('deck layout renders in light, dark and every accent palette', (
