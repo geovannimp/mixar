@@ -21,6 +21,7 @@ import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
 import 'package:gui_flutter/widgets/shell/mixar_icon_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -131,6 +132,11 @@ class KeyNotationValidator extends FieldValidator<String> {
   };
 }
 
+/// The host currently showing the track editor, if any. [showTrackEditDrawer]
+/// uses it to switch the open drawer to another track instead of stacking a
+/// second route. The host clears this in its `dispose`.
+_TrackEditHostState? _openTrackEditHost;
+
 /// Modal right-edge drawer editing every user-editable metadata field of a
 /// track. Edits are library-DB only: file tags are not rewritten.
 ///
@@ -172,53 +178,17 @@ Future<void> showTrackEditDrawer(
           .setError('Track no longer exists in the library');
       return;
     }
+    final host = _openTrackEditHost;
+    if (host != null && host.mounted) {
+      await host.requestTrack(track);
+      return;
+    }
     await Navigator.of(context, rootNavigator: true).push<void>(
       HeaderSafeDialogRoute<void>(
         barrierLabel: 'Edit track',
-        pageBuilder: (ctx, _, _) {
-          return Padding(
-            // The drawer stage is the body below the titlebar, as with the
-            // library drawer: the panel never covers the window controls.
-            padding: EdgeInsets.only(top: kAppHeaderHeight),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: SizedBox(
-                width: math.min(
-                  trackEditDrawerWidth,
-                  MediaQuery.sizeOf(ctx).width,
-                ),
-                height: double.infinity,
-                child: _TrackEditPanel(
-                  transport: transport,
-                  trackId: trackId,
-                  track: track,
-                ),
-              ),
-            ),
-          );
-        },
-        transitionBuilder: (dialogContext, animation, _, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              HeaderSafeBarrier(
-                onDismiss: () => Navigator.of(dialogContext).maybePop(),
-                label: 'Close edit',
-              ),
-              SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(1, 0),
-                  end: Offset.zero,
-                ).animate(curved),
-                child: child,
-              ),
-            ],
-          );
-        },
+        transitionBuilder: (_, _, _, child) => child,
+        pageBuilder: (ctx, _, _) =>
+            _TrackEditPage(transport: transport, track: track),
       ),
     );
   } on Object catch (e) {
@@ -226,6 +196,210 @@ Future<void> showTrackEditDrawer(
     if (context.mounted) {
       container.read(appNoticeProvider.notifier).setError('$e');
     }
+  }
+}
+
+class _TrackEditPage extends StatelessWidget {
+  const new({required this.transport, required this.track});
+
+  final LibraryTransport transport;
+  final LibraryTrackSummary track;
+
+  @override
+  Widget build(BuildContext context) {
+    final animation =
+        ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final window = constraints.biggest;
+        final compact = window.width < mixarDialogBreakpoint;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (compact)
+              HeaderSafeBarrier(
+                key: const ValueKey('track-edit-barrier'),
+                onDismiss: () => Navigator.of(context).maybePop(),
+                label: 'Close edit',
+              ),
+            Positioned(
+              key: const ValueKey('track-edit-position'),
+              top: compact ? 48 : kAppHeaderHeight,
+              left: compact ? 0 : null,
+              right: 0,
+              width: compact
+                  ? null
+                  : math.min(trackEditDrawerWidth, window.width),
+              bottom: 0,
+              child: _TrackEditTransition(
+                animation: animation,
+                compact: compact,
+                reduceMotion: reduceMotion,
+                child: _TrackEditHost(
+                  key: const ValueKey('track-edit-host'),
+                  transport: transport,
+                  initialTrack: track,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TrackEditTransition extends StatelessWidget {
+  const new({
+    required this.animation,
+    required this.compact,
+    required this.reduceMotion,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final bool compact;
+  final bool reduceMotion;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final curved = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+    if (reduceMotion) {
+      return FadeTransition(opacity: curved, child: child);
+    }
+    final begin = compact ? const Offset(0, 1) : const Offset(1, 0);
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(begin: begin, end: Offset.zero).animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _TrackEditHost extends StatefulWidget {
+  const new({required this.transport, required this.initialTrack, super.key});
+
+  final LibraryTransport transport;
+  final LibraryTrackSummary initialTrack;
+
+  @override
+  State<_TrackEditHost> createState() => _TrackEditHostState();
+}
+
+class _TrackEditHostState extends State<_TrackEditHost> {
+  late LibraryTrackSummary _track;
+  LibraryTrackSummary? _waitingTrack;
+  var _dirty = false;
+  var _saving = false;
+  var _askingDiscard = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _track = widget.initialTrack;
+    _openTrackEditHost = this;
+  }
+
+  @override
+  void dispose() {
+    if (identical(_openTrackEditHost, this)) {
+      _openTrackEditHost = null;
+    }
+    super.dispose();
+  }
+
+  void _reportState({required bool dirty, required bool saving}) {
+    _dirty = dirty;
+    _saving = saving;
+  }
+
+  Future<void> requestTrack(LibraryTrackSummary next) async {
+    if (!mounted) {
+      return;
+    }
+    if (next.id == _track.id) {
+      // Editing the open track again keeps whatever is typed in the form.
+      _waitingTrack = null;
+      return;
+    }
+    if (_saving) {
+      // A newer request replaces one already waiting for the save.
+      _waitingTrack = next;
+      return;
+    }
+    if (_dirty) {
+      if (_askingDiscard) {
+        return;
+      }
+      _askingDiscard = true;
+      final discard = await showMixarConfirm<bool>(
+        context: context,
+        title: 'Discard changes?',
+        actions: const [
+          MixarDialogAction(
+            label: 'Keep editing',
+            value: false,
+            variant: MixarButtonVariant.outline,
+          ),
+          MixarDialogAction(
+            label: 'Discard',
+            value: true,
+            variant: MixarButtonVariant.destructive,
+          ),
+        ],
+      );
+      _askingDiscard = false;
+      if (!mounted || discard != true) {
+        return;
+      }
+    }
+    setState(() {
+      _track = next;
+      _dirty = false;
+      _saving = false;
+    });
+  }
+
+  bool _handleSaveSucceeded() {
+    final waiting = _waitingTrack;
+    if (waiting != null) {
+      _waitingTrack = null;
+      setState(() {
+        _track = waiting;
+        _dirty = false;
+        _saving = false;
+      });
+      return false;
+    }
+    return true;
+  }
+
+  void _handleSaveFailed() {
+    _waitingTrack = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < mixarDialogBreakpoint;
+    return MixarToastClearance(
+      insets: compact
+          ? const EdgeInsets.only(bottom: 80)
+          : const EdgeInsets.only(right: trackEditDrawerWidth),
+      child: _TrackEditPanel(
+        key: ValueKey(_track.id),
+        transport: widget.transport,
+        trackId: _track.id,
+        track: _track,
+        onStateChanged: _reportState,
+        onSaveSucceeded: _handleSaveSucceeded,
+        onSaveFailed: _handleSaveFailed,
+      ),
+    );
   }
 }
 
@@ -490,11 +664,19 @@ class _TrackEditPanel extends HookConsumerWidget {
     required this.transport,
     required this.trackId,
     required this.track,
+    required this.onStateChanged,
+    required this.onSaveSucceeded,
+    required this.onSaveFailed,
+    super.key,
   });
 
   final LibraryTransport transport;
   final String trackId;
   final LibraryTrackSummary track;
+  final void Function({required bool dirty, required bool saving})
+  onStateChanged;
+  final bool Function() onSaveSucceeded;
+  final VoidCallback onSaveFailed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -537,6 +719,10 @@ class _TrackEditPanel extends HookConsumerWidget {
           () => dismissed.value = true,
       [],
     );
+    useEffect(() {
+      onStateChanged(dirty: hasChanges, saving: saving.value);
+      return () {};
+    }, [hasChanges, saving.value]);
 
     Future<void> askDiscard() async {
       if (askingDiscard.value || !context.mounted) {
@@ -665,6 +851,12 @@ class _TrackEditPanel extends HookConsumerWidget {
         if (dismissed.value) {
           return;
         }
+        // The host decides whether a waiting switch replaces this track or
+        // this save closes the drawer.
+        final shouldClose = onSaveSucceeded();
+        if (!shouldClose) {
+          return;
+        }
         // Let PopScope observe the allowed pop before popping. If a discard
         // question is on top, this route is not current: leave it alone and
         // do not arm its PopScope; the question's answer decides what happens.
@@ -683,6 +875,7 @@ class _TrackEditPanel extends HookConsumerWidget {
           });
         }
       } on Object catch (e) {
+        onSaveFailed();
         final closed =
             dismissed.value ||
             !context.mounted ||
@@ -704,6 +897,20 @@ class _TrackEditPanel extends HookConsumerWidget {
       fontWeight: FontWeight.w700,
       color: theme.colors.foreground,
     );
+    final compact = MediaQuery.sizeOf(context).width < mixarDialogBreakpoint;
+    final panelRadius = compact
+        ? BorderRadius.vertical(
+            top: Radius.circular(theme.style.borderRadius.dialog.topLeft.x),
+          )
+        : null;
+    final panelBorder = compact
+        ? Border.all(color: theme.colors.border, width: theme.style.borderWidth)
+        : Border(
+            left: BorderSide(
+              color: theme.colors.border,
+              width: theme.style.borderWidth,
+            ),
+          );
 
     return CallbackShortcuts(
       bindings: {
@@ -719,293 +926,337 @@ class _TrackEditPanel extends HookConsumerWidget {
           }
         },
         child: DecoratedBox(
+          key: const Key('track-edit-surface'),
           // Fill stays behind the content; the edge rule is painted in the
           // foreground so the content cannot cover the hairline.
-          decoration: BoxDecoration(color: theme.colors.card),
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              // Square corners, flush to the screen edge: only the inner edge
-              // rule.
-              border: Border(
-                left: BorderSide(
-                  color: theme.colors.border,
-                  width: theme.style.borderWidth,
-                ),
+          decoration: BoxDecoration(
+            color: theme.colors.card,
+            borderRadius: panelRadius,
+            boxShadow: kMixarFloatingShadow,
+          ),
+          child: ClipRRect(
+            borderRadius: panelRadius ?? BorderRadius.zero,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: panelRadius,
+                border: panelBorder,
               ),
-            ),
-            child: HookedForm(
-              form: form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 16, 12),
-                    child: Row(
-                      children: [
-                        SizedBox.square(
-                          dimension: _editCoverSize,
-                          child: TrackArtworkThumb(
-                            trackId: trackId,
-                            size: _editCoverSize,
+              child: HookedForm(
+                form: form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? 16 : 24,
+                        12,
+                        16,
+                        12,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox.square(
+                            dimension: _editCoverSize,
+                            child: TrackArtworkThumb(
+                              trackId: trackId,
+                              size: _editCoverSize,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.typography.body.md.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              if (artist != null && artist.isNotEmpty) ...[
-                                const SizedBox(height: 2),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 Text(
-                                  artist,
+                                  title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.typography.body.sm.copyWith(
-                                    color: theme.colors.mutedForeground,
+                                  style: theme.typography.body.md.copyWith(
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        AppButton.icon(
-                          variant: MixarButtonVariant.ghost,
-                          semanticsLabel: 'Close',
-                          onPress: () => Navigator.of(context).maybePop(),
-                          child: const Icon(LucideIcons.x, size: 20),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 12,
-                              children: [
-                                Text(
-                                  'Rating and colour',
-                                  style: sectionTitleStyle,
-                                ),
-                                _StarRating(
-                                  value: rating.value,
-                                  onChanged: (value) => rating.value = value,
-                                ),
-                                _ColorLabelPicker(
-                                  value: color.value,
-                                  onChanged: (value) => color.value = value,
-                                ),
+                                if (artist != null && artist.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.typography.body.sm.copyWith(
+                                      color: theme.colors.mutedForeground,
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
-                          _FormSection(
-                            title: 'Main',
-                            topPadding: 24,
-                            gap: 16,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 16,
-                              children: [
-                                _buildField(
-                                  context,
-                                  'Title',
-                                  TrackFormField.title,
-                                  autofocus: true,
-                                ),
-                                _buildField(
-                                  context,
-                                  'Artist',
-                                  TrackFormField.artist,
-                                ),
-                                _buildField(
-                                  context,
-                                  'Album',
-                                  TrackFormField.album,
-                                ),
-                                _buildField(
-                                  context,
-                                  'Genre',
-                                  TrackFormField.genre,
-                                ),
-                              ],
-                            ),
-                          ),
-                          _FormSection(
-                            title: 'Mixing',
-                            topPadding: 24,
-                            gap: 16,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 16,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: _buildField(
-                                        context,
-                                        'BPM',
-                                        TrackFormField.bpm,
-                                        // Decimal allowed: fractional BPMs are
-                                        // supported end to end (parseBpm,
-                                        // _formatBpm, the stored column).
-                                        keyboardType: _bpmKeyboardType,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: _buildField(
-                                        context,
-                                        'Key',
-                                        TrackFormField.key,
-                                        hint: 'e.g. Am, or Camelot 8A',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    if (track.energy case final energy?)
-                                      Flexible(
-                                        child: Text(
-                                          'Energy · $energy/10',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.typography.body.sm
-                                              .copyWith(
-                                                color: theme
-                                                    .colors
-                                                    .mutedForeground,
-                                              ),
-                                        ),
-                                      )
-                                    else
-                                      const SizedBox.shrink(),
-                                    _PlayCountRow(trackId: trackId),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          _FormSection(
-                            title: 'Release',
-                            topPadding: 24,
-                            gap: 16,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 16,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: _buildField(
-                                        context,
-                                        'Year',
-                                        TrackFormField.year,
-                                        hint: 'Release year',
-                                        keyboardType: TextInputType.number,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: _buildField(
-                                        context,
-                                        'Track #',
-                                        TrackFormField.trackNumber,
-                                        keyboardType: TextInputType.number,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: _buildField(
-                                        context,
-                                        'Disc #',
-                                        TrackFormField.discNumber,
-                                        keyboardType: TextInputType.number,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                _buildField(
-                                  context,
-                                  'ISRC',
-                                  TrackFormField.isrc,
-                                  hint: 'International Standard Recording Code',
-                                ),
-                              ],
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 24),
-                            child: _buildField(
-                              context,
-                              'Comment',
-                              TrackFormField.comment,
-                              maxLines: 3,
-                              labelStyle: sectionTitleStyle,
-                            ),
+                          const SizedBox(width: 12),
+                          AppButton.icon(
+                            variant: MixarButtonVariant.ghost,
+                            semanticsLabel: 'Close',
+                            onPress: () => Navigator.of(context).maybePop(),
+                            child: const Icon(LucideIcons.x, size: 20),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                  // Outside the scroll area so the action stays reachable in
-                  // short windows. Dismissal goes through PopScope above.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
-                      children: [
-                        if (saveError.value case final error?)
-                          MixarIconRow(
-                            icon: LucideIcons.circleAlert,
-                            tone: MixarIconRowTone.destructive,
-                            text: error,
-                          ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          spacing: 8,
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 16 : 24,
+                          0,
+                          compact ? 16 : 24,
+                          32,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            AppButton(
-                              variant: MixarButtonVariant.outline,
-                              mainAxisSize: MainAxisSize.min,
-                              onPress: () => Navigator.of(context).maybePop(),
-                              child: const Text('Cancel'),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                spacing: 12,
+                                children: [
+                                  Text(
+                                    'Rating and colour',
+                                    style: sectionTitleStyle,
+                                  ),
+                                  _StarRating(
+                                    value: rating.value,
+                                    onChanged: (value) => rating.value = value,
+                                  ),
+                                  _ColorLabelPicker(
+                                    value: color.value,
+                                    onChanged: (value) => color.value = value,
+                                  ),
+                                ],
+                              ),
                             ),
-                            AppButton(
-                              mainAxisSize: MainAxisSize.min,
-                              onPress: hasChanges && !saving.value
-                                  ? save
-                                  : null,
-                              child: const Text('Save track'),
+                            _FormSection(
+                              title: 'Main',
+                              topPadding: 24,
+                              gap: 16,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                spacing: 16,
+                                children: [
+                                  _buildField(
+                                    context,
+                                    'Title',
+                                    TrackFormField.title,
+                                    autofocus: true,
+                                  ),
+                                  _buildField(
+                                    context,
+                                    'Artist',
+                                    TrackFormField.artist,
+                                  ),
+                                  _buildField(
+                                    context,
+                                    'Album',
+                                    TrackFormField.album,
+                                  ),
+                                  _buildField(
+                                    context,
+                                    'Genre',
+                                    TrackFormField.genre,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _FormSection(
+                              title: 'Mixing',
+                              topPadding: 24,
+                              gap: 16,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                spacing: 16,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: _buildField(
+                                          context,
+                                          'BPM',
+                                          TrackFormField.bpm,
+                                          // Decimal allowed: fractional BPMs
+                                          // are supported end to end
+                                          // (parseBpm, _formatBpm, the stored
+                                          // column).
+                                          keyboardType: _bpmKeyboardType,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        child: _buildField(
+                                          context,
+                                          'Key',
+                                          TrackFormField.key,
+                                          hint: 'e.g. Am, or Camelot 8A',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      if (track.energy case final energy?)
+                                        Flexible(
+                                          child: Text(
+                                            'Energy · $energy/10',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.typography.body.sm
+                                                .copyWith(
+                                                  color: theme
+                                                      .colors
+                                                      .mutedForeground,
+                                                ),
+                                          ),
+                                        )
+                                      else
+                                        const SizedBox.shrink(),
+                                      _PlayCountRow(trackId: trackId),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _FormSection(
+                              title: 'Release',
+                              topPadding: 24,
+                              gap: 16,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                spacing: 16,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: _buildField(
+                                          context,
+                                          'Year',
+                                          TrackFormField.year,
+                                          hint: 'Release year',
+                                          keyboardType: TextInputType.number,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: _buildField(
+                                          context,
+                                          'Track #',
+                                          TrackFormField.trackNumber,
+                                          keyboardType: TextInputType.number,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: _buildField(
+                                          context,
+                                          'Disc #',
+                                          TrackFormField.discNumber,
+                                          keyboardType: TextInputType.number,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  _buildField(
+                                    context,
+                                    'ISRC',
+                                    TrackFormField.isrc,
+                                    hint:
+                                        'International Standard Recording Code',
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 24),
+                              child: _buildField(
+                                context,
+                                'Comment',
+                                TrackFormField.comment,
+                                maxLines: 3,
+                                labelStyle: sectionTitleStyle,
+                              ),
                             ),
                           ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                    // Outside the scroll area so the action stays reachable in
+                    // short windows. Dismissal goes through PopScope above.
+                    Padding(
+                      padding: compact
+                          ? const EdgeInsets.fromLTRB(16, 16, 16, 16)
+                          : const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                      child: Builder(
+                        builder: (_) {
+                          final cancel = AppButton(
+                            variant: MixarButtonVariant.outline,
+                            mainAxisSize: compact
+                                ? MainAxisSize.max
+                                : MainAxisSize.min,
+                            shrinkContent: compact,
+                            onPress: () => Navigator.of(context).maybePop(),
+                            child: const Text('Cancel'),
+                          );
+                          final saveButton = AppButton(
+                            mainAxisSize: compact
+                                ? MainAxisSize.max
+                                : MainAxisSize.min,
+                            shrinkContent: compact,
+                            onPress: hasChanges && !saving.value ? save : null,
+                            child: const Text('Save track'),
+                          );
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 12,
+                            children: [
+                              if (saveError.value case final error?)
+                                MixarIconRow(
+                                  icon: LucideIcons.circleAlert,
+                                  tone: MixarIconRowTone.destructive,
+                                  text: error,
+                                ),
+                              if (compact)
+                                Row(
+                                  spacing: 8,
+                                  children: [
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 48,
+                                        child: cancel,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 48,
+                                        child: saveButton,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  spacing: 8,
+                                  children: [cancel, saveButton],
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

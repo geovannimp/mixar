@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/providers/library/history_refresh.dart';
 import 'package:gui_flutter/providers/library/play_count_provider.dart';
@@ -16,6 +17,7 @@ import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
+import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_library_transport.dart';
@@ -41,8 +43,161 @@ const _track = LibraryTrackSummary(
   path: '/tmp/t1.wav',
 );
 
+const _track2 = LibraryTrackSummary(
+  id: 't2',
+  displayName: 'Second',
+  title: 'Second',
+  artist: 'Other',
+  album: 'Other Album',
+  genre: 'Techno',
+  bpm: 130,
+  key: '8A',
+  path: '/tmp/t2.wav',
+);
+
+LibraryTrackSummary? _trackById(String id) => switch (id) {
+  't1' => _track,
+  't2' => _track2,
+  _ => null,
+};
+
+class _ForceReduceMotion extends StatelessWidget {
+  const new({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+      child: child,
+    );
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  void setTestSize(WidgetTester tester, Size size) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  Future<FakeLibraryTransport> pumpBackdropApp(
+    WidgetTester tester, {
+    required FakeLibraryTransport fake,
+    Size size = const Size(1280, 800),
+    bool disableAnimations = false,
+    bool showSecondTrackTrigger = false,
+    ValueNotifier<int>? libraryTaps,
+    ValueNotifier<int>? deckTaps,
+  }) async {
+    setTestSize(tester, size);
+    addTearDown(fake.dispose);
+    final theme = MixarThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          libraryTransportProvider.overrideWith((ref) async => fake),
+          appSettingsProvider.overrideWith(
+            (ref) async => copyAppSettings(defaultAppSettings()),
+          ),
+        ],
+        child: mixarTestMaterialApp(
+          theme: theme,
+          wrapChild: disableAnimations
+              ? (child) => _ForceReduceMotion(child: child)
+              : null,
+          home: Builder(
+            builder: (context) {
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
+              void open(String id) =>
+                  showTrackEditDrawer(context, container, trackId: id);
+              return Stack(
+                children: [
+                  Positioned(
+                    left: 40,
+                    top: 100,
+                    child: GestureDetector(
+                      key: const Key('open-t1'),
+                      onTap: () => open('t1'),
+                      child: const SizedBox(
+                        width: 120,
+                        height: 48,
+                        child: Text('open'),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 40,
+                    top: 200,
+                    child: GestureDetector(
+                      key: const Key('library-row'),
+                      onTap: () => libraryTaps?.value++,
+                      child: const SizedBox(
+                        width: 120,
+                        height: 48,
+                        child: Text('library row'),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 520,
+                    top: 300,
+                    child: GestureDetector(
+                      key: const Key('deck-button'),
+                      onTap: () => deckTaps?.value++,
+                      child: const SizedBox(
+                        width: 120,
+                        height: 48,
+                        child: Text('deck button'),
+                      ),
+                    ),
+                  ),
+                  if (showSecondTrackTrigger)
+                    Positioned(
+                      left: 40,
+                      top: 300,
+                      child: GestureDetector(
+                        key: const Key('edit-t2'),
+                        onTap: () => open('t2'),
+                        child: const SizedBox(
+                          width: 120,
+                          height: 48,
+                          child: Text('edit t2'),
+                        ),
+                      ),
+                    ),
+                  if (showSecondTrackTrigger)
+                    Positioned(
+                      left: 40,
+                      top: 380,
+                      child: GestureDetector(
+                        key: const Key('edit-t1'),
+                        onTap: () => open('t1'),
+                        child: const SizedBox(
+                          width: 120,
+                          height: 48,
+                          child: Text('edit t1'),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    return fake;
+  }
+
+  FakeLibraryTransport switchingFake() =>
+      FakeLibraryTransport(getTrackHandler: (id) async => _trackById(id));
 
   Future<FakeLibraryTransport> pumpDrawer(
     WidgetTester tester, [
@@ -119,6 +274,27 @@ void main() {
     await tester.tap(find.text('Save track'));
     await tester.pumpAndSettle();
   }
+
+  String titleText(WidgetTester tester) =>
+      tester.widget<EditableText>(fieldFor('Title')).controller.text;
+
+  Finder surface() => find.byKey(const Key('track-edit-surface'));
+
+  BoxDecoration panelBorderDecoration(WidgetTester tester) {
+    final boxes = tester.widgetList<DecoratedBox>(
+      find.ancestor(
+        of: find.text('Save track'),
+        matching: find.byType(DecoratedBox),
+      ),
+    );
+    return boxes
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((decoration) => decoration.border != null);
+  }
+
+  Finder toastCardFor(String text) =>
+      find.ancestor(of: find.text(text), matching: find.byType(IntrinsicWidth));
 
   testWidgets('drawer prefills and saves every editable field', (tester) async {
     final fake = await pumpDrawer(tester);
@@ -706,11 +882,14 @@ void main() {
       ((surface.decoration as BoxDecoration).border! as Border).left.width,
       greaterThan(0),
     );
-    // The visible dim stops at the header, so the titlebar stays bright.
-    final barrier = tester
-        .widgetList<ModalBarrier>(find.byType(ModalBarrier))
-        .firstWhere((b) => b.color == kMixarDialogScrimColor);
-    expect(tester.getRect(find.byWidget(barrier)).top, kAppHeaderHeight);
+    // Wide has no scrim: the library stays usable beside the drawer.
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ModalBarrier && widget.color == kMixarDialogScrimColor,
+      ),
+      findsNothing,
+    );
 
     // A titlebar press must not dismiss the drawer.
     await tester.tapAt(const Offset(40, 20));
@@ -719,16 +898,22 @@ void main() {
   });
 
   testWidgets('tapping the barrier closes without saving', (tester) async {
+    setTestSize(tester, const Size(390, 844));
     final fake = await pumpDrawer(tester);
 
     await tester.enterText(fieldFor('Title'), 'Discarded');
     await tester.pump();
 
-    // Derive the barrier point from the drawer's own geometry: half way to
-    // whatever the panel's left edge actually is, so a width/layout change
-    // moves the tap with it instead of leaving a magic coordinate behind.
-    final saveTopLeft = tester.getTopLeft(find.text('Save track'));
-    await tester.tapAt(Offset(saveTopLeft.dx / 2, saveTopLeft.dy));
+    // On a phone the sheet starts 48 under the top. The barrier sits above it
+    // under the titlebar, which is 40 high on desktop-sized test runners.
+    expect(
+      kAppHeaderHeight,
+      lessThan(48),
+      reason: 'this test taps the scrim strip above the sheet',
+    );
+    await tester.tapAt(
+      Offset(195, kAppHeaderHeight + (48 - kAppHeaderHeight) / 2),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Discard changes?'), findsOneWidget);
     await tester.tap(find.text('Discard'));
@@ -1133,5 +1318,338 @@ void main() {
       reason: 'the old result is dropped',
     );
     expect(find.text('13'), findsNothing);
+  });
+
+  testWidgets('wide: no scrim, and a library row behind it can be pressed', (
+    tester,
+  ) async {
+    final libraryTaps = ValueNotifier<int>(0);
+    addTearDown(libraryTaps.dispose);
+    final fake = switchingFake();
+    await pumpBackdropApp(tester, fake: fake, libraryTaps: libraryTaps);
+
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ModalBarrier && widget.color == kMixarDialogScrimColor,
+      ),
+      findsNothing,
+      reason: 'wide has no scrim behind the drawer',
+    );
+    expect(tester.getRect(surface()).left, 880);
+    expect(tester.getRect(surface()).width, 400);
+
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('library-row'))));
+    await tester.pump();
+    expect(libraryTaps.value, 1, reason: 'the library row received the press');
+    expect(surface(), findsOneWidget, reason: 'the drawer stayed open');
+  });
+
+  testWidgets('wide: a deck button behind it can be pressed', (tester) async {
+    final deckTaps = ValueNotifier<int>(0);
+    addTearDown(deckTaps.dispose);
+    final fake = switchingFake();
+    await pumpBackdropApp(tester, fake: fake, deckTaps: deckTaps);
+
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('deck-button'))));
+    await tester.pump();
+    expect(deckTaps.value, 1, reason: 'the deck button received the press');
+    expect(surface(), findsOneWidget, reason: 'the drawer stayed open');
+  });
+
+  testWidgets('edit on another track shows that track in the same drawer', (
+    tester,
+  ) async {
+    final fake = switchingFake();
+    await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
+
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    expect(titleText(tester), 'Track');
+
+    await tester.tap(find.byKey(const Key('edit-t2')));
+    await tester.pumpAndSettle();
+
+    expect(titleText(tester), 'Second');
+    expect(surface(), findsOneWidget, reason: 'one drawer in the tree');
+    expect(find.text('Save track'), findsOneWidget);
+    expect(saveEnabled(tester), isFalse, reason: 'the new form is clean');
+  });
+
+  testWidgets('edit on another track with changes asks first', (tester) async {
+    final fake = switchingFake();
+    await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(fieldFor('Title'), 'Typed');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('edit-t2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(titleText(tester), 'Typed');
+    expect(surface(), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('edit-t2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+
+    expect(titleText(tester), 'Second');
+    expect(surface(), findsOneWidget, reason: 'still one drawer');
+    expect(saveEnabled(tester), isFalse, reason: 'the new form is clean');
+  });
+
+  testWidgets('edit on the same track keeps the text', (tester) async {
+    final fake = switchingFake();
+    await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(fieldFor('Title'), 'Typed');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('edit-t1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(titleText(tester), 'Typed');
+    expect(surface(), findsOneWidget);
+    expect(find.text('Save track'), findsOneWidget);
+  });
+
+  testWidgets('switching while a save runs waits for the save', (tester) async {
+    final gate = Completer<void>();
+    final fake = switchingFake()
+      ..updateTrackMetadataHandler = (call) async {
+        await gate.future;
+      };
+    await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(fieldFor('Title'), 'Edited');
+    await tester.pump();
+    await tester.tap(find.text('Save track'));
+    await tester.pump();
+    expect(fake.updateTrackMetadataCalls, hasLength(1));
+
+    await tester.tap(find.byKey(const Key('edit-t2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(titleText(tester), 'Edited', reason: 'the save is still running');
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(fake.updateTrackMetadataCalls, hasLength(1));
+    expect(fake.updateTrackMetadataCalls.single.trackId, 't1');
+    expect(fake.updateTrackMetadataCalls.single.title, 'Edited');
+    expect(titleText(tester), 'Second');
+    expect(surface(), findsOneWidget, reason: 'drawer stays open on new track');
+  });
+
+  testWidgets('a failed save drops the waiting switch and keeps the text', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    var calls = 0;
+    final fake = switchingFake()
+      ..updateTrackMetadataHandler = (call) async {
+        calls++;
+        if (calls == 1) {
+          await gate.future;
+          throw StateError('backend down');
+        }
+      };
+    await pumpBackdropApp(tester, fake: fake, showSecondTrackTrigger: true);
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(fieldFor('Title'), 'Edited');
+    await tester.pump();
+    await tester.tap(find.text('Save track'));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('edit-t2')));
+    await tester.pumpAndSettle();
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(titleText(tester), 'Edited');
+    expect(find.textContaining('backend down'), findsOneWidget);
+    expect(surface(), findsOneWidget);
+    expect(find.text('Save track'), findsOneWidget);
+
+    // If the request were still waiting, this retry would switch to t2
+    // instead of closing after the save succeeds.
+    await tester.tap(find.text('Save track'));
+    await tester.pumpAndSettle();
+    expect(fake.updateTrackMetadataCalls, hasLength(2));
+    expect(find.text('Save track'), findsNothing, reason: 'drawer closed');
+  });
+
+  testWidgets('phone: sheet from the bottom, 48 under the top, with a scrim', (
+    tester,
+  ) async {
+    setTestSize(tester, const Size(390, 844));
+    await pumpDrawer(tester);
+
+    final rect = tester.getRect(surface());
+    expect(rect.left, 0);
+    expect(rect.right, 390);
+    expect(rect.top, 48);
+    expect(rect.bottom, 844);
+    final barrier = find.byWidgetPredicate(
+      (widget) =>
+          widget is ModalBarrier && widget.color == kMixarDialogScrimColor,
+    );
+    expect(barrier, findsOneWidget);
+    expect(tester.getRect(barrier).top, kAppHeaderHeight);
+
+    final cancel = tester.getSize(cancelButton());
+    final save = tester.getSize(saveButton());
+    expect(cancel.height, 48);
+    expect(save.height, 48);
+    expect(cancel.width, moreOrLessEquals(save.width, epsilon: 0.01));
+  });
+
+  testWidgets('narrowing from 1280 to 700 keeps the text', (tester) async {
+    setTestSize(tester, const Size(1280, 800));
+    await pumpDrawer(tester);
+    await tester.enterText(fieldFor('Title'), 'Typed');
+    await tester.pump();
+
+    tester.view.physicalSize = const Size(700, 800);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpAndSettle();
+
+    expect(titleText(tester), 'Typed');
+    final rect = tester.getRect(surface());
+    expect(rect.top, 48);
+    expect(rect.width, 700);
+  });
+
+  testWidgets('a toast stays left of the open drawer', (tester) async {
+    setTestSize(tester, const Size(1280, 800));
+    await pumpDrawer(tester);
+
+    showMixarToast(
+      context: tester.element(find.text('Save track')),
+      duration: null,
+      title: const Text('Toast'),
+    );
+    await tester.pumpAndSettle();
+
+    final toast = tester.getRect(toastCardFor('Toast'));
+    final drawer = tester.getRect(surface());
+    expect(toast.right, lessThanOrEqualTo(drawer.left));
+  });
+
+  testWidgets('phone: a toast sits above the sheet buttons', (tester) async {
+    setTestSize(tester, const Size(390, 844));
+    await pumpDrawer(tester);
+
+    showMixarToast(
+      context: tester.element(find.text('Save track')),
+      duration: null,
+      title: const Text('Phone toast'),
+    );
+    await tester.pumpAndSettle();
+
+    final toast = tester.getRect(toastCardFor('Phone toast'));
+    final saveTop = tester.getTopLeft(saveButton()).dy;
+    expect(toast.bottom, lessThanOrEqualTo(saveTop));
+  });
+
+  testWidgets(
+    'phone: the sheet slides up, rounds its top corners and has no left line',
+    (tester) async {
+      final fake = switchingFake();
+      await pumpBackdropApp(tester, fake: fake, size: const Size(390, 844));
+      await tester.tap(find.byKey(const Key('open-t1')));
+      await tester.pump();
+      expect(surface(), findsOneWidget);
+      final slides = find.ancestor(
+        of: surface(),
+        matching: find.byType(SlideTransition),
+      );
+      expect(slides, findsWidgets);
+      expect(
+        tester.widgetList<SlideTransition>(slides).first.position.value.dy,
+        greaterThan(0),
+        reason: 'it starts below the bottom edge and slides up',
+      );
+      await tester.pumpAndSettle();
+
+      final rect = tester.getRect(surface());
+      expect(rect.left, 0);
+      expect(rect.right, 390);
+      expect(rect.top, 48);
+      expect(rect.bottom, 844);
+
+      final expectedRadius = Radius.circular(
+        const MixarBorderRadius().dialog.topLeft.x,
+      );
+      final clip = tester
+          .widgetList<ClipRRect>(
+            find.descendant(of: surface(), matching: find.byType(ClipRRect)),
+          )
+          .firstWhere(
+            (clip) =>
+                clip.borderRadius is BorderRadius &&
+                (clip.borderRadius as BorderRadius).topLeft == expectedRadius,
+          );
+      final radius = clip.borderRadius as BorderRadius;
+      expect(radius.topLeft, expectedRadius);
+      expect(radius.topRight, expectedRadius);
+      expect(radius.bottomLeft, Radius.zero);
+      expect(radius.bottomRight, Radius.zero);
+
+      final border = panelBorderDecoration(tester).border! as Border;
+      expect(border.left.width, border.top.width);
+      expect(border.left.width, border.right.width);
+      expect(border.left.width, border.bottom.width);
+    },
+  );
+
+  testWidgets('reduced motion: the drawer and the sheet only fade', (
+    tester,
+  ) async {
+    final fake = switchingFake();
+    await pumpBackdropApp(tester, fake: fake, disableAnimations: true);
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(of: surface(), matching: find.byType(SlideTransition)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(of: surface(), matching: find.byType(FadeTransition)),
+      findsWidgets,
+    );
+    await tester.tap(find.bySemanticsLabel('Close'));
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-t1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(of: surface(), matching: find.byType(SlideTransition)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(of: surface(), matching: find.byType(FadeTransition)),
+      findsWidgets,
+    );
   });
 }
