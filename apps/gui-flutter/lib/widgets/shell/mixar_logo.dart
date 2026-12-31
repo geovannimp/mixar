@@ -17,11 +17,17 @@ class MixarLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = context.theme.colors.brightness == Brightness.dark;
-    return Image.asset(
-      dark ? kMixarLogoDarkAsset : kMixarLogoLightAsset,
-      width: kMixarLogoWidth,
-      height: kMixarLogoHeight,
-      semanticLabel: label,
+    // The dot on the "i" fills the top of the 17 px artwork, so the main
+    // letter body sits low in its box. A 6 px bottom inset lifts the image
+    // 3 px in a centred row and optically centres the wordmark on the text.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Image.asset(
+        dark ? kMixarLogoDarkAsset : kMixarLogoLightAsset,
+        width: kMixarLogoWidth,
+        height: kMixarLogoHeight,
+        semanticLabel: label,
+      ),
     );
   }
 }
