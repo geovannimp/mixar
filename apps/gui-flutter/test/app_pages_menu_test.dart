@@ -15,7 +15,6 @@ import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
-import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -155,20 +154,23 @@ void main() {
   testWidgets('the header names the open page beside the wordmark', (
     tester,
   ) async {
-    await pumpHeader(tester);
+    final semantics = tester.ensureSemantics();
+    try {
+      await pumpHeader(tester);
 
-    expect(
-      withinPagesButton(
-        find.byWidgetPredicate((w) => w is MixarLogo && w.label == 'Mixar'),
-      ),
-      findsOneWidget,
-      reason: 'the wordmark is part of the pages control',
-    );
-    expect(withinPagesButton(find.text('Booth')), findsOneWidget);
+      expect(
+        withinPagesButton(find.bySemanticsLabel('Mixar')),
+        findsOneWidget,
+        reason: 'the wordmark is part of the pages control',
+      );
+      expect(withinPagesButton(find.text('Booth')), findsOneWidget);
 
-    await pumpHeader(tester, tab: ShellTab.settings);
-    expect(withinPagesButton(find.text('Settings')), findsOneWidget);
-    expect(withinPagesButton(find.text('Booth')), findsNothing);
+      await pumpHeader(tester, tab: ShellTab.settings);
+      expect(withinPagesButton(find.text('Settings')), findsOneWidget);
+      expect(withinPagesButton(find.text('Booth')), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('the pages control sits at the centre of the window', (
