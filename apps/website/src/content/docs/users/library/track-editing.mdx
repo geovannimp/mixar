@@ -9,9 +9,10 @@ Mixar stores track metadata in its own database, and you can edit it there witho
 
 ## Edit a track
 
-1. Open the track's three-dot menu and choose **Edit…**. A panel opens along the right edge with every user-editable field.
-2. Change the values you need.
-3. Press **Save**. It stays disabled until something changes: a form edit, a rating change, or a colour change.
+1. Open the track's three-dot menu and choose **Edit…**. A drawer opens along the right edge with every user-editable field; on a phone it is a full-height sheet from the bottom. On a wide window the library stays usable beside it.
+2. Change the values you need. Fields are grouped under **Rating and colour**, **Main** (title, artist, album, genre), **Mixing** (BPM, key, energy, play count), **Release** (year, track, disc, ISRC) and **Comment**. Energy and play count are read-only.
+3. Press **Save track**. It stays disabled until something changes: a form edit, a rating change, or a colour change. If saving fails, the drawer stays open with everything you typed and shows the error above the buttons.
+4. To close, press **Cancel**, the close button or Esc. If you changed something, Mixar asks **Discard changes?** with **Keep editing** and **Discard**. Opening another track while changes are unsaved asks the same question.
 
 ### What you can edit
 
@@ -33,7 +34,7 @@ Clearing a field and saving removes the value. Fields you leave alone keep their
 
 ## Correct invalid values
 
-Invalid input blocks the save with **Fix the highlighted fields**, and each field carries its own message:
+Invalid input keeps the drawer open with everything you typed and shows the message under the field that owns it:
 
 | Message | Cause |
 | --- | --- |

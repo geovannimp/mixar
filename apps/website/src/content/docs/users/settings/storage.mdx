@@ -20,7 +20,7 @@ order: 607
 
 ## Sync stem cache
 
-**Sync** asks **Sync stem cache?**: "Removes stem files that are not listed in the library database, and drops DB rows whose files are missing. Referenced cache files and original audio are kept." Confirm with **Sync** or back out with **Cancel**.
+**Sync** asks **Sync stem cache?**: "Removes stem files that are not listed in the library database, and drops DB rows whose files are missing. Referenced cache files and original audio are kept." Confirm with **Sync stem cache** or back out with **Cancel**.
 
 The toast afterwards is "Stem cache already in sync" when nothing had to go, or "Removed 1 orphan stem file" / "Removed N orphan stem files". A failure reads "Sync failed" with the error under it.
 
@@ -28,11 +28,11 @@ The toast afterwards is "Stem cache already in sync" when nothing had to go, or 
 
 Each **Clear** confirms first, then acts:
 
-| Button | Dialog and body | Toast |
-| --- | --- | --- |
-| Stem cache **Clear** | **Clear stem cache?** "Deletes generated stem files for all tracks. Original library audio is not touched." | "Stem cache cleared" |
-| Stem model **Clear** | **Clear stem model cache?** "Deletes downloaded stem separation models. They will re-download when needed." | "Stem model cleared" |
-| Waveform **Clear** | **Clear waveform cache?** "Deletes cached waveform overviews. They regenerate when you open a track." | "Waveform cache cleared" |
+| Button | Dialog and body | Confirm button | Toast |
+| --- | --- | --- | --- |
+| Stem cache **Clear** | **Clear stem cache?** "Deletes generated stem files for all tracks. Original library audio is not touched." | **Clear stem cache** | "Stem cache cleared" |
+| Stem model **Clear** | **Clear stem model cache?** "Deletes downloaded stem separation models. They will re-download when needed." | **Clear stem model cache** | "Stem model cleared" |
+| Waveform **Clear** | **Clear waveform cache?** "Deletes cached waveform overviews. They regenerate when you open a track." | **Clear waveform cache** | "Waveform cache cleared" |
 
 A failure reads "Clear failed" with the error. The buttons are disabled while a clear is running and until the usage figures have loaded.
 

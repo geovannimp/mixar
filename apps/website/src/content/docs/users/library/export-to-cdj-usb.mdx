@@ -19,10 +19,11 @@ The drive keeps working with rekordbox too. What Mixar writes is the same arrang
 
 1. Plug in the drive (or pick any folder, for a dry run).
 2. Open the collection you want on the drive and use the **⋮** menu at the top right of its track list → **Export to CDJ USB…**. The collection you have open is the one that gets written, so repeat this for every playlist or folder collection you want on the drive.
-3. In the dialog, set **Destination** to the drive's mount point. Type the path, or press **Browse…** to pick it in your system's own folder chooser. The dialog names the collection it is about to write.
+3. In the dialog, set **Destination** to the drive's mount point. Type the path, or press **Browse…** to pick it in your system's own folder chooser. The dialog names the collection it is about to write and its track count.
 4. Leave **Override files already on the drive** unchecked unless you want a full rewrite. With it off, a file already on the drive with the same name and size is reused as is.
-5. Press **Export**. While it runs the dialog shows **Exporting…**.
-6. Read the toast. It summarises the result, for example *Exported 42 tracks, 3 reused, 1 playlist, 1.2 GB copied*. If anything was skipped or dropped, that toast becomes a warning (with the count and the first few details) or an error toast instead.
+5. Press **Export**. While it runs the dialog shows **Exporting…** with a moving progress line, and the fields and buttons are dimmed. Cancel, the close button, Esc and a press outside do nothing until the export finishes or fails.
+6. Read the result in the dialog. It stays open and summarises what it wrote, for example *Exported 42 tracks, 3 reused, 1 playlist, 1.2 GB copied*, under the title **Exported**. If anything was skipped or dropped, the title reads **Exported with N warning(s)** or **Exported with N error(s)** and each warning or error is listed with an icon, a heading naming the track or the USB drive, and its message. Press **Done** to close.
+7. If the export failed, the dialog reads **CDJ USB export failed** with the reason. Press **Try again** to run it again, or **Close** to dismiss it.
 
 A big export takes a while. Every track in the collection is copied, and its analysis is computed while the export runs. You can keep browsing the library meanwhile. The export holds the library only for short moments, not for the whole run.
 
@@ -73,7 +74,7 @@ These have no destination in the device format, so exports leave them behind:
 | --- | --- |
 | The player says no database / shows nothing | The drive is not FAT32 or exFAT, or `PIONEER/rekordbox/export.pdb` is missing; re-export to the drive root. |
 | A track plays but shows no waveform | It had no analysis data when it was exported. The player analyzes it on first load; re-export after analyzing it in Mixar to get the waveform immediately. |
-| The export toast counts fewer tracks than the collection holds | Some tracks could not be written: the toast's error list names them (usually a file that moved or was deleted since it was imported). |
+| The export dialog counts fewer tracks than the collection holds | Some tracks could not be written: the dialog's error list names them (usually a file that moved or was deleted since it was imported). |
 | A stale track or playlist is still on the player | Nothing is deleted on re-export; remove it in Mixar and format the drive for a clean start. |
 
 <Callout type="note" title="First release">
