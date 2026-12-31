@@ -289,21 +289,21 @@ class _StarRating extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('Rating', style: muted),
-            Semantics(
-              button: true,
-              enabled: current > 0,
-              label: 'Clear rating',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: current > 0 ? () => onChanged(null) : null,
-                child: Text(
-                  'Clear',
-                  style: theme.typography.body.xs.copyWith(
-                    color: theme.colors.mutedForeground,
+            if (current > 0)
+              Semantics(
+                button: true,
+                label: 'Clear rating',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(null),
+                  child: Text(
+                    'Clear',
+                    style: theme.typography.body.xs.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
         Row(
@@ -560,7 +560,13 @@ class _TrackEditPanel extends HookConsumerWidget {
         ],
       );
       askingDiscard.value = false;
-      if (discard != true || !context.mounted) {
+      if (!context.mounted) {
+        return;
+      }
+      if (discard != true) {
+        // A save may have completed while the question was up; its allowed
+        // pop must not stay armed for a later edit.
+        allowPop.value = false;
         return;
       }
       allowPop.value = true;
@@ -604,9 +610,8 @@ class _TrackEditPanel extends HookConsumerWidget {
         bool isDirty(TrackFormField field) => dirty[field] ?? false;
         for (final field in TrackFormField.values) {
           if (isDirty(field) && !form.validateField(field)) {
-            container
-                .read(appNoticeProvider.notifier)
-                .setError('Fix the highlighted fields');
+            // The invalid field shows its error underneath it; nothing else
+            // reports a dialog error through appNotice while the drawer is up.
             return;
           }
         }
@@ -660,21 +665,23 @@ class _TrackEditPanel extends HookConsumerWidget {
         if (dismissed.value) {
           return;
         }
-        // Let PopScope observe the allowed pop before asking for confirmation.
-        allowPop.value = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (dismissed.value) {
-            return;
-          }
-          // A dismissed route is still `mounted` while it animates out, so
-          // `isCurrent` — not `context.mounted` — is the guard that stops a
-          // second pop from taking the route underneath the drawer. A null
-          // route means we cannot identify this drawer, so we do not pop at
-          // all.
-          if (route != null && route.isCurrent) {
-            navigator.pop();
-          }
-        });
+        // Let PopScope observe the allowed pop before popping. If a discard
+        // question is on top, this route is not current: leave it alone and
+        // do not arm its PopScope; the question's answer decides what happens.
+        if (route != null && route.isCurrent) {
+          allowPop.value = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (dismissed.value) {
+              return;
+            }
+            // A dismissed route is still `mounted` while it animates out, so
+            // `isCurrent` — not `context.mounted` — is the guard that stops a
+            // second pop from taking the route underneath the drawer.
+            if (route.isCurrent) {
+              navigator.pop();
+            }
+          });
+        }
       } on Object catch (e) {
         final closed =
             dismissed.value ||

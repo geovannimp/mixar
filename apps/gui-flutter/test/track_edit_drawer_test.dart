@@ -228,6 +228,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('rating-star-4')));
     await tester.pump();
     expect(find.text('★'), findsNothing, reason: 'toggled to unrated');
+    expect(
+      find.text('Clear'),
+      findsNothing,
+      reason: 'Clear hides when there is no rating to clear',
+    );
 
     await tester.tap(find.text('Save track'));
     await tester.pumpAndSettle();
@@ -430,8 +435,9 @@ void main() {
       tester.element(find.text('Save track')),
     );
     expect(
-      container.read(appNoticeProvider)?.message,
-      'Fix the highlighted fields',
+      container.read(appNoticeProvider),
+      isNull,
+      reason: 'field errors stay inline, with no toast',
     );
   });
   testWidgets('an untouched invalid prefill does not block other edits', (
@@ -601,6 +607,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Save track'), findsNothing, reason: 'drawer closed');
     expect(fake.updateTrackMetadataCalls, isEmpty);
+  });
+
+  testWidgets('Keep editing after a save finishes still guards later edits', (
+    tester,
+  ) async {
+    var reads = 0;
+    final gate = Completer<void>();
+    final fake = FakeLibraryTransport(
+      getTrackHandler: (id) async {
+        reads++;
+        if (reads == 2) {
+          await gate.future;
+        }
+        return _track;
+      },
+    );
+    await pumpDrawer(tester, fake);
+
+    await tester.enterText(fieldFor('Title'), 'Edited');
+    await tester.pump();
+    await tester.tap(find.text('Save track'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+
+    // The save finishes while the question is still on top.
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save track'), findsOneWidget, reason: 'drawer stays');
+    expect(fake.updateTrackMetadataCalls, hasLength(1));
+
+    await tester.enterText(fieldFor('Title'), 'Another edit');
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Close'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Discard changes?'),
+      findsOneWidget,
+      reason: 'the allowed pop from the finished save is not left armed',
+    );
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('closing without changes does not ask', (tester) async {
