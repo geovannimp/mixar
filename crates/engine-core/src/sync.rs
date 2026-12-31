@@ -191,12 +191,22 @@ pub(crate) fn snap_ms(ms: i32, bpm: Option<f64>, first_beat_ms: f64, quantize: b
     (((f64::from(ms) - phase) / beat).round() * beat + phase).round() as i32
 }
 
+/// Playback ratio that matches `slave_bpm` to the master's effective tempo.
+///
+/// Considers the master's half-time, same-tempo, and double-time octaves and
+/// picks the one closest to unity, so a 130 BPM deck synced to a 70 BPM master
+/// follows at 140 BPM (ratio ~1.077) instead of 70 BPM (ratio ~0.538).
 pub(crate) fn target_sync_speed(master_bpm: f64, master_speed: f32, slave_bpm: f64) -> f32 {
     let master_effective = master_bpm * f64::from(master_speed);
-    ((master_effective / slave_bpm) as f32).clamp(0.5, 2.0)
+    let same_tempo = master_effective / slave_bpm;
+    let best = [same_tempo, same_tempo * 2.0, same_tempo * 0.5]
+        .into_iter()
+        .min_by(|a, b| (a - 1.0).abs().total_cmp(&(b - 1.0).abs()))
+        .unwrap_or(same_tempo);
+    (best as f32).clamp(0.5, 2.0)
 }
 
-#[allow(clippy::too_many_arguments)] // master/slave pos+bpm+phase are parallel inputs
+#[allow(clippy::too_many_arguments)] // master/slave pos+bpm+rate+phase are parallel inputs
 pub(crate) fn beat_align_target(
     master_pos_ms: i32,
     slave_pos_ms: i32,
@@ -205,6 +215,8 @@ pub(crate) fn beat_align_target(
     slave_bpm: f64,
     master_first_beat_ms: f64,
     slave_first_beat_ms: f64,
+    master_rate: f64,
+    slave_rate: f64,
     quantize: bool,
 ) -> i32 {
     let master_pos = f64::from(master_pos_ms);
@@ -213,9 +225,13 @@ pub(crate) fn beat_align_target(
     let slave_beat = beat_ms(slave_bpm);
     // Phase relative to each deck's painted grid (not media t=0).
     let master_phase = (master_pos - master_first_beat_ms).rem_euclid(master_beat);
+    // Convert the master's phase into the slave's media beat, accounting for
+    // each deck's playback rate (including half/double-time sync). This makes
+    // a 70 BPM master and a 140 BPM slave line up on the same beat grid.
+    let slave_phase = (master_phase * slave_rate / master_rate).rem_euclid(slave_beat);
 
     let slave_beat_index = ((slave_pos - slave_first_beat_ms) / slave_beat).floor();
-    let mut target = slave_beat_index * slave_beat + slave_first_beat_ms + master_phase;
+    let mut target = slave_beat_index * slave_beat + slave_first_beat_ms + slave_phase;
     if target + slave_beat * 0.5 < slave_pos {
         target += slave_beat;
     }
@@ -476,6 +492,14 @@ impl Engine {
                 .ok_or_else(|| anyhow::anyhow!("Slave deck BPM is required for beat sync."))?;
             (bpm, control.first_beat_ms, control.quantize)
         };
+        let master_rate = f64::from(
+            self.deck_playback_ratio(master_id)
+                .ok_or_else(|| anyhow::anyhow!("Invalid master deck ID: {master_id}"))?,
+        );
+        let slave_rate = f64::from(
+            self.deck_playback_ratio(slave_id)
+                .ok_or_else(|| anyhow::anyhow!("Invalid slave deck ID: {slave_id}"))?,
+        );
         let (master_pos, _) = self.deck_playback_ms(master_id).unwrap_or((0, 0));
         let (slave_pos, duration) = self.deck_playback_ms(slave_id).unwrap_or((0, 0));
         let target = beat_align_target(
@@ -486,6 +510,8 @@ impl Engine {
             slave_bpm,
             master_first_beat_ms,
             slave_first_beat_ms,
+            master_rate,
+            slave_rate,
             quantize,
         );
         self.seek_deck(slave_id, target)
@@ -812,6 +838,42 @@ mod tests {
     }
 
     #[test]
+    fn target_sync_speed_prefers_double_tempo_when_closer() {
+        // Master 70 BPM, slave 130 BPM: 140 BPM (ratio 140/130) is closer to
+        // unity than 70 BPM (ratio 70/130).
+        let expected = 140.0 / 130.0;
+        let actual = target_sync_speed(70.0, 1.0, 130.0);
+        assert!(
+            (actual - expected).abs() < 1e-6,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn target_sync_speed_prefers_half_tempo_when_closer() {
+        // Master 160 BPM, slave 70 BPM: 80 BPM (ratio 80/70) is closer to
+        // unity than 160 BPM (ratio 160/70).
+        let expected = 80.0 / 70.0;
+        let actual = target_sync_speed(160.0, 1.0, 70.0);
+        assert!(
+            (actual - expected).abs() < 1e-6,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn target_sync_speed_uses_master_playback_ratio() {
+        // Master 70 BPM sped up 6% → 74.2 BPM, doubled to 148.4 BPM against a
+        // 130 BPM slave.
+        let expected = 148.4 / 130.0;
+        let actual = target_sync_speed(70.0, 1.06, 130.0);
+        assert!(
+            (actual - expected).abs() < 1e-5,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
     fn snap_ms_without_quantize_passes_through_including_negatives() {
         assert_eq!(snap_ms(500, Some(120.0), 0.0, false), 500);
         assert_eq!(snap_ms(-100, None, 0.0, false), -100);
@@ -843,9 +905,18 @@ mod tests {
         let target = beat_align_target(
             250,  // master mid-beat at 120 BPM
             -100, // slave before 0
-            10_000, 120.0, 120.0, 0.0, 0.0, false,
+            10_000, 120.0, 120.0, 0.0, 0.0, 1.0, 1.0, false,
         );
         assert!(target >= 0, "expected non-negative target, got {target}");
+    }
+
+    #[test]
+    fn beat_align_target_accounts_for_half_and_double_time_rates() {
+        // Master 60 BPM at 1.0 is a quarter beat in (250 ms). Slave 100 BPM
+        // synced double-time runs at 1.2× → 120 BPM, so its 600 ms media beat
+        // must start 300 ms in to line up with the master's next beat.
+        let target = beat_align_target(250, 0, 10_000, 60.0, 100.0, 0.0, 0.0, 1.0, 1.2, false);
+        assert_eq!(target, 300);
     }
 
     #[test]
