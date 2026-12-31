@@ -16,7 +16,7 @@ use common::source_with_bpm;
 use engine_core::EngineConfig;
 use engine_core::EngineSession;
 
-fn null_session_with_synced_decks() -> EngineSession {
+fn null_session_with_synced_decks(master_bpm: f64, slave_bpm: f64) -> EngineSession {
     let config = EngineConfig {
         backend: "null".to_string(),
         ..Default::default()
@@ -25,8 +25,8 @@ fn null_session_with_synced_decks() -> EngineSession {
     session.with_engine(|engine| engine.start()).expect("start");
     session
         .with_engine(|engine| {
-            engine.load_track(0, source_with_bpm("master.wav", 120.0))?;
-            engine.load_track(1, source_with_bpm("slave.wav", 100.0))?;
+            engine.load_track(0, source_with_bpm("master.wav", master_bpm))?;
+            engine.load_track(1, source_with_bpm("slave.wav", slave_bpm))?;
             Ok(())
         })
         .expect("load");
@@ -35,7 +35,7 @@ fn null_session_with_synced_decks() -> EngineSession {
 
 #[test]
 fn toggle_sync_publishes_tempo_mode_and_matched_speed() {
-    let session = null_session_with_synced_decks();
+    let session = null_session_with_synced_decks(120.0, 100.0);
     let mut evt = session.subscribe_evt_all("test").expect("sub");
 
     session
@@ -59,8 +59,58 @@ fn toggle_sync_publishes_tempo_mode_and_matched_speed() {
 }
 
 #[test]
+fn toggle_sync_prefers_double_tempo_when_closer() {
+    let session = null_session_with_synced_decks(70.0, 130.0);
+    let mut evt = session.subscribe_evt_all("test").expect("sub");
+
+    session
+        .publish_cmd(Command::SetMasterDeck(SetMasterDeck { deck: 0 }))
+        .expect("master");
+    let _ = recv_snapshot(&mut evt);
+
+    session
+        .publish_cmd(Command::ToggleSync(ToggleSync {
+            deck: 1,
+            beat_sync: false,
+        }))
+        .expect("toggle");
+
+    let update = recv_updated_where(&mut evt, |update| update.deck == 1);
+    // Master 70 BPM × 2 → slave 140 BPM (140/130 playback ratio), not 70 BPM.
+    let expected = 140.0 / 130.0;
+    assert!(
+        (update.playback_ratio - expected).abs() < 1e-3,
+        "slave should match double the master tempo, ratio={}",
+        update.playback_ratio
+    );
+}
+
+#[test]
+fn beat_sync_aligns_phase_at_double_tempo() {
+    // Master 60 BPM at 100 ms (0.1 beat), slave 100 BPM synced to 120 BPM
+    // (1.2×): the slave's 600 ms media beat must be 0.2 into its beat → 120 ms.
+    let session = null_session_with_synced_decks(60.0, 100.0);
+    let slave_pos = session
+        .with_engine(|engine| {
+            engine.set_master_deck(0)?;
+            engine.set_deck_quantize(1, false)?;
+            engine.seek_deck(0, 100)?;
+            engine.toggle_deck_sync(1, true)?;
+            Ok(engine
+                .deck_playback_ms(1)
+                .ok_or_else(|| anyhow::anyhow!("missing deck 1"))?
+                .0)
+        })
+        .expect("sync");
+    assert!(
+        (slave_pos - 120).abs() <= 1,
+        "expected slave beat phase at 120 ms, got {slave_pos}"
+    );
+}
+
+#[test]
 fn master_speed_change_updates_synced_slave() {
-    let session = null_session_with_synced_decks();
+    let session = null_session_with_synced_decks(120.0, 100.0);
     let mut evt = session.subscribe_evt_all("test").expect("sub");
 
     session
@@ -97,7 +147,7 @@ fn master_speed_change_updates_synced_slave() {
 
 #[test]
 fn tempo_sync_stays_locked_across_tempo_range_changes() {
-    let session = null_session_with_synced_decks();
+    let session = null_session_with_synced_decks(120.0, 100.0);
     let mut evt = session.subscribe_evt_all("test").expect("sub");
 
     session
@@ -158,7 +208,7 @@ fn tempo_sync_stays_locked_across_tempo_range_changes() {
 
 #[test]
 fn set_master_deck_publishes_status_with_master_deck() {
-    let session = null_session_with_synced_decks();
+    let session = null_session_with_synced_decks(120.0, 100.0);
     let mut evt = session.subscribe_evt_all("test").expect("sub");
 
     session
