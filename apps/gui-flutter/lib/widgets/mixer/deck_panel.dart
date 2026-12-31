@@ -523,16 +523,22 @@ class _DeckPlayButton extends ConsumerWidget {
               },
         semanticsLabel: playLabel,
         builder: (context, state) {
+          final highlighted =
+              !state.disabled && (state.hovered || state.pressed);
           final fill = playing
               ? theme.colors.primaryTint
               : theme.colors.secondary;
           final border = playing
               ? null
               : Border.all(
-                  color: theme.colors.border,
+                  color: highlighted
+                      ? theme.colors.primary
+                      : theme.colors.border,
                   width: theme.style.borderWidth,
                 );
-          final fg = playing ? theme.colors.primary : theme.colors.foreground;
+          final fg = playing || highlighted
+              ? theme.colors.primary
+              : theme.colors.foreground;
           return Opacity(
             opacity: state.disabled ? 0.5 : 1,
             child: DecoratedBox(
