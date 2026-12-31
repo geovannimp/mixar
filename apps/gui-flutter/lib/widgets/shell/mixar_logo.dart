@@ -17,16 +17,11 @@ class MixarLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = context.theme.colors.brightness == Brightness.dark;
-    return Padding(
-      // Empty space below the artwork lifts it within a centred row so the
-      // bottom of the M sits on the text baseline.
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Image.asset(
-        dark ? kMixarLogoDarkAsset : kMixarLogoLightAsset,
-        width: kMixarLogoWidth,
-        height: kMixarLogoHeight,
-        semanticLabel: label,
-      ),
+    return Image.asset(
+      dark ? kMixarLogoDarkAsset : kMixarLogoLightAsset,
+      width: kMixarLogoWidth,
+      height: kMixarLogoHeight,
+      semanticLabel: label,
     );
   }
 }

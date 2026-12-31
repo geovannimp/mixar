@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
@@ -31,21 +30,23 @@ void main() {
     expect(tester.getSize(find.byType(Image)), const Size(77, 17));
   });
 
-  testWidgets('sits on the same line as the page name', (tester) async {
+  testWidgets('is vertically centered with the page name', (tester) async {
     await loadMixarFonts();
     for (final desktop in [true, false]) {
       await pumpAppHeader(tester, desktop: desktop);
       final logo = tester.getRect(
         find.descendant(of: pagesMenuButton(), matching: find.byType(Image)),
       );
-      final text = find
-          .descendant(of: pagesMenuButton(), matching: find.byType(RichText))
-          .first;
-      final p = tester.renderObject<RenderParagraph>(text);
-      final baseline =
-          tester.getRect(text).top +
-          p.getDryBaseline(p.constraints, TextBaseline.alphabetic)!;
-      expect(logo.bottom, closeTo(baseline, 0.5), reason: 'desktop: $desktop');
+      final text = tester.getRect(
+        find
+            .descendant(of: pagesMenuButton(), matching: find.byType(RichText))
+            .first,
+      );
+      expect(
+        logo.center.dy,
+        closeTo(text.center.dy, 0.5),
+        reason: 'desktop: $desktop',
+      );
     }
     await drainFontRelayout(tester);
   });

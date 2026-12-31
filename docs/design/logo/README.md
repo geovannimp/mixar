@@ -38,6 +38,6 @@ The logo stays teal when someone picks another accent colour in the app.
 
 - Keep empty space around the logo, at least half the height of the M.
 - Full logo: at least 16 px high. For less, use the M alone.
-- Next to text: line up the bottom of the M with the bottom of the letters. Don't centre the whole file, because the dot on the i pushes the logo too low.
+- Next to text: centre the logo vertically with the text.
 - Don't redraw it, stretch it, tilt it, or add a shadow or an outline.
 - Don't put the teal version on a colour. Use the white or black one.
