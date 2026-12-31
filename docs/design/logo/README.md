@@ -20,7 +20,7 @@ The small files have wider gaps, so the lines between the shapes stay open.
 
 Three folders hold files that are ready to use:
 
-- `app/` goes in `apps/gui-flutter/assets/`. It holds the app icons. The app draws the wordmark straight from the SVG files, so copy `mixar-logo-small-dark.svg` and `mixar-logo-small-light.svg` there as `assets/mixar-logo-dark.svg` and `assets/mixar-logo-light.svg`. After replacing the icons, run `moon run gui-flutter:icons` to make the icons for Android, macOS, Windows and the web. Linux uses `mixar-icon.png` directly.
+- `app/` goes in `apps/gui-flutter/assets/`. It holds the app icons and the PNG wordmark exports. The app itself draws the wordmark from the SVG files, so copy `mixar-logo-small-dark.svg` and `mixar-logo-small-light.svg` there as `assets/mixar-logo-dark.svg` and `assets/mixar-logo-light.svg`. After replacing the icons, run `moon run gui-flutter:icons` to make the icons for Android, macOS, Windows and the web. Linux uses `mixar-icon.png` directly.
 - `website/` goes in `apps/website/public/`.
 - `readme/` goes in `docs/`. It is the picture at the top of the project's README.
 
