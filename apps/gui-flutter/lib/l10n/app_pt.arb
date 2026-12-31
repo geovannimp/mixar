@@ -774,22 +774,27 @@
   "cdjExportConfirmAction": "Exportar",
   "cdjExporting": "Exportando…",
   "cdjExportFailed": "Falha na exportação para CDJ USB",
-  "cdjExportFinishedWithErrors": "Exportação para CDJ USB terminou com {count} erro(s)",
-  "@cdjExportFinishedWithErrors": {
+  "cdjExportDoneTitle": "Exportado",
+  "cdjExportDoneWithWarnings": "{count, plural, =1{Exportado com 1 aviso} other{Exportado com {count} avisos}}",
+  "@cdjExportDoneWithWarnings": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "cdjExportFinishedWithWarnings": "Exportação para CDJ USB terminou com {count} aviso(s)",
-  "@cdjExportFinishedWithWarnings": {
+  "cdjExportDoneWithErrors": "{count, plural, =1{Exportado com 1 erro} other{Exportado com {count} erros}}",
+  "@cdjExportDoneWithErrors": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
+  "cdjExportDoneAction": "Concluído",
+  "cdjExportTryAgain": "Tentar novamente",
+  "cdjExportClose": "Fechar",
+  "cdjExportUsbDrive": "Pendrive USB",
   "cdjExportExported": "Exportado {parts}",
   "@cdjExportExported": {
     "placeholders": {

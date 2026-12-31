@@ -1808,14 +1808,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cdjExportFailed => 'CDJ USB export failed';
 
   @override
-  String cdjExportFinishedWithErrors(int count) {
-    return 'CDJ USB export finished with $count error(s)';
+  String get cdjExportDoneTitle => 'Exported';
+
+  @override
+  String cdjExportDoneWithWarnings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exported with $count warnings',
+      one: 'Exported with 1 warning',
+    );
+    return '$_temp0';
   }
 
   @override
-  String cdjExportFinishedWithWarnings(int count) {
-    return 'CDJ USB export finished with $count warning(s)';
+  String cdjExportDoneWithErrors(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exported with $count errors',
+      one: 'Exported with 1 error',
+    );
+    return '$_temp0';
   }
+
+  @override
+  String get cdjExportDoneAction => 'Done';
+
+  @override
+  String get cdjExportTryAgain => 'Try again';
+
+  @override
+  String get cdjExportClose => 'Close';
+
+  @override
+  String get cdjExportUsbDrive => 'USB drive';
 
   @override
   String cdjExportExported(String parts) {

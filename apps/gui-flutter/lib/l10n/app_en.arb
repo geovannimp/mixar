@@ -983,22 +983,27 @@
   "cdjExportConfirmAction": "Export",
   "cdjExporting": "Exporting…",
   "cdjExportFailed": "CDJ USB export failed",
-  "cdjExportFinishedWithErrors": "CDJ USB export finished with {count} error(s)",
-  "@cdjExportFinishedWithErrors": {
+  "cdjExportDoneTitle": "Exported",
+  "cdjExportDoneWithWarnings": "{count, plural, =1{Exported with 1 warning} other{Exported with {count} warnings}}",
+  "@cdjExportDoneWithWarnings": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "cdjExportFinishedWithWarnings": "CDJ USB export finished with {count} warning(s)",
-  "@cdjExportFinishedWithWarnings": {
+  "cdjExportDoneWithErrors": "{count, plural, =1{Exported with 1 error} other{Exported with {count} errors}}",
+  "@cdjExportDoneWithErrors": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
+  "cdjExportDoneAction": "Done",
+  "cdjExportTryAgain": "Try again",
+  "cdjExportClose": "Close",
+  "cdjExportUsbDrive": "USB drive",
   "cdjExportExported": "Exported {parts}",
   "@cdjExportExported": {
     "placeholders": {

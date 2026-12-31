@@ -3028,17 +3028,47 @@ abstract class AppLocalizations {
   /// **'CDJ USB export failed'**
   String get cdjExportFailed;
 
-  /// No description provided for @cdjExportFinishedWithErrors.
+  /// No description provided for @cdjExportDoneTitle.
   ///
   /// In en, this message translates to:
-  /// **'CDJ USB export finished with {count} error(s)'**
-  String cdjExportFinishedWithErrors(int count);
+  /// **'Exported'**
+  String get cdjExportDoneTitle;
 
-  /// No description provided for @cdjExportFinishedWithWarnings.
+  /// No description provided for @cdjExportDoneWithWarnings.
   ///
   /// In en, this message translates to:
-  /// **'CDJ USB export finished with {count} warning(s)'**
-  String cdjExportFinishedWithWarnings(int count);
+  /// **'{count, plural, =1{Exported with 1 warning} other{Exported with {count} warnings}}'**
+  String cdjExportDoneWithWarnings(int count);
+
+  /// No description provided for @cdjExportDoneWithErrors.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Exported with 1 error} other{Exported with {count} errors}}'**
+  String cdjExportDoneWithErrors(int count);
+
+  /// No description provided for @cdjExportDoneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get cdjExportDoneAction;
+
+  /// No description provided for @cdjExportTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get cdjExportTryAgain;
+
+  /// No description provided for @cdjExportClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get cdjExportClose;
+
+  /// No description provided for @cdjExportUsbDrive.
+  ///
+  /// In en, this message translates to:
+  /// **'USB drive'**
+  String get cdjExportUsbDrive;
 
   /// No description provided for @cdjExportExported.
   ///

@@ -1836,14 +1836,41 @@ class AppLocalizationsPt extends AppLocalizations {
   String get cdjExportFailed => 'Falha na exportação para CDJ USB';
 
   @override
-  String cdjExportFinishedWithErrors(int count) {
-    return 'Exportação para CDJ USB terminou com $count erro(s)';
+  String get cdjExportDoneTitle => 'Exportado';
+
+  @override
+  String cdjExportDoneWithWarnings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exportado com $count avisos',
+      one: 'Exportado com 1 aviso',
+    );
+    return '$_temp0';
   }
 
   @override
-  String cdjExportFinishedWithWarnings(int count) {
-    return 'Exportação para CDJ USB terminou com $count aviso(s)';
+  String cdjExportDoneWithErrors(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exportado com $count erros',
+      one: 'Exportado com 1 erro',
+    );
+    return '$_temp0';
   }
+
+  @override
+  String get cdjExportDoneAction => 'Concluído';
+
+  @override
+  String get cdjExportTryAgain => 'Tentar novamente';
+
+  @override
+  String get cdjExportClose => 'Fechar';
+
+  @override
+  String get cdjExportUsbDrive => 'Pendrive USB';
 
   @override
   String cdjExportExported(String parts) {

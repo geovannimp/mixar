@@ -10,11 +10,12 @@ import 'package:gui_flutter/widgets/settings/settings_field.dart';
 import 'package:gui_flutter/widgets/settings/settings_storage_panel.dart'
     show formatStorageBytes;
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/m_loader.dart';
 import 'package:gui_flutter/widgets/shell/mixar_checkbox.dart';
 import 'package:gui_flutter/widgets/shell/mixar_dialog.dart';
+import 'package:gui_flutter/widgets/shell/mixar_icon_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
-import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Collection kind of a folder collection in the collection summary (`kind`).
@@ -45,6 +46,30 @@ Future<void> showExportCdjUsbDialog(
   );
 }
 
+sealed class _ExportState {
+  const new();
+}
+
+final class _ExportReady extends _ExportState {
+  const new();
+}
+
+final class _ExportWorking extends _ExportState {
+  const new();
+}
+
+final class _ExportDone extends _ExportState {
+  const new(this.report);
+
+  final CdjExportReport report;
+}
+
+final class _ExportFailed extends _ExportState {
+  const new(this.reason);
+
+  final String reason;
+}
+
 class _ExportCdjUsbDialogBody extends ConsumerStatefulWidget {
   const new({required this.collection});
 
@@ -59,7 +84,7 @@ class _ExportCdjUsbDialogBodyState
     extends ConsumerState<_ExportCdjUsbDialogBody> {
   final _destination = TextEditingController();
   var _refreshFiles = false;
-  var _busy = false;
+  _ExportState _state = const _ExportReady();
 
   @override
   void dispose() {
@@ -69,7 +94,8 @@ class _ExportCdjUsbDialogBodyState
 
   String get _destinationPath => _destination.text.trim();
 
-  bool get _canExport => !_busy && _destinationPath.isNotEmpty;
+  bool get _canExport =>
+      _state is! _ExportWorking && _destinationPath.isNotEmpty;
 
   /// Pick the destination through the platform's directory picker.
   Future<void> _browse() async {
@@ -86,78 +112,154 @@ class _ExportCdjUsbDialogBodyState
     if (!_canExport) {
       return;
     }
-    final l10n = AppLocalizations.of(context)!;
     final destination = _destinationPath;
     final collection = widget.collection;
     final isFolder = collection.kind == _folderKind;
+    final refreshFiles = _refreshFiles;
 
-    setState(() => _busy = true);
+    setState(() => _state = const _ExportWorking());
     try {
       final transport = await ref.read(libraryTransportProvider.future);
       final report = await transport.exportCdjUsb(
         destination: destination,
         playlists: isFolder ? const [] : [collection.id],
         folders: isFolder ? [collection.id] : const [],
-        refreshFiles: _refreshFiles,
+        refreshFiles: refreshFiles,
       );
       if (!mounted) {
         return;
       }
-      _toastReport(report);
-      Navigator.of(context).pop();
+      setState(() => _state = _ExportDone(report));
     } on Object catch (e) {
-      if (mounted) {
-        _toastError(l10n.cdjExportFailed, e);
+      if (!mounted) {
+        return;
       }
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
+      setState(() => _state = _ExportFailed('$e'));
     }
   }
 
-  void _toastReport(CdjExportReport report) {
-    final l10n = AppLocalizations.of(context)!;
-    final summary = cdjExportSummary(l10n, report);
+  String _doneTitle(AppLocalizations l10n, CdjExportReport report) {
     if (report.errors.isNotEmpty) {
-      showMixarToast(
-        context: context,
-        title: Text(l10n.cdjExportFinishedWithErrors(report.errors.length)),
-        description: Text(report.errors.take(3).join('\n')),
-        variant: MixarToastVariant.destructive,
-      );
-      return;
+      return l10n.cdjExportDoneWithErrors(report.errors.length);
     }
     if (report.warnings.isNotEmpty) {
-      // The run went through, so the warning keeps the counts it wrote.
-      final warningLines = report.warnings
-          .take(3)
-          .map(
-            (warning) => warning.subject == null
-                ? warning.message
-                : '${warning.subject}: ${warning.message}',
-          );
-      showMixarToast(
-        context: context,
-        title: Text(l10n.cdjExportFinishedWithWarnings(report.warnings.length)),
-        description: Text([...warningLines, summary].join('\n')),
-        variant: MixarToastVariant.warning,
-      );
-      return;
+      return l10n.cdjExportDoneWithWarnings(report.warnings.length);
     }
-    showMixarToast(
-      context: context,
-      title: Text(summary),
-      variant: MixarToastVariant.success,
+    return l10n.cdjExportDoneTitle;
+  }
+
+  Widget _collectionField(
+    MixarThemeData theme,
+    AppLocalizations l10n,
+    LibraryCollectionSummary collection,
+    bool isFolder,
+    bool working,
+  ) {
+    return SettingsField(
+      label: l10n.cdjExportCollection,
+      child: Row(
+        spacing: 6,
+        children: [
+          Icon(
+            isFolder ? LucideIcons.folder : LucideIcons.listMusic,
+            size: 14,
+            color: theme.colors.mutedForeground,
+          ),
+          Flexible(
+            child: Text(
+              collection.name,
+              overflow: TextOverflow.ellipsis,
+              style: theme.typography.body.sm.copyWith(
+                color: working
+                    ? theme.colors.mutedForeground
+                    : theme.colors.foreground,
+              ),
+            ),
+          ),
+          Text(
+            '· ${l10n.cdjCountTracks(collection.trackCount)}',
+            style: theme.typography.body.xs.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  void _toastError(String title, Object error) {
-    showMixarToast(
-      context: context,
-      title: Text(title),
-      description: Text('$error'),
-      variant: MixarToastVariant.destructive,
+  Widget _destinationField(
+    MixarThemeData theme,
+    AppLocalizations l10n,
+    bool working,
+  ) {
+    return SettingsField(
+      label: l10n.cdjExportDestination,
+      hint: _destinationPath.isEmpty ? l10n.cdjExportDestinationMissing : null,
+      child: IntrinsicHeight(
+        child: Row(
+          spacing: 8,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: MixarInput(
+                hint: l10n.cdjExportDestinationHint,
+                controller: _destination,
+                enabled: !working,
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            AppButton(
+              size: MixarSize.sm,
+              variant: MixarButtonVariant.outline,
+              onPress: working ? null : _browse,
+              child: Text(l10n.cdjExportBrowse),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _doneBody(
+    MixarThemeData theme,
+    AppLocalizations l10n,
+    CdjExportReport report,
+  ) {
+    final hasOutcomes = report.errors.isNotEmpty || report.warnings.isNotEmpty;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        Text(
+          cdjExportSummary(l10n, report),
+          style: theme.typography.body.sm.copyWith(
+            color: theme.colors.foreground,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        if (hasOutcomes)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
+              for (final error in report.errors)
+                MixarIconRow(
+                  icon: LucideIcons.circleAlert,
+                  tone: MixarIconRowTone.destructive,
+                  text: error,
+                ),
+              for (final warning in report.warnings)
+                MixarIconRow(
+                  icon: LucideIcons.triangleAlert,
+                  tone: MixarIconRowTone.warning,
+                  heading: warning.subject ?? l10n.cdjExportUsbDrive,
+                  text: warning.message,
+                ),
+            ],
+          ),
+      ],
     );
   }
 
@@ -167,98 +269,208 @@ class _ExportCdjUsbDialogBodyState
     final l10n = AppLocalizations.of(context)!;
     final collection = widget.collection;
     final isFolder = collection.kind == _folderKind;
+    final state = _state;
+    final working = state is _ExportWorking;
 
-    return MixarDialog(
-      title: l10n.cdjExportTitle,
-      description: l10n.cdjExportDescription,
-      actions: [
+    final (title, description) = switch (state) {
+      _ExportReady() ||
+      _ExportWorking() => (l10n.cdjExportTitle, l10n.cdjExportDescription),
+      _ExportDone(:final report) => (_doneTitle(l10n, report), null),
+      _ExportFailed() => (l10n.cdjExportFailed, null),
+    };
+
+    final actions = switch (state) {
+      _ExportReady() || _ExportWorking() => [
         AppButton(
           variant: MixarButtonVariant.outline,
-          onPress: _busy ? null : () => Navigator.of(context).pop(),
+          onPress: working ? null : () => Navigator.of(context).pop(),
           child: Text(l10n.settingsCancel),
         ),
         AppButton(
           onPress: _canExport ? _export : null,
-          child: Text(_busy ? l10n.cdjExporting : l10n.cdjExportConfirmAction),
+          child: Text(l10n.cdjExportConfirmAction),
         ),
       ],
-      child: Column(
+      _ExportDone() => [
+        AppButton(
+          onPress: () => Navigator.of(context).pop(),
+          child: Text(l10n.cdjExportDoneAction),
+        ),
+      ],
+      _ExportFailed() => [
+        AppButton(
+          variant: MixarButtonVariant.outline,
+          onPress: () => Navigator.of(context).pop(),
+          child: Text(l10n.cdjExportClose),
+        ),
+        AppButton(onPress: _export, child: Text(l10n.cdjExportTryAgain)),
+      ],
+    };
+
+    final child = switch (state) {
+      _ExportReady() || _ExportWorking() => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
-          SettingsField(
-            label: l10n.cdjExportCollection,
-            child: Row(
-              spacing: 6,
-              children: [
-                Icon(
-                  isFolder ? LucideIcons.folder : LucideIcons.listMusic,
-                  size: 14,
-                  color: theme.colors.mutedForeground,
-                ),
-                Flexible(
-                  child: Text(
-                    collection.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.sm,
-                  ),
-                ),
-                Text(
-                  '· ${l10n.cdjCountTracks(collection.trackCount)}',
-                  style: theme.typography.body.xs.copyWith(
-                    color: theme.colors.mutedForeground,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SettingsField(
-            label: l10n.cdjExportDestination,
-            hint: _destinationPath.isEmpty
-                ? l10n.cdjExportDestinationMissing
-                : null,
-            child: IntrinsicHeight(
-              child: Row(
-                spacing: 8,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: MixarInput(
-                      hint: l10n.cdjExportDestinationHint,
-                      controller: _destination,
-                      enabled: !_busy,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  AppButton(
-                    size: MixarSize.sm,
-                    variant: MixarButtonVariant.outline,
-                    onPress: _busy ? null : _browse,
-                    child: Text(l10n.cdjExportBrowse),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _collectionField(theme, l10n, collection, isFolder, working),
+          _destinationField(theme, l10n, working),
           MixarCheckbox(
             value: _refreshFiles,
-            enabled: !_busy,
+            enabled: !working,
             onChanged: (value) => setState(() => _refreshFiles = value),
             label: Text(
               l10n.cdjExportOverride,
               style: theme.typography.body.sm.copyWith(
-                color: theme.colors.foreground,
+                color: working
+                    ? theme.colors.mutedForeground
+                    : theme.colors.foreground,
               ),
             ),
           ),
+          if (working) const _CdjExportProgressLine(),
         ],
       ),
+      _ExportDone(:final report) => _doneBody(theme, l10n, report),
+      _ExportFailed(:final reason) => MixarIconRow(
+        icon: LucideIcons.circleAlert,
+        tone: MixarIconRowTone.destructive,
+        text: reason,
+      ),
+    };
+
+    return MixarDialog(
+      title: title,
+      description: description,
+      closeEnabled: !working,
+      onSubmit: switch (state) {
+        _ExportReady() => _canExport ? _export : null,
+        _ExportWorking() => null,
+        _ExportDone() => () => Navigator.of(context).pop(),
+        _ExportFailed() => _export,
+      },
+      actions: actions,
+      child: child,
     );
   }
 }
 
-/// Toast line for a finished run: what it wrote, or that it wrote nothing.
+/// Indeterminate progress line for an export that reports no numeric progress.
+///
+/// The segment moves until the dialog leaves the working state; with reduced
+/// motion it stands at the start of the track.
+class _CdjExportProgressLine extends StatefulWidget {
+  const new();
+
+  @override
+  State<_CdjExportProgressLine> createState() => _CdjExportProgressLineState();
+}
+
+class _CdjExportProgressLineState extends State<_CdjExportProgressLine>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMotion();
+  }
+
+  void _syncMotion() {
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduceMotion) {
+      _controller
+        ..stop()
+        ..value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final l10n = AppLocalizations.of(context)!;
+    final pill = theme.style.borderRadius.pill;
+    const segmentWidth = 112.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            ExcludeSemantics(
+              child: MLoader(
+                color: theme.colors.primary,
+                semanticsLabel: l10n.cdjExporting,
+              ),
+            ),
+            Text(
+              l10n.cdjExporting,
+              style: theme.typography.body.sm.copyWith(
+                color: theme.colors.foreground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 4,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colors.secondary,
+              borderRadius: pill,
+            ),
+            child: ClipRRect(
+              borderRadius: pill,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final maxOffset = constraints.maxWidth > segmentWidth
+                      ? constraints.maxWidth - segmentWidth
+                      : 0.0;
+                  return AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(maxOffset * _controller.value, 0),
+                      child: child,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: segmentWidth,
+                        height: 4,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: theme.colors.primary,
+                            borderRadius: pill,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Summary line for a finished run: what it wrote, or that it wrote nothing.
 String cdjExportSummary(AppLocalizations l10n, CdjExportReport report) {
   final parts = [
     if (report.tracks > 0) l10n.cdjCountTracks(report.tracks),
