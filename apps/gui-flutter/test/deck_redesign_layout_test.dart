@@ -46,6 +46,17 @@ EngineUiSnapshot _restingSnapshot() => const EngineUiSnapshot(
   quantize: {0: false, 1: false, 2: false, 3: false},
 );
 
+EngineUiSnapshot _loadedTrackSnapshot({bool playing = false}) =>
+    EngineUiSnapshot(
+      running: true,
+      trackPaths: const {0: '/song.wav'},
+      trackIds: const {0: 't1'},
+      durationMs: const {0: 180000},
+      playing: {0: playing},
+      masterDeck: -1,
+      quantize: const {0: false},
+    );
+
 Future<List<String>> _pumpDeck(
   WidgetTester tester, {
   required Size size,
@@ -487,15 +498,7 @@ void main() {
     await _pumpDeck(
       tester,
       size: const Size(306, 390),
-      snapshot: const EngineUiSnapshot(
-        running: true,
-        trackPaths: {0: '/song.wav'},
-        trackIds: {0: 't1'},
-        durationMs: {0: 180000},
-        playing: {0: false},
-        masterDeck: -1,
-        quantize: {0: false},
-      ),
+      snapshot: _loadedTrackSnapshot(),
     );
 
     final cueText = tester.widget<Text>(
@@ -541,15 +544,7 @@ void main() {
     await _pumpDeck(
       tester,
       size: const Size(306, 390),
-      snapshot: const EngineUiSnapshot(
-        running: true,
-        trackPaths: {0: '/song.wav'},
-        trackIds: {0: 't1'},
-        durationMs: {0: 180000},
-        playing: {0: true},
-        masterDeck: -1,
-        quantize: {0: false},
-      ),
+      snapshot: _loadedTrackSnapshot(playing: true),
     );
     final playingSurface = tester.widget<DecoratedBox>(
       _playSurface(LucideIcons.pause),
@@ -574,19 +569,11 @@ void main() {
     await _pumpDeck(
       tester,
       size: const Size(306, 390),
-      snapshot: const EngineUiSnapshot(
-        running: true,
-        trackPaths: {0: '/song.wav'},
-        trackIds: {0: 't1'},
-        durationMs: {0: 180000},
-        playing: {0: false},
-        masterDeck: -1,
-        quantize: {0: false},
-      ),
+      snapshot: _loadedTrackSnapshot(),
     );
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer();
+    await mouse.addPointer(location: const Offset(-1, -1));
     addTearDown(mouse.removePointer);
     final playFinder = _playSurface();
     await mouse.moveTo(tester.getCenter(playFinder));
@@ -605,7 +592,7 @@ void main() {
     );
     expect(hoveredIcon.color, theme.colors.primary);
 
-    await mouse.moveTo(Offset.zero);
+    await mouse.moveTo(const Offset(-1, -1));
     await tester.pumpAndSettle();
     final restingDecoration =
         tester.widget<DecoratedBox>(playFinder).decoration as BoxDecoration;
@@ -626,15 +613,7 @@ void main() {
     await _pumpDeck(
       tester,
       size: const Size(306, 390),
-      snapshot: const EngineUiSnapshot(
-        running: true,
-        trackPaths: {0: '/song.wav'},
-        trackIds: {0: 't1'},
-        durationMs: {0: 180000},
-        playing: {0: false},
-        masterDeck: -1,
-        quantize: {0: false},
-      ),
+      snapshot: _loadedTrackSnapshot(),
     );
 
     final playFinder = _playSurface();
