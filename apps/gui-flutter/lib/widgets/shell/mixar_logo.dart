@@ -4,10 +4,10 @@ import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
 /// The wordmark's drawn width.
-const double kMixarLogoWidth = 77;
+const double kMixarLogoWidth = 78;
 
 /// The wordmark's drawn height.
-const double kMixarLogoHeight = 17;
+const double kMixarLogoHeight = 18;
 
 /// How far the page name drops below the wordmark's box centre.
 ///
@@ -15,7 +15,7 @@ const double kMixarLogoHeight = 17;
 /// sits low in its box. The logo stays centred in its row, and the smaller
 /// text line shifts down by this much to sit on the letter body's optical
 /// centre.
-const double kMixarLogoTextOpticalOffset = 3;
+const double kMixarLogoTextOpticalOffset = 2;
 
 /// The Mixar wordmark, picking the version that reads on the current theme.
 class MixarLogo extends StatelessWidget {

@@ -28,13 +28,15 @@ void main() {
 
     await tester.pumpWidget(build(MixarThemeData.light()));
     expect(shownAsset(tester), kMixarLogoLightAsset);
-    expect(tester.getSize(find.byType(SvgPicture)), const Size(77, 17));
+    expect(kMixarLogoWidth, 78);
+    expect(kMixarLogoHeight, 18);
+    expect(tester.getSize(find.byType(SvgPicture)), const Size(78, 18));
   });
 
-  testWidgets('centres the logo in the button and aligns the name', (
+  testWidgets('lifts the logo above the button centre and aligns the name', (
     tester,
   ) async {
-    expect(kMixarLogoTextOpticalOffset, 3);
+    expect(kMixarLogoTextOpticalOffset, 2);
     await loadMixarFonts();
     for (final desktop in [true, false]) {
       await pumpAppHeader(tester, desktop: desktop);
@@ -52,7 +54,7 @@ void main() {
       );
       expect(
         logo.center.dy,
-        closeTo(button.center.dy, 0.5),
+        closeTo(button.center.dy - 2, 0.5),
         reason: 'desktop: $desktop',
       );
       expect(

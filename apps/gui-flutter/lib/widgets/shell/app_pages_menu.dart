@@ -117,16 +117,24 @@ class _AppPagesMenuState extends State<AppPagesMenu> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                MixarLogo(label: widget.appTitle),
-                const SizedBox(width: 8),
                 // The logo stays centred in the button; the smaller page name
                 // sits on the wordmark's letter body, below its top i-dot.
                 Transform.translate(
-                  offset: const Offset(0, kMixarLogoTextOpticalOffset),
+                  offset: const Offset(0, -kMixarLogoTextOpticalOffset),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: .end,
+                    textBaseline: .alphabetic,
                     children: [
-                      Text(label),
+                      MixarLogo(label: widget.appTitle),
+                      const SizedBox(width: 4),
+                      Transform.translate(
+                        offset: const Offset(0, kMixarLogoTextOpticalOffset),
+                        child: Text(
+                          label,
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
                       const SizedBox(width: 4),
                       // The control opens a menu: the chevron says so before
                       // a press.
