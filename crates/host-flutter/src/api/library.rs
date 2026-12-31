@@ -358,6 +358,15 @@ pub struct RekordboxImportReport {
     pub errors: Vec<String>,
 }
 
+/// One non-fatal CDJ export note, with what it is about.
+///
+/// `subject` is `None` for the drive itself and names the item otherwise.
+#[derive(Clone, Debug)]
+pub struct CdjExportWarning {
+    pub subject: Option<String>,
+    pub message: String,
+}
+
 /// Outcome of exporting the library into the Pioneer CDJ/XDJ USB layout.
 #[derive(Clone, Debug)]
 pub struct CdjExportReport {
@@ -367,7 +376,7 @@ pub struct CdjExportReport {
     pub folders: u32,
     pub bytes_copied: u64,
     pub errors: Vec<String>,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<CdjExportWarning>,
 }
 
 /// Saturating `usize` → `u32`. Counts are far below `u32::MAX` in practice; a
@@ -807,7 +816,14 @@ impl LibraryTransport {
             folders: count_u32(report.folders),
             bytes_copied: report.bytes_copied,
             errors: report.errors,
-            warnings: report.warnings,
+            warnings: report
+                .warnings
+                .into_iter()
+                .map(|warning| CdjExportWarning {
+                    subject: warning.subject,
+                    message: warning.message,
+                })
+                .collect(),
         })
     }
 

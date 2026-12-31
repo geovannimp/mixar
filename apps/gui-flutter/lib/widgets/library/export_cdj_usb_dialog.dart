@@ -130,10 +130,17 @@ class _ExportCdjUsbDialogBodyState
     }
     if (report.warnings.isNotEmpty) {
       // The run went through, so the warning keeps the counts it wrote.
+      final warningLines = report.warnings
+          .take(3)
+          .map(
+            (warning) => warning.subject == null
+                ? warning.message
+                : '${warning.subject}: ${warning.message}',
+          );
       showMixarToast(
         context: context,
         title: Text(l10n.cdjExportFinishedWithWarnings(report.warnings.length)),
-        description: Text([...report.warnings.take(3), summary].join('\n')),
+        description: Text([...warningLines, summary].join('\n')),
         variant: MixarToastVariant.warning,
       );
       return;

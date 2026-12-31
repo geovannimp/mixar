@@ -16,8 +16,8 @@ use fallible_iterator::FallibleIterator;
 use library::{LibraryManager, TrackMetadataEdit};
 use library_adapters::CdjExporter;
 use library_core::{
-    Collection, ColorLabel, ExportOptions, ExportReport, Exportable, Library, LibraryConfig,
-    NewCollection, TrackId, WritableLibrary,
+    Collection, ColorLabel, ExportOptions, ExportReport, ExportWarning, Exportable, Library,
+    LibraryConfig, NewCollection, TrackId, WritableLibrary,
 };
 
 use rekordcrate::anlz::{Content, CueListType, CueType, ANLZ};
@@ -906,13 +906,13 @@ fn a_drive_changed_outside_mixar_is_rebuilt() {
         },
     );
 
-    assert!(
-        report
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("changed outside Mixar")),
-        "warnings: {:?}",
-        report.warnings
+    assert_eq!(
+        report.warnings,
+        vec![ExportWarning {
+            subject: None,
+            message: "Its database was changed outside Mixar, so it was rebuilt from this export"
+                .into(),
+        }]
     );
     assert_eq!(
         playlist_names(&destination),

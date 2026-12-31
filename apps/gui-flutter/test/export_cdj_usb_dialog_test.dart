@@ -53,7 +53,7 @@ CdjExportReport _report({
   int folders = 0,
   int bytesCopied = 2048,
   List<String> errors = const [],
-  List<String> warnings = const [],
+  List<CdjExportWarning> warnings = const [],
 }) => CdjExportReport(
   tracks: tracks,
   tracksReused: tracksReused,
@@ -276,9 +276,12 @@ void main() {
   }, semanticsEnabled: false);
 
   testWidgets('warnings keep the counts next to the warning', (tester) async {
+    const warning = CdjExportWarning(
+      subject: 'drop.mp3',
+      message: 'No analysis data. The player analyzes it on first load',
+    );
     final transport = FakeLibraryTransport(
-      exportCdjUsbHandler: (_) async =>
-          _report(warnings: ['drop.mp3: not analyzed']),
+      exportCdjUsbHandler: (_) async => _report(warnings: const [warning]),
     );
     addTearDown(transport.dispose);
     await _pump(tester, transport: transport);
@@ -287,10 +290,13 @@ void main() {
 
     await _press(tester, _exportButton(l10n));
 
-    final warned = _report(warnings: ['drop.mp3: not analyzed']);
+    final warned = _report(warnings: const [warning]);
     expect(find.text(l10n.cdjExportFinishedWithWarnings(1)), findsOneWidget);
     expect(
-      find.text('drop.mp3: not analyzed\n${cdjExportSummary(l10n, warned)}'),
+      find.text(
+        'drop.mp3: No analysis data. The player analyzes it on first load\n'
+        '${cdjExportSummary(l10n, warned)}',
+      ),
       findsOneWidget,
     );
   }, semanticsEnabled: false);

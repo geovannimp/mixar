@@ -8605,7 +8605,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       folders: dco_decode_u_32(arr[3]),
       bytesCopied: dco_decode_u_64(arr[4]),
       errors: dco_decode_list_String(arr[5]),
-      warnings: dco_decode_list_String(arr[6]),
+      warnings: dco_decode_list_cdj_export_warning(arr[6]),
+    );
+  }
+
+  @protected
+  CdjExportWarning dco_decode_cdj_export_warning(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CdjExportWarning(
+      subject: dco_decode_opt_String(arr[0]),
+      message: dco_decode_String(arr[1]),
     );
   }
 
@@ -9517,6 +9529,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<bool> dco_decode_list_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bool).toList();
+  }
+
+  @protected
+  List<CdjExportWarning> dco_decode_list_cdj_export_warning(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_cdj_export_warning).toList();
   }
 
   @protected
@@ -11292,7 +11310,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_folders = sse_decode_u_32(deserializer);
     var var_bytesCopied = sse_decode_u_64(deserializer);
     var var_errors = sse_decode_list_String(deserializer);
-    var var_warnings = sse_decode_list_String(deserializer);
+    var var_warnings = sse_decode_list_cdj_export_warning(deserializer);
     return CdjExportReport(
       tracks: var_tracks,
       tracksReused: var_tracksReused,
@@ -11302,6 +11320,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       errors: var_errors,
       warnings: var_warnings,
     );
+  }
+
+  @protected
+  CdjExportWarning sse_decode_cdj_export_warning(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_subject = sse_decode_opt_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return CdjExportWarning(subject: var_subject, message: var_message);
   }
 
   @protected
@@ -12432,6 +12458,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <bool>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bool(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CdjExportWarning> sse_decode_list_cdj_export_warning(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CdjExportWarning>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_cdj_export_warning(deserializer));
     }
     return ans_;
   }
@@ -14529,7 +14569,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.folders, serializer);
     sse_encode_u_64(self.bytesCopied, serializer);
     sse_encode_list_String(self.errors, serializer);
-    sse_encode_list_String(self.warnings, serializer);
+    sse_encode_list_cdj_export_warning(self.warnings, serializer);
+  }
+
+  @protected
+  void sse_encode_cdj_export_warning(
+    CdjExportWarning self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.subject, serializer);
+    sse_encode_String(self.message, serializer);
   }
 
   @protected
@@ -15365,6 +15415,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bool(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_cdj_export_warning(
+    List<CdjExportWarning> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_cdj_export_warning(item, serializer);
     }
   }
 

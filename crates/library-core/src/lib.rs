@@ -33,7 +33,8 @@ pub use beat_grid::{
 pub use error::{path_label, LibraryError, Result};
 pub use export::{
     ExportArtwork, ExportBeatGrid, ExportCue, ExportOptions, ExportReport, ExportSource,
-    Exportable, TrackExportData, EXPORT_ARTWORK_EDGE_PX, EXPORT_WAVEFORM_ENTRIES_PER_SECOND,
+    ExportWarning, Exportable, TrackExportData, EXPORT_ARTWORK_EDGE_PX,
+    EXPORT_WAVEFORM_ENTRIES_PER_SECOND,
 };
 pub use key_format::{
     camelot_code_to_musical, camelot_to_musical, format_key, musical_to_camelot,
