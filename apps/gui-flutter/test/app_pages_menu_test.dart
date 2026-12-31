@@ -154,20 +154,23 @@ void main() {
   testWidgets('the header names the open page beside the wordmark', (
     tester,
   ) async {
-    await pumpHeader(tester);
+    final semantics = tester.ensureSemantics();
+    try {
+      await pumpHeader(tester);
 
-    expect(
-      withinPagesButton(
-        find.byWidgetPredicate((w) => w is Image && w.semanticLabel == 'Mixar'),
-      ),
-      findsOneWidget,
-      reason: 'the wordmark is part of the pages control',
-    );
-    expect(withinPagesButton(find.text('Booth')), findsOneWidget);
+      expect(
+        withinPagesButton(find.bySemanticsLabel('Mixar')),
+        findsOneWidget,
+        reason: 'the wordmark is part of the pages control',
+      );
+      expect(withinPagesButton(find.text('Booth')), findsOneWidget);
 
-    await pumpHeader(tester, tab: ShellTab.settings);
-    expect(withinPagesButton(find.text('Settings')), findsOneWidget);
-    expect(withinPagesButton(find.text('Booth')), findsNothing);
+      await pumpHeader(tester, tab: ShellTab.settings);
+      expect(withinPagesButton(find.text('Settings')), findsOneWidget);
+      expect(withinPagesButton(find.text('Booth')), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('the pages control sits at the centre of the window', (

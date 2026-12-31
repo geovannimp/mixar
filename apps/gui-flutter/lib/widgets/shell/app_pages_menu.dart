@@ -4,10 +4,10 @@ import 'package:anchor_ui/anchor_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/shell_tab.dart';
-import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/providers/shell/mixar_overlay_controller.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_body.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_group.dart';
@@ -117,25 +117,35 @@ class _AppPagesMenuState extends State<AppPagesMenu> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ColorFiltered(
-                  colorFilter: ColorFilter.mode(
-                    theme.colors.foreground,
-                    BlendMode.srcIn,
+                // Lift the whole inner row above the button centre by the
+                // optical offset, then shift the page-name text alone back
+                // down by the same amount to sit on the wordmark's letter
+                // body, below its top i-dot.
+                Transform.translate(
+                  offset: const Offset(0, -kMixarLogoTextOpticalOffset),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: .end,
+                    children: [
+                      MixarLogo(label: widget.appTitle),
+                      const SizedBox(width: 4),
+                      Transform.translate(
+                        offset: const Offset(0, kMixarLogoTextOpticalOffset),
+                        child: Text(
+                          label,
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      // The control opens a menu: the chevron says so before
+                      // a press.
+                      Icon(
+                        LucideIcons.chevronDown,
+                        size: 14,
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ],
                   ),
-                  child: Image.asset(
-                    kMixarLogoAsset,
-                    height: 12,
-                    semanticLabel: widget.appTitle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(label),
-                const SizedBox(width: 4),
-                // The control opens a menu: the chevron says so before a press.
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: 14,
-                  color: theme.colors.mutedForeground,
                 ),
               ],
             ),

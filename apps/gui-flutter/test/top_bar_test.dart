@@ -315,7 +315,7 @@ void main() {
     await loadMixarFonts();
     await pumpAppHeader(
       tester,
-      width: 960,
+      width: 980,
       desktop: true,
       libraryDrawerEnabled: true,
       fxSlots: [echoSlot(enabled: true, divisionNorm: 0)],
@@ -335,7 +335,7 @@ void main() {
     await loadMixarFonts();
     final harness = await pumpAppHeader(
       tester,
-      width: 1000,
+      width: 1020,
       desktop: true,
       libraryDrawerEnabled: true,
       fxSlots: [echoSlot(enabled: true, divisionNorm: 0)],
@@ -371,7 +371,7 @@ void main() {
     await loadMixarFonts();
     await pumpAppHeader(
       tester,
-      width: 850,
+      width: 870,
       desktop: true,
       libraryDrawerEnabled: true,
       fxSlots: [echoSlot(enabled: true)],
@@ -391,7 +391,7 @@ void main() {
     tester,
   ) async {
     await loadMixarFonts();
-    await pumpAppHeader(tester, width: 250, showFxBar: false);
+    await pumpAppHeader(tester, width: 270, showFxBar: false);
     expect(tester.takeException(), isNull);
     final levels = headerTappable('Master levels');
     expect(levels, findsOneWidget);
@@ -409,7 +409,7 @@ void main() {
     await loadMixarFonts();
     await pumpAppHeader(
       tester,
-      width: 850,
+      width: 870,
       desktop: true,
       libraryDrawerEnabled: true,
       fxSlots: [echoSlot(enabled: true)],
@@ -419,7 +419,7 @@ void main() {
     expect(find.text('Library'), findsNothing);
     expect(find.byType(HeaderLibraryButton), findsOneWidget);
 
-    tester.view.physicalSize = const Size(1024, 600);
+    tester.view.physicalSize = const Size(1040, 600);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Library'), findsOneWidget);

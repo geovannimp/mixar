@@ -1,5 +1,6 @@
 ---
 import { CONTRIBUTING_URL, GITHUB_REPO, RELEASES_URL } from "../consts";
+import Logo from "./Logo.astro";
 
 interface Props {
   currentPage?: "home" | "developers" | "privacy" | "docs";
@@ -16,13 +17,7 @@ const footerLink =
     <div class="flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
       <div class="max-w-[28rem]">
         <a class="inline-flex rounded-sm" href="/">
-          <img
-            class="h-6 w-auto brightness-0 dark:invert"
-            src="/mixar-logo.png"
-            alt="Mixar"
-            width="96"
-            height="24"
-          />
+          <Logo />
         </a>
         <p class="mt-4 font-serif text-[clamp(1.25rem,3vw,1.5rem)] font-bold leading-snug tracking-tight text-fg">
           Free DJ software, nothing locked away
