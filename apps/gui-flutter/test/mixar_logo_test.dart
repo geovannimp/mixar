@@ -34,6 +34,7 @@ void main() {
   testWidgets('centres the logo in the button and aligns the name', (
     tester,
   ) async {
+    expect(kMixarLogoTextOpticalOffset, 3);
     await loadMixarFonts();
     for (final desktop in [true, false]) {
       await pumpAppHeader(tester, desktop: desktop);
@@ -56,7 +57,7 @@ void main() {
       );
       expect(
         text.center.dy,
-        closeTo(logo.center.dy + kMixarLogoTextOpticalOffset, 0.5),
+        closeTo(logo.center.dy + 3, 0.5),
         reason: 'desktop: $desktop',
       );
     }
