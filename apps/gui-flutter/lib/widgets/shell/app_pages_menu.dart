@@ -4,10 +4,10 @@ import 'package:anchor_ui/anchor_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gui_flutter/core/models/shell_tab.dart';
-import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/providers/shell/mixar_overlay_controller.dart';
 import 'package:gui_flutter/src/rust/api/settings.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
+import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_anchor.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_body.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_group.dart';
@@ -117,17 +117,7 @@ class _AppPagesMenuState extends State<AppPagesMenu> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ColorFiltered(
-                  colorFilter: ColorFilter.mode(
-                    theme.colors.foreground,
-                    BlendMode.srcIn,
-                  ),
-                  child: Image.asset(
-                    kMixarLogoAsset,
-                    height: 12,
-                    semanticLabel: widget.appTitle,
-                  ),
-                ),
+                MixarLogo(label: widget.appTitle),
                 const SizedBox(width: 8),
                 Text(label),
                 const SizedBox(width: 4),

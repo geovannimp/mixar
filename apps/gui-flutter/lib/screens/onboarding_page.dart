@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
 import 'package:gui_flutter/core/theme/mixar_style.dart';
-import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
 import 'package:gui_flutter/l10n/app_localizations.dart';
@@ -28,6 +27,7 @@ import 'package:gui_flutter/widgets/onboarding/onboarding_welcome_step.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_loader.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
+import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
@@ -536,7 +536,6 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
     final desktop = isDesktopWindow;
     final compact = layoutMode != OnboardingLayoutMode.wide;
@@ -554,7 +553,7 @@ class _TopBar extends StatelessWidget {
             builder: (context, constraints) {
               final leadingWidth =
                   (usesMacOSTitleBarLayout ? kMacOSWindowControlsInset : 0.0) +
-                  66 +
+                  kMixarLogoWidth +
                   logoPadding * 2;
               final rightMax = constraints.maxWidth - leadingWidth - 2;
               return Row(
@@ -566,19 +565,7 @@ class _TopBar extends StatelessWidget {
                   maybeDrag(
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: logoPadding),
-                      child: Center(
-                        child: Semantics(
-                          label: appTitle,
-                          image: true,
-                          child: ColorFiltered(
-                            colorFilter: ColorFilter.mode(
-                              theme.colors.foreground,
-                              BlendMode.srcIn,
-                            ),
-                            child: Image.asset(kMixarLogoAsset, height: 14),
-                          ),
-                        ),
-                      ),
+                      child: Center(child: MixarLogo(label: appTitle)),
                     ),
                   ),
                   Expanded(child: maybeDrag(const SizedBox.expand())),

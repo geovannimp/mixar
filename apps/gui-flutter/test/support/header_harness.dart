@@ -113,7 +113,8 @@ Future<HeaderHarness> pumpAppHeader(
   await tester.pump();
   final logoContext = tester.element(find.byType(AppHeader));
   await tester.runAsync(() async {
-    await precacheImage(const AssetImage(kMixarLogoAsset), logoContext);
+    await precacheImage(const AssetImage(kMixarLogoDarkAsset), logoContext);
+    await precacheImage(const AssetImage(kMixarLogoLightAsset), logoContext);
   });
   await tester.pumpAndSettle();
   return HeaderHarness(

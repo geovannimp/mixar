@@ -90,7 +90,8 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
-    - assets/mixar-logo.png
+    - assets/mixar-logo-dark.png
+    - assets/mixar-logo-light.png
 
   shaders:
     - shaders/waveform.frag

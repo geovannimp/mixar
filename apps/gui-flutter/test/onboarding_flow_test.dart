@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/theme/mixar_accent.dart';
 import 'package:gui_flutter/core/utils/android_media_access.dart';
-import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/core/utils/desktop.dart';
 import 'package:gui_flutter/core/utils/library_import_actions.dart';
 import 'package:gui_flutter/core/utils/settings_defaults.dart';
@@ -32,6 +31,7 @@ import 'package:gui_flutter/widgets/settings/rekordbox_import_panel.dart'
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
 import 'package:gui_flutter/widgets/shell/macos_title_bar_chrome.dart';
+import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
 import 'package:gui_flutter/widgets/shell/mixar_switch.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/window_title_bar_controls.dart';
@@ -99,12 +99,7 @@ void main() {
   /// measures the corner the window controls own.
   Finder topBarLogo() => find.descendant(
     of: find.byType(MacOSTitleBarChrome),
-    matching: find.byWidgetPredicate(
-      (widget) =>
-          widget is Image &&
-          widget.image is AssetImage &&
-          (widget.image as AssetImage).assetName == kMixarLogoAsset,
-    ),
+    matching: find.byType(MixarLogo),
   );
 
   double logoLeft(WidgetTester tester) => tester.getTopLeft(topBarLogo()).dx;
