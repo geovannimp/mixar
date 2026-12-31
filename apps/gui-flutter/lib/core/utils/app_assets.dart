@@ -3,7 +3,7 @@
 
 /// The wordmark drawn in the shell title bar and on the setup stage, for a
 /// dark background.
-const kMixarLogoDarkAsset = 'assets/mixar-logo-dark.png';
+const kMixarLogoDarkAsset = 'assets/mixar-logo-dark.svg';
 
 /// The wordmark for a light background.
-const kMixarLogoLightAsset = 'assets/mixar-logo-light.png';
+const kMixarLogoLightAsset = 'assets/mixar-logo-light.svg';

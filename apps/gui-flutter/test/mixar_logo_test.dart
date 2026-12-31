@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
@@ -9,8 +10,8 @@ import 'support/load_font.dart';
 
 void main() {
   String shownAsset(WidgetTester tester) {
-    final image = tester.widget<Image>(find.byType(Image));
-    return (image.image as AssetImage).assetName;
+    final svg = tester.widget<SvgPicture>(find.byType(SvgPicture));
+    return (svg.bytesLoader as SvgAssetLoader).assetName;
   }
 
   testWidgets('shows the version for the theme', (tester) async {
@@ -27,15 +28,21 @@ void main() {
 
     await tester.pumpWidget(build(MixarThemeData.light()));
     expect(shownAsset(tester), kMixarLogoLightAsset);
-    expect(tester.getSize(find.byType(Image)), const Size(77, 17));
+    expect(tester.getSize(find.byType(SvgPicture)), const Size(77, 17));
   });
 
-  testWidgets('is vertically centered with the page name', (tester) async {
+  testWidgets('centres the logo in the button and aligns the name', (
+    tester,
+  ) async {
     await loadMixarFonts();
     for (final desktop in [true, false]) {
       await pumpAppHeader(tester, desktop: desktop);
+      final button = tester.getRect(pagesMenuButton());
       final logo = tester.getRect(
-        find.descendant(of: pagesMenuButton(), matching: find.byType(Image)),
+        find.descendant(
+          of: pagesMenuButton(),
+          matching: find.byType(SvgPicture),
+        ),
       );
       final text = tester.getRect(
         find
@@ -44,7 +51,12 @@ void main() {
       );
       expect(
         logo.center.dy,
-        closeTo(text.center.dy - kMixarLogoBottomInset / 2, 0.5),
+        closeTo(button.center.dy, 0.5),
+        reason: 'desktop: $desktop',
+      );
+      expect(
+        text.center.dy,
+        closeTo(logo.center.dy + kMixarLogoTextOpticalOffset, 0.5),
         reason: 'desktop: $desktop',
       );
     }

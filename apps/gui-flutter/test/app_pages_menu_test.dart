@@ -15,6 +15,7 @@ import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_drag_area.dart';
 import 'package:gui_flutter/widgets/shell/m_tappable.dart';
+import 'package:gui_flutter/widgets/shell/mixar_logo.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_item.dart';
 import 'package:gui_flutter/widgets/shell/mixar_menu_panel.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
@@ -158,7 +159,7 @@ void main() {
 
     expect(
       withinPagesButton(
-        find.byWidgetPredicate((w) => w is Image && w.semanticLabel == 'Mixar'),
+        find.byWidgetPredicate((w) => w is MixarLogo && w.label == 'Mixar'),
       ),
       findsOneWidget,
       reason: 'the wordmark is part of the pages control',

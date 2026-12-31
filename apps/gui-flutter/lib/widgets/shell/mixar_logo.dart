@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gui_flutter/core/utils/app_assets.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 
@@ -8,12 +9,13 @@ const double kMixarLogoWidth = 77;
 /// The wordmark's drawn height.
 const double kMixarLogoHeight = 17;
 
-/// The bottom inset that optically centres the wordmark on the text line.
+/// How far the page name drops below the wordmark's box centre.
 ///
 /// The dot on the "i" fills the top of the artwork, so the main letter body
-/// sits low in its box. This inset lifts the image half as much in a centred
-/// row, moving the letter body back onto the text's optical centre.
-const double kMixarLogoBottomInset = 6;
+/// sits low in its box. The logo stays centred in its row, and the smaller
+/// text line shifts down by this much to sit on the letter body's optical
+/// centre.
+const double kMixarLogoTextOpticalOffset = 3;
 
 /// The Mixar wordmark, picking the version that reads on the current theme.
 class MixarLogo extends StatelessWidget {
@@ -24,13 +26,14 @@ class MixarLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = context.theme.colors.brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: kMixarLogoBottomInset),
-      child: Image.asset(
+    return SizedBox(
+      width: kMixarLogoWidth,
+      height: kMixarLogoHeight,
+      child: SvgPicture.asset(
         dark ? kMixarLogoDarkAsset : kMixarLogoLightAsset,
         width: kMixarLogoWidth,
         height: kMixarLogoHeight,
-        semanticLabel: label,
+        semanticsLabel: label,
       ),
     );
   }
