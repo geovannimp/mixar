@@ -135,6 +135,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonLoading => 'Loading…';
 
   @override
+  String get commonTryAgain => 'Try again';
+
+  @override
   String get commonSync => 'Sync';
 
   @override

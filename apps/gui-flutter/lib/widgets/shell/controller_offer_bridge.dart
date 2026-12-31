@@ -295,6 +295,42 @@ class _ControllerOfferBridgeState extends ConsumerState<ControllerOfferBridge> {
         builder: (context, setLocal) {
           final phone =
               MediaQuery.sizeOf(context).width < mixarDialogBreakpoint;
+          final keepCurrent = DefaultTextStyle.merge(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            child: AppButton(
+              size: phone ? .xl : .sm,
+              mainAxisSize: phone ? .max : .min,
+              variant: .outline,
+              shrinkContent: true,
+              onPress: dismiss,
+              child: const Text('Keep current'),
+            ),
+          );
+          final switchOutputs = DefaultTextStyle.merge(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            child: AppButton(
+              size: phone ? .xl : .sm,
+              mainAxisSize: phone ? .max : .min,
+              shrinkContent: true,
+              onPress: () {
+                dismiss();
+                unawaited(
+                  _switchAudioOutputs(
+                    portName: portName,
+                    mappingId: mappingId,
+                    controllerDeviceId: controllerDeviceId,
+                    label: label,
+                    hints: hints,
+                    device: device,
+                    alwaysSwitch: alwaysSwitch,
+                  ),
+                );
+              },
+              child: const Text('Switch outputs'),
+            ),
+          );
           return SizedBox(
             width: double.infinity,
             child: Column(
@@ -322,46 +358,14 @@ class _ControllerOfferBridgeState extends ConsumerState<ControllerOfferBridge> {
                       : MainAxisAlignment.end,
                   spacing: 8,
                   children: [
-                    Flexible(
-                      child: DefaultTextStyle.merge(
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: AppButton(
-                          size: .sm,
-                          mainAxisSize: .min,
-                          variant: .outline,
-                          shrinkContent: true,
-                          onPress: dismiss,
-                          child: const Text('Keep current'),
-                        ),
-                      ),
-                    ),
-                    Flexible(
-                      child: DefaultTextStyle.merge(
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: AppButton(
-                          size: .sm,
-                          mainAxisSize: .min,
-                          shrinkContent: true,
-                          onPress: () {
-                            dismiss();
-                            unawaited(
-                              _switchAudioOutputs(
-                                portName: portName,
-                                mappingId: mappingId,
-                                controllerDeviceId: controllerDeviceId,
-                                label: label,
-                                hints: hints,
-                                device: device,
-                                alwaysSwitch: alwaysSwitch,
-                              ),
-                            );
-                          },
-                          child: const Text('Switch outputs'),
-                        ),
-                      ),
-                    ),
+                    if (phone)
+                      Expanded(child: keepCurrent)
+                    else
+                      Flexible(child: keepCurrent),
+                    if (phone)
+                      Expanded(child: switchOutputs)
+                    else
+                      Flexible(child: switchOutputs),
                   ],
                 ),
               ],

@@ -218,6 +218,7 @@ class _ExportVirtualDjDialogBodyState
       }
       setState(() {
         _script = exported.crossfaderCustom;
+        _error = null;
         _busy = false;
       });
     } on Object catch (error) {
@@ -225,10 +226,23 @@ class _ExportVirtualDjDialogBodyState
         return;
       }
       setState(() {
+        _script = null;
         _error = error.toString();
         _busy = false;
       });
     }
+  }
+
+  void _retry() {
+    if (_busy) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _copied = false;
+    });
+    unawaited(_export());
   }
 
   Future<void> _copy() async {
@@ -253,8 +267,36 @@ class _ExportVirtualDjDialogBodyState
   Widget build(BuildContext context) {
     final theme = context.theme;
     final l10n = AppLocalizations.of(context)!;
+    final actions = _busy
+        ? const <Widget>[]
+        : _script != null
+        ? mixarDialogActions(
+            context: context,
+            cancelLabel: l10n.curvesClose,
+            confirm: AppButton(
+              onPress: _copy,
+              child: Text(_copied ? l10n.curvesCopied : l10n.curvesCopy),
+            ),
+          )
+        : _error != null
+        ? mixarDialogActions(
+            context: context,
+            cancelLabel: l10n.curvesClose,
+            confirm: AppButton(
+              onPress: _retry,
+              child: Text(l10n.commonTryAgain),
+            ),
+          )
+        : const <Widget>[];
     return MixarDialog(
       title: l10n.curvesExportTitle,
+      onSubmit: _busy
+          ? null
+          : _script != null
+          ? _copy
+          : _error != null
+          ? _retry
+          : null,
       error: _error == null
           ? null
           : MixarIconRow(
@@ -262,16 +304,7 @@ class _ExportVirtualDjDialogBodyState
               tone: MixarIconRowTone.destructive,
               text: _error!,
             ),
-      actions: _script == null
-          ? const []
-          : mixarDialogActions(
-              context: context,
-              cancelLabel: l10n.curvesClose,
-              confirm: AppButton(
-                onPress: _copy,
-                child: Text(_copied ? l10n.curvesCopied : l10n.curvesCopy),
-              ),
-            ),
+      actions: actions,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

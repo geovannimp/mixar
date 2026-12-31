@@ -719,6 +719,11 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       expect(backgroundFocus.hasFocus, isFalse, reason: 'Tab $i');
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        isNot('MixarDialog keys'),
+        reason: 'Tab $i must not land on the invisible key handler',
+      );
     }
     for (var i = 0; i < 12; i++) {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -726,7 +731,79 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.pump();
       expect(backgroundFocus.hasFocus, isFalse, reason: 'Shift+Tab $i');
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        isNot('MixarDialog keys'),
+        reason: 'Shift+Tab $i must not land on the invisible key handler',
+      );
     }
+  });
+
+  testWidgets('Shift+Tab then Enter from Cancel never confirms deletion', (
+    tester,
+  ) async {
+    String? result;
+    await pumpHome(
+      tester,
+      openOnTap((context) async {
+        result = await showMixarConfirm<String>(
+          context: context,
+          title: 'Delete collection?',
+          body: 'This removes it from the library.',
+          actions: const [
+            MixarDialogAction(
+              label: 'Cancel',
+              value: 'cancel',
+              variant: MixarButtonVariant.outline,
+            ),
+            MixarDialogAction(
+              label: 'Delete collection',
+              value: 'delete',
+              variant: MixarButtonVariant.destructive,
+            ),
+          ],
+        );
+      }),
+      surfaceSize: const Size(1280, 800),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(Focus.of(tester.element(find.text('Cancel'))).hasFocus, isTrue);
+    final dialog = tester.widget<MixarDialog>(find.byType(MixarDialog));
+    expect(
+      dialog.onSubmit,
+      isNull,
+      reason: 'a destructive fallback must not be bound to Enter',
+    );
+
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        isNot('MixarDialog keys'),
+        reason: 'Shift+Tab $i must not land on the invisible key handler',
+      );
+    }
+
+    Focus.of(tester.element(find.text('Cancel'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      isNot('MixarDialog keys'),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(result, isNot('delete'));
+    expect(result, isNull, reason: 'Shift+Tab lands on the close button');
+    expect(find.byType(MixarDialog), findsNothing);
   });
 
   testWidgets('Esc closes and focus returns to the button that opened it', (
@@ -827,13 +904,28 @@ void main() {
     expect(find.byType(MixarDialog), findsNothing);
   });
 
-  testWidgets('resizing from 1280 to 700 keeps typed text', (tester) async {
+  testWidgets('resizing from 1280 to 700 with actions keeps text and focus', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
     await pumpHome(
       tester,
       titledDialogOpener(
         size: MixarDialogSize.small,
         title: 'Resize',
-        child: const MixarInput(initialValue: ''),
+        child: MixarInput(controller: controller),
+        actions: (dialogContext) => [
+          AppButton(
+            variant: MixarButtonVariant.outline,
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          AppButton(
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Save'),
+          ),
+        ],
       ),
       surfaceSize: const Size(1280, 800),
     );
@@ -842,10 +934,21 @@ void main() {
     await tester.tap(find.byType(MixarInput));
     await tester.enterText(find.byType(MixarInput), 'Keep this text');
     await tester.pump();
+    final before = tester.widget<EditableText>(find.byType(EditableText));
+    expect(before.focusNode.hasFocus, isTrue);
 
     await tester.binding.setSurfaceSize(const Size(700, 800));
     await tester.pumpAndSettle();
     expect(find.text('Keep this text'), findsOneWidget);
+    expect(controller.text, 'Keep this text');
+    final after = tester.widget<EditableText>(find.byType(EditableText));
+    expect(
+      after.focusNode.hasFocus,
+      isTrue,
+      reason: 'crossing the breakpoint keeps focus in the field',
+    );
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
     expect(tester.getRect(find.byType(MixarDialog)).bottom, 800.0);
   });
 

@@ -11,6 +11,7 @@ import 'package:gui_flutter/src/rust/api/bus.dart';
 import 'package:gui_flutter/src/rust/api/controller.dart';
 import 'package:gui_flutter/src/rust/api/engine.dart';
 import 'package:gui_flutter/src/rust/api/event_mirrors.dart';
+import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/controller_offer_bridge.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -119,8 +120,9 @@ Future<_OfferHarness> _pumpAudioOffer(
   WidgetTester tester, {
   required Size size,
 }) async {
-  await tester.binding.setSurfaceSize(size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final bus = _FakeBusTransport();
   addTearDown(bus.dispose);
   final settings = FakeSettingsTransport(defaultAppSettings());
@@ -186,6 +188,20 @@ void main() {
       expect(cardRect.right, closeTo(374, 0.5));
       expect(
         tester.getRect(find.text('Switch outputs')).right,
+        lessThanOrEqualTo(cardRect.right),
+      );
+
+      final keepButton = find.widgetWithText(AppButton, 'Keep current');
+      final switchButton = find.widgetWithText(AppButton, 'Switch outputs');
+      expect(tester.getSize(keepButton).height, 48);
+      expect(tester.getSize(switchButton).height, 48);
+      expect(
+        tester.getSize(keepButton).width,
+        moreOrLessEquals(tester.getSize(switchButton).width, epsilon: 0.5),
+        reason: 'the two phone actions share the full width',
+      );
+      expect(
+        tester.getRect(switchButton).right,
         lessThanOrEqualTo(cardRect.right),
       );
     },

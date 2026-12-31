@@ -172,4 +172,111 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.widgetWithText(AppButton, 'Copy'), findsOneWidget);
   });
+
+  testWidgets('export failure offers Close and Try again, and retries', (
+    tester,
+  ) async {
+    var calls = 0;
+    final group = newCurveGroup(id: 'mine', displayName: 'Mine', channels: 2);
+    await pumpOpener(tester, (context) {
+      unawaited(
+        showExportVirtualDjCurveDialog(
+          context,
+          group: group,
+          exporter: ({required CurveGroupSpec group}) async {
+            calls++;
+            if (calls == 1) {
+              throw const _ImportError('export adapter unavailable');
+            }
+            return const VirtualDjCurveExport(
+              crossfaderCurve: 'Custom',
+              crossfaderCustom: '0=[1,0]/1=[0,1]',
+            );
+          },
+        ),
+      );
+    });
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('export adapter unavailable'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Close'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Try again'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(AppButton, 'Try again'));
+    await tester.pumpAndSettle();
+
+    expect(calls, 2);
+    expect(find.text('0=[1,0]/1=[0,1]'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Copy'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Try again'), findsNothing);
+  });
+
+  testWidgets('export failure Close dismisses without retrying', (
+    tester,
+  ) async {
+    var calls = 0;
+    final group = newCurveGroup(id: 'mine', displayName: 'Mine', channels: 2);
+    await pumpOpener(tester, (context) {
+      unawaited(
+        showExportVirtualDjCurveDialog(
+          context,
+          group: group,
+          exporter: ({required CurveGroupSpec group}) async {
+            calls++;
+            throw const _ImportError('export adapter unavailable');
+          },
+        ),
+      );
+    });
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('export adapter unavailable'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppButton, 'Close'));
+    await tester.pumpAndSettle();
+
+    expect(calls, 1);
+    expect(find.byType(MixarDialog), findsNothing);
+  });
+
+  testWidgets('export Copy is the dialog submit action', (tester) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final arguments = call.arguments as Map<Object?, Object?>;
+        copied = arguments['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final group = newCurveGroup(id: 'mine', displayName: 'Mine', channels: 2);
+    await pumpOpener(tester, (context) {
+      unawaited(
+        showExportVirtualDjCurveDialog(
+          context,
+          group: group,
+          exporter: ({required CurveGroupSpec group}) async =>
+              const VirtualDjCurveExport(
+                crossfaderCurve: 'Custom',
+                crossfaderCustom: '0=[1,0]/1=[0,1]',
+              ),
+        ),
+      );
+    });
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final dialog = tester.widget<MixarDialog>(find.byType(MixarDialog));
+    expect(dialog.onSubmit, isNotNull);
+    dialog.onSubmit!();
+    await tester.pumpAndSettle();
+
+    expect(copied, '0=[1,0]/1=[0,1]');
+    expect(find.widgetWithText(AppButton, 'Copied'), findsOneWidget);
+  });
 }

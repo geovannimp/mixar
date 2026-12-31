@@ -476,6 +476,7 @@ class _MixarDialogState extends State<MixarDialog> {
         child: Focus(
           focusNode: _keyFocusNode,
           canRequestFocus: true,
+          skipTraversal: true,
           onKeyEvent: _onKeyEvent,
           child: DecoratedBox(
             position: DecorationPosition.foreground,
@@ -530,13 +531,14 @@ class _MixarDialogState extends State<MixarDialog> {
         ),
       ),
     );
-    if (compact && hasActions) {
-      return MixarToastClearance(
-        insets: const EdgeInsets.only(bottom: 80),
-        child: dialog,
-      );
-    }
-    return dialog;
+    // Keep the root widget type stable across the breakpoint so resizing does
+    // not rebuild the dialog subtree and drop focus, scroll or field state.
+    return MixarToastClearance(
+      insets: compact && hasActions
+          ? const EdgeInsets.only(bottom: 80)
+          : EdgeInsets.zero,
+      child: dialog,
+    );
   }
 }
 
@@ -795,7 +797,11 @@ Future<T?> showMixarConfirm<T>({
     builder: (modalContext) => MixarDialog(
       title: title,
       description: hasOutcomeRows ? null : body,
-      onSubmit: () => Navigator.of(modalContext).pop(mainAction.value),
+      // A destructive choice is never the Enter fallback: its focus starts on
+      // Cancel, so stray focus outside the buttons must not confirm it.
+      onSubmit: mainAction.variant == MixarButtonVariant.destructive
+          ? null
+          : () => Navigator.of(modalContext).pop(mainAction.value),
       actions: [
         for (final (index, action) in actions.indexed)
           AppButton(

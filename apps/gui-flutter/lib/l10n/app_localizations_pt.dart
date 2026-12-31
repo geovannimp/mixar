@@ -136,6 +136,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get commonLoading => 'Carregando…';
 
   @override
+  String get commonTryAgain => 'Tentar novamente';
+
+  @override
   String get commonSync => 'Sincronizar';
 
   @override

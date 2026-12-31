@@ -363,7 +363,7 @@ How the built booth and library measure today. Where `design.op` now uses a step
 
 ### Dialogs
 
-Four shapes, all drawn by `MixarDialog` and its shell:
+Four shapes. The question, small dialog and large dialog are drawn by `MixarDialog` and its shell; the side drawer is its own route and panel that shares the surface, chrome and behaviour rules below:
 
 | Shape | For | Computer | Phone (window under 768, `mixarDialogBreakpoint`) |
 | --- | --- | --- | --- |

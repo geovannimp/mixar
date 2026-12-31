@@ -15,6 +15,7 @@ import 'package:gui_flutter/widgets/library/track_edit_drawer.dart';
 import 'package:gui_flutter/widgets/shell/app_button.dart';
 import 'package:gui_flutter/widgets/shell/app_header.dart';
 import 'package:gui_flutter/widgets/shell/header_safe_dialog_route.dart';
+import 'package:gui_flutter/widgets/shell/mixar_icon_row.dart';
 import 'package:gui_flutter/widgets/shell/mixar_input.dart';
 import 'package:gui_flutter/widgets/shell/mixar_theme.dart';
 import 'package:gui_flutter/widgets/shell/mixar_toast.dart';
@@ -554,6 +555,34 @@ void main() {
     );
   });
 
+  testWidgets('phone: close and star targets are 48 and stars stay 24', (
+    tester,
+  ) async {
+    setTestSize(tester, const Size(390, 844));
+    await pumpDrawer(tester);
+
+    final close = find.byWidgetPredicate(
+      (widget) => widget is AppButton && widget.semanticsLabel == 'Close',
+    );
+    expect(close, findsOneWidget);
+    expect(tester.getSize(close), const Size(48, 48));
+
+    await tester.ensureVisible(find.byKey(const ValueKey('rating-star-1')));
+    await tester.pumpAndSettle();
+    for (var star = 1; star <= 5; star++) {
+      final size = tester.getSize(find.byKey(ValueKey('rating-star-$star')));
+      expect(size, const Size(48, 48), reason: 'star $star phone target');
+    }
+
+    final glyph = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('rating-star-5')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(glyph.style?.fontSize, 24);
+  });
+
   testWidgets('Cancel and Save track sit at the right, 8 apart', (
     tester,
   ) async {
@@ -966,6 +995,43 @@ void main() {
       expect(fake.updateTrackMetadataCalls, hasLength(1));
     },
   );
+
+  testWidgets('a long save error is capped and scrolls above the buttons', (
+    tester,
+  ) async {
+    final fake = await pumpDrawer(tester);
+    final longError = List.filled(
+      80,
+      'very long backend failure detail',
+    ).join('\n');
+    fake.updateTrackMetadataHandler = (call) async =>
+        throw StateError(longError);
+
+    await tester.enterText(fieldFor('Title'), 'Edited');
+    await tester.pump();
+    await tester.tap(find.text('Save track'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final error = find.textContaining('very long backend failure detail');
+    expect(error, findsOneWidget);
+    final errorRow = find.ancestor(
+      of: error,
+      matching: find.byType(MixarIconRow),
+    );
+    expect(errorRow, findsOneWidget);
+    final scroll = find.ancestor(
+      of: errorRow,
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(scroll, findsOneWidget);
+    expect(tester.getSize(scroll).height, lessThanOrEqualTo(120.5));
+    expect(
+      tester.getBottomLeft(scroll).dy,
+      lessThanOrEqualTo(tester.getTopLeft(saveButton()).dy),
+    );
+    expect(tester.getBottomLeft(saveButton()).dy, lessThanOrEqualTo(800));
+  });
 
   testWidgets('the error goes away when saving again', (tester) async {
     final fake = await pumpDrawer(tester);

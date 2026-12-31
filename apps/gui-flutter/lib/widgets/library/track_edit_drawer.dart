@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hook_form/flutter_hook_form.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gui_flutter/core/theme/mixar_button_style.dart';
+import 'package:gui_flutter/core/theme/mixar_style.dart';
 import 'package:gui_flutter/core/utils/color_labels.dart';
 import 'package:gui_flutter/core/utils/key_format.dart';
 import 'package:gui_flutter/providers/library/play_count_provider.dart';
@@ -30,6 +31,9 @@ const trackEditDrawerWidth = 400.0;
 
 /// Square cover tile in the drawer header.
 const _editCoverSize = 56.0;
+
+/// Upper bound for the inline save error above the footer buttons.
+const _editErrorMaxHeight = 120.0;
 
 /// Decimal input for BPM: fractional tempos are supported end to end.
 const _bpmKeyboardType = TextInputType.numberWithOptions(decimal: true);
@@ -453,6 +457,8 @@ class _StarRating extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final current = value ?? 0;
+    final compact = MediaQuery.sizeOf(context).width < mixarDialogBreakpoint;
+    final starTarget = compact ? 48.0 : 36.0;
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
@@ -494,8 +500,8 @@ class _StarRating extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(current == star ? null : star),
                   child: SizedBox(
-                    width: 36,
-                    height: 36,
+                    width: starTarget,
+                    height: starTarget,
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
@@ -994,6 +1000,7 @@ class _TrackEditPanel extends HookConsumerWidget {
                           const SizedBox(width: 12),
                           AppButton.icon(
                             variant: MixarButtonVariant.ghost,
+                            size: compact ? MixarSize.xl : MixarSize.md,
                             semanticsLabel: 'Close',
                             onPress: () => Navigator.of(context).maybePop(),
                             child: const Icon(LucideIcons.x, size: 20),
@@ -1221,10 +1228,21 @@ class _TrackEditPanel extends HookConsumerWidget {
                             spacing: 12,
                             children: [
                               if (saveError.value case final error?)
-                                MixarIconRow(
-                                  icon: LucideIcons.circleAlert,
-                                  tone: MixarIconRowTone.destructive,
-                                  text: error,
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxHeight: math.min<double>(
+                                      _editErrorMaxHeight,
+                                      MediaQuery.sizeOf(context).height * 0.2,
+                                    ),
+                                  ),
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    child: MixarIconRow(
+                                      icon: LucideIcons.circleAlert,
+                                      tone: MixarIconRowTone.destructive,
+                                      text: error,
+                                    ),
+                                  ),
                                 ),
                               if (compact)
                                 Row(
