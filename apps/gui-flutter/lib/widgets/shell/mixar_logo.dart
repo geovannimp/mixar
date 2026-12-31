@@ -9,12 +9,13 @@ const double kMixarLogoWidth = 78;
 /// The wordmark's drawn height.
 const double kMixarLogoHeight = 18;
 
-/// How far the page name drops below the wordmark's box centre.
+/// How far the title-bar inner row is lifted above the button centre.
 ///
 /// The dot on the "i" fills the top of the artwork, so the main letter body
-/// sits low in its box. The logo stays centred in its row, and the smaller
-/// text line shifts down by this much to sit on the letter body's optical
-/// centre.
+/// sits low in its box. The title-bar inner row lifts by this amount above
+/// the button centre, and the smaller page-name text shifts down by the same
+/// amount relative to the wordmark letters so it sits on the letter body's
+/// optical centre.
 const double kMixarLogoTextOpticalOffset = 2;
 
 /// The Mixar wordmark, picking the version that reads on the current theme.

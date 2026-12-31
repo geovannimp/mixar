@@ -117,14 +117,15 @@ class _AppPagesMenuState extends State<AppPagesMenu> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // The logo stays centred in the button; the smaller page name
-                // sits on the wordmark's letter body, below its top i-dot.
+                // Lift the whole inner row above the button centre by the
+                // optical offset, then shift the page-name text alone back
+                // down by the same amount to sit on the wordmark's letter
+                // body, below its top i-dot.
                 Transform.translate(
                   offset: const Offset(0, -kMixarLogoTextOpticalOffset),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: .end,
-                    textBaseline: .alphabetic,
                     children: [
                       MixarLogo(label: widget.appTitle),
                       const SizedBox(width: 4),
